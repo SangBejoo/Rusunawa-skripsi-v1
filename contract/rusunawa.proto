@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+option go_package = "github.com/SangBejoo/Rusunawa/gen/proto/base";
+package base;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+
+service Base {
+    rpc HealthCheck(google.protobuf.Empty) returns (MessageStatusResponse){};
+}
+message MessageStatusResponse{
+    string message = 1;
+    string status = 2;
+}
