@@ -42,7 +42,7 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 		),
 	)
 
-	dependency.InitGRPCDependency(grpcServer, repo)
+	dependency.InitGrpcDependency(grpcServer, repo)
 	reflection.Register(grpcServer)
 
 	healthServer := health.NewServer()

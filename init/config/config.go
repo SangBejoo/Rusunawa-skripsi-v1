@@ -1,9 +1,8 @@
 package config
 
 import (
-	"github.com/joho/godotenv"
-
 	"github.com/SangBejoo/Rusunawa/util"
+	"github.com/joho/godotenv"
 )
 
 type Main struct {
@@ -15,12 +14,7 @@ type Main struct {
 
 type database struct {
 	DriverName string
-	Host       string
-	Port       int
-	Username   string
-	Password   string
-	DbName     string
-	SslMode    string
+	DSN        string
 }
 
 type log struct {
@@ -40,13 +34,8 @@ func Load() *Main {
 	godotenv.Load()
 	return &Main{
 		Database: database{
-			DriverName: util.GetEnv("DB_DRIVER", "postgres"),
-			Host:       util.GetEnv("DB_HOST", "localhost"),
-			Port:       util.GetEnv("DB_PORT", 5432),
-			Username:   util.GetEnv("DB_USERNAME", "postgres"),
-			Password:   util.GetEnv("DB_PASSWORD", "postgres"),
-			DbName:     util.GetEnv("DB_NAME", "postgres"),
-			SslMode:    util.GetEnv("DB_SSL_MODE", "disable"),
+			DriverName: util.GetEnv("DB_DRIVER", "mysql"),
+			DSN:        util.GetEnv("DB_DSN", "root:password@tcp(localhost:3306)/testdb?parseTime=true"),
 		},
 		Log: log{
 			Level:     util.GetEnv("LOG_LEVEL", -1),

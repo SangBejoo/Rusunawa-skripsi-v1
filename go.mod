@@ -1,22 +1,24 @@
 module github.com/SangBejoo/Rusunawa
 
-go 1.23.3
+go 1.24.2
 
 require (
+	github.com/go-sql-driver/mysql v1.9.2
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.1
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.26.3
 	github.com/joho/godotenv v1.5.1
-	github.com/lib/pq v1.10.9
 	github.com/open-feature/go-sdk v1.14.1
 	github.com/open-feature/go-sdk-contrib/providers/flipt v0.1.3
 	github.com/redis/go-redis/v9 v9.7.3
 	go.elastic.co/apm/module/apmgrpc/v2 v2.7.0
+	go.elastic.co/apm/v2 v2.7.0
 	google.golang.org/grpc v1.72.0
 	google.golang.org/protobuf v1.36.6
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 )
 
 require (
+	filippo.io/edwards25519 v1.1.0 // indirect
 	github.com/armon/go-radix v1.0.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
@@ -34,7 +36,6 @@ require (
 	github.com/stretchr/objx v0.5.2 // indirect
 	github.com/stretchr/testify v1.10.0 // indirect
 	go.elastic.co/apm/module/apmhttp/v2 v2.7.0 // indirect
-	go.elastic.co/apm/v2 v2.7.0 // indirect
 	go.elastic.co/fastjson v1.1.0 // indirect
 	go.flipt.io/flipt/errors v1.45.0 // indirect
 	go.flipt.io/flipt/rpc/flipt v1.45.0 // indirect

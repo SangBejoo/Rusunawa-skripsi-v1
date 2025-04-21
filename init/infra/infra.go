@@ -23,7 +23,7 @@ func (r *Repository) Close() error {
 }
 
 func LoadRepository(cfg config.Main) *Repository {
-	dbConn, err := db.OpenPostgres(cfg)
+	dbConn, err := db.OpenSQL(cfg)
 	fmt.Println("err", err)
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)

@@ -1,1 +1,16 @@
 package dependency
+
+import (
+	"context"
+	"fmt"
+
+	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/init/config"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"google.golang.org/grpc"
+)
+
+func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ctx context.Context, cfg config.Main) {
+	port := fmt.Sprintf(":%d", cfg.GrpcServer.Port)
+	base.RegisterBaseHandlerFromEndpoint(ctx, mux, port, opts)
+}
