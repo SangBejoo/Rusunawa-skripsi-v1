@@ -6,4 +6,39 @@ http:
     # Existing base endpoints
     - selector: base.Base.HealthCheck
       get: /v1/health
+      
+    # Auth service endpoints - authentication only
+    - selector: base.Auth.Login
+      post: /v1/auth/login
+      body: "*"
+    
+    - selector: base.Auth.Register
+      post: /v1/auth/register
+      body: "*"
+    
+    - selector: base.Auth.ForgotPassword
+      post: /v1/auth/forgot-password
+      body: "*"
+    
+    - selector: base.Auth.ResetPassword
+      post: /v1/auth/reset-password
+      body: "*"
+      
+    - selector: base.Auth.VerifyToken
+      post: /v1/auth/verify-token
+      body: "*"
+      
+    # UserService endpoints - CRUD operations
+    - selector: base.UserService.GetUser
+      get: /v1/users/{user_id}
+    
+    - selector: base.UserService.GetUsers
+      get: /v1/users
+    
+    - selector: base.UserService.UpdateUser
+      put: /v1/users/{user_id}
+      body: "*"
+    
+    - selector: base.UserService.DeleteUser
+      delete: /v1/users/{user_id}
 

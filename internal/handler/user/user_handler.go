@@ -1,0 +1,91 @@
+package user
+
+import (
+	"context"
+
+	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"go.elastic.co/apm/v2"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// GetUser retrieves a user by ID
+func (h *userHandler) GetUser(ctx context.Context, req *base.GetUserRequest) (*base.GetUserResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetUser", "handler")
+	defer span.End()
+
+	user, err := h.userUsecase.GetUser(ctx, req.UserId)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "User not found: %v", err)
+	}
+
+	return &base.GetUserResponse{
+		User: user.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "User retrieved successfully",
+		},
+	}, nil
+}
+
+// GetUsers retrieves a list of users with pagination
+func (h *userHandler) GetUsers(ctx context.Context, req *base.GetUsersRequest) (*base.GetUsersResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetUsers", "handler")
+	defer span.End()
+
+	users, total, err := h.userUsecase.GetUsers(ctx, int(req.Page), int(req.Limit))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve users: %v", err)
+	}
+
+	usersList := entity.UserList(users)
+
+	return &base.GetUsersResponse{
+		Users:      usersList.ToProto(),
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Users retrieved successfully",
+		},
+	}, nil
+}
+
+// UpdateUser updates user information
+func (h *userHandler) UpdateUser(ctx context.Context, req *base.UpdateUserRequest) (*base.UpdateUserResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateUser", "handler")
+	defer span.End()
+
+	user, err := h.userUsecase.UpdateUser(ctx, req.UserId, req.Name, req.Email, req.Password)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to update user: %v", err)
+	}
+
+	return &base.UpdateUserResponse{
+		User: user.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "User updated successfully",
+		},
+	}, nil
+}
+
+// DeleteUser removes a user
+func (h *userHandler) DeleteUser(ctx context.Context, req *base.DeleteUserRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.DeleteUser", "handler")
+	defer span.End()
+
+	err := h.userUsecase.DeleteUser(ctx, req.UserId)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to delete user: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "User deleted successfully",
+	}, nil
+}

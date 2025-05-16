@@ -12,5 +12,13 @@ import (
 
 func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ctx context.Context, cfg config.Main) {
 	port := fmt.Sprintf(":%d", cfg.GrpcServer.Port)
+
+	// Register base service
 	base.RegisterBaseHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register auth service
+	base.RegisterAuthHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register user service
+	base.RegisterUserServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

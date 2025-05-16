@@ -34,8 +34,8 @@ func Load() *Main {
 	godotenv.Load()
 	return &Main{
 		Database: database{
-			DriverName: util.GetEnv("DB_DRIVER", "mysql"),
-			DSN:        util.GetEnv("DB_DSN", "root:password@tcp(localhost:3306)/testdb?parseTime=true"),
+			DriverName: util.GetEnv("DB_DRIVER", "postgres"),
+			DSN:        util.GetEnv("DB_DSN", "postgres://postgres:postgres@db:5432/postgres?sslmode=disable"),
 		},
 		Log: log{
 			Level:     util.GetEnv("LOG_LEVEL", -1),

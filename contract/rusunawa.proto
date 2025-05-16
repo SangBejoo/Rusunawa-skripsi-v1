@@ -6,11 +6,115 @@ package base;
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 
-
 service Base {
     rpc HealthCheck(google.protobuf.Empty) returns (MessageStatusResponse){};
 }
-message MessageStatusResponse{
+
+// Authentication Service - focused only on auth operations
+service Auth {
+    rpc Login(LoginRequest) returns (LoginResponse){};
+    rpc Register(RegisterRequest) returns (RegisterResponse){};
+    rpc ForgotPassword(ForgotPasswordRequest) returns (MessageStatusResponse){};
+    rpc ResetPassword(ResetPasswordRequest) returns (MessageStatusResponse){};
+    rpc VerifyToken(VerifyTokenRequest) returns (VerifyTokenResponse){};
+}
+
+// User management service - focused only on CRUD operations
+service UserService {
+    rpc GetUser(GetUserRequest) returns (GetUserResponse){};
+    rpc GetUsers(GetUsersRequest) returns (GetUsersResponse){};
+    rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse){};
+    rpc DeleteUser(DeleteUserRequest) returns (MessageStatusResponse){};
+}
+
+message MessageStatusResponse {
     string message = 1;
     string status = 2;
+}
+
+// User related messages
+message User {
+    string id = 1;
+    string email = 2;
+    string name = 3;
+    google.protobuf.Timestamp created_at = 4;
+    google.protobuf.Timestamp updated_at = 5;
+}
+
+message LoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message LoginResponse {
+    string token = 1;
+    User user = 2;
+    MessageStatusResponse status = 3;
+}
+
+message RegisterRequest {
+    string email = 1;
+    string password = 2;
+    string name = 3;
+}
+
+message RegisterResponse {
+    User user = 1;
+    MessageStatusResponse status = 2;
+}
+
+message ForgotPasswordRequest {
+    string email = 1;
+}
+
+message ResetPasswordRequest {
+    string token = 1;
+    string new_password = 2;
+}
+
+// CRUD operation messages
+message GetUserRequest {
+    string user_id = 1;
+}
+
+message GetUserResponse {
+    User user = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetUsersRequest {
+    int32 page = 1;
+    int32 limit = 2;
+}
+
+message GetUsersResponse {
+    repeated User users = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message UpdateUserRequest {
+    string user_id = 1;
+    string name = 2;
+    string email = 3;
+    string password = 4; // Optional, only if changing password
+}
+
+message UpdateUserResponse {
+    User user = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteUserRequest {
+    string user_id = 1;
+}
+
+message VerifyTokenRequest {
+    string token = 1;
+}
+
+message VerifyTokenResponse {
+    bool valid = 1;
+    User user = 2; // Only returned if token is valid
+    MessageStatusResponse status = 3;
 }

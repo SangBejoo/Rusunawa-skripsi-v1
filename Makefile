@@ -1,5 +1,5 @@
 # Default service name
-SERVICE_NAME := rusunawa
+SERVICE_NAME := rusnawa
 
 # Override SERVICE_NAME if set in environment
 ifneq ($(strip $(SERVICE_NAME)),)
@@ -9,6 +9,7 @@ endif
 start: 
 	docker compose up -d --no-deps --build app migrations
 
+.PHONY: proto
 proto:
 	cd contract && \
 	protoc \
@@ -16,11 +17,11 @@ proto:
 	--go-grpc_out=../gen/proto --go-grpc_opt=paths=source_relative \
 	--grpc-gateway_out=../gen/proto \
 	--grpc-gateway_opt=paths=source_relative \
-	--grpc-gateway_opt=grpc_api_configuration=gateway_rusunawa.yaml \
+	--grpc-gateway_opt=grpc_api_configuration=gateway_template.yaml \
 	--openapiv2_out=../gen/swagger \
 	--openapiv2_opt=allow_merge=true,merge_file_name=api \
-	--openapiv2_opt=grpc_api_configuration=gateway_rusunawa.yaml \
-	rusunawa.proto
+	--openapiv2_opt=grpc_api_configuration=gateway_template.yaml \
+	template.proto
 
 # Docker build target
 docker-build:
@@ -43,13 +44,20 @@ docker-build:
 docker-run:
 	docker run -d -p 6000:6000 -p 8080:8080 -p 6015:6015 $(SERVICE_NAME)
 
+# Database connection parameters
+DB_USER ?= postgres
+DB_PASSWORD ?= postgres
+DB_NAME ?= postgres
+DB_PORT ?= 5555
+
 migrate-up:
-	@if [ -z "$$DB_URL" ]; then \
-		echo "Error: DB_URL environment variable is not set."; \
-		echo "Usage: DB_URL=your_database_url make migrate-down"; \
-		exit 1; \
-	fi
-	dbmate --no-dump-schema -d migration/db/script -u $$DB_URL up
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_create_users_tables.sql
+
+seed:
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/seed/init_seed.sql
+
+.PHONY: migrate-up seed
 
 migrate-down:
 	@if [ -z "$$DB_URL" ]; then \
@@ -67,5 +75,4 @@ migration-new:
 	fi
 	dbmate --no-dump-schema -d migration/db/script new $(name)
 
-seed:
-	psql $(DB_URL) < migration/db/seed/init_seed.sql
+.PHONY: start proto docker-build docker-run migrate-up seed migrate-down migration-new
