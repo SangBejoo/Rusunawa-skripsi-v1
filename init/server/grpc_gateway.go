@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -25,5 +26,11 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 	// Register your services here
 	dependency.InitRestGatewayDependency(mux, opts, ctx, cfg)
 
-	return http.ListenAndServe(fmt.Sprintf(":%d", cfg.RestServer.Port), mux)
+	// Apply CORS middleware
+	corsHandler := CorsMiddleware(mux)
+
+	// Start the server with CORS enabled
+	address := fmt.Sprintf(":%d", cfg.RestServer.Port)
+	slog.Info(fmt.Sprintf("REST Gateway server listening at %s", address))
+	return http.ListenAndServe(address, corsHandler)
 }
