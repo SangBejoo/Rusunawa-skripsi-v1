@@ -23,7 +23,7 @@ const Navbar = () => {
   
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/admin/login');
   };
   
   const bg = useColorModeValue('white', 'gray.800');
@@ -35,12 +35,12 @@ const Navbar = () => {
         <HStack spacing={8} alignItems="center">
           <Text
             as={RouterLink}
-            to="/"
+            to="/admin"
             fontWeight="bold"
             fontSize="xl"
             color="brand.500"
           >
-            RUSUNAWA
+            RUSUNAWA ADMIN
           </Text>
         </HStack>
         

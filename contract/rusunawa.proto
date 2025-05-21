@@ -44,6 +44,21 @@ service TenantService {
     rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
 }
 
+// Document management service for tenants
+service TenantDocumentService {
+    // Upload approval document
+    rpc UploadApprovalDocument(UploadDocumentRequest) returns (UploadDocumentResponse){};
+    
+    // Get tenant's uploaded documents
+    rpc GetTenantDocuments(GetTenantDocumentsRequest) returns (GetTenantDocumentsResponse){};
+    
+    // Sign policy agreement
+    rpc SignPolicyAgreement(SignPolicyRequest) returns (SignPolicyResponse){};
+    
+    // Verify document status
+    rpc VerifyDocumentStatus(VerifyDocumentRequest) returns (VerifyDocumentResponse){};
+}
+
 message MessageStatusResponse {
     string message = 1;
     string status = 2;
@@ -227,4 +242,79 @@ message UpdateTenantResponse {
 
 message DeleteTenantRequest {
     string tenant_id = 1;
+}
+
+// Document related messages
+message Document {
+    string id = 1;
+    string tenant_id = 2;
+    string file_name = 3;
+    string file_type = 4;
+    string document_type = 5; // e.g., "approval", "policy"
+    string status = 6; // e.g., "pending", "approved", "rejected"
+    bytes content = 7; // For small documents, otherwise use a URL
+    string document_url = 8; // URL to access the document if stored externally
+    string notes = 9; // Admin notes or feedback
+    google.protobuf.Timestamp created_at = 10;
+    google.protobuf.Timestamp updated_at = 11;
+}
+
+message PolicyAgreement {
+    string id = 1;
+    string tenant_id = 2;
+    string policy_id = 3;
+    string policy_name = 4;
+    string policy_version = 5;
+    bool signed = 6;
+    google.protobuf.Timestamp signed_at = 7;
+    google.protobuf.Timestamp expires_at = 8; // Optional expiration date
+}
+
+message UploadDocumentRequest {
+    string tenant_id = 1;
+    string document_type = 2; // e.g., "approval", "identity", etc.
+    string file_name = 3;
+    string file_type = 4; // MIME type
+    bytes content = 5;
+    string description = 6; // Optional description
+}
+
+message UploadDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetTenantDocumentsRequest {
+    string tenant_id = 1;
+    string document_type = 2; // Optional filter by document type
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message GetTenantDocumentsResponse {
+    repeated Document documents = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message SignPolicyRequest {
+    string tenant_id = 1;
+    string policy_id = 2;
+    string policy_version = 3;
+    bool agreed = 4;
+    google.protobuf.Timestamp signed_at = 5;
+}
+
+message SignPolicyResponse {
+    PolicyAgreement agreement = 1;
+    MessageStatusResponse status = 2;
+}
+
+message VerifyDocumentRequest {
+    string document_id = 1;
+}
+
+message VerifyDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
 }

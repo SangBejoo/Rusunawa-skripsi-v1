@@ -76,4 +76,19 @@ http:
     
     - selector: base.TenantService.DeleteTenant
       delete: /v1/tenants/{tenant_id}
+    
+    # TenantDocumentService endpoints - Document operations for tenants
+    - selector: base.TenantDocumentService.UploadApprovalDocument
+      post: /v1/tenants/{tenant_id}/documents
+      body: "*"
+    
+    - selector: base.TenantDocumentService.GetTenantDocuments
+      get: /v1/tenants/{tenant_id}/documents
+    
+    - selector: base.TenantDocumentService.SignPolicyAgreement
+      post: /v1/tenants/{tenant_id}/policies/sign
+      body: "*"
+    
+    - selector: base.TenantDocumentService.VerifyDocumentStatus
+      get: /v1/documents/{document_id}/verify
 

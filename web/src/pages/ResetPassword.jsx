@@ -24,6 +24,10 @@ import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import authService from '../services/authService';
 
 const ResetPassword = () => {
+  const boxBg = useColorModeValue('white', 'gray.700');
+  const errorBoxBg = useColorModeValue('white', 'gray.700');
+  const formBoxBg = useColorModeValue('white', 'gray.700');
+  
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -127,7 +131,7 @@ const ResetPassword = () => {
     return (
       <Container maxW="md" py={12}>
         <Box
-          bg={useColorModeValue('white', 'gray.700')}
+          bg={boxBg}
           borderRadius="lg"
           p={8}
           boxShadow={'lg'}
@@ -144,7 +148,7 @@ const ResetPassword = () => {
     return (
       <Container maxW="md" py={12}>
         <Box
-          bg={useColorModeValue('white', 'gray.700')}
+          bg={errorBoxBg}
           borderRadius="lg"
           p={8}
           boxShadow={'lg'}
@@ -168,7 +172,7 @@ const ResetPassword = () => {
   return (
     <Container maxW="md" py={12}>
       <Box
-        bg={useColorModeValue('white', 'gray.700')}
+        bg={formBoxBg}
         borderRadius="lg"
         p={8}
         boxShadow={'lg'}

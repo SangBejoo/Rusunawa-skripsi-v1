@@ -56,9 +56,9 @@ const Sidebar = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   
   const menuItems = [
-    { name: 'Dashboard', icon: FiHome, path: '/dashboard' },
-    { name: 'User Management', icon: FiUsers, path: '/users' },
-    { name: 'Settings', icon: FiSettings, path: '/settings' }
+    { name: 'Dashboard', icon: FiHome, path: '/admin/dashboard' },
+    { name: 'User Management', icon: FiUsers, path: '/admin/users' },
+    { name: 'Settings', icon: FiSettings, path: '/admin/settings' }
   ];
   
   return (

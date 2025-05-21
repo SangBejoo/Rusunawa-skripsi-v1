@@ -1076,3 +1076,231 @@ var TenantService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "rusunawa.proto",
 }
+
+const (
+	TenantDocumentService_UploadApprovalDocument_FullMethodName = "/base.TenantDocumentService/UploadApprovalDocument"
+	TenantDocumentService_GetTenantDocuments_FullMethodName     = "/base.TenantDocumentService/GetTenantDocuments"
+	TenantDocumentService_SignPolicyAgreement_FullMethodName    = "/base.TenantDocumentService/SignPolicyAgreement"
+	TenantDocumentService_VerifyDocumentStatus_FullMethodName   = "/base.TenantDocumentService/VerifyDocumentStatus"
+)
+
+// TenantDocumentServiceClient is the client API for TenantDocumentService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Document management service for tenants
+type TenantDocumentServiceClient interface {
+	// Upload approval document
+	UploadApprovalDocument(ctx context.Context, in *UploadDocumentRequest, opts ...grpc.CallOption) (*UploadDocumentResponse, error)
+	// Get tenant's uploaded documents
+	GetTenantDocuments(ctx context.Context, in *GetTenantDocumentsRequest, opts ...grpc.CallOption) (*GetTenantDocumentsResponse, error)
+	// Sign policy agreement
+	SignPolicyAgreement(ctx context.Context, in *SignPolicyRequest, opts ...grpc.CallOption) (*SignPolicyResponse, error)
+	// Verify document status
+	VerifyDocumentStatus(ctx context.Context, in *VerifyDocumentRequest, opts ...grpc.CallOption) (*VerifyDocumentResponse, error)
+}
+
+type tenantDocumentServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewTenantDocumentServiceClient(cc grpc.ClientConnInterface) TenantDocumentServiceClient {
+	return &tenantDocumentServiceClient{cc}
+}
+
+func (c *tenantDocumentServiceClient) UploadApprovalDocument(ctx context.Context, in *UploadDocumentRequest, opts ...grpc.CallOption) (*UploadDocumentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadDocumentResponse)
+	err := c.cc.Invoke(ctx, TenantDocumentService_UploadApprovalDocument_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantDocumentServiceClient) GetTenantDocuments(ctx context.Context, in *GetTenantDocumentsRequest, opts ...grpc.CallOption) (*GetTenantDocumentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantDocumentsResponse)
+	err := c.cc.Invoke(ctx, TenantDocumentService_GetTenantDocuments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantDocumentServiceClient) SignPolicyAgreement(ctx context.Context, in *SignPolicyRequest, opts ...grpc.CallOption) (*SignPolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignPolicyResponse)
+	err := c.cc.Invoke(ctx, TenantDocumentService_SignPolicyAgreement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantDocumentServiceClient) VerifyDocumentStatus(ctx context.Context, in *VerifyDocumentRequest, opts ...grpc.CallOption) (*VerifyDocumentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifyDocumentResponse)
+	err := c.cc.Invoke(ctx, TenantDocumentService_VerifyDocumentStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TenantDocumentServiceServer is the server API for TenantDocumentService service.
+// All implementations must embed UnimplementedTenantDocumentServiceServer
+// for forward compatibility.
+//
+// Document management service for tenants
+type TenantDocumentServiceServer interface {
+	// Upload approval document
+	UploadApprovalDocument(context.Context, *UploadDocumentRequest) (*UploadDocumentResponse, error)
+	// Get tenant's uploaded documents
+	GetTenantDocuments(context.Context, *GetTenantDocumentsRequest) (*GetTenantDocumentsResponse, error)
+	// Sign policy agreement
+	SignPolicyAgreement(context.Context, *SignPolicyRequest) (*SignPolicyResponse, error)
+	// Verify document status
+	VerifyDocumentStatus(context.Context, *VerifyDocumentRequest) (*VerifyDocumentResponse, error)
+	mustEmbedUnimplementedTenantDocumentServiceServer()
+}
+
+// UnimplementedTenantDocumentServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedTenantDocumentServiceServer struct{}
+
+func (UnimplementedTenantDocumentServiceServer) UploadApprovalDocument(context.Context, *UploadDocumentRequest) (*UploadDocumentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UploadApprovalDocument not implemented")
+}
+func (UnimplementedTenantDocumentServiceServer) GetTenantDocuments(context.Context, *GetTenantDocumentsRequest) (*GetTenantDocumentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantDocuments not implemented")
+}
+func (UnimplementedTenantDocumentServiceServer) SignPolicyAgreement(context.Context, *SignPolicyRequest) (*SignPolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignPolicyAgreement not implemented")
+}
+func (UnimplementedTenantDocumentServiceServer) VerifyDocumentStatus(context.Context, *VerifyDocumentRequest) (*VerifyDocumentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyDocumentStatus not implemented")
+}
+func (UnimplementedTenantDocumentServiceServer) mustEmbedUnimplementedTenantDocumentServiceServer() {}
+func (UnimplementedTenantDocumentServiceServer) testEmbeddedByValue()                               {}
+
+// UnsafeTenantDocumentServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to TenantDocumentServiceServer will
+// result in compilation errors.
+type UnsafeTenantDocumentServiceServer interface {
+	mustEmbedUnimplementedTenantDocumentServiceServer()
+}
+
+func RegisterTenantDocumentServiceServer(s grpc.ServiceRegistrar, srv TenantDocumentServiceServer) {
+	// If the following call pancis, it indicates UnimplementedTenantDocumentServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&TenantDocumentService_ServiceDesc, srv)
+}
+
+func _TenantDocumentService_UploadApprovalDocument_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadDocumentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantDocumentServiceServer).UploadApprovalDocument(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantDocumentService_UploadApprovalDocument_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantDocumentServiceServer).UploadApprovalDocument(ctx, req.(*UploadDocumentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantDocumentService_GetTenantDocuments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantDocumentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantDocumentServiceServer).GetTenantDocuments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantDocumentService_GetTenantDocuments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantDocumentServiceServer).GetTenantDocuments(ctx, req.(*GetTenantDocumentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantDocumentService_SignPolicyAgreement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantDocumentServiceServer).SignPolicyAgreement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantDocumentService_SignPolicyAgreement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantDocumentServiceServer).SignPolicyAgreement(ctx, req.(*SignPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantDocumentService_VerifyDocumentStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyDocumentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantDocumentServiceServer).VerifyDocumentStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantDocumentService_VerifyDocumentStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantDocumentServiceServer).VerifyDocumentStatus(ctx, req.(*VerifyDocumentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// TenantDocumentService_ServiceDesc is the grpc.ServiceDesc for TenantDocumentService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var TenantDocumentService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.TenantDocumentService",
+	HandlerType: (*TenantDocumentServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "UploadApprovalDocument",
+			Handler:    _TenantDocumentService_UploadApprovalDocument_Handler,
+		},
+		{
+			MethodName: "GetTenantDocuments",
+			Handler:    _TenantDocumentService_GetTenantDocuments_Handler,
+		},
+		{
+			MethodName: "SignPolicyAgreement",
+			Handler:    _TenantDocumentService_SignPolicyAgreement_Handler,
+		},
+		{
+			MethodName: "VerifyDocumentStatus",
+			Handler:    _TenantDocumentService_VerifyDocumentStatus_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}

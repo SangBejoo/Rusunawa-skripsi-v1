@@ -70,7 +70,7 @@ const Login = () => {
           isClosable: true,
         });
         
-        navigate('/dashboard');
+        navigate('/admin/dashboard');
       } else {
         throw new Error('Invalid response from server');
       }
@@ -100,7 +100,7 @@ const Login = () => {
         boxShadow={'lg'}
       >
         <Box textAlign="center" mb={8}>
-          <Heading size="lg" mb={2}>Login to Rusunawa</Heading>
+          <Heading size="lg" mb={2}>Login to Rusunawa Admin</Heading>
           <Text color="gray.500">Enter your credentials to access your account</Text>
         </Box>
         
@@ -167,7 +167,7 @@ const Login = () => {
         
         <Text mt={6} textAlign="center">
           Don't have an account?{' '}
-          <Link as={RouterLink} to="/register" color="brand.500">
+          <Link as={RouterLink} to="/admin/register" color="brand.500">
             Register
           </Link>
         </Text>

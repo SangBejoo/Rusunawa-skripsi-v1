@@ -19,6 +19,9 @@
     },
     {
       "name": "TenantService"
+    },
+    {
+      "name": "TenantDocumentService"
     }
   ],
   "consumes": [
@@ -185,6 +188,37 @@
         ],
         "tags": [
           "Auth"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/verify": {
+      "get": {
+        "summary": "Verify document status",
+        "operationId": "TenantDocumentService_VerifyDocumentStatus",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseVerifyDocumentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
         ]
       }
     },
@@ -502,6 +536,134 @@
         ]
       }
     },
+    "/v1/tenants/{tenantId}/documents": {
+      "get": {
+        "summary": "Get tenant's uploaded documents",
+        "operationId": "TenantDocumentService_GetTenantDocuments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetTenantDocumentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "documentType",
+            "description": "Optional filter by document type",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      },
+      "post": {
+        "summary": "Upload approval document",
+        "operationId": "TenantDocumentService_UploadApprovalDocument",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUploadDocumentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/TenantDocumentServiceUploadApprovalDocumentBody"
+            }
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/tenants/{tenantId}/policies/sign": {
+      "post": {
+        "summary": "Sign policy agreement",
+        "operationId": "TenantDocumentService_SignPolicyAgreement",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseSignPolicyResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/TenantDocumentServiceSignPolicyAgreementBody"
+            }
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
     "/v1/users": {
       "get": {
         "operationId": "UserService_GetUsers",
@@ -636,6 +798,48 @@
     }
   },
   "definitions": {
+    "TenantDocumentServiceSignPolicyAgreementBody": {
+      "type": "object",
+      "properties": {
+        "policyId": {
+          "type": "string"
+        },
+        "policyVersion": {
+          "type": "string"
+        },
+        "agreed": {
+          "type": "boolean"
+        },
+        "signedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "TenantDocumentServiceUploadApprovalDocumentBody": {
+      "type": "object",
+      "properties": {
+        "documentType": {
+          "type": "string",
+          "description": "e.g., \"approval\", \"identity\", etc."
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string",
+          "title": "MIME type"
+        },
+        "content": {
+          "type": "string",
+          "format": "byte"
+        },
+        "description": {
+          "type": "string",
+          "title": "Optional description"
+        }
+      }
+    },
     "TenantServiceUpdateTenantBody": {
       "type": "object",
       "properties": {
@@ -672,11 +876,77 @@
         }
       }
     },
+    "baseDocument": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tenantId": {
+          "type": "string"
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "documentType": {
+          "type": "string",
+          "title": "e.g., \"approval\", \"policy\""
+        },
+        "status": {
+          "type": "string",
+          "title": "e.g., \"pending\", \"approved\", \"rejected\""
+        },
+        "content": {
+          "type": "string",
+          "format": "byte",
+          "title": "For small documents, otherwise use a URL"
+        },
+        "documentUrl": {
+          "type": "string",
+          "title": "URL to access the document if stored externally"
+        },
+        "notes": {
+          "type": "string",
+          "title": "Admin notes or feedback"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "title": "Document related messages"
+    },
     "baseForgotPasswordRequest": {
       "type": "object",
       "properties": {
         "email": {
           "type": "string"
+        }
+      }
+    },
+    "baseGetTenantDocumentsResponse": {
+      "type": "object",
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseDocument"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -776,6 +1046,38 @@
         }
       }
     },
+    "basePolicyAgreement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tenantId": {
+          "type": "string"
+        },
+        "policyId": {
+          "type": "string"
+        },
+        "policyName": {
+          "type": "string"
+        },
+        "policyVersion": {
+          "type": "string"
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "signedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Optional expiration date"
+        }
+      }
+    },
     "baseRegisterRequest": {
       "type": "object",
       "properties": {
@@ -809,6 +1111,17 @@
         },
         "newPassword": {
           "type": "string"
+        }
+      }
+    },
+    "baseSignPolicyResponse": {
+      "type": "object",
+      "properties": {
+        "agreement": {
+          "$ref": "#/definitions/basePolicyAgreement"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -962,6 +1275,17 @@
         }
       }
     },
+    "baseUploadDocumentResponse": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "$ref": "#/definitions/baseDocument"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseUser": {
       "type": "object",
       "properties": {
@@ -984,6 +1308,17 @@
         }
       },
       "title": "User related messages"
+    },
+    "baseVerifyDocumentResponse": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "$ref": "#/definitions/baseDocument"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
     },
     "baseVerifyTokenRequest": {
       "type": "object",
