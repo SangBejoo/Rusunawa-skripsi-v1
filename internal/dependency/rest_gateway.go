@@ -21,4 +21,10 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register user service
 	base.RegisterUserServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register tenant auth service
+	base.RegisterTenantAuthHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register tenant service
+	base.RegisterTenantServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

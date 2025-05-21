@@ -17,11 +17,11 @@ proto:
 	--go-grpc_out=../gen/proto --go-grpc_opt=paths=source_relative \
 	--grpc-gateway_out=../gen/proto \
 	--grpc-gateway_opt=paths=source_relative \
-	--grpc-gateway_opt=grpc_api_configuration=gateway_template.yaml \
+	--grpc-gateway_opt=grpc_api_configuration=gateway_rusunawa.yaml \
 	--openapiv2_out=../gen/swagger \
 	--openapiv2_opt=allow_merge=true,merge_file_name=api \
-	--openapiv2_opt=grpc_api_configuration=gateway_template.yaml \
-	template.proto
+	--openapiv2_opt=grpc_api_configuration=gateway_rusunawa.yaml \
+	rusunawa.proto
 
 # Docker build target
 docker-build:
@@ -53,6 +53,7 @@ DB_PORT ?= 5555
 migrate-up:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_create_users_tables.sql
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000002_create_tenants_tables.sql
 
 seed:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/seed/init_seed.sql

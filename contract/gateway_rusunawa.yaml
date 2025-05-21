@@ -42,3 +42,38 @@ http:
     - selector: base.UserService.DeleteUser
       delete: /v1/users/{user_id}
 
+    # TenantAuth service endpoints - authentication for tenants
+    - selector: base.TenantAuth.TenantLogin
+      post: /v1/tenant/auth/login
+      body: "*"
+    
+    - selector: base.TenantAuth.TenantRegister
+      post: /v1/tenant/auth/register
+      body: "*"
+    
+    - selector: base.TenantAuth.TenantForgotPassword
+      post: /v1/tenant/auth/forgot-password
+      body: "*"
+    
+    - selector: base.TenantAuth.TenantResetPassword
+      post: /v1/tenant/auth/reset-password
+      body: "*"
+      
+    - selector: base.TenantAuth.TenantVerifyToken
+      post: /v1/tenant/auth/verify-token
+      body: "*"
+      
+    # TenantService endpoints - CRUD operations for tenants
+    - selector: base.TenantService.GetTenant
+      get: /v1/tenants/{tenant_id}
+    
+    - selector: base.TenantService.GetTenants
+      get: /v1/tenants
+    
+    - selector: base.TenantService.UpdateTenant
+      put: /v1/tenants/{tenant_id}
+      body: "*"
+    
+    - selector: base.TenantService.DeleteTenant
+      delete: /v1/tenants/{tenant_id}
+

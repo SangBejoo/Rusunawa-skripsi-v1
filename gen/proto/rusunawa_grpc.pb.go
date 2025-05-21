@@ -598,3 +598,481 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "rusunawa.proto",
 }
+
+const (
+	TenantAuth_TenantLogin_FullMethodName          = "/base.TenantAuth/TenantLogin"
+	TenantAuth_TenantRegister_FullMethodName       = "/base.TenantAuth/TenantRegister"
+	TenantAuth_TenantForgotPassword_FullMethodName = "/base.TenantAuth/TenantForgotPassword"
+	TenantAuth_TenantResetPassword_FullMethodName  = "/base.TenantAuth/TenantResetPassword"
+	TenantAuth_TenantVerifyToken_FullMethodName    = "/base.TenantAuth/TenantVerifyToken"
+)
+
+// TenantAuthClient is the client API for TenantAuth service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Tenant Authentication Service
+type TenantAuthClient interface {
+	TenantLogin(ctx context.Context, in *TenantLoginRequest, opts ...grpc.CallOption) (*TenantLoginResponse, error)
+	TenantRegister(ctx context.Context, in *TenantRegisterRequest, opts ...grpc.CallOption) (*TenantRegisterResponse, error)
+	TenantForgotPassword(ctx context.Context, in *TenantForgotPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	TenantResetPassword(ctx context.Context, in *TenantResetPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	TenantVerifyToken(ctx context.Context, in *TenantVerifyTokenRequest, opts ...grpc.CallOption) (*TenantVerifyTokenResponse, error)
+}
+
+type tenantAuthClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewTenantAuthClient(cc grpc.ClientConnInterface) TenantAuthClient {
+	return &tenantAuthClient{cc}
+}
+
+func (c *tenantAuthClient) TenantLogin(ctx context.Context, in *TenantLoginRequest, opts ...grpc.CallOption) (*TenantLoginResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TenantLoginResponse)
+	err := c.cc.Invoke(ctx, TenantAuth_TenantLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantAuthClient) TenantRegister(ctx context.Context, in *TenantRegisterRequest, opts ...grpc.CallOption) (*TenantRegisterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TenantRegisterResponse)
+	err := c.cc.Invoke(ctx, TenantAuth_TenantRegister_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantAuthClient) TenantForgotPassword(ctx context.Context, in *TenantForgotPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, TenantAuth_TenantForgotPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantAuthClient) TenantResetPassword(ctx context.Context, in *TenantResetPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, TenantAuth_TenantResetPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantAuthClient) TenantVerifyToken(ctx context.Context, in *TenantVerifyTokenRequest, opts ...grpc.CallOption) (*TenantVerifyTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TenantVerifyTokenResponse)
+	err := c.cc.Invoke(ctx, TenantAuth_TenantVerifyToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TenantAuthServer is the server API for TenantAuth service.
+// All implementations must embed UnimplementedTenantAuthServer
+// for forward compatibility.
+//
+// Tenant Authentication Service
+type TenantAuthServer interface {
+	TenantLogin(context.Context, *TenantLoginRequest) (*TenantLoginResponse, error)
+	TenantRegister(context.Context, *TenantRegisterRequest) (*TenantRegisterResponse, error)
+	TenantForgotPassword(context.Context, *TenantForgotPasswordRequest) (*MessageStatusResponse, error)
+	TenantResetPassword(context.Context, *TenantResetPasswordRequest) (*MessageStatusResponse, error)
+	TenantVerifyToken(context.Context, *TenantVerifyTokenRequest) (*TenantVerifyTokenResponse, error)
+	mustEmbedUnimplementedTenantAuthServer()
+}
+
+// UnimplementedTenantAuthServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedTenantAuthServer struct{}
+
+func (UnimplementedTenantAuthServer) TenantLogin(context.Context, *TenantLoginRequest) (*TenantLoginResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TenantLogin not implemented")
+}
+func (UnimplementedTenantAuthServer) TenantRegister(context.Context, *TenantRegisterRequest) (*TenantRegisterResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TenantRegister not implemented")
+}
+func (UnimplementedTenantAuthServer) TenantForgotPassword(context.Context, *TenantForgotPasswordRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TenantForgotPassword not implemented")
+}
+func (UnimplementedTenantAuthServer) TenantResetPassword(context.Context, *TenantResetPasswordRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TenantResetPassword not implemented")
+}
+func (UnimplementedTenantAuthServer) TenantVerifyToken(context.Context, *TenantVerifyTokenRequest) (*TenantVerifyTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TenantVerifyToken not implemented")
+}
+func (UnimplementedTenantAuthServer) mustEmbedUnimplementedTenantAuthServer() {}
+func (UnimplementedTenantAuthServer) testEmbeddedByValue()                    {}
+
+// UnsafeTenantAuthServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to TenantAuthServer will
+// result in compilation errors.
+type UnsafeTenantAuthServer interface {
+	mustEmbedUnimplementedTenantAuthServer()
+}
+
+func RegisterTenantAuthServer(s grpc.ServiceRegistrar, srv TenantAuthServer) {
+	// If the following call pancis, it indicates UnimplementedTenantAuthServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&TenantAuth_ServiceDesc, srv)
+}
+
+func _TenantAuth_TenantLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantAuthServer).TenantLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantAuth_TenantLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantAuthServer).TenantLogin(ctx, req.(*TenantLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantAuth_TenantRegister_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRegisterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantAuthServer).TenantRegister(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantAuth_TenantRegister_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantAuthServer).TenantRegister(ctx, req.(*TenantRegisterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantAuth_TenantForgotPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantForgotPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantAuthServer).TenantForgotPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantAuth_TenantForgotPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantAuthServer).TenantForgotPassword(ctx, req.(*TenantForgotPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantAuth_TenantResetPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantResetPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantAuthServer).TenantResetPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantAuth_TenantResetPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantAuthServer).TenantResetPassword(ctx, req.(*TenantResetPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantAuth_TenantVerifyToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantVerifyTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantAuthServer).TenantVerifyToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantAuth_TenantVerifyToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantAuthServer).TenantVerifyToken(ctx, req.(*TenantVerifyTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// TenantAuth_ServiceDesc is the grpc.ServiceDesc for TenantAuth service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var TenantAuth_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.TenantAuth",
+	HandlerType: (*TenantAuthServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "TenantLogin",
+			Handler:    _TenantAuth_TenantLogin_Handler,
+		},
+		{
+			MethodName: "TenantRegister",
+			Handler:    _TenantAuth_TenantRegister_Handler,
+		},
+		{
+			MethodName: "TenantForgotPassword",
+			Handler:    _TenantAuth_TenantForgotPassword_Handler,
+		},
+		{
+			MethodName: "TenantResetPassword",
+			Handler:    _TenantAuth_TenantResetPassword_Handler,
+		},
+		{
+			MethodName: "TenantVerifyToken",
+			Handler:    _TenantAuth_TenantVerifyToken_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
+
+const (
+	TenantService_GetTenant_FullMethodName    = "/base.TenantService/GetTenant"
+	TenantService_GetTenants_FullMethodName   = "/base.TenantService/GetTenants"
+	TenantService_UpdateTenant_FullMethodName = "/base.TenantService/UpdateTenant"
+	TenantService_DeleteTenant_FullMethodName = "/base.TenantService/DeleteTenant"
+)
+
+// TenantServiceClient is the client API for TenantService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Tenant management service
+type TenantServiceClient interface {
+	GetTenant(ctx context.Context, in *GetTenantRequest, opts ...grpc.CallOption) (*GetTenantResponse, error)
+	GetTenants(ctx context.Context, in *GetTenantsRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error)
+	UpdateTenant(ctx context.Context, in *UpdateTenantRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
+	DeleteTenant(ctx context.Context, in *DeleteTenantRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+}
+
+type tenantServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewTenantServiceClient(cc grpc.ClientConnInterface) TenantServiceClient {
+	return &tenantServiceClient{cc}
+}
+
+func (c *tenantServiceClient) GetTenant(ctx context.Context, in *GetTenantRequest, opts ...grpc.CallOption) (*GetTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetTenant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) GetTenants(ctx context.Context, in *GetTenantsRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantsResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetTenants_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) UpdateTenant(ctx context.Context, in *UpdateTenantRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateTenantResponse)
+	err := c.cc.Invoke(ctx, TenantService_UpdateTenant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) DeleteTenant(ctx context.Context, in *DeleteTenantRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, TenantService_DeleteTenant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TenantServiceServer is the server API for TenantService service.
+// All implementations must embed UnimplementedTenantServiceServer
+// for forward compatibility.
+//
+// Tenant management service
+type TenantServiceServer interface {
+	GetTenant(context.Context, *GetTenantRequest) (*GetTenantResponse, error)
+	GetTenants(context.Context, *GetTenantsRequest) (*GetTenantsResponse, error)
+	UpdateTenant(context.Context, *UpdateTenantRequest) (*UpdateTenantResponse, error)
+	DeleteTenant(context.Context, *DeleteTenantRequest) (*MessageStatusResponse, error)
+	mustEmbedUnimplementedTenantServiceServer()
+}
+
+// UnimplementedTenantServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedTenantServiceServer struct{}
+
+func (UnimplementedTenantServiceServer) GetTenant(context.Context, *GetTenantRequest) (*GetTenantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenant not implemented")
+}
+func (UnimplementedTenantServiceServer) GetTenants(context.Context, *GetTenantsRequest) (*GetTenantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenants not implemented")
+}
+func (UnimplementedTenantServiceServer) UpdateTenant(context.Context, *UpdateTenantRequest) (*UpdateTenantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateTenant not implemented")
+}
+func (UnimplementedTenantServiceServer) DeleteTenant(context.Context, *DeleteTenantRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteTenant not implemented")
+}
+func (UnimplementedTenantServiceServer) mustEmbedUnimplementedTenantServiceServer() {}
+func (UnimplementedTenantServiceServer) testEmbeddedByValue()                       {}
+
+// UnsafeTenantServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to TenantServiceServer will
+// result in compilation errors.
+type UnsafeTenantServiceServer interface {
+	mustEmbedUnimplementedTenantServiceServer()
+}
+
+func RegisterTenantServiceServer(s grpc.ServiceRegistrar, srv TenantServiceServer) {
+	// If the following call pancis, it indicates UnimplementedTenantServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&TenantService_ServiceDesc, srv)
+}
+
+func _TenantService_GetTenant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetTenant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetTenant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetTenant(ctx, req.(*GetTenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_GetTenants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetTenants(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetTenants_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetTenants(ctx, req.(*GetTenantsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_UpdateTenant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateTenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).UpdateTenant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_UpdateTenant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).UpdateTenant(ctx, req.(*UpdateTenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_DeleteTenant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteTenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).DeleteTenant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_DeleteTenant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).DeleteTenant(ctx, req.(*DeleteTenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// TenantService_ServiceDesc is the grpc.ServiceDesc for TenantService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var TenantService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.TenantService",
+	HandlerType: (*TenantServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetTenant",
+			Handler:    _TenantService_GetTenant_Handler,
+		},
+		{
+			MethodName: "GetTenants",
+			Handler:    _TenantService_GetTenants_Handler,
+		},
+		{
+			MethodName: "UpdateTenant",
+			Handler:    _TenantService_UpdateTenant_Handler,
+		},
+		{
+			MethodName: "DeleteTenant",
+			Handler:    _TenantService_DeleteTenant_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}

@@ -27,6 +27,23 @@ service UserService {
     rpc DeleteUser(DeleteUserRequest) returns (MessageStatusResponse){};
 }
 
+// Tenant Authentication Service
+service TenantAuth {
+    rpc TenantLogin(TenantLoginRequest) returns (TenantLoginResponse){};
+    rpc TenantRegister(TenantRegisterRequest) returns (TenantRegisterResponse){};
+    rpc TenantForgotPassword(TenantForgotPasswordRequest) returns (MessageStatusResponse){};
+    rpc TenantResetPassword(TenantResetPasswordRequest) returns (MessageStatusResponse){};
+    rpc TenantVerifyToken(TenantVerifyTokenRequest) returns (TenantVerifyTokenResponse){};
+}
+
+// Tenant management service
+service TenantService {
+    rpc GetTenant(GetTenantRequest) returns (GetTenantResponse){};
+    rpc GetTenants(GetTenantsRequest) returns (GetTenantsResponse){};
+    rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse){};
+    rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
+}
+
 message MessageStatusResponse {
     string message = 1;
     string status = 2;
@@ -39,6 +56,17 @@ message User {
     string name = 3;
     google.protobuf.Timestamp created_at = 4;
     google.protobuf.Timestamp updated_at = 5;
+}
+
+// Tenant related messages
+message Tenant {
+    string id = 1;
+    string email = 2;
+    string name = 3;
+    string phone = 4;
+    string address = 5;
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp updated_at = 7;
 }
 
 message LoginRequest {
@@ -68,6 +96,40 @@ message ForgotPasswordRequest {
 }
 
 message ResetPasswordRequest {
+    string token = 1;
+    string new_password = 2;
+}
+
+// Tenant messages
+message TenantLoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message TenantLoginResponse {
+    string token = 1;
+    Tenant tenant = 2;
+    MessageStatusResponse status = 3;
+}
+
+message TenantRegisterRequest {
+    string email = 1;
+    string password = 2;
+    string name = 3;
+    string phone = 4;
+    string address = 5;
+}
+
+message TenantRegisterResponse {
+    Tenant tenant = 1;
+    MessageStatusResponse status = 2;
+}
+
+message TenantForgotPasswordRequest {
+    string email = 1;
+}
+
+message TenantResetPasswordRequest {
     string token = 1;
     string new_password = 2;
 }
@@ -117,4 +179,52 @@ message VerifyTokenResponse {
     bool valid = 1;
     User user = 2; // Only returned if token is valid
     MessageStatusResponse status = 3;
+}
+
+message TenantVerifyTokenRequest {
+    string token = 1;
+}
+
+message TenantVerifyTokenResponse {
+    bool valid = 1;
+    Tenant tenant = 2; // Only returned if token is valid
+    MessageStatusResponse status = 3;
+}
+
+message GetTenantRequest {
+    string tenant_id = 1;
+}
+
+message GetTenantResponse {
+    Tenant tenant = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetTenantsRequest {
+    int32 page = 1;
+    int32 limit = 2;
+}
+
+message GetTenantsResponse {
+    repeated Tenant tenants = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message UpdateTenantRequest {
+    string tenant_id = 1;
+    string name = 2;
+    string email = 3;
+    string password = 4; // Optional, only if changing password
+    string phone = 5;
+    string address = 6;
+}
+
+message UpdateTenantResponse {
+    Tenant tenant = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteTenantRequest {
+    string tenant_id = 1;
 }
