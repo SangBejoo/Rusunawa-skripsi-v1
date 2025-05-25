@@ -896,10 +896,11 @@ var TenantAuth_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	TenantService_GetTenant_FullMethodName    = "/base.TenantService/GetTenant"
-	TenantService_GetTenants_FullMethodName   = "/base.TenantService/GetTenants"
-	TenantService_UpdateTenant_FullMethodName = "/base.TenantService/UpdateTenant"
-	TenantService_DeleteTenant_FullMethodName = "/base.TenantService/DeleteTenant"
+	TenantService_GetTenant_FullMethodName       = "/base.TenantService/GetTenant"
+	TenantService_GetTenants_FullMethodName      = "/base.TenantService/GetTenants"
+	TenantService_UpdateTenant_FullMethodName    = "/base.TenantService/UpdateTenant"
+	TenantService_DeleteTenant_FullMethodName    = "/base.TenantService/DeleteTenant"
+	TenantService_UpdateTenantNIM_FullMethodName = "/base.TenantService/UpdateTenantNIM"
 )
 
 // TenantServiceClient is the client API for TenantService service.
@@ -912,6 +913,7 @@ type TenantServiceClient interface {
 	GetTenants(ctx context.Context, in *GetTenantsRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error)
 	UpdateTenant(ctx context.Context, in *UpdateTenantRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
 	DeleteTenant(ctx context.Context, in *DeleteTenantRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	UpdateTenantNIM(ctx context.Context, in *UpdateTenantNIMRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
 }
 
 type tenantServiceClient struct {
@@ -962,6 +964,16 @@ func (c *tenantServiceClient) DeleteTenant(ctx context.Context, in *DeleteTenant
 	return out, nil
 }
 
+func (c *tenantServiceClient) UpdateTenantNIM(ctx context.Context, in *UpdateTenantNIMRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateTenantResponse)
+	err := c.cc.Invoke(ctx, TenantService_UpdateTenantNIM_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantServiceServer is the server API for TenantService service.
 // All implementations must embed UnimplementedTenantServiceServer
 // for forward compatibility.
@@ -972,6 +984,7 @@ type TenantServiceServer interface {
 	GetTenants(context.Context, *GetTenantsRequest) (*GetTenantsResponse, error)
 	UpdateTenant(context.Context, *UpdateTenantRequest) (*UpdateTenantResponse, error)
 	DeleteTenant(context.Context, *DeleteTenantRequest) (*MessageStatusResponse, error)
+	UpdateTenantNIM(context.Context, *UpdateTenantNIMRequest) (*UpdateTenantResponse, error)
 	mustEmbedUnimplementedTenantServiceServer()
 }
 
@@ -993,6 +1006,9 @@ func (UnimplementedTenantServiceServer) UpdateTenant(context.Context, *UpdateTen
 }
 func (UnimplementedTenantServiceServer) DeleteTenant(context.Context, *DeleteTenantRequest) (*MessageStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteTenant not implemented")
+}
+func (UnimplementedTenantServiceServer) UpdateTenantNIM(context.Context, *UpdateTenantNIMRequest) (*UpdateTenantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateTenantNIM not implemented")
 }
 func (UnimplementedTenantServiceServer) mustEmbedUnimplementedTenantServiceServer() {}
 func (UnimplementedTenantServiceServer) testEmbeddedByValue()                       {}
@@ -1087,6 +1103,24 @@ func _TenantService_DeleteTenant_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantService_UpdateTenantNIM_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateTenantNIMRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).UpdateTenantNIM(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_UpdateTenantNIM_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).UpdateTenantNIM(ctx, req.(*UpdateTenantNIMRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantService_ServiceDesc is the grpc.ServiceDesc for TenantService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1109,6 +1143,10 @@ var TenantService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteTenant",
 			Handler:    _TenantService_DeleteTenant_Handler,
+		},
+		{
+			MethodName: "UpdateTenantNIM",
+			Handler:    _TenantService_UpdateTenantNIM_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

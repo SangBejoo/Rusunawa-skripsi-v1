@@ -43,6 +43,7 @@ service TenantService {
     rpc GetTenants(GetTenantsRequest) returns (GetTenantsResponse){};
     rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse){};
     rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
+    rpc UpdateTenantNIM(UpdateTenantNIMRequest) returns (UpdateTenantResponse){};
 }
 
 // Document management service for tenants
@@ -134,7 +135,6 @@ message Tenant {
     string name = 4;
     string tenant_type = 5; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
     string gender = 6; // 'L' or 'P'
-    string nim = 7; // Can be null for non-students
     string phone = 8;
     string address = 9;
     google.protobuf.Timestamp created_at = 10;
@@ -264,7 +264,6 @@ message TenantRegisterRequest {
     string name = 3;
     string tenant_type = 4; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
     string gender = 5; // 'L' or 'P'
-    string nim = 6; // Optional for students
     string phone = 7;
     string address = 8;
 }
@@ -370,7 +369,6 @@ message UpdateTenantRequest {
     string address = 6;
     string tenant_type = 7;
     string gender = 8;
-    string nim = 9;
 }
 
 message UpdateTenantResponse {
@@ -380,6 +378,11 @@ message UpdateTenantResponse {
 
 message DeleteTenantRequest {
     string tenant_id = 1;
+}
+
+message UpdateTenantNIMRequest {
+    string tenant_id = 1;
+    string nim = 2;
 }
 
 // Document related messages - keep existing

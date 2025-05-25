@@ -35,16 +35,10 @@ CREATE TABLE tenants (
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     type_id INTEGER NOT NULL REFERENCES tenant_types(type_id),
     gender CHAR(1) CHECK (gender IN ('L','P')) NOT NULL,
-    nim TEXT,
     phone TEXT,
     address TEXT,
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    -- Use simple constraint with known type_id values
-    CONSTRAINT nim_if_mahasiswa CHECK (
-      (type_id IN (1, 2) AND nim IS NOT NULL) OR
-      (type_id NOT IN (1, 2) AND nim IS NULL)
-    )
+    updated_at TIMESTAMPTZ DEFAULT now()
 );
 
 -- Required document types

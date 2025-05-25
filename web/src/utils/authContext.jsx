@@ -1,72 +1,69 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
-import api from './api';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import authService from '../services/authService';
 
-// Create the auth context
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Verify token on initial load
   useEffect(() => {
-    const verifyToken = async () => {
-      const token = localStorage.getItem('adminToken');
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
+    // Check if user is logged in on initial load
+    const checkAuth = async () => {
       try {
-        const response = await api.post('/v1/auth/verify-token', { token });
-        if (response.data && response.data.valid) {
-          setUser(response.data.user);
-          setIsAuthenticated(true);
-        } else {
-          // Token is invalid
-          localStorage.removeItem('adminToken');
+        const token = localStorage.getItem('adminToken');
+        
+        if (token) {
+          // Verify token with backend
+          const response = await authService.verifyToken(token);
+          
+          if (response.valid) {
+            setUser(response.user);
+            setIsAuthenticated(true);
+          } else {
+            // Token invalid, clear it
+            localStorage.removeItem('adminToken');
+          }
         }
       } catch (error) {
-        console.error('Token verification error:', error);
+        console.error('Auth check failed:', error);
         localStorage.removeItem('adminToken');
       } finally {
         setLoading(false);
       }
     };
 
-    verifyToken();
+    checkAuth();
   }, []);
 
   // Login function
   const login = async (email, password) => {
     try {
-      const response = await api.post('/v1/auth/login', { email, password });
-      const { token, user } = response.data;
+      const response = await authService.login(email, password);
+      const { token, user } = response;
       
+      // Save token to localStorage
       localStorage.setItem('adminToken', token);
+      
       setUser(user);
       setIsAuthenticated(true);
       
-      return user;
+      return { success: true };
     } catch (error) {
-      throw error.response?.data || new Error('Login failed');
+      console.error('Login failed:', error);
+      throw error;
     }
   };
 
   // Register function
-  const register = async (email, name, password, role) => {
+  const register = async (userData) => {
     try {
-      const response = await api.post('/v1/auth/register', { 
-        email,
-        name, 
-        password,
-        role
-      });
-      
-      return response.data;
+      const response = await authService.register(userData);
+      return response;
     } catch (error) {
-      throw error.response?.data || new Error('Registration failed');
+      console.error('Registration failed:', error);
+      throw error;
     }
   };
 
@@ -77,42 +74,20 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
   };
 
-  // Forgot password
-  const forgotPassword = async (email) => {
-    try {
-      const response = await api.post('/v1/auth/forgot-password', { email });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || new Error('Password reset request failed');
-    }
-  };
-
-  // Reset password
-  const resetPassword = async (token, newPassword) => {
-    try {
-      const response = await api.post('/v1/auth/reset-password', { 
-        token, 
-        new_password: newPassword 
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || new Error('Password reset failed');
-    }
-  };
-
-  // Auth context value
   const value = {
     user,
     isAuthenticated,
     loading,
     login,
     register,
-    logout,
-    forgotPassword,
-    resetPassword
+    logout
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {

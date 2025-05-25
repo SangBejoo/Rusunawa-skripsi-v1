@@ -30,4 +30,7 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register tenant document service
 	base.RegisterTenantDocumentServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register room service
+	base.RegisterRoomServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

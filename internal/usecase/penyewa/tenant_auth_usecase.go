@@ -59,34 +59,11 @@ func (u *TenantAuthUsecase) Login(ctx context.Context, credentials *entity.Tenan
 }
 
 // TenantRegister creates a new tenant account
-func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, req interface{}) (*entity.Tenant, error) {
-	var data *entity.TenantRegistrationData
-
-	// Handle different input types for flexibility
-	switch v := req.(type) {
-	case *entity.TenantRegistrationData:
-		data = v
-	default:
-		return nil, errors.New("invalid registration data format")
-	}
-
-	return u.Register(ctx, data)
-}
-
-// Register creates a new tenant account
-func (u *TenantAuthUsecase) Register(ctx context.Context, data *entity.TenantRegistrationData) (*entity.Tenant, error) {
+func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.TenantRegistrationData) (*entity.Tenant, error) {
 	// Check if the email is already in use
 	existingTenant, err := u.tenantRepo.GetByEmail(ctx, data.Email)
 	if err == nil && existingTenant != nil {
 		return nil, errors.New("email already in use")
-	}
-
-	// Validate tenant type and NIM
-	if (data.TenantType == "mahasiswa_putri" || data.TenantType == "mahasiswa_putra") && data.NIM == "" {
-		return nil, errors.New("student tenants must provide a valid NIM (student ID)")
-	}
-	if data.TenantType == "non_mahasiswa" && data.NIM != "" {
-		return nil, errors.New("non-student tenants should not provide a NIM")
 	}
 
 	// Hash the password
@@ -100,7 +77,6 @@ func (u *TenantAuthUsecase) Register(ctx context.Context, data *entity.TenantReg
 		Name:       data.Name,
 		TenantType: data.TenantType,
 		Gender:     data.Gender,
-		NIM:        data.NIM,
 		Phone:      data.Phone,
 		Address:    data.Address,
 		Password:   string(hashedPassword),

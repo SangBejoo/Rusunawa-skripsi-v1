@@ -53,18 +53,12 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 		return nil, status.Error(codes.InvalidArgument, "gender is required")
 	}
 
-	// Validate tenant type and NIM
-	if (req.TenantType == "mahasiswa_putri" || req.TenantType == "mahasiswa_putra") && req.Nim == "" {
-		return nil, status.Error(codes.InvalidArgument, "student tenants (mahasiswa) must provide a valid NIM (student ID)")
-	}
-
 	regData := &entity.TenantRegistrationData{
 		Email:      req.Email,
 		Password:   req.Password,
 		Name:       req.Name,
 		TenantType: req.TenantType,
 		Gender:     req.Gender,
-		NIM:        req.Nim,
 		Phone:      req.Phone,
 		Address:    req.Address,
 	}

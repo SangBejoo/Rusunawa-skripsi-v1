@@ -1528,6 +1528,44 @@
         ]
       }
     },
+    "/v1/tenants/{tenantId}/nim": {
+      "put": {
+        "operationId": "TenantService_UpdateTenantNIM",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUpdateTenantResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/TenantServiceUpdateTenantNIMBody"
+            }
+          }
+        ],
+        "tags": [
+          "TenantService"
+        ]
+      }
+    },
     "/v1/tenants/{tenantId}/policies/sign": {
       "post": {
         "summary": "Sign policy agreement",
@@ -1869,7 +1907,12 @@
         },
         "gender": {
           "type": "string"
-        },
+        }
+      }
+    },
+    "TenantServiceUpdateTenantNIMBody": {
+      "type": "object",
+      "properties": {
         "nim": {
           "type": "string"
         }
@@ -2683,10 +2726,6 @@
           "type": "string",
           "title": "'L' or 'P'"
         },
-        "nim": {
-          "type": "string",
-          "title": "Can be null for non-students"
-        },
         "phone": {
           "type": "string"
         },
@@ -2757,10 +2796,6 @@
         "gender": {
           "type": "string",
           "title": "'L' or 'P'"
-        },
-        "nim": {
-          "type": "string",
-          "title": "Optional for students"
         },
         "phone": {
           "type": "string"

@@ -58,21 +58,6 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenant", "handler")
 	defer span.End()
 
-	// Validate tenant type and NIM combination if being updated
-	if req.TenantType != "" {
-		if (req.TenantType == "mahasiswa_putri" || req.TenantType == "mahasiswa_putra") && req.Nim == "" {
-			// Need to check if we already have a NIM in the database
-			tenant, err := h.tenantUsecase.GetTenant(ctx, req.TenantId)
-			if err != nil {
-				return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
-			}
-
-			if tenant.NIM == "" {
-				return nil, status.Error(codes.InvalidArgument, "student tenants (mahasiswa) must provide a valid NIM (student ID)")
-			}
-		}
-	}
-
 	tenant, err := h.tenantUsecase.UpdateTenant(ctx,
 		req.TenantId,
 		req.Name,
@@ -81,8 +66,9 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 		req.Phone,
 		req.Address,
 		req.TenantType,
-		req.Gender,
-		req.Nim)
+		req.Gender, // Added missing comma here
+		"", // Empty string for removed nim parameter
+	)
 
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()

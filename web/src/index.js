@@ -1,17 +1,19 @@
 import React from 'react';
-import ReactDOM from 'react-dom/client';
+import ReactDOM from 'react-dom';
 import { ChakraProvider } from '@chakra-ui/react';
 import App from './App';
-import theme from './styles/theme';
-import { AuthProvider } from './utils/authContext';
+import theme from './theme';
+import reportWebVitals from './reportWebVitals';
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
+ReactDOM.render(
   <React.StrictMode>
     <ChakraProvider theme={theme}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <App />
     </ChakraProvider>
-  </React.StrictMode>
+  </React.StrictMode>,
+  document.getElementById('root')
 );
+
+// If you want to measure performance, pass a function to log results
+// For example: reportWebVitals(console.log)
+reportWebVitals();

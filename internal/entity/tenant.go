@@ -15,7 +15,6 @@ type Tenant struct {
 	Name       string    `db:"name" json:"name"`
 	TenantType string    `db:"tenant_type" json:"tenant_type"` // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
 	Gender     string    `db:"gender" json:"gender"`           // 'L' or 'P'
-	NIM        string    `db:"nim" json:"nim,omitempty"`       // Can be null for non-students
 	Phone      string    `db:"phone" json:"phone"`
 	Address    string    `db:"address" json:"address"`
 	Password   string    `db:"password" json:"-"` // Hashed password, not returned in API responses
@@ -36,7 +35,6 @@ func (t *Tenant) ToProto() *base.Tenant {
 		Name:       t.Name,
 		TenantType: t.TenantType,
 		Gender:     t.Gender,
-		Nim:        t.NIM,
 		Phone:      t.Phone,
 		Address:    t.Address,
 		CreatedAt:  timestamppb.New(t.CreatedAt),
@@ -56,7 +54,6 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	t.Name = proto.Name
 	t.TenantType = proto.TenantType
 	t.Gender = proto.Gender
-	t.NIM = proto.Nim
 	t.Phone = proto.Phone
 	t.Address = proto.Address
 
@@ -99,7 +96,6 @@ type TenantRegistrationData struct {
 	Name       string
 	TenantType string // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
 	Gender     string // 'L' or 'P'
-	NIM        string // Student ID, required for students
 	Phone      string
 	Address    string
 }

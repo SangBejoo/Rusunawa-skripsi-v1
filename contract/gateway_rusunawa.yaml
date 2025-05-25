@@ -175,3 +175,8 @@ http:
     - selector: base.IssueService.UpdateIssueStatus
       put: /v1/issues/{issue_id}/status
       body: "*"
+
+    # NIM update endpoint
+    - selector: base.TenantService.UpdateTenantNIM
+      put: /v1/tenants/{tenant_id}/nim
+      body: "*"
