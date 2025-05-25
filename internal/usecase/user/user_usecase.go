@@ -79,3 +79,31 @@ func (u *UserUsecase) DeleteUser(ctx context.Context, id string) error {
 
 	return u.userRepo.Delete(ctx, id)
 }
+
+// CreateUser creates a new user
+func (u *UserUsecase) CreateUser(ctx context.Context, email, name, password, role string) (*entity.User, error) {
+	// Check if email is already in use
+	existingUser, err := u.userRepo.GetByEmail(ctx, email)
+	if err == nil && existingUser != nil {
+		return nil, errors.New("email already in use")
+	}
+
+	// Hash the password
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+
+	user := &entity.User{
+		Email:    email,
+		Name:     name,
+		Password: string(hashedPassword),
+		Role:     role,
+	}
+
+	if err := u.userRepo.Create(ctx, user); err != nil {
+		return nil, err
+	}
+
+	return user, nil
+}

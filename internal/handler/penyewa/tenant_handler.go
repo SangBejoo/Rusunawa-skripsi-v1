@@ -58,7 +58,32 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenant", "handler")
 	defer span.End()
 
-	tenant, err := h.tenantUsecase.UpdateTenant(ctx, req.TenantId, req.Name, req.Email, req.Password, req.Phone, req.Address)
+	// Validate tenant type and NIM combination if being updated
+	if req.TenantType != "" {
+		if (req.TenantType == "mahasiswa_putri" || req.TenantType == "mahasiswa_putra") && req.Nim == "" {
+			// Need to check if we already have a NIM in the database
+			tenant, err := h.tenantUsecase.GetTenant(ctx, req.TenantId)
+			if err != nil {
+				return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
+			}
+
+			if tenant.NIM == "" {
+				return nil, status.Error(codes.InvalidArgument, "student tenants (mahasiswa) must provide a valid NIM (student ID)")
+			}
+		}
+	}
+
+	tenant, err := h.tenantUsecase.UpdateTenant(ctx,
+		req.TenantId,
+		req.Name,
+		req.Email,
+		req.Password,
+		req.Phone,
+		req.Address,
+		req.TenantType,
+		req.Gender,
+		req.Nim)
+
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to update tenant: %v", err)

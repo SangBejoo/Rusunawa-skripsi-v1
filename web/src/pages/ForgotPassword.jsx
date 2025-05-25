@@ -2,145 +2,121 @@ import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Container,
   FormControl,
   FormLabel,
-  Heading,
   Input,
   Stack,
+  Heading,
   Text,
-  Link,
-  useColorModeValue,
-  FormErrorMessage,
   useToast,
-  Alert,
-  AlertIcon,
+  FormErrorMessage,
+  Link,
+  Flex,
 } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
-import authService from '../services/authService';
+import { useAuth } from '../utils/authContext';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [success, setSuccess] = useState(false);
   const toast = useToast();
-  
-  const validateForm = () => {
-    let isValid = true;
-    
-    if (!email) {
-      setError('Email is required');
-      isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      setError('Email is invalid');
-      isValid = false;
-    } else {
-      setError('');
-    }
-    
-    return isValid;
-  };
-  
+  const { forgotPassword } = useAuth();
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateForm()) return;
+    if (!email) {
+      setError('Email is required');
+      return;
+    }
     
-    setLoading(true);
+    setIsSubmitting(true);
+    setError('');
+    
     try {
-      const response = await authService.forgotPassword(email);
-      
-      setIsSubmitted(true);
-      
+      await forgotPassword(email);
+      setSuccess(true);
       toast({
-        title: "Request Submitted",
-        description: "If your email exists in our system, you will receive password reset instructions.",
-        status: "success",
+        title: 'Reset link sent',
+        description: 'Please check your email for password reset instructions',
+        status: 'success',
         duration: 5000,
         isClosable: true,
       });
     } catch (err) {
       // We don't want to reveal if an email exists in our system or not
-      // So we show the same success message even if the request fails
-      setIsSubmitted(true);
-      
+      // Just show a general success message even if the email doesn't exist
+      setSuccess(true);
       toast({
-        title: "Request Submitted",
-        description: "If your email exists in our system, you will receive password reset instructions.",
-        status: "success",
+        title: 'Reset link sent',
+        description: 'If the email exists in our system, you will receive password reset instructions',
+        status: 'success',
         duration: 5000,
         isClosable: true,
       });
-      
-      console.error("Error:", err);
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
-  
+
   return (
-    <Container maxW="md" py={12}>
-      <Box
-        bg={useColorModeValue('white', 'gray.700')}
-        borderRadius="lg"
-        p={8}
-        boxShadow={'lg'}
-      >
-        <Box textAlign="center" mb={8}>
-          <Heading size="lg" mb={2}>Forgot Password</Heading>
-          <Text color="gray.500">
-            Enter your email address and we'll send you instructions to reset your password.
+    <Flex minH={'100vh'} align={'center'} justify={'center'} bg="gray.50">
+      <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6}>
+        <Stack align={'center'}>
+          <Heading fontSize={'4xl'}>Forgot your password?</Heading>
+          <Text fontSize={'lg'} color={'gray.600'}>
+            Enter your email to receive a password reset link
           </Text>
-        </Box>
-        
-        {isSubmitted ? (
-          <Box textAlign="center">
-            <Alert status="success" borderRadius="md" mb={4}>
-              <AlertIcon />
-              Check your email for reset instructions.
-            </Alert>
-            <Text mt={4}>
-              <Link as={RouterLink} to="/login" color="brand.500">
-                Return to Login
+        </Stack>
+        <Box rounded={'lg'} bg={'white'} boxShadow={'lg'} p={8}>
+          {success ? (
+            <Stack spacing={3}>
+              <Heading size="md">Check your inbox</Heading>
+              <Text>
+                We've sent a password reset link to your email address if it exists in our system.
+              </Text>
+              <Link as={RouterLink} to="/admin/login" color="brand.500">
+                Return to login
               </Link>
-            </Text>
-          </Box>
-        ) : (
-          <form onSubmit={handleSubmit}>
-            <Stack spacing={4}>
-              <FormControl isInvalid={!!error}>
-                <FormLabel>Email</FormLabel>
-                <Input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
-                />
-                <FormErrorMessage>{error}</FormErrorMessage>
-              </FormControl>
-              
-              <Button
-                type="submit"
-                colorScheme="blue"
-                size="lg"
-                fontSize="md"
-                isLoading={loading}
-                loadingText="Submitting..."
-              >
-                Submit
-              </Button>
             </Stack>
-            
-            <Text mt={6} textAlign="center">
-              <Link as={RouterLink} to="/login" color="brand.500">
-                Back to Login
-              </Link>
-            </Text>
-          </form>
-        )}
-      </Box>
-    </Container>
+          ) : (
+            <form onSubmit={handleSubmit}>
+              <Stack spacing={4}>
+                <FormControl id="email" isInvalid={!!error}>
+                  <FormLabel>Email address</FormLabel>
+                  <Input 
+                    type="email" 
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <FormErrorMessage>{error}</FormErrorMessage>
+                </FormControl>
+                <Stack spacing={10}>
+                  <Button
+                    type="submit"
+                    colorScheme="brand"
+                    isLoading={isSubmitting}
+                    loadingText="Sending"
+                  >
+                    Send Reset Link
+                  </Button>
+                </Stack>
+                <Stack pt={2}>
+                  <Text align={'center'}>
+                    Remember your password?{' '}
+                    <Link as={RouterLink} to="/admin/login" color={'brand.500'}>
+                      Login
+                    </Link>
+                  </Text>
+                </Stack>
+              </Stack>
+            </form>
+          )}
+        </Box>
+      </Stack>
+    </Flex>
   );
 };
 

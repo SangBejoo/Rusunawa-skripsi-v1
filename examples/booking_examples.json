@@ -1,0 +1,96 @@
+{
+  "examples": [
+    {
+      "name": "Create Booking",
+      "endpoint": "/v1/bookings",
+      "method": "POST",
+      "description": "Create a new booking",
+      "request": {
+        "tenant_id": "1",
+        "room_id": 1,
+        "start_date": "2023-10-01",
+        "end_date": "2023-10-31"
+      },
+      "response": {
+        "booking": {
+          "booking_id": 1,
+          "tenant_id": "1",
+          "room_id": 1,
+          "start_date": "2023-10-01",
+          "end_date": "2023-10-31",
+          "status": "pending",
+          "created_at": "2023-09-25T14:00:00.000Z",
+          "updated_at": "2023-09-25T14:00:00.000Z",
+          "room": {
+            "room_id": 1,
+            "name": "Room 101",
+            "classification": "perempuan",
+            "rental_type": "bulanan",
+            "rate": 750000,
+            "capacity": 1
+          }
+        },
+        "status": {
+          "status": "success",
+          "message": "Booking created successfully"
+        }
+      }
+    },
+    {
+      "name": "Approve Booking",
+      "endpoint": "/v1/bookings/1/approve",
+      "method": "POST",
+      "description": "Approve or reject a booking (by admin)",
+      "request": {
+        "booking_id": 1,
+        "approver_id": "2",
+        "approved": true,
+        "comments": "Booking approved as all requirements are met."
+      },
+      "response": {
+        "approval": {
+          "approval_id": 1,
+          "booking_id": 1,
+          "approver_id": "2",
+          "approved": true,
+          "comments": "Booking approved as all requirements are met.",
+          "acted_at": "2023-09-26T10:30:00.000Z",
+          "approver": {
+            "id": "2",
+            "name": "Admin Approver",
+            "role": "admin"
+          }
+        },
+        "status": {
+          "status": "success",
+          "message": "Booking approved successfully"
+        }
+      }
+    },
+    {
+      "name": "Update Booking Status",
+      "endpoint": "/v1/bookings/1/status",
+      "method": "PUT",
+      "description": "Update booking status",
+      "request": {
+        "status": "approved"
+      },
+      "response": {
+        "booking": {
+          "booking_id": 1,
+          "tenant_id": "1",
+          "room_id": 1,
+          "start_date": "2023-10-01",
+          "end_date": "2023-10-31",
+          "status": "approved",
+          "created_at": "2023-09-25T14:00:00.000Z",
+          "updated_at": "2023-09-26T11:00:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Booking status updated successfully"
+        }
+      }
+    }
+  ]
+}

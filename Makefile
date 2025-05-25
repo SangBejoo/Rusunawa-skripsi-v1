@@ -23,23 +23,6 @@ proto:
 	--openapiv2_opt=grpc_api_configuration=gateway_rusunawa.yaml \
 	rusunawa.proto
 
-# Docker build target
-docker-build:
-	@if [ -z "$$GIT_USER" ]; then \
-		echo "Error: GIT_USER environment variable is not set."; \
-		echo "Usage: GIT_USER=your_git_username GIT_TOKEN=your_git_token make docker-build"; \
-		exit 1; \
-	fi
-	@if [ -z "$$GIT_TOKEN" ]; then \
-		echo "Error: GIT_TOKEN environment variable is not set."; \
-		echo "Usage: GIT_USER=your_git_username GIT_TOKEN=your_git_token make docker-build"; \
-		exit 1; \
-	fi
-	docker build \
-		--build-arg GIT_USER=$$GIT_USER \
-		--build-arg GIT_TOKEN=$$GIT_TOKEN \
-		-t $(SERVICE_NAME) \
-		-f deployment/Dockerfile .
 
 docker-run:
 	docker run -d -p 6000:6000 -p 8080:8080 -p 6015:6015 $(SERVICE_NAME)
@@ -52,9 +35,8 @@ DB_PORT ?= 5555
 
 migrate-up:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_create_users_tables.sql
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000002_create_tenants_tables.sql
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000003_create_tenant_documents_tables.sql
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_rusunawa_tables.sql
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/seed/init_seed.sql
 
 seed:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/seed/init_seed.sql

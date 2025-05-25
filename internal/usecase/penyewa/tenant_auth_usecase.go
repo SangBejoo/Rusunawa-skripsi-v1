@@ -29,8 +29,16 @@ func NewTenantAuthUsecase(
 	}
 }
 
+// TenantLogin authenticates a tenant and returns a JWT token
+func (u *TenantAuthUsecase) TenantLogin(ctx context.Context, email, password string) (*entity.Tenant, string, error) {
+	credentials := &entity.TenantLoginCredentials{
+		Email:    email,
+		Password: password,
+	}
+	return u.Login(ctx, credentials)
+}
+
 // Login authenticates a tenant and returns a JWT token
-// Method name matches what the handler is expecting
 func (u *TenantAuthUsecase) Login(ctx context.Context, credentials *entity.TenantLoginCredentials) (*entity.Tenant, string, error) {
 	tenant, err := u.tenantRepo.GetByEmail(ctx, credentials.Email)
 	if err != nil {
@@ -50,13 +58,35 @@ func (u *TenantAuthUsecase) Login(ctx context.Context, credentials *entity.Tenan
 	return tenant, token, nil
 }
 
+// TenantRegister creates a new tenant account
+func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, req interface{}) (*entity.Tenant, error) {
+	var data *entity.TenantRegistrationData
+
+	// Handle different input types for flexibility
+	switch v := req.(type) {
+	case *entity.TenantRegistrationData:
+		data = v
+	default:
+		return nil, errors.New("invalid registration data format")
+	}
+
+	return u.Register(ctx, data)
+}
+
 // Register creates a new tenant account
-// Method name matches what the handler is expecting
 func (u *TenantAuthUsecase) Register(ctx context.Context, data *entity.TenantRegistrationData) (*entity.Tenant, error) {
 	// Check if the email is already in use
 	existingTenant, err := u.tenantRepo.GetByEmail(ctx, data.Email)
 	if err == nil && existingTenant != nil {
 		return nil, errors.New("email already in use")
+	}
+
+	// Validate tenant type and NIM
+	if (data.TenantType == "mahasiswa_putri" || data.TenantType == "mahasiswa_putra") && data.NIM == "" {
+		return nil, errors.New("student tenants must provide a valid NIM (student ID)")
+	}
+	if data.TenantType == "non_mahasiswa" && data.NIM != "" {
+		return nil, errors.New("non-student tenants should not provide a NIM")
 	}
 
 	// Hash the password
@@ -66,11 +96,14 @@ func (u *TenantAuthUsecase) Register(ctx context.Context, data *entity.TenantReg
 	}
 
 	tenant := &entity.Tenant{
-		Email:    data.Email,
-		Name:     data.Name,
-		Phone:    data.Phone,
-		Address:  data.Address,
-		Password: string(hashedPassword),
+		Email:      data.Email,
+		Name:       data.Name,
+		TenantType: data.TenantType,
+		Gender:     data.Gender,
+		NIM:        data.NIM,
+		Phone:      data.Phone,
+		Address:    data.Address,
+		Password:   string(hashedPassword),
 	}
 
 	if err := u.tenantRepo.Create(ctx, tenant); err != nil {
@@ -80,9 +113,8 @@ func (u *TenantAuthUsecase) Register(ctx context.Context, data *entity.TenantReg
 	return tenant, nil
 }
 
-// ForgotPassword initiates the password recovery process for tenants
-// Method name matches what the handler is expecting
-func (u *TenantAuthUsecase) ForgotPassword(ctx context.Context, email string) error {
+// TenantForgotPassword initiates the password recovery process for tenants
+func (u *TenantAuthUsecase) TenantForgotPassword(ctx context.Context, email string) error {
 	tenant, err := u.tenantRepo.GetByEmail(ctx, email)
 	if err != nil {
 		// Don't reveal that the email doesn't exist
@@ -99,6 +131,15 @@ func (u *TenantAuthUsecase) ForgotPassword(ctx context.Context, email string) er
 	// sendResetEmail(tenant.Email, reset.Token)
 
 	return nil
+}
+
+// TenantResetPassword changes a tenant's password using a reset token
+func (u *TenantAuthUsecase) TenantResetPassword(ctx context.Context, token, newPassword string) error {
+	data := &entity.TenantResetPasswordData{
+		Token:       token,
+		NewPassword: newPassword,
+	}
+	return u.ResetPassword(ctx, data)
 }
 
 // ResetPassword changes a tenant's password using a reset token
@@ -142,6 +183,15 @@ func (u *TenantAuthUsecase) ResetPassword(ctx context.Context, data *entity.Tena
 	}
 
 	return nil
+}
+
+// TenantVerifyToken verifies a token and returns the associated tenant
+func (u *TenantAuthUsecase) TenantVerifyToken(ctx context.Context, tokenString string) (bool, *entity.Tenant, error) {
+	tenant, err := u.VerifyToken(ctx, tokenString)
+	if err != nil {
+		return false, nil, err
+	}
+	return true, tenant, nil
 }
 
 // VerifyToken verifies a token and returns the associated tenant

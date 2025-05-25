@@ -1,244 +1,178 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Container,
   FormControl,
   FormLabel,
-  Heading,
   Input,
   Stack,
+  Heading,
   Text,
-  Link,
-  useColorModeValue,
-  FormErrorMessage,
   useToast,
+  FormErrorMessage,
+  Link,
   InputGroup,
   InputRightElement,
-  Alert,
-  AlertIcon,
-  AlertTitle,
+  IconButton,
+  Flex
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
-import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
-import authService from '../services/authService';
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../utils/authContext';
 
 const ResetPassword = () => {
-  const boxBg = useColorModeValue('white', 'gray.700');
-  const errorBoxBg = useColorModeValue('white', 'gray.700');
-  const formBoxBg = useColorModeValue('white', 'gray.700');
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token');
   
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [verifying, setVerifying] = useState(true);
-  const [tokenValid, setTokenValid] = useState(false);
-  const [token, setToken] = useState('');
-  const [error, setError] = useState({});
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
+  
   const toast = useToast();
-  
-  useEffect(() => {
-    // Extract token from URL query parameters
-    const queryParams = new URLSearchParams(location.search);
-    const tokenFromQuery = queryParams.get('token');
-    
-    if (tokenFromQuery) {
-      setToken(tokenFromQuery);
-      verifyToken(tokenFromQuery);
-    } else {
-      setVerifying(false);
-      setTokenValid(false);
-    }
-  }, [location]);
-  
-  const verifyToken = async (tokenToVerify) => {
-    try {
-      const response = await authService.verifyToken(tokenToVerify);
-      
-      if (response.valid) {
-        setTokenValid(true);
-      } else {
-        setTokenValid(false);
-      }
-    } catch (err) {
-      setTokenValid(false);
-      console.error("Token verification error:", err);
-    } finally {
-      setVerifying(false);
-    }
-  };
-  
+  const navigate = useNavigate();
+  const { resetPassword } = useAuth();
+
   const validateForm = () => {
-    const newError = {};
-    let isValid = true;
+    const newErrors = {};
+    
+    if (!token) {
+      newErrors.token = 'Reset token is missing. Please use the link from your email.';
+    }
     
     if (!newPassword) {
-      newError.password = 'New password is required';
-      isValid = false;
-    } else if (newPassword.length < 6) {
-      newError.password = 'Password must be at least 6 characters';
-      isValid = false;
+      newErrors.newPassword = 'New password is required';
+    } else if (newPassword.length < 8) {
+      newErrors.newPassword = 'Password must be at least 8 characters';
     }
     
     if (newPassword !== confirmPassword) {
-      newError.confirmPassword = 'Passwords do not match';
-      isValid = false;
+      newErrors.confirmPassword = 'Passwords do not match';
     }
     
-    setError(newError);
-    return isValid;
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
-  
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateForm()) return;
+    if (!validateForm()) {
+      return;
+    }
     
-    setLoading(true);
+    setIsSubmitting(true);
+    
     try {
-      const response = await authService.resetPassword(token, newPassword);
-      
+      await resetPassword(token, newPassword);
       toast({
-        title: "Password Reset Successful",
-        description: "Your password has been reset successfully. You can now log in with your new password.",
-        status: "success",
+        title: 'Password reset successful',
+        description: 'Your password has been changed successfully.',
+        status: 'success',
         duration: 5000,
         isClosable: true,
       });
-      
-      navigate('/login');
-    } catch (err) {
-      const message = err.message || 'Failed to reset password. Please try again.';
-      
+      navigate('/admin/login');
+    } catch (error) {
       toast({
-        title: "Reset Failed",
-        description: message,
-        status: "error",
+        title: 'Password reset failed',
+        description: error.message || 'The reset link may have expired or be invalid.',
+        status: 'error',
         duration: 5000,
         isClosable: true,
       });
-      
-      setError({ general: message });
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
-  
-  if (verifying) {
+
+  if (!token) {
     return (
-      <Container maxW="md" py={12}>
-        <Box
-          bg={boxBg}
-          borderRadius="lg"
-          p={8}
-          boxShadow={'lg'}
-          textAlign="center"
-        >
-          <Heading size="md" mb={4}>Verifying Reset Link...</Heading>
-          <Text>Please wait while we verify your password reset link.</Text>
-        </Box>
-      </Container>
-    );
-  }
-  
-  if (!tokenValid) {
-    return (
-      <Container maxW="md" py={12}>
-        <Box
-          bg={errorBoxBg}
-          borderRadius="lg"
-          p={8}
-          boxShadow={'lg'}
-          textAlign="center"
-        >
-          <Alert status="error" borderRadius="md" mb={4}>
-            <AlertIcon />
-            <AlertTitle>Invalid or Expired Link</AlertTitle>
-          </Alert>
-          <Text mb={4}>
-            The password reset link is invalid or has expired.
-          </Text>
-          <Button as={RouterLink} to="/forgot-password" colorScheme="blue">
-            Request New Reset Link
-          </Button>
-        </Box>
-      </Container>
-    );
-  }
-  
-  return (
-    <Container maxW="md" py={12}>
-      <Box
-        bg={formBoxBg}
-        borderRadius="lg"
-        p={8}
-        boxShadow={'lg'}
-      >
-        <Box textAlign="center" mb={8}>
-          <Heading size="lg" mb={2}>Reset Password</Heading>
-          <Text color="gray.500">Enter your new password</Text>
-        </Box>
-        
-        {error.general && (
-          <Alert status="error" borderRadius="md" mb={4}>
-            <AlertIcon />
-            {error.general}
-          </Alert>
-        )}
-        
-        <form onSubmit={handleSubmit}>
-          <Stack spacing={4}>
-            <FormControl isInvalid={!!error.password}>
-              <FormLabel>New Password</FormLabel>
-              <InputGroup>
-                <Input
-                  type={showPassword ? 'text' : 'password'}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password"
-                />
-                <InputRightElement width="3rem">
-                  <Button
-                    h="1.5rem"
-                    size="sm"
-                    onClick={() => setShowPassword(!showPassword)}
-                    bg="transparent"
-                  >
-                    {showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                  </Button>
-                </InputRightElement>
-              </InputGroup>
-              <FormErrorMessage>{error.password}</FormErrorMessage>
-            </FormControl>
-            
-            <FormControl isInvalid={!!error.confirmPassword}>
-              <FormLabel>Confirm Password</FormLabel>
-              <Input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm new password"
-              />
-              <FormErrorMessage>{error.confirmPassword}</FormErrorMessage>
-            </FormControl>
-            
-            <Button
-              type="submit"
-              colorScheme="blue"
-              size="lg"
-              fontSize="md"
-              isLoading={loading}
-              loadingText="Resetting..."
-            >
-              Reset Password
-            </Button>
+      <Flex minH={'100vh'} align={'center'} justify={'center'} bg="gray.50">
+        <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6}>
+          <Stack align={'center'}>
+            <Heading fontSize={'4xl'}>Invalid Reset Link</Heading>
           </Stack>
-        </form>
-      </Box>
-    </Container>
+          <Box rounded={'lg'} bg={'white'} boxShadow={'lg'} p={8}>
+            <Stack spacing={4}>
+              <Text>The password reset link is invalid or has expired.</Text>
+              <Button
+                as={RouterLink}
+                to="/admin/forgot-password"
+                colorScheme="brand"
+                variant="outline"
+              >
+                Request a new reset link
+              </Button>
+              <Link as={RouterLink} to="/admin/login" color="brand.500" alignSelf="center">
+                Return to login
+              </Link>
+            </Stack>
+          </Box>
+        </Stack>
+      </Flex>
+    );
+  }
+
+  return (
+    <Flex minH={'100vh'} align={'center'} justify={'center'} bg="gray.50">
+      <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6}>
+        <Stack align={'center'}>
+          <Heading fontSize={'4xl'}>Reset Your Password</Heading>
+          <Text fontSize={'lg'} color={'gray.600'}>
+            Enter a new password for your account
+          </Text>
+        </Stack>
+        <Box rounded={'lg'} bg={'white'} boxShadow={'lg'} p={8}>
+          <form onSubmit={handleSubmit}>
+            <Stack spacing={4}>
+              <FormControl id="newPassword" isRequired isInvalid={!!errors.newPassword}>
+                <FormLabel>New Password</FormLabel>
+                <InputGroup>
+                  <Input
+                    type={showPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <InputRightElement h={'full'}>
+                    <IconButton
+                      variant={'ghost'}
+                      onClick={() => setShowPassword(!showPassword)}
+                      icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    />
+                  </InputRightElement>
+                </InputGroup>
+                <FormErrorMessage>{errors.newPassword}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="confirmPassword" isRequired isInvalid={!!errors.confirmPassword}>
+                <FormLabel>Confirm Password</FormLabel>
+                <Input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
+              </FormControl>
+              
+              <Stack spacing={10} pt={2}>
+                <Button
+                  type="submit"
+                  size="lg"
+                  colorScheme="brand"
+                  isLoading={isSubmitting}
+                  loadingText="Resetting"
+                >
+                  Reset Password
+                </Button>
+              </Stack>
+            </Stack>
+          </form>
+        </Box>
+      </Stack>
+    </Flex>
   );
 };
 

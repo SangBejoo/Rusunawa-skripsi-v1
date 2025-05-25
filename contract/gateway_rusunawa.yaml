@@ -92,3 +92,86 @@ http:
     - selector: base.TenantDocumentService.VerifyDocumentStatus
       get: /v1/documents/{document_id}/verify
 
+    # Room management endpoints
+    - selector: base.RoomService.GetRoom
+      get: /v1/rooms/{room_id}
+    
+    - selector: base.RoomService.GetRooms
+      get: /v1/rooms
+    
+    - selector: base.RoomService.CreateRoom
+      post: /v1/rooms
+      body: "*"
+    
+    - selector: base.RoomService.UpdateRoom
+      put: /v1/rooms/{room_id}
+      body: "*"
+    
+    - selector: base.RoomService.DeleteRoom
+      delete: /v1/rooms/{room_id}
+    
+    - selector: base.RoomService.GetRoomAvailability
+      get: /v1/rooms/{room_id}/availability
+    
+    - selector: base.RoomService.UpdateRoomAvailability
+      put: /v1/rooms/{room_id}/availability
+      body: "*"
+
+    # Booking management endpoints
+    - selector: base.BookingService.CreateBooking
+      post: /v1/bookings
+      body: "*"
+    
+    - selector: base.BookingService.GetBooking
+      get: /v1/bookings/{booking_id}
+    
+    - selector: base.BookingService.GetBookings
+      get: /v1/bookings
+    
+    - selector: base.BookingService.GetTenantBookings
+      get: /v1/tenants/{tenant_id}/bookings
+    
+    - selector: base.BookingService.UpdateBookingStatus
+      put: /v1/bookings/{booking_id}/status
+      body: "*"
+    
+    - selector: base.BookingService.ApproveBooking
+      post: /v1/bookings/{booking_id}/approve
+      body: "*"
+
+    # Payment and invoice endpoints
+    - selector: base.PaymentService.CreateInvoice
+      post: /v1/invoices
+      body: "*"
+    
+    - selector: base.PaymentService.GetInvoice
+      get: /v1/invoices/{invoice_id}
+    
+    - selector: base.PaymentService.GetInvoices
+      get: /v1/invoices
+    
+    - selector: base.PaymentService.GetTenantInvoices
+      get: /v1/tenants/{tenant_id}/invoices
+    
+    - selector: base.PaymentService.UpdateInvoiceStatus
+      put: /v1/invoices/{invoice_id}/status
+      body: "*"
+    
+    - selector: base.PaymentService.UploadPaymentReceipt
+      post: /v1/invoices/{invoice_id}/receipt
+      body: "*"
+
+    # Issue reporting endpoints
+    - selector: base.IssueService.ReportIssue
+      post: /v1/issues
+      body: "*"
+    
+    - selector: base.IssueService.GetIssue
+      get: /v1/issues/{issue_id}
+    
+    - selector: base.IssueService.GetIssues
+      get: /v1/issues
+    
+    - selector: base.IssueService.UpdateIssueStatus
+      put: /v1/issues/{issue_id}/status
+      body: "*"

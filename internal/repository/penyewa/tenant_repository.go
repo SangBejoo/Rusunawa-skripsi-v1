@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -30,32 +31,85 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 	tenant.CreatedAt = now
 	tenant.UpdatedAt = now
 
-	query := `INSERT INTO tenants (id, email, name, phone, address, password, created_at, updated_at) 
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
-	_, err := r.db.ExecContext(
+	// First get the appropriate type_id for the tenant_type
+	var typeID int
+	err := r.db.QueryRowContext(
 		ctx,
-		query,
-		tenant.ID,
-		tenant.Email,
+		`SELECT type_id FROM tenant_types WHERE name = $1`,
+		tenant.TenantType,
+	).Scan(&typeID)
+
+	if err != nil {
+		return err
+	}
+
+	// Create a user first (tenant is linked to a user)
+	var userID int
+	err = r.db.QueryRowContext(
+		ctx,
+		`INSERT INTO users (role_id, full_name, email, password_hash, created_at, updated_at) 
+		 VALUES ((SELECT role_id FROM roles WHERE name = 'penyewa'), $1, $2, $3, $4, $5) 
+		 RETURNING user_id`,
 		tenant.Name,
-		tenant.Phone,
-		tenant.Address,
+		tenant.Email,
 		tenant.Password,
 		tenant.CreatedAt,
 		tenant.UpdatedAt,
+	).Scan(&userID)
+
+	if err != nil {
+		return err
+	}
+
+	// Now create the tenant record linked to the user
+	_, err = r.db.ExecContext(
+		ctx,
+		`INSERT INTO tenants (user_id, type_id, gender, nim, phone, address, created_at, updated_at) 
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		userID,
+		typeID,
+		tenant.Gender,
+		tenant.NIM,
+		tenant.Phone,
+		tenant.Address,
+		tenant.CreatedAt,
+		tenant.UpdatedAt,
 	)
+	// Update the tenant with the user_id
+	tenant.UserID = strconv.Itoa(userID)
+
 	return err
 }
 
 // GetByID retrieves a tenant by ID
 func (r *TenantRepository) GetByID(ctx context.Context, id string) (*entity.Tenant, error) {
-	query := `SELECT id, email, name, phone, address, password, created_at, updated_at FROM tenants WHERE id = $1`
+	query := `SELECT 
+				t.tenant_id, 
+				t.user_id, 
+				u.email, 
+				u.full_name as name, 
+				tt.name as tenant_type, 
+				t.gender, 
+				t.nim, 
+				t.phone, 
+				t.address, 
+				u.password_hash,
+				t.created_at, 
+				t.updated_at
+			FROM tenants t
+			JOIN users u ON t.user_id = u.user_id
+			JOIN tenant_types tt ON t.type_id = tt.type_id
+			WHERE t.tenant_id = $1`
 
 	tenant := &entity.Tenant{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&tenant.ID,
+		&tenant.UserID,
 		&tenant.Email,
 		&tenant.Name,
+		&tenant.TenantType,
+		&tenant.Gender,
+		&tenant.NIM,
 		&tenant.Phone,
 		&tenant.Address,
 		&tenant.Password,
@@ -75,13 +129,33 @@ func (r *TenantRepository) GetByID(ctx context.Context, id string) (*entity.Tena
 
 // GetByEmail retrieves a tenant by email
 func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entity.Tenant, error) {
-	query := `SELECT id, email, name, phone, address, password, created_at, updated_at FROM tenants WHERE email = $1`
+	query := `SELECT 
+				t.tenant_id, 
+				t.user_id, 
+				u.email, 
+				u.full_name as name, 
+				tt.name as tenant_type, 
+				t.gender, 
+				t.nim, 
+				t.phone, 
+				t.address, 
+				u.password_hash,
+				t.created_at, 
+				t.updated_at
+			FROM tenants t
+			JOIN users u ON t.user_id = u.user_id
+			JOIN tenant_types tt ON t.type_id = tt.type_id
+			WHERE u.email = $1`
 
 	tenant := &entity.Tenant{}
 	err := r.db.QueryRowContext(ctx, query, email).Scan(
 		&tenant.ID,
+		&tenant.UserID,
 		&tenant.Email,
 		&tenant.Name,
+		&tenant.TenantType,
+		&tenant.Gender,
+		&tenant.NIM,
 		&tenant.Phone,
 		&tenant.Address,
 		&tenant.Password,
@@ -103,26 +177,100 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 func (r *TenantRepository) Update(ctx context.Context, tenant *entity.Tenant) error {
 	tenant.UpdatedAt = time.Now()
 
-	query := `UPDATE tenants SET name = $1, email = $2, phone = $3, address = $4, password = $5, updated_at = $6 WHERE id = $7`
-	_, err := r.db.ExecContext(
+	// Start a transaction as we need to update both users and tenants tables
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	// Update user information
+	_, err = tx.ExecContext(
 		ctx,
-		query,
+		`UPDATE users SET 
+			full_name = $1, 
+			email = $2, 
+			password_hash = $3, 
+			updated_at = $4 
+		WHERE user_id = $5`,
 		tenant.Name,
 		tenant.Email,
+		tenant.Password,
+		tenant.UpdatedAt,
+		tenant.UserID,
+	)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	// Get type_id from tenant_type
+	var typeID int
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT type_id FROM tenant_types WHERE name = $1`,
+		tenant.TenantType,
+	).Scan(&typeID)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	// Update tenant information
+	_, err = tx.ExecContext(
+		ctx,
+		`UPDATE tenants SET 
+			type_id = $1,
+			gender = $2,
+			nim = $3,
+			phone = $4,
+			address = $5,
+			updated_at = $6
+		WHERE tenant_id = $7`,
+		typeID,
+		tenant.Gender,
+		tenant.NIM,
 		tenant.Phone,
 		tenant.Address,
-		tenant.Password,
 		tenant.UpdatedAt,
 		tenant.ID,
 	)
-	return err
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	return tx.Commit()
 }
 
 // Delete removes a tenant by ID
 func (r *TenantRepository) Delete(ctx context.Context, id string) error {
-	query := `DELETE FROM tenants WHERE id = $1`
-	_, err := r.db.ExecContext(ctx, query, id)
-	return err
+	// First, get the tenant to find the associated user_id
+	tenant, err := r.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	// Start a transaction
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	// Delete the tenant first (foreign key constraints)
+	_, err = tx.ExecContext(ctx, `DELETE FROM tenants WHERE tenant_id = $1`, id)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	// Then delete the associated user
+	_, err = tx.ExecContext(ctx, `DELETE FROM users WHERE user_id = $1`, tenant.UserID)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	return tx.Commit()
 }
 
 // List retrieves tenants with pagination
@@ -144,7 +292,24 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 	}
 
 	// Get tenants with pagination
-	query := `SELECT id, email, name, phone, address, password, created_at, updated_at FROM tenants ORDER BY created_at DESC LIMIT $1 OFFSET $2`
+	query := `SELECT 
+				t.tenant_id, 
+				t.user_id, 
+				u.email, 
+				u.full_name as name, 
+				tt.name as tenant_type, 
+				t.gender, 
+				t.nim, 
+				t.phone, 
+				t.address, 
+				u.password_hash,
+				t.created_at, 
+				t.updated_at
+			FROM tenants t
+			JOIN users u ON t.user_id = u.user_id
+			JOIN tenant_types tt ON t.type_id = tt.type_id
+			ORDER BY t.created_at DESC LIMIT $1 OFFSET $2`
+
 	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -156,8 +321,12 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 		tenant := &entity.Tenant{}
 		err := rows.Scan(
 			&tenant.ID,
+			&tenant.UserID,
 			&tenant.Email,
 			&tenant.Name,
+			&tenant.TenantType,
+			&tenant.Gender,
+			&tenant.NIM,
 			&tenant.Phone,
 			&tenant.Address,
 			&tenant.Password,

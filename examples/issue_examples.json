@@ -1,0 +1,83 @@
+{
+  "examples": [
+    {
+      "name": "Report Issue",
+      "endpoint": "/v1/issues",
+      "method": "POST",
+      "description": "Report a new issue",
+      "request": {
+        "booking_id": 1,
+        "reported_by": "1",
+        "description": "Water leakage from the bathroom ceiling"
+      },
+      "response": {
+        "issue": {
+          "issue_id": 1,
+          "booking_id": 1,
+          "reported_by": "1",
+          "description": "Water leakage from the bathroom ceiling",
+          "status": "open",
+          "reported_at": "2023-09-29T08:15:00.000Z",
+          "resolved_at": null,
+          "reporter": {
+            "id": "1",
+            "name": "Tenant Reporter"
+          }
+        },
+        "status": {
+          "status": "success",
+          "message": "Issue reported successfully"
+        }
+      }
+    },
+    {
+      "name": "Update Issue Status",
+      "endpoint": "/v1/issues/1/status",
+      "method": "PUT",
+      "description": "Update issue status",
+      "request": {
+        "status": "in_progress"
+      },
+      "response": {
+        "issue": {
+          "issue_id": 1,
+          "booking_id": 1,
+          "reported_by": "1",
+          "description": "Water leakage from the bathroom ceiling",
+          "status": "in_progress",
+          "reported_at": "2023-09-29T08:15:00.000Z",
+          "resolved_at": null
+        },
+        "status": {
+          "status": "success",
+          "message": "Issue status updated successfully"
+        }
+      }
+    },
+    {
+      "name": "Resolve Issue",
+      "endpoint": "/v1/issues/1/status",
+      "method": "PUT",
+      "description": "Mark issue as resolved",
+      "request": {
+        "status": "resolved",
+        "resolved_at": "2023-09-30T16:45:00.000Z"
+      },
+      "response": {
+        "issue": {
+          "issue_id": 1,
+          "booking_id": 1,
+          "reported_by": "1",
+          "description": "Water leakage from the bathroom ceiling",
+          "status": "resolved",
+          "reported_at": "2023-09-29T08:15:00.000Z",
+          "resolved_at": "2023-09-30T16:45:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Issue marked as resolved"
+        }
+      }
+    }
+  ]
+}

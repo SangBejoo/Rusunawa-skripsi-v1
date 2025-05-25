@@ -58,16 +58,39 @@ func (u *AuthUsecase) Register(ctx context.Context, data *entity.RegistrationDat
 		return nil, errors.New("email already in use")
 	}
 
+	// Validate role
+	role := data.Role
+	if role == "" {
+		role = "user" // Default role
+	}
+
+	// Ensure the role exists in our system
+	validRoles := map[string]bool{
+		"admin":            true,
+		"user":             true,
+		"super_admin":      true,
+		"wakil_direktorat": true,
+		"penyewa":          true,
+	}
+	if !validRoles[role] {
+		return nil, errors.New("invalid role specified")
+	}
+
 	// Hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(data.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 
+	// Create the user with all required fields
+	now := time.Now()
 	user := &entity.User{
-		Email:    data.Email,
-		Name:     data.Name,
-		Password: string(hashedPassword),
+		Email:     data.Email,
+		Name:      data.Name,
+		Role:      role,
+		Password:  string(hashedPassword),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	if err := u.userRepo.Create(ctx, user); err != nil {

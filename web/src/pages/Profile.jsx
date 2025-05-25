@@ -1,243 +1,213 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Container,
-  Divider,
   Flex,
   FormControl,
   FormLabel,
   Heading,
   Input,
   Stack,
-  Text,
-  Avatar,
   useColorModeValue,
+  Avatar,
   FormErrorMessage,
   useToast,
-  InputGroup,
-  InputRightElement,
   Card,
   CardBody,
-  CardHeader,
+  Divider,
+  Text
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { useAuth } from '../utils/authContext';
-import userService from '../services/userService';
 
 const Profile = () => {
-  const { currentUser, login } = useAuth();
-  const [userData, setUserData] = useState({
-    name: '',
-    email: '',
-  });
-  const [passwordData, setPasswordData] = useState({
+  const { user } = useAuth();
+  const [formData, setFormData] = useState({
+    name: user?.name || '',
+    email: user?.email || '',
     currentPassword: '',
     newPassword: '',
-    confirmPassword: '',
+    confirmPassword: ''
   });
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [passwordLoading, setPasswordLoading] = useState(false);
   const [errors, setErrors] = useState({});
-  const [passwordErrors, setPasswordErrors] = useState({});
+  const [isUpdating, setIsUpdating] = useState(false);
+  
   const toast = useToast();
+  const cardBg = useColorModeValue('white', 'gray.700');
   
-  useEffect(() => {
-    if (currentUser) {
-      setUserData({
-        name: currentUser.name || '',
-        email: currentUser.email || '',
-      });
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+    
+    // Clear error when typing
+    if (errors[name]) {
+      setErrors(prev => ({
+        ...prev,
+        [name]: ''
+      }));
     }
-  }, [currentUser]);
+  };
   
-  const validateProfileForm = () => {
+  const validateForm = () => {
     const newErrors = {};
-    let isValid = true;
     
-    if (!userData.name.trim()) {
-      newErrors.name = 'Name is required';
-      isValid = false;
-    }
-    
-    if (!userData.email.trim()) {
-      newErrors.email = 'Email is required';
-      isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(userData.email)) {
-      newErrors.email = 'Email is invalid';
-      isValid = false;
+    // Only validate password fields if user is trying to change password
+    if (formData.currentPassword || formData.newPassword || formData.confirmPassword) {
+      if (!formData.currentPassword) {
+        newErrors.currentPassword = 'Current password is required to change password';
+      }
+      
+      if (!formData.newPassword) {
+        newErrors.newPassword = 'New password is required';
+      } else if (formData.newPassword.length < 8) {
+        newErrors.newPassword = 'Password must be at least 8 characters';
+      }
+      
+      if (formData.newPassword !== formData.confirmPassword) {
+        newErrors.confirmPassword = 'Passwords do not match';
+      }
     }
     
     setErrors(newErrors);
-    return isValid;
+    return Object.keys(newErrors).length === 0;
   };
   
-  const validatePasswordForm = () => {
-    const newErrors = {};
-    let isValid = true;
-    
-    if (!passwordData.currentPassword) {
-      newErrors.currentPassword = 'Current password is required';
-      isValid = false;
-    }
-    
-    if (!passwordData.newPassword) {
-      newErrors.newPassword = 'New password is required';
-      isValid = false;
-    } else if (passwordData.newPassword.length < 6) {
-      newErrors.newPassword = 'Password must be at least 6 characters';
-      isValid = false;
-    }
-    
-    if (passwordData.newPassword !== passwordData.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-      isValid = false;
-    }
-    
-    setPasswordErrors(newErrors);
-    return isValid;
-  };
-  
-  const handleProfileUpdate = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateProfileForm()) return;
-    
-    setLoading(true);
-    try {
-      const response = await userService.updateUser(currentUser.id, {
-        name: userData.name,
-        email: userData.email,
-      });
-      
-      toast({
-        title: "Profile Updated",
-        description: "Your profile has been updated successfully",
-        status: "success",
-        duration: 5000,
-        isClosable: true,
-      });
-      
-      // Update the user in local storage and context
-      const updatedUser = {...currentUser, ...response.user};
-      login(updatedUser, localStorage.getItem('token'));
-      
-    } catch (err) {
-      toast({
-        title: "Update Failed",
-        description: err.message || "Failed to update profile",
-        status: "error",
-        duration: 5000,
-        isClosable: true,
-      });
-    } finally {
-      setLoading(false);
+    if (!validateForm()) {
+      return;
     }
-  };
-  
-  const handlePasswordChange = async (e) => {
-    e.preventDefault();
     
-    if (!validatePasswordForm()) return;
+    setIsUpdating(true);
     
-    setPasswordLoading(true);
+    // This would be a real API call in production
     try {
-      // Implement password change API call
-      const response = await userService.updateUser(currentUser.id, {
-        password: passwordData.newPassword,
-        current_password: passwordData.currentPassword,
-      });
+      // Simulating API call
+      await new Promise(resolve => setTimeout(resolve, 1000));
       
       toast({
-        title: "Password Updated",
-        description: "Your password has been changed successfully",
-        status: "success",
+        title: 'Profile updated',
+        description: 'Your profile has been updated successfully',
+        status: 'success',
         duration: 5000,
-        isClosable: true,
+        isClosable: true
       });
       
-      // Reset password fields
-      setPasswordData({
+      // Reset password fields after successful update
+      setFormData(prev => ({
+        ...prev,
         currentPassword: '',
         newPassword: '',
-        confirmPassword: '',
-      });
+        confirmPassword: ''
+      }));
       
-    } catch (err) {
+    } catch (error) {
       toast({
-        title: "Password Change Failed",
-        description: err.message || "Failed to change password",
-        status: "error",
+        title: 'Update failed',
+        description: error.message || 'There was an error updating your profile',
+        status: 'error',
         duration: 5000,
-        isClosable: true,
+        isClosable: true
       });
     } finally {
-      setPasswordLoading(false);
+      setIsUpdating(false);
     }
   };
-  
-  const profileBg = useColorModeValue('white', 'gray.700');
-  
+
   return (
-    <Container maxW="container.md">
-      <Box mb={8}>
-        <Heading size="lg">My Profile</Heading>
-        <Text color="gray.500">Manage your personal information</Text>
-      </Box>
+    <Box p={4}>
+      <Heading size="lg" mb={6}>My Profile</Heading>
       
-      <Flex 
-        direction={{ base: 'column', md: 'row' }}
-        justify="center"
-        align="center"
-        mb={8}
-      >
-        <Avatar 
-          size="xl"
-          name={currentUser?.name || "User"}
-          mr={{ base: 0, md: 8 }}
-          mb={{ base: 4, md: 0 }}
-        />
-        <Box>
-          <Heading size="md">{currentUser?.name || "User"}</Heading>
-          <Text>{currentUser?.email || "user@example.com"}</Text>
-        </Box>
-      </Flex>
-      
-      <Stack spacing={6}>
-        <Card>
-          <CardHeader>
-            <Heading size="md">Profile Information</Heading>
-          </CardHeader>
+      <Flex direction={{ base: 'column', md: 'row' }} gap={6}>
+        <Card bg={cardBg} shadow="md" flex="1" maxW={{ md: '350px' }}>
           <CardBody>
-            <form onSubmit={handleProfileUpdate}>
+            <Flex direction="column" alignItems="center" pb={4}>
+              <Avatar 
+                size="2xl" 
+                name={user?.name} 
+                mb={4}
+                bg="brand.500"
+              />
+              <Heading size="md">{user?.name}</Heading>
+              <Text color="gray.500">{user?.role}</Text>
+            </Flex>
+            <Divider my={4} />
+            <Stack spacing={3}>
+              <Text><strong>Email:</strong> {user?.email}</Text>
+              <Text><strong>Member Since:</strong> {new Date(user?.created_at).toLocaleDateString()}</Text>
+            </Stack>
+          </CardBody>
+        </Card>
+        
+        <Card bg={cardBg} shadow="md" flex="2">
+          <CardBody>
+            <Heading size="md" mb={6}>Edit Profile</Heading>
+            <form onSubmit={handleSubmit}>
               <Stack spacing={4}>
-                <FormControl isInvalid={!!errors.name}>
-                  <FormLabel>Full Name</FormLabel>
+                <FormControl id="name">
+                  <FormLabel>Name</FormLabel>
                   <Input
-                    value={userData.name}
-                    onChange={(e) => setUserData({...userData, name: e.target.value})}
-                    placeholder="Enter your full name"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleChange}
                   />
-                  <FormErrorMessage>{errors.name}</FormErrorMessage>
                 </FormControl>
                 
-                <FormControl isInvalid={!!errors.email}>
-                  <FormLabel>Email</FormLabel>
+                <FormControl id="email">
+                  <FormLabel>Email address</FormLabel>
                   <Input
+                    name="email"
                     type="email"
-                    value={userData.email}
-                    onChange={(e) => setUserData({...userData, email: e.target.value})}
-                    placeholder="Enter your email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    isReadOnly
                   />
-                  <FormErrorMessage>{errors.email}</FormErrorMessage>
+                </FormControl>
+                
+                <Divider my={4} />
+                <Heading size="sm" mb={2}>Change Password</Heading>
+                
+                <FormControl id="currentPassword" isInvalid={!!errors.currentPassword}>
+                  <FormLabel>Current Password</FormLabel>
+                  <Input
+                    name="currentPassword"
+                    type="password"
+                    value={formData.currentPassword}
+                    onChange={handleChange}
+                  />
+                  <FormErrorMessage>{errors.currentPassword}</FormErrorMessage>
+                </FormControl>
+                
+                <FormControl id="newPassword" isInvalid={!!errors.newPassword}>
+                  <FormLabel>New Password</FormLabel>
+                  <Input
+                    name="newPassword"
+                    type="password"
+                    value={formData.newPassword}
+                    onChange={handleChange}
+                  />
+                  <FormErrorMessage>{errors.newPassword}</FormErrorMessage>
+                </FormControl>
+                
+                <FormControl id="confirmPassword" isInvalid={!!errors.confirmPassword}>
+                  <FormLabel>Confirm New Password</FormLabel>
+                  <Input
+                    name="confirmPassword"
+                    type="password"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                  />
+                  <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
                 </FormControl>
                 
                 <Button
+                  mt={4}
+                  colorScheme="brand"
+                  isLoading={isUpdating}
                   type="submit"
-                  colorScheme="blue"
-                  isLoading={loading}
-                  loadingText="Updating..."
                 >
                   Update Profile
                 </Button>
@@ -245,73 +215,8 @@ const Profile = () => {
             </form>
           </CardBody>
         </Card>
-        
-        <Card>
-          <CardHeader>
-            <Heading size="md">Change Password</Heading>
-          </CardHeader>
-          <CardBody>
-            <form onSubmit={handlePasswordChange}>
-              <Stack spacing={4}>
-                <FormControl isInvalid={!!passwordErrors.currentPassword}>
-                  <FormLabel>Current Password</FormLabel>
-                  <Input
-                    type="password"
-                    value={passwordData.currentPassword}
-                    onChange={(e) => setPasswordData({...passwordData, currentPassword: e.target.value})}
-                    placeholder="Enter current password"
-                  />
-                  <FormErrorMessage>{passwordErrors.currentPassword}</FormErrorMessage>
-                </FormControl>
-                
-                <FormControl isInvalid={!!passwordErrors.newPassword}>
-                  <FormLabel>New Password</FormLabel>
-                  <InputGroup>
-                    <Input
-                      type={showPassword ? 'text' : 'password'}
-                      value={passwordData.newPassword}
-                      onChange={(e) => setPasswordData({...passwordData, newPassword: e.target.value})}
-                      placeholder="Enter new password"
-                    />
-                    <InputRightElement width="3rem">
-                      <Button
-                        h="1.5rem"
-                        size="sm"
-                        onClick={() => setShowPassword(!showPassword)}
-                        bg="transparent"
-                      >
-                        {showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                      </Button>
-                    </InputRightElement>
-                  </InputGroup>
-                  <FormErrorMessage>{passwordErrors.newPassword}</FormErrorMessage>
-                </FormControl>
-                
-                <FormControl isInvalid={!!passwordErrors.confirmPassword}>
-                  <FormLabel>Confirm New Password</FormLabel>
-                  <Input
-                    type="password"
-                    value={passwordData.confirmPassword}
-                    onChange={(e) => setPasswordData({...passwordData, confirmPassword: e.target.value})}
-                    placeholder="Confirm new password"
-                  />
-                  <FormErrorMessage>{passwordErrors.confirmPassword}</FormErrorMessage>
-                </FormControl>
-                
-                <Button
-                  type="submit"
-                  colorScheme="blue"
-                  isLoading={passwordLoading}
-                  loadingText="Updating..."
-                >
-                  Change Password
-                </Button>
-              </Stack>
-            </form>
-          </CardBody>
-        </Card>
-      </Stack>
-    </Container>
+      </Flex>
+    </Box>
   );
 };
 

@@ -2,177 +2,179 @@ import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Container,
   FormControl,
   FormLabel,
-  Heading,
   Input,
   Stack,
+  Heading,
   Text,
-  Link,
-  useColorModeValue,
   FormErrorMessage,
-  useToast,
   InputGroup,
   InputRightElement,
-  Icon
+  IconButton,
+  Link,
+  useToast,
+  Flex,
+  Image
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../utils/authContext';
-import authService from '../services/authService';
 
 const Login = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [formData, setFormData] = useState({
+    email: '',
+    password: ''
+  });
+  const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const navigate = useNavigate();
   const toast = useToast();
   const { login } = useAuth();
-  
-  const validateForm = () => {
-    let errors = {};
-    let isValid = true;
-    
-    if (!email) {
-      errors.email = 'Email is required';
-      isValid = false;
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData({
+      ...formData,
+      [name]: value
+    });
+    // Clear error when typing
+    if (errors[name]) {
+      setErrors({
+        ...errors,
+        [name]: null
+      });
     }
-    
-    if (!password) {
-      errors.password = 'Password is required';
-      isValid = false;
-    }
-    
-    setError(errors);
-    return isValid;
   };
-  
-  const handleLogin = async (e) => {
+
+  const validateForm = () => {
+    const newErrors = {};
+    
+    // Validate email
+    if (!formData.email) {
+      newErrors.email = 'Email is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
+      newErrors.email = 'Email is invalid';
+    }
+    
+    // Validate password
+    if (!formData.password) {
+      newErrors.password = 'Password is required';
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateForm()) return;
+    if (!validateForm()) {
+      return;
+    }
     
-    setLoading(true);
+    setIsSubmitting(true);
+    
     try {
-      const response = await authService.login(email, password);
-      
-      if (response.token && response.user) {
-        login(response.user, response.token);
-        
-        toast({
-          title: "Login successful",
-          description: "You have been logged in successfully",
-          status: "success",
-          duration: 5000,
-          isClosable: true,
-        });
-        
-        navigate('/admin/dashboard');
-      } else {
-        throw new Error('Invalid response from server');
-      }
-    } catch (err) {
-      const message = err.message || 'Failed to login. Please check your credentials.';
-      
+      await login(formData.email, formData.password);
       toast({
-        title: "Login Failed",
-        description: message,
-        status: "error",
+        title: 'Login successful',
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+      navigate('/admin/dashboard');
+    } catch (error) {
+      toast({
+        title: 'Login failed',
+        description: error.message || 'Please check your credentials and try again',
+        status: 'error',
         duration: 5000,
         isClosable: true,
       });
-      
-      setError({ general: message });
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
-  
+
   return (
-    <Container maxW="md" py={12}>
-      <Box
-        bg={useColorModeValue('white', 'gray.700')}
-        borderRadius="lg"
-        p={8}
-        boxShadow={'lg'}
-      >
-        <Box textAlign="center" mb={8}>
-          <Heading size="lg" mb={2}>Login to Rusunawa Admin</Heading>
-          <Text color="gray.500">Enter your credentials to access your account</Text>
-        </Box>
-        
-        {error.general && (
-          <Text color="red.500" mb={4} textAlign="center">
-            {error.general}
+    <Flex minH={'100vh'} align={'center'} justify={'center'} bg="gray.50">
+      <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6}>
+        <Stack align={'center'}>
+          <Heading fontSize={'4xl'}>Sign in to your account</Heading>
+          <Text fontSize={'lg'} color={'gray.600'}>
+            Rusunawa Admin Dashboard
           </Text>
-        )}
-        
-        <form onSubmit={handleLogin}>
-          <Stack spacing={4}>
-            <FormControl isInvalid={!!error.email}>
-              <FormLabel>Email</FormLabel>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-              />
-              <FormErrorMessage>{error.email}</FormErrorMessage>
-            </FormControl>
-            
-            <FormControl isInvalid={!!error.password}>
-              <FormLabel>Password</FormLabel>
-              <InputGroup>
+        </Stack>
+        <Box rounded={'lg'} bg={'white'} boxShadow={'lg'} p={8}>
+          <form onSubmit={handleSubmit}>
+            <Stack spacing={4}>
+              <FormControl id="email" isInvalid={errors.email}>
+                <FormLabel>Email address</FormLabel>
                 <Input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
                 />
-                <InputRightElement width="3rem">
-                  <Button
-                    h="1.5rem"
-                    size="sm"
-                    onClick={() => setShowPassword(!showPassword)}
-                    bg="transparent"
-                  >
-                    {showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                  </Button>
-                </InputRightElement>
-              </InputGroup>
-              <FormErrorMessage>{error.password}</FormErrorMessage>
-            </FormControl>
-            
-            <Box textAlign="right">
-              <Link as={RouterLink} to="/forgot-password" color="brand.500">
-                Forgot Password?
-              </Link>
-            </Box>
-            
-            <Button
-              type="submit"
-              colorScheme="blue"
-              size="lg"
-              fontSize="md"
-              isLoading={loading}
-              loadingText="Logging in..."
-            >
-              Sign in
-            </Button>
-          </Stack>
-        </form>
-        
-        <Text mt={6} textAlign="center">
-          Don't have an account?{' '}
-          <Link as={RouterLink} to="/admin/register" color="brand.500">
-            Register
-          </Link>
-        </Text>
-      </Box>
-    </Container>
+                <FormErrorMessage>{errors.email}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="password" isInvalid={errors.password}>
+                <FormLabel>Password</FormLabel>
+                <InputGroup>
+                  <Input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                  />
+                  <InputRightElement h={'full'}>
+                    <IconButton
+                      variant={'ghost'}
+                      onClick={() => setShowPassword(!showPassword)}
+                      icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    />
+                  </InputRightElement>
+                </InputGroup>
+                <FormErrorMessage>{errors.password}</FormErrorMessage>
+              </FormControl>
+              
+              <Stack spacing={6}>
+                <Stack
+                  direction={{ base: 'column', sm: 'row' }}
+                  align={'start'}
+                  justify={'space-between'}>
+                  <Link as={RouterLink} to="/admin/forgot-password" color={'brand.500'}>
+                    Forgot password?
+                  </Link>
+                </Stack>
+                
+                <Button
+                  colorScheme={'brand'}
+                  type="submit"
+                  isLoading={isSubmitting}
+                  loadingText="Signing in">
+                  Sign in
+                </Button>
+              </Stack>
+              
+              <Stack pt={6}>
+                <Text align={'center'}>
+                  Don't have an account?{' '}
+                  <Link as={RouterLink} to="/admin/register" color={'brand.500'}>
+                    Register
+                  </Link>
+                </Text>
+              </Stack>
+            </Stack>
+          </form>
+        </Box>
+      </Stack>
+    </Flex>
   );
 };
 

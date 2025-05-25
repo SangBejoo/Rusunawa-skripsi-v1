@@ -34,7 +34,7 @@ func (u *TenantUsecase) GetTenants(ctx context.Context, page, limit int) ([]*ent
 }
 
 // UpdateTenant updates tenant information
-func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, password, phone, address string) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, password, phone, address, tenantType, gender, nim string) (*entity.Tenant, error) {
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
@@ -60,6 +60,37 @@ func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, passw
 
 	if address != "" {
 		tenant.Address = address
+	}
+
+	// Update tenant type and validate NIM requirements
+	if tenantType != "" {
+		// Validate tenant type and NIM
+		updatedType := tenantType
+		updatedNim := nim
+		if nim == "" {
+			updatedNim = tenant.NIM // Use existing NIM if not provided
+		}
+
+		if (updatedType == "mahasiswa_putri" || updatedType == "mahasiswa_putra") && updatedNim == "" {
+			return nil, errors.New("student tenants must provide a valid NIM (student ID)")
+		}
+		if updatedType == "non_mahasiswa" {
+			updatedNim = "" // Clear NIM for non-students
+		}
+
+		tenant.TenantType = updatedType
+		tenant.NIM = updatedNim
+	} else if nim != "" {
+		// If only NIM is being updated, validate against existing tenant type
+		if tenant.TenantType == "mahasiswa_putri" || tenant.TenantType == "mahasiswa_putra" {
+			tenant.NIM = nim
+		} else {
+			return nil, errors.New("non-student tenants should not provide a NIM")
+		}
+	}
+
+	if gender != "" {
+		tenant.Gender = gender
 	}
 
 	if password != "" {

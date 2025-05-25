@@ -1,0 +1,65 @@
+{
+  "examples": [
+    {
+      "name": "Upload Document",
+      "endpoint": "/v1/tenants/1/documents",
+      "method": "POST",
+      "description": "Upload a document for a tenant",
+      "request": {
+        "tenant_id": "1",
+        "document_type": "identity_card",
+        "file_name": "ktp.pdf",
+        "file_type": "application/pdf",
+        "content": "<binary data - use multipart/form-data in actual request>",
+        "description": "KTP for identification"
+      },
+      "response": {
+        "document": {
+          "id": "doc-1",
+          "tenant_id": "1",
+          "file_name": "ktp.pdf",
+          "file_type": "application/pdf",
+          "document_type": "identity_card",
+          "status": "pending",
+          "document_url": "https://storage.example.com/documents/tenant-1/ktp.pdf",
+          "notes": "KTP for identification",
+          "created_at": "2023-09-20T10:00:00.000Z",
+          "updated_at": "2023-09-20T10:00:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Document uploaded successfully and pending review"
+        }
+      }
+    },
+    {
+      "name": "Sign Policy Agreement",
+      "endpoint": "/v1/tenants/1/policies/sign",
+      "method": "POST",
+      "description": "Sign a policy agreement",
+      "request": {
+        "tenant_id": "1",
+        "policy_id": "rusunawa-rules",
+        "policy_version": "1.0",
+        "agreed": true,
+        "signed_at": "2023-09-21T08:30:00.000Z"
+      },
+      "response": {
+        "agreement": {
+          "id": "agreement-1",
+          "tenant_id": "1",
+          "policy_id": "rusunawa-rules",
+          "policy_name": "Rusunawa Rules and Regulations",
+          "policy_version": "1.0",
+          "signed": true,
+          "signed_at": "2023-09-21T08:30:00.000Z",
+          "expires_at": "2024-09-21T08:30:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Policy signed successfully"
+        }
+      }
+    }
+  ]
+}

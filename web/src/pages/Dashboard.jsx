@@ -1,154 +1,303 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Heading,
-  Text,
+  Flex,
   SimpleGrid,
   Stat,
   StatLabel,
   StatNumber,
   StatHelpText,
+  Heading,
+  Text,
   useColorModeValue,
-  Container,
-  Flex,
-  Icon,
-  Badge
+  Card,
+  CardHeader,
+  CardBody,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  Badge,
+  Spinner,
+  Button
 } from '@chakra-ui/react';
-import { FiUsers, FiHome, FiActivity, FiCalendar } from 'react-icons/fi';
+import { FiUsers, FiHome, FiCreditCard, FiCalendar, FiAlertCircle } from 'react-icons/fi';
 import { useAuth } from '../utils/authContext';
-import userService from '../services/userService';
+import api from '../utils/api';
 
-const StatsCard = ({ title, stat, icon, helpText, accentColor }) => {
-  const bgColor = useColorModeValue('white', 'gray.700');
-  const textColor = useColorModeValue('gray.700', 'white');
-  const iconBg = useColorModeValue(`${accentColor}.100`, `${accentColor}.900`);
-  const iconColor = useColorModeValue(`${accentColor}.500`, `${accentColor}.200`);
-
+// Dashboard Statistics Card
+const StatCard = ({ title, stat, icon, helpText, accentColor }) => {
+  const IconComponent = icon;
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const textColor = useColorModeValue('gray.600', 'gray.400');
+  const iconBg = `${accentColor}.100`;
+  const iconColor = `${accentColor}.500`;
+  
   return (
     <Stat
-      px={4}
-      py={5}
-      bg={bgColor}
-      shadow="base"
-      borderRadius="lg"
-      position="relative"
+      px={{ base: 2, md: 4 }}
+      py={'5'}
+      shadow={'xl'}
+      border={'1px solid'}
+      borderColor={useColorModeValue('gray.200', 'gray.700')}
+      rounded={'lg'}
+      bg={cardBg}
     >
-      <Flex justifyContent="space-between">
-        <Box pl={2}>
-          <StatLabel fontWeight="medium" isTruncated color="gray.500">
+      <Flex justifyContent={'space-between'}>
+        <Box pl={{ base: 2, md: 4 }}>
+          <StatLabel fontWeight={'medium'} isTruncated>
             {title}
           </StatLabel>
-          <StatNumber fontSize="2xl" fontWeight="medium" color={textColor}>
+          <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
             {stat}
           </StatNumber>
-          {helpText && (
-            <StatHelpText mb={0} color="gray.500">
-              {helpText}
-            </StatHelpText>
-          )}
+          <StatHelpText fontSize="sm" color={textColor}>
+            {helpText}
+          </StatHelpText>
         </Box>
         <Box
-          my="auto"
-          alignContent="center"
+          my={'auto'}
+          alignContent={'center'}
+          h={12}
+          w={12}
           borderRadius="full"
           bg={iconBg}
-          p={2}
-          color={iconColor}
+          display="flex"
+          alignItems="center"
+          justifyContent="center"
         >
-          <Icon as={icon} w={6} h={6} />
+          <IconComponent size={'1.5em'} color={iconColor} />
         </Box>
       </Flex>
     </Stat>
   );
 };
 
-const Dashboard = () => {
-  const { currentUser } = useAuth();
-  const [usersCount, setUsersCount] = useState(0);
+// Get status badge color
+const getStatusColor = (status) => {
+  switch(status.toLowerCase()) {
+    case 'pending': return 'yellow';
+    case 'approved': return 'green';
+    case 'rejected': return 'red';
+    case 'completed': return 'blue';
+    case 'cancelled': return 'gray';
+    default: return 'gray';
+  }
+};
 
+// Format currency
+const formatCurrency = (amount) => {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0
+  }).format(amount);
+};
+
+// Dashboard Component
+const Dashboard = () => {
+  const { user } = useAuth();
+  const [stats, setStats] = useState(null);
+  const [recentBookings, setRecentBookings] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  
+  const cardBg = useColorModeValue('white', 'gray.700');
+  
   useEffect(() => {
-    const fetchUserData = async () => {
+    const fetchDashboardData = async () => {
+      setLoading(true);
       try {
-        const response = await userService.getUsers(1, 1);
-        if (response && response.total_count) {
-          setUsersCount(response.total_count);
-        }
+        // In a real app, you would make API calls to fetch real data
+        // const response = await api.get('/v1/admin/dashboard');
+        // setStats(response.data.stats);
+        // setRecentBookings(response.data.recentBookings);
+        // setPendingApprovals(response.data.pendingApprovals);
+        
+        // Mock data for demonstration
+        setTimeout(() => {
+          setStats({
+            totalTenants: 48,
+            totalRooms: 100,
+            occupancyRate: 65,
+            monthlyRevenue: 24500000,
+            pendingApprovals: 8
+          });
+          
+          setRecentBookings([
+            { id: 'B001', tenant: 'Ahmad Dhani', room: '101', startDate: '2023-10-01', endDate: '2023-10-31', status: 'approved' },
+            { id: 'B002', tenant: 'Indra Lesmana', room: '204', startDate: '2023-10-05', endDate: '2023-11-05', status: 'pending' },
+            { id: 'B003', tenant: 'Maia Estianty', room: '305', startDate: '2023-10-10', endDate: '2023-11-10', status: 'completed' },
+            { id: 'B004', tenant: 'Anang Hermansyah', room: '102', startDate: '2023-10-15', endDate: '2023-11-15', status: 'approved' },
+            { id: 'B005', tenant: 'Syahrini', room: '203', startDate: '2023-10-20', endDate: '2023-11-20', status: 'pending' }
+          ]);
+          
+          setPendingApprovals([
+            { id: 'PA001', type: 'booking', tenant: 'Raisa', requestDate: '2023-09-29', item: 'Room 303' },
+            { id: 'PA002', type: 'document', tenant: 'Isyana', requestDate: '2023-09-30', item: 'KTP Verification' },
+            { id: 'PA003', type: 'payment', tenant: 'Afgan', requestDate: '2023-10-01', item: 'Invoice #INV-2023-112' },
+          ]);
+          
+          setLoading(false);
+        }, 1000);
+        
       } catch (error) {
-        console.error("Failed to fetch users data:", error);
+        console.error("Error fetching dashboard data:", error);
+        setLoading(false);
       }
     };
-
-    fetchUserData();
+    
+    fetchDashboardData();
   }, []);
 
+  if (loading) {
+    return (
+      <Flex justify="center" align="center" minH="500px">
+        <Spinner size="xl" color="brand.500" />
+      </Flex>
+    );
+  }
+
   return (
-    <Container maxW="container.xl">
-      <Box mb={8}>
-        <Flex justifyContent="space-between" alignItems="center" mb={4}>
-          <Box>
-            <Heading as="h1" size="lg">Dashboard</Heading>
-            <Text color="gray.500">Welcome back, {currentUser?.name || 'User'}</Text>
-          </Box>
-          <Badge colorScheme="green" fontSize="sm" p={2} borderRadius="md">
-            System Online
-          </Badge>
-        </Flex>
+    <Box p={4}>
+      <Box mb={6}>
+        <Heading size="lg">Welcome, {user?.name || 'Admin'}!</Heading>
+        <Text color="gray.600" mt={1}>Here's what's happening at Rusunawa today.</Text>
       </Box>
-
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6} mb={8}>
-        <StatsCard
-          title="Total Users"
-          stat={usersCount}
+      
+      {/* Stats */}
+      <SimpleGrid columns={{ base: 1, md: 2, lg: 5 }} spacing={{ base: 5, lg: 8 }} mb={8}>
+        <StatCard
+          title={'Total Tenants'}
+          stat={stats.totalTenants}
+          helpText={'Active tenants'}
           icon={FiUsers}
-          helpText="Active system users"
-          accentColor="blue"
+          accentColor={'blue'}
         />
-        <StatsCard
-          title="Available Units"
-          stat="124"
+        <StatCard
+          title={'Total Rooms'}
+          stat={stats.totalRooms}
+          helpText={'Available facilities'}
           icon={FiHome}
-          helpText="Ready for occupancy"
-          accentColor="orange"
+          accentColor={'green'}
         />
-        <StatsCard
-          title="System Health"
-          stat="Good"
-          icon={FiActivity}
-          helpText="All systems operational"
-          accentColor="green"
+        <StatCard
+          title={'Occupancy Rate'}
+          stat={`${stats.occupancyRate}%`}
+          helpText={'Current occupancy'}
+          icon={FiHome}
+          accentColor={'purple'}
         />
-        <StatsCard
-          title="Today"
-          stat={(new Date()).toLocaleDateString()}
-          icon={FiCalendar}
-          accentColor="purple"
+        <StatCard
+          title={'Monthly Revenue'}
+          stat={formatCurrency(stats.monthlyRevenue)}
+          helpText={'For current month'}
+          icon={FiCreditCard}
+          accentColor={'teal'}
+        />
+        <StatCard
+          title={'Pending Approvals'}
+          stat={stats.pendingApprovals}
+          helpText={'Need your attention'}
+          icon={FiAlertCircle}
+          accentColor={'red'}
         />
       </SimpleGrid>
-
-      <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
-        <Box
-          bg={useColorModeValue('white', 'gray.700')}
-          shadow="base"
-          borderRadius="lg"
-          p={5}
-          height="300px"
-        >
-          <Heading size="md" mb={4}>Recent Activities</Heading>
-          <Text color="gray.500">No recent activities to display.</Text>
-        </Box>
+      
+      {/* Recent Bookings */}
+      <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={{ base: 5, lg: 8 }} mb={6}>
+        <Card bg={cardBg} shadow="md">
+          <CardHeader pb={0}>
+            <Heading size="md">Recent Bookings</Heading>
+          </CardHeader>
+          <CardBody>
+            <Box overflowX="auto">
+              <Table variant="simple" size={{ base: 'sm', md: 'md' }}>
+                <Thead>
+                  <Tr>
+                    <Th>ID</Th>
+                    <Th>Tenant</Th>
+                    <Th>Room</Th>
+                    <Th>Period</Th>
+                    <Th>Status</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {recentBookings.map((booking) => (
+                    <Tr key={booking.id}>
+                      <Td>{booking.id}</Td>
+                      <Td>{booking.tenant}</Td>
+                      <Td>{booking.room}</Td>
+                      <Td>
+                        <Text fontSize="xs">
+                          {booking.startDate} to <br />
+                          {booking.endDate}
+                        </Text>
+                      </Td>
+                      <Td>
+                        <Badge colorScheme={getStatusColor(booking.status)}>
+                          {booking.status}
+                        </Badge>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </Box>
+            <Button size="sm" colorScheme="brand" variant="outline" mt={4} w="full">
+              View All Bookings
+            </Button>
+          </CardBody>
+        </Card>
         
-        <Box
-          bg={useColorModeValue('white', 'gray.700')}
-          shadow="base"
-          borderRadius="lg"
-          p={5}
-          height="300px"
-        >
-          <Heading size="md" mb={4}>Quick Actions</Heading>
-          <Text color="gray.500">Quick actions will be available soon.</Text>
-        </Box>
+        {/* Pending Approvals */}
+        <Card bg={cardBg} shadow="md">
+          <CardHeader pb={0}>
+            <Heading size="md">Pending Approvals</Heading>
+          </CardHeader>
+          <CardBody>
+            <Box overflowX="auto">
+              <Table variant="simple" size={{ base: 'sm', md: 'md' }}>
+                <Thead>
+                  <Tr>
+                    <Th>ID</Th>
+                    <Th>Type</Th>
+                    <Th>Tenant</Th>
+                    <Th>Requested</Th>
+                    <Th>Item</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {pendingApprovals.map((approval) => (
+                    <Tr key={approval.id}>
+                      <Td>{approval.id}</Td>
+                      <Td>
+                        <Badge colorScheme={
+                          approval.type === 'booking' ? 'blue' : 
+                          approval.type === 'document' ? 'green' : 'purple'
+                        }>
+                          {approval.type}
+                        </Badge>
+                      </Td>
+                      <Td>{approval.tenant}</Td>
+                      <Td>{approval.requestDate}</Td>
+                      <Td>{approval.item}</Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </Box>
+            <Button size="sm" colorScheme="brand" variant="outline" mt={4} w="full">
+              Process Approvals
+            </Button>
+          </CardBody>
+        </Card>
       </SimpleGrid>
-    </Container>
+      
+      {/* Additional dashboard content could go here */}
+    </Box>
   );
 };
 

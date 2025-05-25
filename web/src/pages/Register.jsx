@@ -2,23 +2,24 @@ import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Container,
   FormControl,
   FormLabel,
-  Heading,
   Input,
   Stack,
+  Heading,
   Text,
-  Link,
-  useColorModeValue,
+  Select,
   FormErrorMessage,
-  useToast,
   InputGroup,
   InputRightElement,
+  IconButton,
+  Link,
+  useToast,
+  Flex
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import authService from '../services/authService';
+import { useAuth } from '../utils/authContext';
 
 const Register = () => {
   const [formData, setFormData] = useState({
@@ -26,195 +27,196 @@ const Register = () => {
     email: '',
     password: '',
     confirmPassword: '',
+    role: 'admin' // Default role
   });
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const navigate = useNavigate();
   const toast = useToast();
-  
-  const validateForm = () => {
-    const newErrors = {};
-    let isValid = true;
-    
-    if (!formData.name.trim()) {
-      newErrors.name = 'Name is required';
-      isValid = false;
-    }
-    
-    if (!formData.email.trim()) {
-      newErrors.email = 'Email is required';
-      isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Email is invalid';
-      isValid = false;
-    }
-    
-    if (!formData.password) {
-      newErrors.password = 'Password is required';
-      isValid = false;
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
-      isValid = false;
-    }
-    
-    if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-      isValid = false;
-    }
-    
-    setErrors(newErrors);
-    return isValid;
-  };
-  
+  const { register } = useAuth();
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData({
       ...formData,
-      [name]: value,
+      [name]: value
     });
-  };
-  
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    
-    if (!validateForm()) return;
-    
-    setLoading(true);
-    try {
-      const response = await authService.register({
-        name: formData.name,
-        email: formData.email,
-        password: formData.password,
+    // Clear error when typing
+    if (errors[name]) {
+      setErrors({
+        ...errors,
+        [name]: null
       });
-      
-      toast({
-        title: "Registration Successful",
-        description: "Your account has been created. You can now login.",
-        status: "success",
-        duration: 5000,
-        isClosable: true,
-      });
-      
-      navigate('/login');
-    } catch (err) {
-      const message = err.message || 'Registration failed. Please try again.';
-      
-      toast({
-        title: "Registration Failed",
-        description: message,
-        status: "error",
-        duration: 5000,
-        isClosable: true,
-      });
-      
-      setErrors({ general: message });
-    } finally {
-      setLoading(false);
     }
   };
-  
+
+  const validateForm = () => {
+    const newErrors = {};
+    
+    // Validate name
+    if (!formData.name.trim()) {
+      newErrors.name = 'Name is required';
+    }
+    
+    // Validate email
+    if (!formData.email) {
+      newErrors.email = 'Email is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
+      newErrors.email = 'Email is invalid';
+    }
+    
+    // Validate password
+    if (!formData.password) {
+      newErrors.password = 'Password is required';
+    } else if (formData.password.length < 6) {
+      newErrors.password = 'Password must be at least 6 characters';
+    }
+    
+    // Validate password confirmation
+    if (formData.password !== formData.confirmPassword) {
+      newErrors.confirmPassword = 'Passwords do not match';
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!validateForm()) {
+      return;
+    }
+    
+    setIsSubmitting(true);
+    
+    try {
+      await register(formData.email, formData.name, formData.password, formData.role);
+      toast({
+        title: 'Registration successful',
+        description: 'Your account has been created. You can now log in.',
+        status: 'success',
+        duration: 5000,
+        isClosable: true,
+      });
+      navigate('/admin/login');
+    } catch (error) {
+      toast({
+        title: 'Registration failed',
+        description: error.message || 'An error occurred during registration',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
-    <Container maxW="md" py={12}>
-      <Box
-        bg={useColorModeValue('white', 'gray.700')}
-        borderRadius="lg"
-        p={8}
-        boxShadow={'lg'}
-      >
-        <Box textAlign="center" mb={8}>
-          <Heading size="lg" mb={2}>Create Account</Heading>
-          <Text color="gray.500">Enter your details to register</Text>
-        </Box>
-        
-        {errors.general && (
-          <Text color="red.500" mb={4} textAlign="center">
-            {errors.general}
+    <Flex minH={'100vh'} align={'center'} justify={'center'} bg="gray.50">
+      <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6}>
+        <Stack align={'center'}>
+          <Heading fontSize={'4xl'} textAlign={'center'}>
+            Create Admin Account
+          </Heading>
+          <Text fontSize={'lg'} color={'gray.600'}>
+            to access Rusunawa dashboard
           </Text>
-        )}
-        
-        <form onSubmit={handleRegister}>
-          <Stack spacing={4}>
-            <FormControl isInvalid={!!errors.name}>
-              <FormLabel>Full Name</FormLabel>
-              <Input
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                placeholder="Enter your full name"
-              />
-              <FormErrorMessage>{errors.name}</FormErrorMessage>
-            </FormControl>
-            
-            <FormControl isInvalid={!!errors.email}>
-              <FormLabel>Email</FormLabel>
-              <Input
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="Enter your email"
-              />
-              <FormErrorMessage>{errors.email}</FormErrorMessage>
-            </FormControl>
-            
-            <FormControl isInvalid={!!errors.password}>
-              <FormLabel>Password</FormLabel>
-              <InputGroup>
+        </Stack>
+        <Box rounded={'lg'} bg={'white'} boxShadow={'lg'} p={8}>
+          <form onSubmit={handleSubmit}>
+            <Stack spacing={4}>
+              <FormControl id="name" isRequired isInvalid={errors.name}>
+                <FormLabel>Full Name</FormLabel>
                 <Input
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
+                  type="text"
+                  name="name"
+                  value={formData.name}
                   onChange={handleChange}
-                  placeholder="Create a password"
                 />
-                <InputRightElement width="3rem">
-                  <Button
-                    h="1.5rem"
-                    size="sm"
-                    onClick={() => setShowPassword(!showPassword)}
-                    bg="transparent"
-                  >
-                    {showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                  </Button>
-                </InputRightElement>
-              </InputGroup>
-              <FormErrorMessage>{errors.password}</FormErrorMessage>
-            </FormControl>
-            
-            <FormControl isInvalid={!!errors.confirmPassword}>
-              <FormLabel>Confirm Password</FormLabel>
-              <Input
-                name="confirmPassword"
-                type="password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                placeholder="Confirm your password"
-              />
-              <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
-            </FormControl>
-            
-            <Button
-              type="submit"
-              colorScheme="blue"
-              size="lg"
-              fontSize="md"
-              isLoading={loading}
-              loadingText="Registering..."
-            >
-              Register
-            </Button>
-          </Stack>
-        </form>
-        
-        <Text mt={6} textAlign="center">
-          Already have an account?{' '}
-          <Link as={RouterLink} to="/login" color="brand.500">
-            Sign In
-          </Link>
-        </Text>
-      </Box>
-    </Container>
+                <FormErrorMessage>{errors.name}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="email" isRequired isInvalid={errors.email}>
+                <FormLabel>Email address</FormLabel>
+                <Input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                />
+                <FormErrorMessage>{errors.email}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="password" isRequired isInvalid={errors.password}>
+                <FormLabel>Password</FormLabel>
+                <InputGroup>
+                  <Input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                  />
+                  <InputRightElement h={'full'}>
+                    <IconButton
+                      variant={'ghost'}
+                      onClick={() => setShowPassword(!showPassword)}
+                      icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    />
+                  </InputRightElement>
+                </InputGroup>
+                <FormErrorMessage>{errors.password}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="confirmPassword" isRequired isInvalid={errors.confirmPassword}>
+                <FormLabel>Confirm Password</FormLabel>
+                <Input
+                  type="password"
+                  name="confirmPassword"
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                />
+                <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
+              </FormControl>
+              
+              <FormControl id="role">
+                <FormLabel>Role</FormLabel>
+                <Select name="role" value={formData.role} onChange={handleChange}>
+                  <option value="admin">Admin</option>
+                  <option value="super_admin">Super Admin</option>
+                  <option value="wakil_direktorat">Wakil Direktorat</option>
+                </Select>
+              </FormControl>
+              
+              <Stack spacing={10} pt={2}>
+                <Button
+                  size="lg"
+                  colorScheme={'brand'}
+                  type="submit"
+                  isLoading={isSubmitting}
+                  loadingText="Creating Account"
+                >
+                  Register
+                </Button>
+              </Stack>
+              
+              <Stack pt={6}>
+                <Text align={'center'}>
+                  Already have an account?{' '}
+                  <Link as={RouterLink} to="/admin/login" color={'brand.500'}>
+                    Login
+                  </Link>
+                </Text>
+              </Stack>
+            </Stack>
+          </form>
+        </Box>
+      </Stack>
+    </Flex>
   );
 };
 

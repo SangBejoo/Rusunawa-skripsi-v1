@@ -9,14 +9,18 @@ import (
 
 // Tenant represents a tenant entity in the system
 type Tenant struct {
-	ID        string    `db:"id"`
-	Email     string    `db:"email"`
-	Name      string    `db:"name"`
-	Phone     string    `db:"phone"`
-	Address   string    `db:"address"`
-	Password  string    `db:"password"` // Hashed password, not returned in API responses
-	CreatedAt time.Time `db:"created_at"`
-	UpdatedAt time.Time `db:"updated_at"`
+	ID         string    `db:"id" json:"id"`
+	UserID     string    `db:"user_id" json:"user_id"`
+	Email      string    `db:"email" json:"email"`
+	Name       string    `db:"name" json:"name"`
+	TenantType string    `db:"tenant_type" json:"tenant_type"` // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	Gender     string    `db:"gender" json:"gender"`           // 'L' or 'P'
+	NIM        string    `db:"nim" json:"nim,omitempty"`       // Can be null for non-students
+	Phone      string    `db:"phone" json:"phone"`
+	Address    string    `db:"address" json:"address"`
+	Password   string    `db:"password" json:"-"` // Hashed password, not returned in API responses
+	CreatedAt  time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt  time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
@@ -26,13 +30,17 @@ func (t *Tenant) ToProto() *base.Tenant {
 	}
 
 	return &base.Tenant{
-		Id:        t.ID,
-		Email:     t.Email,
-		Name:      t.Name,
-		Phone:     t.Phone,
-		Address:   t.Address,
-		CreatedAt: timestamppb.New(t.CreatedAt),
-		UpdatedAt: timestamppb.New(t.UpdatedAt),
+		Id:         t.ID,
+		UserId:     t.UserID,
+		Email:      t.Email,
+		Name:       t.Name,
+		TenantType: t.TenantType,
+		Gender:     t.Gender,
+		Nim:        t.NIM,
+		Phone:      t.Phone,
+		Address:    t.Address,
+		CreatedAt:  timestamppb.New(t.CreatedAt),
+		UpdatedAt:  timestamppb.New(t.UpdatedAt),
 	}
 }
 
@@ -43,8 +51,12 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	}
 
 	t.ID = proto.Id
+	t.UserID = proto.UserId
 	t.Email = proto.Email
 	t.Name = proto.Name
+	t.TenantType = proto.TenantType
+	t.Gender = proto.Gender
+	t.NIM = proto.Nim
 	t.Phone = proto.Phone
 	t.Address = proto.Address
 
@@ -72,4 +84,36 @@ func (tl TenantList) ToProto() []*base.Tenant {
 	}
 
 	return tenants
+}
+
+// TenantLoginCredentials represents login credentials for a tenant
+type TenantLoginCredentials struct {
+	Email    string
+	Password string
+}
+
+// TenantRegistrationData represents registration data for a new tenant
+type TenantRegistrationData struct {
+	Email      string
+	Password   string
+	Name       string
+	TenantType string // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	Gender     string // 'L' or 'P'
+	NIM        string // Student ID, required for students
+	Phone      string
+	Address    string
+}
+
+// TenantResetPasswordData represents password reset data for a tenant
+type TenantResetPasswordData struct {
+	Token       string
+	NewPassword string
+}
+
+// TenantPasswordReset represents a password reset request for a tenant
+type TenantPasswordReset struct {
+	TenantID  string
+	Token     string
+	ExpiresAt time.Time
+	Used      bool
 }

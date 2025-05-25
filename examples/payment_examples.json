@@ -1,0 +1,86 @@
+{
+  "examples": [
+    {
+      "name": "Create Invoice",
+      "endpoint": "/v1/invoices",
+      "method": "POST",
+      "description": "Create a new invoice for booking",
+      "request": {
+        "booking_id": 1,
+        "payment_method": "midtrans",
+        "invoice_no": "INV-20230927-001",
+        "due_date": "2023-10-10",
+        "amount": 750000
+      },
+      "response": {
+        "invoice": {
+          "invoice_id": 1,
+          "booking_id": 1,
+          "payment_method": "midtrans",
+          "invoice_no": "INV-20230927-001",
+          "issued_at": "2023-09-27T09:00:00.000Z",
+          "due_date": "2023-10-10",
+          "amount": 750000,
+          "status": "pending",
+          "midtrans_payment_id": null,
+          "receipt_url": null,
+          "paid_at": null,
+          "updated_at": "2023-09-27T09:00:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Invoice created successfully"
+        }
+      }
+    },
+    {
+      "name": "Update Invoice Status",
+      "endpoint": "/v1/invoices/1/status",
+      "method": "PUT",
+      "description": "Update invoice payment status",
+      "request": {
+        "status": "paid",
+        "midtrans_payment_id": "mid-27092023-123456",
+        "paid_at": "2023-09-28T15:30:00.000Z"
+      },
+      "response": {
+        "invoice": {
+          "invoice_id": 1,
+          "booking_id": 1,
+          "payment_method": "midtrans",
+          "invoice_no": "INV-20230927-001",
+          "issued_at": "2023-09-27T09:00:00.000Z",
+          "due_date": "2023-10-10",
+          "amount": 750000,
+          "status": "paid",
+          "midtrans_payment_id": "mid-27092023-123456",
+          "receipt_url": null,
+          "paid_at": "2023-09-28T15:30:00.000Z",
+          "updated_at": "2023-09-28T15:30:00.000Z"
+        },
+        "status": {
+          "status": "success",
+          "message": "Invoice status updated successfully"
+        }
+      }
+    },
+    {
+      "name": "Upload Payment Receipt",
+      "endpoint": "/v1/invoices/2/receipt",
+      "method": "POST",
+      "description": "Upload payment receipt for manual payment",
+      "request": {
+        "invoice_id": 2,
+        "receipt_image": "<binary data - use multipart/form-data in actual request>",
+        "file_type": "image/jpeg"
+      },
+      "response": {
+        "receipt_url": "https://storage.example.com/receipts/invoice-2.jpg",
+        "status": {
+          "status": "success",
+          "message": "Payment receipt uploaded successfully"
+        }
+      }
+    }
+  ]
+}
