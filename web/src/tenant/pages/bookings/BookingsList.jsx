@@ -34,6 +34,8 @@ import { FaCalendar, FaMoneyBillWave, FaHotel, FaInfoCircle } from 'react-icons/
 import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { formatDate, formatCurrency, getStatusColor } from '../../../utils/formatters';
+import { isValidBookingId, getBookingDetailUrl } from '../../../utils/bookingUtils';
 
 const BookingsList = () => {
   const [bookings, setBookings] = useState([]);
@@ -58,6 +60,20 @@ const BookingsList = () => {
     try {
       const status = statusFilters[tabIndex];
       const response = await bookingService.getTenantBookings(tenant.id, status);
+      
+      console.log('Tenant bookings API response:', response);
+      
+      // Debug logging for date fields
+      if (response.bookings && response.bookings.length > 0) {
+        console.log('Example booking:', response.bookings[0]);
+        console.log('Date fields:', {
+          start_date: response.bookings[0].start_date,
+          end_date: response.bookings[0].end_date,
+          type_start: typeof response.bookings[0].start_date,
+          type_end: typeof response.bookings[0].end_date,
+        });
+      }
+      
       setBookings(response.bookings || []);
     } catch (error) {
       console.error('Failed to fetch bookings:', error);
@@ -85,27 +101,6 @@ const BookingsList = () => {
         duration: 3000,
         isClosable: true,
       });
-    }
-  };
-  
-  // Format currency
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
-  };
-  
-  // Get status badge color
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'pending': return 'yellow';
-      case 'approved': return 'green';
-      case 'completed': return 'blue';
-      case 'rejected': return 'red';
-      case 'cancelled': return 'gray';
-      default: return 'gray';
     }
   };
   
@@ -182,8 +177,8 @@ const BookingsList = () => {
                 <Image
                   objectFit='cover'
                   maxW={{ base: '100%', sm: '200px' }}
-                  src={getRoomImage(booking.room.classification)}
-                  alt={booking.room.name}
+                  src={getRoomImage(booking.room?.classification)}
+                  alt={booking.room?.name}
                 />
 
                 <Stack w="full">
@@ -201,8 +196,8 @@ const BookingsList = () => {
                       <HStack>
                         <FaCalendar />
                         <Text>
-                          {new Date(booking.start_date.seconds * 1000).toLocaleDateString()} to {' '}
-                          {new Date(booking.end_date.seconds * 1000).toLocaleDateString()}
+                          {formatDate(booking.start_date)} to {' '}
+                          {formatDate(booking.end_date)}
                         </Text>
                       </HStack>
                       <HStack>
@@ -216,11 +211,27 @@ const BookingsList = () => {
                     <HStack spacing={2}>
                       <Button
                         as={RouterLink}
-                        to={`/tenant/bookings/${booking.booking_id}`}
+                        // Use bookingId for the URL
+                        to={getBookingDetailUrl(booking.bookingId, false)} 
                         variant='solid'
                         colorScheme='brand'
                         leftIcon={<FaInfoCircle />}
                         size="sm"
+                        onClick={(e) => {
+                          console.log("Tenant BookingsList: Clicked booking object:", booking); // Log the whole booking object
+                          // Validate with bookingId
+                          if (!isValidBookingId(booking.bookingId)) { 
+                            e.preventDefault(); // Prevent navigation if ID is invalid
+                            console.error("Tenant BookingsList: Invalid bookingId for navigation:", booking.bookingId);
+                            toast({
+                              title: "Error",
+                              description: "Cannot view booking details with invalid ID.", // This is the error message you're seeing
+                              status: "error",
+                              duration: 3000,
+                              isClosable: true
+                            });
+                          }
+                        }}
                       >
                         Details
                       </Button>

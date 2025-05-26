@@ -15,15 +15,23 @@ export const isTenantContext = () => {
  * Perform logout based on current context (tenant or admin)
  */
 export const performLogout = () => {
-  const isTenant = isTenantContext();
-  
-  // Remove appropriate token
-  if (isTenant) {
+  // Clear tenant token if present
+  if (localStorage.getItem('tenantToken')) {
     localStorage.removeItem('tenantToken');
-  } else {
+  }
+  
+  // Clear admin token if present
+  if (localStorage.getItem('adminToken')) {
     localStorage.removeItem('adminToken');
   }
   
-  // Redirect to appropriate login page
-  window.location.href = isTenant ? '/tenant/login' : '/admin/login';
+  // Redirect to the landing page for tenant logout
+  const isTenant = isTenantContext();
+  if (isTenant) {
+    // For tenant - redirect to landing page
+    window.location.href = '/';
+  } else {
+    // For admin - redirect to admin login
+    window.location.href = '/admin/login';
+  }
 };

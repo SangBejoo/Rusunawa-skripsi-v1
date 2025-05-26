@@ -41,6 +41,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import roomService from '../../services/roomService';
 import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { createBookingPayload, validateDateRange } from '../../../utils/bookingUtils';
 
 const RoomDetail = () => {
   const { roomId } = useParams();
@@ -54,6 +55,7 @@ const RoomDetail = () => {
   });
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [bookingInProgress, setBookingInProgress] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   
   const { isOpen, onOpen, onClose } = useDisclosure();
   const { isAuthenticated, tenant } = useTenantAuth();
@@ -183,40 +185,76 @@ const RoomDetail = () => {
     onOpen();
   };
 
-  const confirmBooking = async () => {
-    setBookingInProgress(true);
+  // Update the booking submit function to handle dates safely
+  const handleBookingSubmit = async () => {
     try {
-      const bookingData = {
-        tenant_id: tenant.id,
-        room_id: parseInt(roomId),
-        start_date: bookingDates.startDate,
-        end_date: bookingDates.endDate
-      };
+      // Validate dates before proceeding
+      const dateErrors = validateDateRange(bookingDates.startDate, bookingDates.endDate);
+      if (Object.keys(dateErrors).length > 0) {
+        // Show error messages
+        if (dateErrors.startDate) {
+          setError(dateErrors.startDate);
+        } else if (dateErrors.endDate) {
+          setError(dateErrors.endDate);
+        }
+        return;
+      }
       
+      setSubmitting(true);
+      setError('');
+      
+      // Use utility function to create booking data with safe date handling
+      let bookingData;
+      try {
+        bookingData = createBookingPayload(
+          tenant?.id,
+          room?.room_id,
+          bookingDates.startDate,
+          bookingDates.endDate
+        );
+        
+        console.log('Prepared booking data:', bookingData);
+      } catch (error) {
+        console.error('Error creating booking data:', error);
+        toast({
+          title: 'Booking failed',
+          description: error.message || 'Please check selected dates and try again.',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+        setSubmitting(false);
+        return;
+      }
+      
+      // Make API call
       const response = await bookingService.createBooking(bookingData);
       
       toast({
-        title: 'Booking successful!',
-        description: 'You can view your booking in My Bookings',
+        title: 'Booking successful',
+        description: 'Your booking has been submitted and is awaiting approval.',
         status: 'success',
         duration: 5000,
         isClosable: true,
       });
       
-      // Redirect to bookings page or booking details
-      navigate(`/tenant/bookings/${response.booking.booking_id}`);
+      // Navigate to booking details page if we have a booking ID
+      if (response?.booking?.booking_id) {
+        navigate(`/tenant/bookings/${response.booking.booking_id}`);
+      } else {
+        navigate('/tenant/bookings');
+      }
     } catch (error) {
-      console.error('Failed to create booking:', error);
+      console.error('Booking error:', error);
       toast({
         title: 'Booking failed',
-        description: error.message || 'Please try again later',
+        description: error.message || 'An unexpected error occurred. Please try again.',
         status: 'error',
         duration: 5000,
         isClosable: true,
       });
     } finally {
-      setBookingInProgress(false);
-      onClose();
+      setSubmitting(false);
     }
   };
 
@@ -263,6 +301,37 @@ const RoomDetail = () => {
   // Get relevant room images
   const getRoomImages = (classification) => {
     return roomImages[classification] || roomImages.perempuan;
+  };
+
+  // Add validation for the booking form
+  const validateBookingForm = (values) => {
+    const errors = {};
+    
+    if (!values.startDate) {
+      errors.startDate = 'Check-in date is required';
+    }
+    
+    if (!values.endDate) {
+      errors.endDate = 'Check-out date is required';
+    }
+    
+    // Ensure both dates exist and are valid
+    if (values.startDate && values.endDate) {
+      // Make sure endDate is after startDate
+      if (values.startDate >= values.endDate) {
+        errors.endDate = 'Check-out date must be after check-in date';
+      }
+      
+      // Check that startDate is not in the past
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      if (values.startDate < today) {
+        errors.startDate = 'Check-in date cannot be in the past';
+      }
+    }
+    
+    return errors;
   };
 
   if (loading) {
@@ -607,8 +676,8 @@ const RoomDetail = () => {
             </Button>
             <Button 
               colorScheme="brand" 
-              onClick={confirmBooking} 
-              isLoading={bookingInProgress}
+              onClick={handleBookingSubmit} 
+              isLoading={submitting}
             >
               Confirm Booking
             </Button>

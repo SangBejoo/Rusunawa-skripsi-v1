@@ -173,6 +173,7 @@ message Booking {
     google.protobuf.Timestamp updated_at = 8;
     Room room = 9; // Include room details
     repeated BookingApproval approvals = 10; // Include approval details
+    Tenant tenant = 11; // Add tenant details field
 }
 
 message BookingApproval {

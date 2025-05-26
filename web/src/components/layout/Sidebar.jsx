@@ -18,12 +18,13 @@ import {
   FiFileText,
   FiAlertCircle,
   FiLogOut,
-  FiUser
+  FiUser,
+  FiDollarSign
 } from 'react-icons/fi';
 
 const NavItem = ({ icon, children, to, onClick }) => {
   const location = useLocation();
-  const isActive = location.pathname === to;
+  const isActive = location.pathname === to || location.pathname.startsWith(`${to}/`);
   const activeBg = useColorModeValue('brand.50', 'whiteAlpha.200');
   const hoverBg = useColorModeValue('gray.100', 'whiteAlpha.100');
   
@@ -97,7 +98,7 @@ const Sidebar = ({ onLogout }) => {
         <NavItem icon={FiCalendar} to="/admin/bookings">
           Bookings
         </NavItem>
-        <NavItem icon={FiFileText} to="/admin/invoices">
+        <NavItem icon={FiDollarSign} to="/admin/invoices">
           Invoices
         </NavItem>
         <NavItem icon={FiAlertCircle} to="/admin/issues">

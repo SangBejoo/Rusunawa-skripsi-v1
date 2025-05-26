@@ -15,7 +15,7 @@ const LogoutButton = ({ variant = "ghost", size = "md", label = "Logout", ...pro
     // Show toast message
     toast({
       title: "Logged out successfully",
-      description: `Redirecting to ${isTenant ? 'tenant' : 'admin'} login...`,
+      description: `Redirecting...`,
       status: "success",
       duration: 2000,
       isClosable: true,

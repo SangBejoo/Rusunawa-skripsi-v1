@@ -6,76 +6,108 @@ import {
   Flex,
   Heading,
   Text,
+  SimpleGrid,
   VStack,
   HStack,
   Badge,
   Divider,
-  Icon,
-  SimpleGrid,
-  Spinner,
   Alert,
   AlertIcon,
+  Spinner,
   useColorModeValue,
-  Image,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
   useToast,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  FormControl,
-  FormLabel,
-  Input,
-  useDisclosure
+  Card,
+  CardHeader,
+  CardBody,
+  Image,
+  Icon,
+  useDisclosure,
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogContent,
+  AlertDialogOverlay
 } from '@chakra-ui/react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { FaCalendar, FaMoneyBillWave, FaHotel, FaCheck, FaTimes, FaUpload, FaFileInvoice } from 'react-icons/fa';
+import { FaCalendar, FaHotel, FaFileInvoice, FaUser, FaCheck, FaTimes, FaClock } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { formatDate } from '../../../utils/formatters';
+import { isValidBookingId } from '../../../utils/bookingUtils';
 
 const BookingDetail = () => {
   const { bookingId } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [uploadLoading, setUploadLoading] = useState(false);
-  const [receiptFile, setReceiptFile] = useState(null);
+  const [cancellingBooking, setCancellingBooking] = useState(false);
   
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const cancelRef = React.useRef();
+  
   const { tenant } = useTenantAuth();
-  const navigate = useNavigate();
-  const toast = useToast();
   
-  // Move color mode values to the top level
-  const bgColor = useColorModeValue('white', 'gray.800');
-  
+  const cardBgColor = useColorModeValue('white', 'gray.700');
+
   useEffect(() => {
+    // First validate the ID before making API call
+    if (!isValidBookingId(bookingId)) {
+      console.error('Invalid booking ID:', bookingId);
+      toast({
+        title: 'Invalid booking ID',
+        description: 'The booking ID is invalid or missing.',
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+      navigate('/tenant/bookings');
+      return;
+    }
+    
     fetchBookingDetails();
-  }, [bookingId]);
-  
+  }, [bookingId, navigate, toast]);
+
   const fetchBookingDetails = async () => {
     setLoading(true);
+    setError(null);
     try {
+      console.log('Fetching booking with ID:', bookingId);
       const response = await bookingService.getBooking(bookingId);
+      
+      if (!response || !response.booking) {
+        throw new Error('Invalid response - booking data missing');
+      }
+      
+      console.log('Booking data received:', response.booking);
       setBooking(response.booking);
     } catch (error) {
       console.error('Failed to fetch booking details:', error);
-      setError('Failed to load booking details. Please try again later.');
+      setError(error.message || 'Failed to load booking details. Please try again later.');
+      
+      // Show toast for better user experience
+      toast({
+        title: 'Error loading booking',
+        description: error.message || 'Failed to load booking details',
+        status: 'error',
+        duration: 5000,
+        isClosable: true
+      });
     } finally {
       setLoading(false);
     }
   };
   
   const handleCancelBooking = async () => {
+    // Show confirmation dialog
+    onOpen();
+  };
+  
+  const confirmCancellation = async () => {
+    setCancellingBooking(true);
     try {
       await bookingService.cancelBooking(bookingId);
       toast({
@@ -84,74 +116,50 @@ const BookingDetail = () => {
         duration: 3000,
         isClosable: true,
       });
-      fetchBookingDetails(); // Refresh with updated status
+      // Refresh booking data
+      fetchBookingDetails();
+      onClose();
     } catch (error) {
       console.error('Failed to cancel booking:', error);
       toast({
         title: 'Failed to cancel booking',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-  
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      setReceiptFile(e.target.files[0]);
-    }
-  };
-  
-  const handleUploadReceipt = async () => {
-    if (!receiptFile) {
-      toast({
-        title: 'No file selected',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-    
-    setUploadLoading(true);
-    try {
-      // Assuming you have the invoice ID in the booking object
-      await bookingService.uploadPaymentReceipt(
-        booking.invoice.invoice_id, 
-        receiptFile,
-        receiptFile.type
-      );
-      
-      toast({
-        title: 'Receipt uploaded successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      
-      onClose();
-      fetchBookingDetails(); // Refresh with updated data
-    } catch (error) {
-      console.error('Failed to upload receipt:', error);
-      toast({
-        title: 'Failed to upload receipt',
         description: error.message || 'Please try again later',
         status: 'error',
-        duration: 3000,
+        duration: 5000,
         isClosable: true,
       });
     } finally {
-      setUploadLoading(false);
+      setCancellingBooking(false);
     }
   };
 
-  // Format currency
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
+  // Get room image based on classification
+  const getRoomImage = (classification) => {
+    switch(classification?.toLowerCase()) {
+      case 'perempuan': return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
+      case 'laki_laki': return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
+      case 'vip': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
+      case 'ruang_rapat': return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';
+      default: return 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?ixlib=rb-4.0.3';
+    }
+  };
+
+  // Calculate booking amount
+  const calculateAmount = () => {
+    if (!booking || !booking.room) return 0;
+    
+    const startDate = new Date(booking.start_date || booking.check_in);
+    const endDate = new Date(booking.end_date || booking.check_out);
+    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+    
+    if (booking.room.rental_type === 'harian') {
+      return booking.room.rate * days;
+    } else if (booking.room.rental_type === 'bulanan') {
+      const months = Math.ceil(days / 30);
+      return booking.room.rate * months;
+    }
+    
+    return booking.room.rate;
   };
   
   // Get status badge color
@@ -166,23 +174,14 @@ const BookingDetail = () => {
     }
   };
   
-  // Get room image based on classification
-  const getRoomImage = (classification) => {
-    switch(classification) {
-      case 'perempuan': return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
-      case 'laki_laki': return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
-      case 'VIP': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
-      case 'ruang_rapat': return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';
-      default: return 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?ixlib=rb-4.0.3';
-    }
-  };
-
   if (loading) {
     return (
       <TenantLayout>
-        <Flex justify="center" align="center" height="400px">
-          <Spinner size="xl" color="brand.500" />
-        </Flex>
+        <Container maxW="container.lg" py={8}>
+          <Flex justify="center" align="center" minH="400px">
+            <Spinner size="xl" color="brand.500" />
+          </Flex>
+        </Container>
       </TenantLayout>
     );
   }
@@ -193,12 +192,13 @@ const BookingDetail = () => {
         <Container maxW="container.lg" py={8}>
           <Alert status="error" borderRadius="md">
             <AlertIcon />
-            {error || 'Booking not found'}
+            {error || 'Booking not found. Please check the booking ID.'}
           </Alert>
-          <Button
-            mt={4}
+          <Button 
+            as="a" 
+            href="/tenant/bookings" 
+            mt={4} 
             colorScheme="brand"
-            onClick={() => navigate('/tenant/bookings')}
           >
             Back to My Bookings
           </Button>
@@ -207,16 +207,13 @@ const BookingDetail = () => {
     );
   }
 
-  const formatDate = (timestamp) => {
-    if (!timestamp) return 'N/A';
-    
-    // Handle both timestamp object from Firestore and ISO string
-    const date = timestamp.seconds 
-      ? new Date(timestamp.seconds * 1000) 
-      : new Date(timestamp);
-      
-    return date.toLocaleDateString();
-  };
+  // Derived states
+  const isPending = booking.status === 'pending';
+  const isApproved = booking.status === 'approved';
+  const isRejected = booking.status === 'rejected';
+  const isCancelled = booking.status === 'cancelled';
+  const isCompleted = booking.status === 'completed';
+  const hasInvoice = booking.invoice != null;
 
   return (
     <TenantLayout>
@@ -227,380 +224,356 @@ const BookingDetail = () => {
           onClick={() => navigate('/tenant/bookings')}
           mb={4}
         >
-          ← Back to Bookings
+          ← Back to My Bookings
         </Button>
         
-        <Heading as="h1" size="xl" mb={2}>
-          Booking Details
-        </Heading>
-        
         <Flex 
-          direction={{ base: 'column', md: 'row' }} 
-          gap={8} 
-          mt={6}
+          direction={{ base: 'column', md: 'row' }}
+          justify="space-between"
+          align={{ base: 'flex-start', md: 'center' }}
+          mb={6}
         >
-          {/* Main content - Booking details */}
-          <Box flex="1">
-            <Box 
-              bg={bgColor} 
-              p={6} 
-              borderRadius="md" 
-              boxShadow="sm" 
-              mb={6}
-            >
-              <Flex 
-                justify="space-between" 
-                align={{ base: 'flex-start', sm: 'center' }}
-                direction={{ base: 'column', sm: 'row' }}
-                gap={2}
-                mb={4}
-              >
-                <Heading as="h2" size="md">Booking Information</Heading>
-                <Badge 
-                  colorScheme={getStatusColor(booking.status)}
-                  fontSize="md"
-                  py={1}
-                  px={2}
-                >
-                  {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
-                </Badge>
-              </Flex>
-              
-              <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
-                <Box>
-                  <Text fontWeight="bold" fontSize="sm" color="gray.500">Booking ID</Text>
-                  <Text fontSize="md">#{booking.booking_id}</Text>
-                </Box>
-                
-                <Box>
-                  <Text fontWeight="bold" fontSize="sm" color="gray.500">Created On</Text>
-                  <Text fontSize="md">{formatDate(booking.created_at)}</Text>
-                </Box>
-                
-                <Box>
-                  <Text fontWeight="bold" fontSize="sm" color="gray.500">Check-in Date</Text>
-                  <Text fontSize="md">{formatDate(booking.start_date)}</Text>
-                </Box>
-                
-                <Box>
-                  <Text fontWeight="bold" fontSize="sm" color="gray.500">Check-out Date</Text>
-                  <Text fontSize="md">{formatDate(booking.end_date)}</Text>
-                </Box>
-                
-                {booking.invoice && (
+          <Box>
+            <Heading as="h1" size="xl">
+              Booking #{booking.booking_id}
+            </Heading>
+            <Text color="gray.500">
+              {formatDate(booking.created_at)}
+            </Text>
+          </Box>
+          
+          <Badge 
+            colorScheme={getStatusColor(booking.status)}
+            fontSize="md"
+            py={1}
+            px={3}
+            borderRadius="md"
+            mt={{ base: 2, md: 0 }}
+          >
+            {booking.status.toUpperCase()}
+          </Badge>
+        </Flex>
+        
+        {/* Status-based alerts */}
+        {isPending && (
+          <Alert status="info" mb={6} borderRadius="md">
+            <AlertIcon />
+            Your booking is awaiting approval. You will be notified when it's approved.
+          </Alert>
+        )}
+        
+        {isRejected && (
+          <Alert status="error" mb={6} borderRadius="md">
+            <AlertIcon />
+            Your booking has been rejected. 
+            {booking.approvals?.length > 0 && booking.approvals[0].comments && (
+              <span> Reason: {booking.approvals[0].comments}</span>
+            )}
+          </Alert>
+        )}
+        
+        {isApproved && !hasInvoice && (
+          <Alert status="warning" mb={6} borderRadius="md">
+            <AlertIcon />
+            Your booking has been approved. An invoice will be generated shortly.
+          </Alert>
+        )}
+        
+        {isApproved && hasInvoice && booking.invoice.status === 'pending' && (
+          <Alert status="warning" mb={6} borderRadius="md">
+            <AlertIcon />
+            Payment is required to confirm your booking. Please check your invoice.
+          </Alert>
+        )}
+        
+        <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={6}>
+          {/* Main content - left and middle columns */}
+          <Box gridColumn={{ lg: "span 2" }}>
+            {/* Room details card */}
+            <Card bg={cardBgColor} mb={6}>
+              <CardBody>
+                <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={6}>
                   <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Invoice Status</Text>
+                    <Image
+                      src={booking.room?.image_url || getRoomImage(booking.room?.classification)}
+                      alt={booking.room?.name}
+                      borderRadius="md"
+                      objectFit="cover"
+                      height="200px"
+                      width="100%"
+                    />
+                  </Box>
+                  <Box>
+                    <Heading as="h2" size="md" mb={2}>
+                      {booking.room?.name}
+                    </Heading>
                     <Badge colorScheme={
-                      booking.invoice.status === 'paid' ? 'green' :
-                      booking.invoice.status === 'pending' ? 'yellow' : 'gray'
+                      booking.room?.classification === 'VIP' ? 'purple' : 
+                      booking.room?.classification === 'ruang_rapat' ? 'orange' :
+                      booking.room?.classification === 'perempuan' ? 'pink' : 'blue'
                     }>
-                      {booking.invoice.status.toUpperCase()}
+                      {booking.room?.classification}
+                    </Badge>
+                    
+                    <VStack align="start" spacing={2} mt={4}>
+                      <HStack>
+                        <Icon as={FaCalendar} />
+                        <Text>
+                          {formatDate(booking.start_date || booking.check_in)} - {formatDate(booking.end_date || booking.check_out)}
+                        </Text>
+                      </HStack>
+                      <Text>
+                        {booking.room?.capacity} person(s) · {booking.room?.rental_type} rate
+                      </Text>
+                      <Text fontWeight="bold">
+                        Rp {booking.room?.rate?.toLocaleString('id-ID')} / {booking.room?.rental_type === 'harian' ? 'day' : 'month'}
+                      </Text>
+                    </VStack>
+                  </Box>
+                </SimpleGrid>
+              </CardBody>
+            </Card>
+            
+            {/* Booking timeline */}
+            <Card bg={cardBgColor} mb={6}>
+              <CardHeader>
+                <Heading size="md">Booking Timeline</Heading>
+              </CardHeader>
+              <CardBody>
+                <VStack spacing={4} align="stretch">
+                  <HStack>
+                    <Icon as={FaCalendar} color="green.500" boxSize={5} />
+                    <Box>
+                      <Text fontWeight="bold">Booking Created</Text>
+                      <Text fontSize="sm" color="gray.500">{formatDate(booking.created_at)}</Text>
+                    </Box>
+                  </HStack>
+                  
+                  {booking.approvals && booking.approvals.map((approval, index) => (
+                    <HStack key={index}>
+                      <Icon 
+                        as={approval.approved ? FaCheck : FaTimes} 
+                        color={approval.approved ? "green.500" : "red.500"} 
+                        boxSize={5} 
+                      />
+                      <Box>
+                        <Text fontWeight="bold">
+                          Booking {approval.approved ? 'Approved' : 'Rejected'}
+                        </Text>
+                        <Text fontSize="sm" color="gray.500">{formatDate(approval.acted_at)}</Text>
+                        {approval.comments && <Text fontSize="sm" mt={1}>{approval.comments}</Text>}
+                      </Box>
+                    </HStack>
+                  ))}
+                  
+                  {isCancelled && (
+                    <HStack>
+                      <Icon as={FaTimes} color="red.500" boxSize={5} />
+                      <Box>
+                        <Text fontWeight="bold">Booking Cancelled</Text>
+                        <Text fontSize="sm" color="gray.500">{formatDate(booking.updated_at)}</Text>
+                      </Box>
+                    </HStack>
+                  )}
+                  
+                  {isCompleted && (
+                    <HStack>
+                      <Icon as={FaCheck} color="green.500" boxSize={5} />
+                      <Box>
+                        <Text fontWeight="bold">Stay Completed</Text>
+                        <Text fontSize="sm" color="gray.500">{formatDate(booking.updated_at)}</Text>
+                      </Box>
+                    </HStack>
+                  )}
+                  
+                  {hasInvoice && (
+                    <HStack>
+                      <Icon as={FaFileInvoice} color="blue.500" boxSize={5} />
+                      <Box>
+                        <Text fontWeight="bold">
+                          Invoice {booking.invoice.status.charAt(0).toUpperCase() + booking.invoice.status.slice(1)}
+                        </Text>
+                        <Text fontSize="sm" color="gray.500">
+                          {formatDate(booking.invoice.issued_at)}
+                        </Text>
+                        <Text fontSize="sm">
+                          Rp {booking.invoice.amount?.toLocaleString('id-ID')}
+                        </Text>
+                      </Box>
+                    </HStack>
+                  )}
+                </VStack>
+              </CardBody>
+            </Card>
+          </Box>
+          
+          {/* Sidebar */}
+          <Box>
+            {/* Booking summary card */}
+            <Card bg={cardBgColor} mb={6}>
+              <CardHeader pb={2}>
+                <Heading size="md">Booking Summary</Heading>
+              </CardHeader>
+              <CardBody>
+                <VStack spacing={3} align="stretch">
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Status</Text>
+                    <Badge colorScheme={getStatusColor(booking.status)}>
+                      {booking.status.toUpperCase()}
                     </Badge>
                   </Box>
-                )}
-              </SimpleGrid>
-              
-              <Divider my={4} />
-              
-              {booking.status === 'pending' && (
-                <Button 
-                  colorScheme="red" 
-                  variant="outline" 
-                  onClick={handleCancelBooking}
-                  size="sm"
-                >
-                  Cancel Booking
-                </Button>
-              )}
-            </Box>
+                  
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Booking ID</Text>
+                    <Text fontWeight="medium">#{booking.booking_id}</Text>
+                  </Box>
+                  
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Room</Text>
+                    <Text fontWeight="medium">{booking.room?.name || 'N/A'}</Text>
+                  </Box>
+                  
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Booking Period</Text>
+                    <Text fontWeight="medium">
+                      {formatDate(booking.start_date || booking.check_in)} to {formatDate(booking.end_date || booking.check_out)}
+                    </Text>
+                  </Box>
+                  
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Duration</Text>
+                    <Text fontWeight="medium">
+                      {Math.ceil((new Date(booking.end_date || booking.check_out) - new Date(booking.start_date || booking.check_in)) / (1000 * 60 * 60 * 24))} days
+                    </Text>
+                  </Box>
+                  
+                  <Divider />
+                  
+                  <Box>
+                    <Text fontSize="sm" color="gray.500">Amount</Text>
+                    <Text fontWeight="bold" fontSize="xl">
+                      {hasInvoice 
+                        ? `Rp ${booking.invoice.amount?.toLocaleString('id-ID')}` 
+                        : booking.room
+                          ? `Rp ${calculateAmount().toLocaleString('id-ID')}`
+                          : 'Not calculated'
+                      }
+                    </Text>
+                  </Box>
+                  
+                  {hasInvoice && (
+                    <Box>
+                      <Text fontSize="sm" color="gray.500">Payment Status</Text>
+                      <Badge colorScheme={
+                        booking.invoice.status === 'paid' ? 'green' : 
+                        booking.invoice.status === 'pending' ? 'yellow' : 
+                        'red'
+                      }>
+                        {booking.invoice.status.toUpperCase()}
+                      </Badge>
+                    </Box>
+                  )}
+                </VStack>
+              </CardBody>
+            </Card>
             
-            <Box 
-              bg={bgColor} 
-              p={6} 
-              borderRadius="md" 
-              boxShadow="sm" 
-              mb={6}
-            >
-              <Heading as="h2" size="md" mb={4}>Room Details</Heading>
-              
-              <Flex direction={{ base: 'column', sm: 'row' }} gap={4}>
-                <Box width={{ base: '100%', sm: '200px' }}>
-                  <Image 
-                    src={booking.room ? getRoomImage(booking.room.classification) : ''}
-                    alt={booking.room ? booking.room.name : 'Room image'}
-                    objectFit="cover"
-                    width="100%"
-                    height="150px"
-                    borderRadius="md"
-                  />
-                </Box>
-                
-                <Box flex="1">
-                  <Heading as="h3" size="sm" mb={2}>{booking.room ? booking.room.name : 'Room'}</Heading>
+            {/* Action buttons */}
+            <Card bg={cardBgColor}>
+              <CardBody>
+                <VStack spacing={3} width="100%">
+                  {isPending && (
+                    <Button 
+                      colorScheme="red" 
+                      width="full" 
+                      variant="outline"
+                      onClick={handleCancelBooking}
+                      isLoading={cancellingBooking}
+                      loadingText="Cancelling..."
+                    >
+                      Cancel Booking
+                    </Button>
+                  )}
                   
-                  <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4} my={2}>
-                    {booking.room && (
-                      <>
-                        <Box>
-                          <Text fontWeight="bold" fontSize="sm" color="gray.500">Classification</Text>
-                          <Badge colorScheme={
-                            booking.room.classification === 'VIP' ? 'purple' :
-                            booking.room.classification === 'perempuan' ? 'pink' :
-                            booking.room.classification === 'laki_laki' ? 'blue' : 'orange'
-                          }>
-                            {booking.room.classification}
-                          </Badge>
-                        </Box>
-                        
-                        <Box>
-                          <Text fontWeight="bold" fontSize="sm" color="gray.500">Capacity</Text>
-                          <Text fontSize="md">{booking.room.capacity} {booking.room.capacity > 1 ? 'persons' : 'person'}</Text>
-                        </Box>
-                        
-                        <Box>
-                          <Text fontWeight="bold" fontSize="sm" color="gray.500">Rental Type</Text>
-                          <Text fontSize="md">{booking.room.rental_type === 'harian' ? 'Daily' : 'Monthly'}</Text>
-                        </Box>
-                        
-                        <Box>
-                          <Text fontWeight="bold" fontSize="sm" color="gray.500">Rate</Text>
-                          <Text fontSize="md" fontWeight="bold" color="brand.500">
-                            {formatCurrency(booking.room.rate)}
-                            <Box as="span" fontSize="sm" fontWeight="normal" color="gray.500">
-                              {' '}/{booking.room.rental_type === 'harian' ? 'day' : 'month'}
-                            </Box>
-                          </Text>
-                        </Box>
-                      </>
-                    )}
-                  </SimpleGrid>
+                  {hasInvoice && (
+                    <Button 
+                      as={Link} 
+                      to={`/tenant/invoices/${booking.invoice.invoice_id}`} 
+                      colorScheme="brand" 
+                      width="full"
+                    >
+                      {booking.invoice.status === 'pending' ? 'Make Payment' : 'View Invoice'}
+                    </Button>
+                  )}
                   
-                  <Button
-                    as={Link}
-                    to={`/tenant/rooms/${booking.room_id}`}
-                    colorScheme="brand"
+                  {isApproved && !hasInvoice && (
+                    <Button 
+                      isDisabled
+                      width="full"
+                      variant="outline"
+                    >
+                      Awaiting Invoice
+                    </Button>
+                  )}
+                  
+                  <Button 
+                    as={Link} 
+                    to={`/tenant/rooms/${booking.room?.room_id}`} 
+                    colorScheme="gray" 
+                    width="full" 
                     variant="outline"
-                    size="sm"
-                    mt={2}
                   >
                     View Room Details
                   </Button>
-                </Box>
-              </Flex>
-            </Box>
-            
-            {booking.invoice && (
-              <Box 
-                bg={bgColor} 
-                p={6} 
-                borderRadius="md" 
-                boxShadow="sm"
-              >
-                <Flex 
-                  justify="space-between" 
-                  align={{ base: 'flex-start', sm: 'center' }}
-                  direction={{ base: 'column', sm: 'row' }}
-                  gap={2}
-                  mb={4}
-                >
-                  <Heading as="h2" size="md">Payment Details</Heading>
-                  {booking.invoice.status === 'pending' && (
-                    <Button
-                      colorScheme="brand"
-                      size="sm"
-                      leftIcon={<FaUpload />}
-                      onClick={onOpen}
+                  
+                  {isCompleted && (
+                    <Button 
+                      as={Link} 
+                      to={`/tenant/issues/create?booking_id=${booking.booking_id}`} 
+                      width="full" 
+                      variant="outline"
                     >
-                      Upload Receipt
+                      Report an Issue
                     </Button>
                   )}
-                </Flex>
-                
-                <Table variant="simple" size="sm">
-                  <Tbody>
-                    <Tr>
-                      <Td fontWeight="bold" width="40%">Invoice Number</Td>
-                      <Td>{booking.invoice.invoice_no}</Td>
-                    </Tr>
-                    <Tr>
-                      <Td fontWeight="bold">Amount</Td>
-                      <Td>{formatCurrency(booking.invoice.amount)}</Td>
-                    </Tr>
-                    <Tr>
-                      <Td fontWeight="bold">Status</Td>
-                      <Td>
-                        <Badge colorScheme={
-                          booking.invoice.status === 'paid' ? 'green' :
-                          booking.invoice.status === 'pending' ? 'yellow' : 'gray'
-                        }>
-                          {booking.invoice.status.toUpperCase()}
-                        </Badge>
-                      </Td>
-                    </Tr>
-                    <Tr>
-                      <Td fontWeight="bold">Issued Date</Td>
-                      <Td>{formatDate(booking.invoice.issued_at)}</Td>
-                    </Tr>
-                    <Tr>
-                      <Td fontWeight="bold">Due Date</Td>
-                      <Td>{formatDate(booking.invoice.due_date)}</Td>
-                    </Tr>
-                    {booking.invoice.paid_at && (
-                      <Tr>
-                        <Td fontWeight="bold">Paid Date</Td>
-                        <Td>{formatDate(booking.invoice.paid_at)}</Td>
-                      </Tr>
-                    )}
-                    {booking.invoice.receipt_url && (
-                      <Tr>
-                        <Td fontWeight="bold">Receipt</Td>
-                        <Td>
-                          <Button
-                            as="a"
-                            href={booking.invoice.receipt_url}
-                            target="_blank"
-                            size="xs"
-                            colorScheme="blue"
-                            leftIcon={<FaFileInvoice />}
-                          >
-                            View Receipt
-                          </Button>
-                        </Td>
-                      </Tr>
-                    )}
-                  </Tbody>
-                </Table>
-              </Box>
-            )}
+                </VStack>
+              </CardBody>
+            </Card>
           </Box>
-          
-          {/* Right sidebar - Status timeline */}
-          <Box 
-            width={{ base: '100%', md: '300px' }}
-            bg={bgColor}
-            p={6}
-            borderRadius="md"
-            boxShadow="sm"
-            height="fit-content"
-          >
-            <Heading as="h2" size="md" mb={4}>Booking Status</Heading>
-            
-            <VStack spacing={4} align="stretch">
-              <HStack>
-                <Box
-                  bg={booking.status !== 'cancelled' ? 'green.500' : 'gray.500'}
-                  borderRadius="full"
-                  p={1}
-                >
-                  <Icon as={booking.status !== 'cancelled' ? FaCheck : FaTimes} color="white" boxSize={3} />
-                </Box>
-                <VStack align="start" spacing={0}>
-                  <Text fontWeight="bold">Booking Created</Text>
-                  <Text fontSize="sm" color="gray.500">{formatDate(booking.created_at)}</Text>
-                </VStack>
-              </HStack>
-              
-              <HStack opacity={booking.status === 'pending' || booking.status === 'approved' || booking.status === 'completed' ? 1 : 0.4}>
-                <Box
-                  bg={booking.status === 'approved' || booking.status === 'completed' ? 'green.500' : 
-                      booking.status === 'pending' ? 'yellow.500' : 'gray.500'}
-                  borderRadius="full"
-                  p={1}
-                >
-                  <Icon 
-                    as={booking.status === 'approved' || booking.status === 'completed' ? FaCheck : 
-                        booking.status === 'pending' ? FaCalendar : FaTimes} 
-                    color="white" 
-                    boxSize={3} 
-                  />
-                </Box>
-                <VStack align="start" spacing={0}>
-                  <Text fontWeight="bold">Pending Approval</Text>
-                  <Text fontSize="sm" color="gray.500">
-                    {booking.status === 'pending' ? 'Awaiting admin approval' : 
-                     booking.status === 'approved' || booking.status === 'completed' ? 'Approved' :
-                     'Cancelled'}
-                  </Text>
-                </VStack>
-              </HStack>
-              
-              <HStack opacity={booking.status === 'approved' || booking.status === 'completed' ? 1 : 0.4}>
-                <Box
-                  bg={booking.status === 'completed' ? 'green.500' : 
-                      booking.status === 'approved' ? 'blue.500' : 'gray.500'}
-                  borderRadius="full"
-                  p={1}
-                >
-                  <Icon 
-                    as={booking.status === 'completed' ? FaCheck : FaCalendar} 
-                    color="white" 
-                    boxSize={3} 
-                  />
-                </Box>
-                <VStack align="start" spacing={0}>
-                  <Text fontWeight="bold">Check-in</Text>
-                  <Text fontSize="sm" color="gray.500">{formatDate(booking.start_date)}</Text>
-                </VStack>
-              </HStack>
-              
-              <HStack opacity={booking.status === 'completed' ? 1 : 0.4}>
-                <Box
-                  bg={booking.status === 'completed' ? 'green.500' : 'gray.500'}
-                  borderRadius="full"
-                  p={1}
-                >
-                  <Icon 
-                    as={booking.status === 'completed' ? FaCheck : FaCalendar} 
-                    color="white" 
-                    boxSize={3} 
-                  />
-                </Box>
-                <VStack align="start" spacing={0}>
-                  <Text fontWeight="bold">Check-out</Text>
-                  <Text fontSize="sm" color="gray.500">{formatDate(booking.end_date)}</Text>
-                </VStack>
-              </HStack>
-            </VStack>
-          </Box>
-        </Flex>
+        </SimpleGrid>
       </Container>
       
-      {/* Upload Receipt Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Upload Payment Receipt</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <FormControl isRequired mb={4}>
-              <FormLabel>Payment Receipt</FormLabel>
-              <Input
-                type="file"
-                accept="image/*,.pdf"
-                onChange={handleFileChange}
-                py={1}
-              />
-              <Text fontSize="sm" color="gray.500" mt={1}>
-                Supported formats: JPEG, PNG, PDF (max 5MB)
-              </Text>
-            </FormControl>
-          </ModalBody>
+      {/* Confirmation Dialog for Cancellation */}
+      <AlertDialog
+        isOpen={isOpen}
+        leastDestructiveRef={cancelRef}
+        onClose={onClose}
+      >
+        <AlertDialogOverlay>
+          <AlertDialogContent>
+            <AlertDialogHeader fontSize="lg" fontWeight="bold">
+              Cancel Booking
+            </AlertDialogHeader>
 
-          <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button 
-              colorScheme="brand" 
-              onClick={handleUploadReceipt}
-              isLoading={uploadLoading}
-              loadingText="Uploading..."
-            >
-              Upload
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+            <AlertDialogBody>
+              Are you sure you want to cancel this booking? This action cannot be undone.
+            </AlertDialogBody>
+
+            <AlertDialogFooter>
+              <Button ref={cancelRef} onClick={onClose}>
+                No, Keep Booking
+              </Button>
+              <Button 
+                colorScheme="red" 
+                onClick={confirmCancellation} 
+                ml={3}
+                isLoading={cancellingBooking}
+              >
+                Yes, Cancel Booking
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialogOverlay>
+      </AlertDialog>
     </TenantLayout>
   );
 };

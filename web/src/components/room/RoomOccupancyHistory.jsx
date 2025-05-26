@@ -17,6 +17,7 @@ import {
   useColorModeValue
 } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
+import { formatDate } from '../../utils/formatters';
 
 const RoomOccupancyHistory = ({ bookings = [] }) => {
   const sortedBookings = [...bookings].sort((a, b) => {
@@ -85,8 +86,8 @@ const RoomOccupancyHistory = ({ bookings = [] }) => {
                       </Flex>
                     </HStack>
                   </Td>
-                  <Td>{startDate.toLocaleDateString()}</Td>
-                  <Td>{endDate.toLocaleDateString()}</Td>
+                  <Td>{formatDate(booking.start_date)}</Td>
+                  <Td>{formatDate(booking.end_date)}</Td>
                   <Td>{durationDays} {durationDays === 1 ? 'day' : 'days'}</Td>
                   <Td>
                     <Badge colorScheme={getBadgeColor(booking.status)}>

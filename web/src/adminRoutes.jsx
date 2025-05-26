@@ -15,6 +15,12 @@ import CreateRoom from './pages/dashboard/Rooms/CreateRoom';
 import EditRoom from './pages/dashboard/Rooms/EditRoom';
 import NotImplemented from './pages/dashboard/NotImplemented';
 
+// Booking and Invoice Pages
+import BookingsList from './pages/dashboard/Bookings/index';
+import BookingDetail from './pages/dashboard/Bookings/BookingDetail';
+import InvoicesList from './pages/dashboard/Invoices/index';
+import InvoiceDetail from './pages/dashboard/Invoices/InvoiceDetail';
+
 // Not Found Page
 import NotFound from './pages/NotFound';
 
@@ -42,12 +48,18 @@ const AdminRoutes = () => {
         <Route path="/rooms/edit/:id" element={<EditRoom />} />
         <Route path="/rooms/:id" element={<RoomDetail />} />
         
+        {/* Booking Management */}
+        <Route path="/bookings" element={<BookingsList />} />
+        <Route path="/bookings/:id" element={<BookingDetail />} />
+        
+        {/* Invoice Management */}
+        <Route path="/invoices" element={<InvoicesList />} />
+        <Route path="/invoices/:id" element={<InvoiceDetail />} />
+        
         {/* Other Management Routes - Not Yet Implemented */}
         <Route path="/tenants" element={<NotImplemented title="Tenant Management" />} />
         <Route path="/tenants/view/:id" element={<NotImplemented title="Tenant Detail" />} />
         <Route path="/tenants/edit/:id" element={<NotImplemented title="Edit Tenant" />} />
-        <Route path="/bookings" element={<NotImplemented title="Booking Management" />} />
-        <Route path="/invoices" element={<NotImplemented title="Invoice Management" />} />
         <Route path="/issues" element={<NotImplemented title="Issue Management" />} />
         
         {/* Default route */}

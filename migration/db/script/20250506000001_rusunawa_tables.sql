@@ -102,8 +102,8 @@ CREATE TABLE bookings (
     booking_id SERIAL PRIMARY KEY,
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),
     room_id INTEGER NOT NULL REFERENCES rooms(room_id),
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
+    check_in DATE NOT NULL,
+    check_out DATE NOT NULL,
     status booking_status DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
@@ -134,6 +134,7 @@ CREATE TABLE invoices (
     invoice_id SERIAL PRIMARY KEY,
     booking_id INTEGER NOT NULL REFERENCES bookings(booking_id),
     method_id INTEGER NOT NULL REFERENCES payment_methods(method_id),
+    payment_method TEXT DEFAULT 'Bank Transfer', -- Added payment_method column
     invoice_no TEXT UNIQUE NOT NULL,
     issued_at TIMESTAMPTZ DEFAULT now(),
     due_date DATE,
@@ -144,6 +145,23 @@ CREATE TABLE invoices (
     paid_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Add trigger function to keep payment_method in sync with method_id
+CREATE OR REPLACE FUNCTION sync_payment_method()
+RETURNS TRIGGER AS $$
+BEGIN
+    SELECT name INTO NEW.payment_method
+    FROM payment_methods
+    WHERE method_id = NEW.method_id;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Create trigger to automatically update payment_method
+CREATE TRIGGER invoice_payment_method_sync
+BEFORE INSERT OR UPDATE ON invoices
+FOR EACH ROW EXECUTE FUNCTION sync_payment_method();
 
 -- Issue reporting
 CREATE TYPE issue_status AS ENUM('open','in_progress','resolved','closed');

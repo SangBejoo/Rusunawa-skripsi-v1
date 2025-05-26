@@ -17,6 +17,9 @@ import BookingDetail from './tenant/pages/bookings/BookingDetail';
 import Profile from './tenant/pages/profile/Profile';
 import NotFound from './pages/NotFound';
 
+// Debug Pages
+import ApiDebug from './tenant/pages/debug/ApiDebug';
+
 // Route Guards
 import TenantProtectedRoute from './tenant/components/auth/TenantProtectedRoute';
 
@@ -37,6 +40,9 @@ const TenantRoutes = () => {
         <Route path="/bookings" element={<TenantProtectedRoute><BookingsList /></TenantProtectedRoute>} />
         <Route path="/bookings/:bookingId" element={<TenantProtectedRoute><BookingDetail /></TenantProtectedRoute>} />
         <Route path="/profile" element={<TenantProtectedRoute><Profile /></TenantProtectedRoute>} />
+        
+        {/* Debug Route */}
+        <Route path="/debug/api" element={<ApiDebug />} />
         
         {/* Fallback/404 */}
         <Route path="*" element={<NotFound />} />

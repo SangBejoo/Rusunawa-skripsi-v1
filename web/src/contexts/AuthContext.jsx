@@ -45,8 +45,10 @@ export const AuthProvider = ({ children }) => {
     // Remove tokens based on user type
     if (currentUserType === 'tenant') {
       localStorage.removeItem('tenantToken');
+      // Don't navigate here - let the component handle redirection
     } else {
       localStorage.removeItem('adminToken');
+      // Don't navigate here - let the component handle redirection
     }
   };
 

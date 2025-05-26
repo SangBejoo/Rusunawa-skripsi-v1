@@ -33,4 +33,10 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register room service
 	base.RegisterRoomServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register booking service
+	base.RegisterBookingServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register payment service
+	base.RegisterPaymentServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }
