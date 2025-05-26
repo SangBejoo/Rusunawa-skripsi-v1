@@ -1743,7 +1743,9 @@
       "type": "object",
       "properties": {
         "approverId": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32",
+          "title": "Changed from string to int32"
         },
         "approved": {
           "type": "boolean"
@@ -2013,7 +2015,9 @@
           "format": "int32"
         },
         "approverId": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32",
+          "title": "Changed from string to int32"
         },
         "approved": {
           "type": "boolean"

@@ -10,17 +10,17 @@ import (
 
 // Booking represents a room booking
 type Booking struct {
-	ID        int        `db:"booking_id"`
-	TenantID  string     `db:"tenant_id"`
-	RoomID    int        `db:"room_id"`
-	StartDate time.Time  `db:"start_date"`
-	EndDate   time.Time  `db:"end_date"`
-	Status    string     `db:"status"`
-	CreatedAt time.Time  `db:"created_at"`
-	UpdatedAt time.Time  `db:"updated_at"`
-	Room      *Room      `db:"-"`
-	Tenant    *Tenant    `db:"-"`
-	Invoice   *Invoice   `db:"-"`
+	ID        int                `db:"booking_id"`
+	TenantID  string             `db:"tenant_id"`
+	RoomID    int                `db:"room_id"`
+	StartDate time.Time          `db:"start_date"`
+	EndDate   time.Time          `db:"end_date"`
+	Status    string             `db:"status"`
+	CreatedAt time.Time          `db:"created_at"`
+	UpdatedAt time.Time          `db:"updated_at"`
+	Room      *Room              `db:"-"`
+	Tenant    *Tenant            `db:"-"`
+	Invoice   *Invoice           `db:"-"`
 	Approvals []*BookingApproval `db:"-"` // Change from Approval to BookingApproval
 }
 
@@ -68,7 +68,7 @@ func (b *Booking) ToProto() *base.Booking {
 type BookingApproval struct {
 	ID         int       `json:"approval_id"`
 	BookingID  int       `json:"booking_id"`
-	ApproverID string    `json:"approver_id"`
+	ApproverID int       `json:"approver_id"` // Changed from string to int
 	Approved   bool      `json:"approved"`
 	Comments   string    `json:"comments"`
 	ActedAt    time.Time `json:"acted_at"`
@@ -82,15 +82,15 @@ func (a *BookingApproval) ToProto() *base.BookingApproval {
 	proto := &base.BookingApproval{
 		ApprovalId: int32(a.ID),
 		BookingId:  int32(a.BookingID),
-		ApproverId: a.ApproverID,
+		ApproverId: int32(a.ApproverID), // Ensure this is int32
 		Approved:   a.Approved,
 		Comments:   a.Comments,
 		ActedAt:    timestamppb.New(a.ActedAt),
 	}
 
 	if a.Approver != nil {
-		proto.Approver = &base.User{
-			Id:    a.Approver.ID,
+		proto.Approver = &base.User{ // Assuming User.ID in proto is string
+			Id:    a.Approver.ID, // If User entity ID is int, convert: fmt.Sprintf("%d", a.Approver.ID)
 			Name:  a.Approver.Name,
 			Email: a.Approver.Email,
 			Role:  a.Approver.Role,

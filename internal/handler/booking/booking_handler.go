@@ -1,4 +1,4 @@
-package booking  // Make sure package name is 'booking' and not 'bookinghandler'
+package booking // Make sure package name is 'booking' and not 'bookinghandler'
 
 import (
 	"context"
@@ -173,7 +173,8 @@ func (h *BookingHandler) UpdateBookingStatus(ctx context.Context, req *base.Upda
 // ApproveBooking implements the ApproveBooking RPC method
 func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBookingRequest) (*base.ApproveBookingResponse, error) {
 	// Call usecase
-	approval, err := h.bookingUsecase.ApproveBooking(ctx, int(req.BookingId), req.ApproverId, req.Approved, req.Comments)
+	// req.ApproverId is now int32, convert to int for usecase
+	approval, err := h.bookingUsecase.ApproveBooking(ctx, int(req.BookingId), int(req.ApproverId), req.Approved, req.Comments)
 	if err != nil {
 		return &base.ApproveBookingResponse{
 			Status: &base.MessageStatusResponse{
@@ -187,7 +188,7 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 	approvalProto := &base.BookingApproval{
 		ApprovalId: int32(approval.ID),
 		BookingId:  int32(approval.BookingID),
-		ApproverId: approval.ApproverID,
+		ApproverId: int32(approval.ApproverID), // Ensure this is int32
 		Approved:   approval.Approved,
 		Comments:   approval.Comments,
 		ActedAt:    timestamppb.New(approval.ActedAt),
@@ -195,7 +196,7 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 
 	if approval.Approver != nil {
 		approvalProto.Approver = &base.User{
-			Id:    approval.Approver.ID,
+			Id:    approval.Approver.ID, // Assuming Approver.ID is string
 			Name:  approval.Approver.Name,
 			Email: approval.Approver.Email,
 			Role:  approval.Approver.Role,
@@ -269,7 +270,7 @@ func entityToProtoBooking(booking *entity.Booking) *base.Booking {
 			approvalProto := &base.BookingApproval{
 				ApprovalId: int32(approval.ID),
 				BookingId:  int32(approval.BookingID),
-				ApproverId: approval.ApproverID,
+				ApproverId: int32(approval.ApproverID), // Ensure this is int32
 				Approved:   approval.Approved,
 				Comments:   approval.Comments,
 				ActedAt:    timestamppb.New(approval.ActedAt),
@@ -277,7 +278,7 @@ func entityToProtoBooking(booking *entity.Booking) *base.Booking {
 
 			if approval.Approver != nil {
 				approvalProto.Approver = &base.User{
-					Id:    approval.Approver.ID,
+					Id:    approval.Approver.ID, // Assuming Approver.ID is string
 					Name:  approval.Approver.Name,
 					Email: approval.Approver.Email,
 					Role:  approval.Approver.Role,

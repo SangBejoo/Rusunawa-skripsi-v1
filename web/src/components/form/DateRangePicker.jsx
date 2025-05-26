@@ -79,7 +79,7 @@ import React from 'react';
 import { Box, FormControl, FormLabel, FormErrorMessage, Stack } from '@chakra-ui/react';
 import { RangeDatepicker } from 'chakra-dayzed-datepicker';
 
-const DateRangePicker = ({
+const DateRangePickerComponent = ({
   startDate,
   endDate,
   onChange,
@@ -141,4 +141,8 @@ const DateRangePicker = ({
   );
 };
 
-export default DateRangePicker;
+export default DateRangePickerComponent;
+
+export const DateSelectionWrapper = props => {
+  // ...existing code...
+};

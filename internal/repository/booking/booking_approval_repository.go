@@ -3,8 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"time"
+	"errors" // Add this import for the errors package
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -23,26 +22,17 @@ func NewBookingApprovalRepository(db *sql.DB) *BookingApprovalRepository {
 
 // Create inserts a new booking approval into the database
 func (r *BookingApprovalRepository) Create(ctx context.Context, approval *entity.BookingApproval) error {
-	now := time.Now()
-	approval.ActedAt = now
-
-	// Insert the booking approval
 	query := `
 		INSERT INTO booking_approvals (booking_id, approver_id, approved, comments, acted_at)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING approval_id
 	`
-	err := r.db.QueryRowContext(
-		ctx,
-		query,
-		approval.BookingID,
-		approval.ApproverID,
-		approval.Approved,
-		approval.Comments,
-		approval.ActedAt,
-	).Scan(&approval.ID)
-
-	return err
+	// approval.ApproverID is now an int
+	err := r.db.QueryRowContext(ctx, query, approval.BookingID, approval.ApproverID, approval.Approved, approval.Comments, approval.ActedAt).Scan(&approval.ID)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // GetByID retrieves a booking approval by ID

@@ -174,11 +174,11 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 }
 
 // ApproveBooking approves or rejects a booking
-func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, approverID string, approved bool, comments string) (*entity.BookingApproval, error) {
+func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, approverID int, approved bool, comments string) (*entity.BookingApproval, error) {
 	if bookingID <= 0 {
 		return nil, errors.New("invalid booking ID")
 	}
-	if approverID == "" {
+	if approverID <= 0 {
 		return nil, errors.New("approver ID is required")
 	}
 

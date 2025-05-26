@@ -179,7 +179,7 @@ message Booking {
 message BookingApproval {
     int32 approval_id = 1;
     int32 booking_id = 2;
-    string approver_id = 3;
+    int32 approver_id = 3; // Changed from string to int32
     bool approved = 4;
     string comments = 5;
     google.protobuf.Timestamp acted_at = 6;
@@ -594,7 +594,7 @@ message UpdateBookingStatusResponse {
 
 message ApproveBookingRequest {
     int32 booking_id = 1;
-    string approver_id = 2;
+    int32 approver_id = 2; // Changed from string to int32
     bool approved = 3;
     string comments = 4;
 }

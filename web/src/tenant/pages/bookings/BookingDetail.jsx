@@ -71,6 +71,55 @@ const BookingDetail = () => {
     fetchBookingDetails();
   }, [bookingId, navigate, toast]);
 
+  // Add a robust date parsing function to handle different date formats
+  const parseDate = (dateValue) => {
+    if (!dateValue) return null;
+    
+    console.log('Parsing date value:', dateValue, 'Type:', typeof dateValue);
+    
+    // If it's already a Date object
+    if (dateValue instanceof Date && !isNaN(dateValue.getTime())) {
+      return dateValue;
+    }
+    
+    // If it's a Firestore timestamp with seconds
+    if (typeof dateValue === 'object' && dateValue !== null && dateValue.seconds) {
+      return new Date(dateValue.seconds * 1000 + (dateValue.nanoseconds || 0) / 1000000);
+    }
+    
+    // If it's a string (ISO or other format)
+    if (typeof dateValue === 'string') {
+      const date = new Date(dateValue);
+      if (!isNaN(date.getTime())) {
+        return date;
+      }
+    }
+    
+    // If it's a number (timestamp)
+    if (typeof dateValue === 'number') {
+      const date = new Date(dateValue);
+      if (!isNaN(date.getTime())) {
+        return date;
+      }
+    }
+    
+    console.warn('Failed to parse date:', dateValue);
+    return null;
+  };
+  
+  // Enhanced formatDate function that uses the parseDate helper
+  const formatBookingDate = (dateValue) => {
+    const date = parseDate(dateValue);
+    if (!date) return 'Not set';
+    
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  };
+
+  // Fetch booking details with better logging
   const fetchBookingDetails = async () => {
     setLoading(true);
     setError(null);
@@ -83,6 +132,22 @@ const BookingDetail = () => {
       }
       
       console.log('Booking data received:', response.booking);
+      
+      // Debug the date fields specifically
+      if (response.booking) {
+        console.log('Date fields:', {
+          start_date: response.booking.start_date,
+          check_in: response.booking.check_in,
+          startDate: response.booking.startDate,
+          checkIn: response.booking.checkIn,
+          end_date: response.booking.end_date,
+          check_out: response.booking.check_out,
+          endDate: response.booking.endDate,
+          checkOut: response.booking.checkOut,
+          created_at: response.booking.created_at
+        });
+      }
+      
       setBooking(response.booking);
     } catch (error) {
       console.error('Failed to fetch booking details:', error);
@@ -144,13 +209,43 @@ const BookingDetail = () => {
     }
   };
 
-  // Calculate booking amount
+  // Calculate booking duration with our improved date parsing
+  const calculateDuration = () => {
+    if (!booking) return 'N/A';
+    
+    // Try multiple field names that might contain dates
+    const startDateValue = booking.start_date || booking.check_in || booking.startDate || booking.checkIn;
+    const endDateValue = booking.end_date || booking.check_out || booking.endDate || booking.checkOut;
+    
+    const startDate = parseDate(startDateValue);
+    const endDate = parseDate(endDateValue);
+    
+    if (!startDate || !endDate) {
+      console.warn('Invalid dates for duration calculation:', { startDateValue, endDateValue });
+      return 'N/A';
+    }
+    
+    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+    return days > 0 ? `${days} days` : '1 day'; // Ensure minimum of 1 day
+  };
+  
+  // Calculate booking amount with improved date parsing
   const calculateAmount = () => {
     if (!booking || !booking.room) return 0;
     
-    const startDate = new Date(booking.start_date || booking.check_in);
-    const endDate = new Date(booking.end_date || booking.check_out);
-    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+    // Try multiple field names for dates
+    const startDateValue = booking.start_date || booking.check_in || booking.startDate || booking.checkIn;
+    const endDateValue = booking.end_date || booking.check_out || booking.endDate || booking.checkOut;
+    
+    const startDate = parseDate(startDateValue);
+    const endDate = parseDate(endDateValue);
+    
+    if (!startDate || !endDate) {
+      console.warn('Invalid dates for amount calculation:', { startDateValue, endDateValue });
+      return 0;
+    }
+    
+    const days = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
     
     if (booking.room.rental_type === 'harian') {
       return booking.room.rate * days;
@@ -238,7 +333,7 @@ const BookingDetail = () => {
               Booking #{booking.booking_id}
             </Heading>
             <Text color="gray.500">
-              {formatDate(booking.created_at)}
+              {formatBookingDate(booking.created_at || booking.createdAt)}
             </Text>
           </Box>
           
@@ -319,7 +414,7 @@ const BookingDetail = () => {
                       <HStack>
                         <Icon as={FaCalendar} />
                         <Text>
-                          {formatDate(booking.start_date || booking.check_in)} - {formatDate(booking.end_date || booking.check_out)}
+                          {formatBookingDate(booking.start_date || booking.check_in || booking.startDate || booking.checkIn)} - {formatBookingDate(booking.end_date || booking.check_out || booking.endDate || booking.checkOut)}
                         </Text>
                       </HStack>
                       <Text>
@@ -345,7 +440,7 @@ const BookingDetail = () => {
                     <Icon as={FaCalendar} color="green.500" boxSize={5} />
                     <Box>
                       <Text fontWeight="bold">Booking Created</Text>
-                      <Text fontSize="sm" color="gray.500">{formatDate(booking.created_at)}</Text>
+                      <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.created_at || booking.createdAt)}</Text>
                     </Box>
                   </HStack>
                   
@@ -360,7 +455,7 @@ const BookingDetail = () => {
                         <Text fontWeight="bold">
                           Booking {approval.approved ? 'Approved' : 'Rejected'}
                         </Text>
-                        <Text fontSize="sm" color="gray.500">{formatDate(approval.acted_at)}</Text>
+                        <Text fontSize="sm" color="gray.500">{formatBookingDate(approval.acted_at || approval.actedAt)}</Text>
                         {approval.comments && <Text fontSize="sm" mt={1}>{approval.comments}</Text>}
                       </Box>
                     </HStack>
@@ -371,7 +466,7 @@ const BookingDetail = () => {
                       <Icon as={FaTimes} color="red.500" boxSize={5} />
                       <Box>
                         <Text fontWeight="bold">Booking Cancelled</Text>
-                        <Text fontSize="sm" color="gray.500">{formatDate(booking.updated_at)}</Text>
+                        <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.updated_at || booking.updatedAt)}</Text>
                       </Box>
                     </HStack>
                   )}
@@ -381,7 +476,7 @@ const BookingDetail = () => {
                       <Icon as={FaCheck} color="green.500" boxSize={5} />
                       <Box>
                         <Text fontWeight="bold">Stay Completed</Text>
-                        <Text fontSize="sm" color="gray.500">{formatDate(booking.updated_at)}</Text>
+                        <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.updated_at || booking.updatedAt)}</Text>
                       </Box>
                     </HStack>
                   )}
@@ -394,7 +489,7 @@ const BookingDetail = () => {
                           Invoice {booking.invoice.status.charAt(0).toUpperCase() + booking.invoice.status.slice(1)}
                         </Text>
                         <Text fontSize="sm" color="gray.500">
-                          {formatDate(booking.invoice.issued_at)}
+                          {formatBookingDate(booking.invoice.issued_at || booking.invoice.issuedAt)}
                         </Text>
                         <Text fontSize="sm">
                           Rp {booking.invoice.amount?.toLocaleString('id-ID')}
@@ -436,14 +531,14 @@ const BookingDetail = () => {
                   <Box>
                     <Text fontSize="sm" color="gray.500">Booking Period</Text>
                     <Text fontWeight="medium">
-                      {formatDate(booking.start_date || booking.check_in)} to {formatDate(booking.end_date || booking.check_out)}
+                      {formatBookingDate(booking.start_date || booking.check_in || booking.startDate || booking.checkIn)} to {formatBookingDate(booking.end_date || booking.check_out || booking.endDate || booking.checkOut)}
                     </Text>
                   </Box>
                   
                   <Box>
                     <Text fontSize="sm" color="gray.500">Duration</Text>
                     <Text fontWeight="medium">
-                      {Math.ceil((new Date(booking.end_date || booking.check_out) - new Date(booking.start_date || booking.check_in)) / (1000 * 60 * 60 * 24))} days
+                      {calculateDuration()}
                     </Text>
                   </Box>
                   

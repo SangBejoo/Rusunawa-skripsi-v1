@@ -58,7 +58,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		FROM bookings b
 		WHERE b.booking_id = $1
 	`
-	
+
 	booking := &entity.Booking{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&booking.ID,
@@ -70,7 +70,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		&booking.CreatedAt,
 		&booking.UpdatedAt,
 	)
-	
+
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errors.New("booking not found")
@@ -82,7 +82,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	if !booking.StartDate.IsZero() && !booking.EndDate.IsZero() {
 		fmt.Printf("Booking %d dates: %v to %v\n", id, booking.StartDate, booking.EndDate)
 	}
-	
+
 	// Load related room
 	roomQuery := `
 		SELECT r.room_id, r.name, rc.name, rt.name, r.rate, r.capacity, r.description, r.created_at, r.updated_at
@@ -283,18 +283,18 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		if err != nil {
 			return nil, 0, err
 		}
-		
+
 		// Validate dates - this is crucial
 		if booking.StartDate.IsZero() {
 			booking.StartDate = time.Now() // Provide a default value for debugging
 			fmt.Printf("Warning: Booking %d has zero start_date\n", booking.ID)
 		}
-		
+
 		if booking.EndDate.IsZero() {
 			booking.EndDate = time.Now().AddDate(0, 0, 1) // Provide a default value for debugging
 			fmt.Printf("Warning: Booking %d has zero end_date\n", booking.ID)
 		}
-		
+
 		bookings = append(bookings, booking)
 	}
 

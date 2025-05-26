@@ -148,21 +148,59 @@ const bookingService = {
   // Approve or reject a booking
   async approveBooking(bookingId, approverId, approved, comments) {
     try {
+      // More robust handling of approverId
+      let validApproverId;
+      
+      // For development - provide a fallback admin ID if needed
+      if (process.env.NODE_ENV === 'development' && (!approverId || approverId === 'admin-id')) {
+        console.warn('Using fallback admin ID (1) for development');
+        validApproverId = 1; // Default admin ID for development
+      } else if (typeof approverId === 'string') {
+        // If it's any string, try to convert it to a number
+        if (approverId === 'admin-id') {
+          console.error('Invalid approver ID: "admin-id" - this should be replaced with a numeric ID');
+          throw new Error('Invalid approver ID format. A numeric ID is required.');
+        } else if (approverId.match(/^\d+$/)) {
+          // If it's a string of digits, parse it
+          validApproverId = parseInt(approverId, 10);
+        } else {
+          console.error('Invalid approver ID format:', approverId);
+          throw new Error('Invalid approver ID format. A numeric ID is required.');
+        }
+      } else if (typeof approverId === 'number') {
+        // If it's already a number, use it directly
+        validApproverId = approverId;
+      } else {
+        // If it's undefined or some other type
+        console.error('Invalid or missing approver ID:', approverId);
+        throw new Error('A valid numeric approver ID is required.');
+      }
+      
+      // Final validation
+      if (isNaN(validApproverId) || validApproverId <= 0) {
+        throw new Error('Approver ID must be a positive number');
+      }
+      
+      console.log(`Approving booking ${bookingId} with approver ID:`, validApproverId);
+      
       const response = await api.post(`/v1/bookings/${bookingId}/approve`, {
-        approver_id: approverId,
-        approved,
-        comments
+        booking_id: parseInt(bookingId, 10),
+        approver_id: validApproverId,
+        approved: approved,
+        comments: comments || ''
       });
       
-      return formatBookingResponse(response.data);
+      return response.data;
     } catch (error) {
-      console.error(`Error processing booking approval for ${bookingId}:`, error);
+      console.error(`Error approving/rejecting booking ${bookingId}:`, error);
       if (error.response && error.response.data && error.response.data.status) {
-        throw new Error(error.response.data.status.message || 'Failed to process booking approval');
+        throw new Error(error.response.data.status.message || 'Failed to approve/reject booking');
       }
       throw error;
     }
-  }
+  },
+
+  // ...existing code...
 };
 
 export default bookingService;
