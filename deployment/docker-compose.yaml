@@ -23,7 +23,7 @@ services:
       dockerfile: deployment/Dockerfile
     ports:
       - "50051:50051"  # gRPC port
-      - "8001:8000"    # REST port
+      - "8000:8000"    # REST port - changed from 8001:8000
     environment:
       - DB_DRIVER=postgres
       - DB_DSN=postgres://postgres:postgres@db:5432/postgres?sslmode=disable
