@@ -526,3 +526,34 @@ func (r *InvoiceRepository) UpdateReceiptURL(ctx context.Context, id int, receip
 
 	return nil
 }
+
+// SaveReceipt stores a payment receipt in the database
+func (r *InvoiceRepository) SaveReceipt(ctx context.Context, invoiceID int32, content []byte, receiptID string, fileType string) error {
+	// Update the invoice with receipt information
+	query := `
+		UPDATE invoices 
+		SET 
+			receipt_content = $1,
+			receipt_id = $2, 
+			receipt_file_type = $3,
+			updated_at = $4
+		WHERE invoice_id = $5
+	`
+
+	now := time.Now()
+	_, err := r.db.ExecContext(
+		ctx,
+		query,
+		content,
+		receiptID,
+		fileType,
+		now,
+		invoiceID,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to save receipt: %w", err)
+	}
+
+	return nil
+}

@@ -493,6 +493,26 @@ func (r *BookingRepository) UpdateStatus(ctx context.Context, bookingID int, sta
 	return nil
 }
 
+// Delete removes a booking by ID
+func (r *BookingRepository) Delete(ctx context.Context, id int) error {
+	query := `DELETE FROM bookings WHERE booking_id = $1`
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("booking not found")
+	}
+
+	return nil
+}
+
 // GetRoomBookings retrieves bookings for a specific room
 func (r *BookingRepository) GetRoomBookings(ctx context.Context, roomID int) ([]*entity.Booking, error) {
 	query := `

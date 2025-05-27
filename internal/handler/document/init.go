@@ -5,20 +5,15 @@ import (
 	documentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/document"
 )
 
-// documentHandler implements the TenantDocumentService
-type documentHandler struct {
+// DocumentHandler implements the TenantDocumentService
+type DocumentHandler struct {
 	base.UnimplementedTenantDocumentServiceServer
 	documentUsecase *documentUsecase.DocumentUsecase
-	policyUsecase   *documentUsecase.PolicyUsecase
 }
 
-// NewDocumentHandler creates a new documentHandler instance
-func NewDocumentHandler(
-	documentUsecase *documentUsecase.DocumentUsecase,
-	policyUsecase *documentUsecase.PolicyUsecase,
-) *documentHandler {
-	return &documentHandler{
+// NewDocumentHandler creates a new document handler instance
+func NewDocumentHandler(documentUsecase *documentUsecase.DocumentUsecase) *DocumentHandler {
+	return &DocumentHandler{
 		documentUsecase: documentUsecase,
-		policyUsecase:   policyUsecase,
 	}
 }

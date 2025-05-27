@@ -12,26 +12,22 @@ import (
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
-	"github.com/SangBejoo/Rusunawa/internal/util/storage"
 )
 
 // InvoiceUsecase handles invoice business logic
 type InvoiceUsecase struct {
-	invoiceRepo     *paymentRepo.InvoiceRepository
-	bookingRepo     *bookingRepo.BookingRepository
-	storageProvider storage.Provider
+	invoiceRepo *paymentRepo.InvoiceRepository
+	bookingRepo *bookingRepo.BookingRepository
 }
 
 // NewInvoiceUsecase creates a new invoice usecase
 func NewInvoiceUsecase(
 	invoiceRepo *paymentRepo.InvoiceRepository,
 	bookingRepo *bookingRepo.BookingRepository,
-	storageProvider storage.Provider,
 ) *InvoiceUsecase {
 	return &InvoiceUsecase{
-		invoiceRepo:     invoiceRepo,
-		bookingRepo:     bookingRepo,
-		storageProvider: storageProvider,
+		invoiceRepo: invoiceRepo,
+		bookingRepo: bookingRepo,
 	}
 }
 
@@ -178,42 +174,28 @@ func (u *InvoiceUsecase) UpdateInvoiceStatus(ctx context.Context, invoiceID int,
 }
 
 // UploadPaymentReceipt uploads a payment receipt for an invoice
-func (u *InvoiceUsecase) UploadPaymentReceipt(ctx context.Context, invoiceID int, receiptImage []byte, fileType string) (string, error) {
-	if invoiceID <= 0 {
-		return "", errors.New("invalid invoice ID")
-	}
-
-	if len(receiptImage) == 0 {
-		return "", errors.New("receipt image is required")
-	}
-
-	// Get invoice to check if exists
+func (u *InvoiceUsecase) UploadPaymentReceipt(ctx context.Context, invoiceID int, content []byte, fileType string) (string, error) {
+	// Get existing invoice
 	invoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
 	if err != nil {
-		return "", fmt.Errorf("failed to get invoice: %w", err)
+		return "", errors.New("invoice not found")
 	}
 
-	// Validate file type
-	if !isValidImageType(fileType) {
-		return "", errors.New("invalid file type, only images and PDFs are allowed")
+	// Check if invoice is pending
+	if invoice.Status != "pending" {
+		return "", errors.New("invoice is not in pending status")
 	}
 
-	// Generate a filename for the receipt
-	ext := getFileExtension(fileType)
-	filename := fmt.Sprintf("receipts/invoice_%d_%s%s", invoice.ID, time.Now().Format("20060102150405"), ext)
+	// Store receipt content directly in database
+	receiptID := fmt.Sprintf("receipt-%d-%d", invoiceID, time.Now().Unix())
 
-	// Save the file using storage provider
-	receiptURL, err := u.storageProvider.Upload(ctx, filename, receiptImage, fileType)
-	if err != nil {
-		return "", fmt.Errorf("failed to upload receipt: %w", err)
+	// Fix the type mismatch by casting invoiceID to int32
+	if err := u.invoiceRepo.SaveReceipt(ctx, int32(invoiceID), content, receiptID, fileType); err != nil {
+		return "", fmt.Errorf("failed to save receipt: %w", err)
 	}
 
-	// Update invoice with receipt URL
-	if err := u.invoiceRepo.UpdateReceiptURL(ctx, invoiceID, receiptURL); err != nil {
-		return "", fmt.Errorf("failed to update invoice with receipt URL: %w", err)
-	}
-
-	return receiptURL, nil
+	// Return the receipt identifier
+	return receiptID, nil
 }
 
 // SavePaymentReceipt saves a payment receipt file to the local filesystem
@@ -241,22 +223,6 @@ func (u *InvoiceUsecase) SavePaymentReceipt(invoiceId int, receiptImage []byte, 
 // Helper functions
 func generateInvoiceNumber() string {
 	return fmt.Sprintf("INV-%s-%04d", time.Now().Format("20060102"), time.Now().UnixNano()%10000)
-}
-
-func isValidImageType(fileType string) bool {
-	validTypes := []string{
-		"image/jpeg",
-		"image/png",
-		"image/gif",
-		"application/pdf",
-	}
-
-	for _, validType := range validTypes {
-		if fileType == validType {
-			return true
-		}
-	}
-	return false
 }
 
 func getFileExtension(fileType string) string {

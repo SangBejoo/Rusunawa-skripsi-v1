@@ -41,6 +41,7 @@ import {
   CardBody,
   CardFooter,
   Image,
+  Badge, // Added Badge component import
 } from '@chakra-ui/react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FaCalendarAlt, FaInfo, FaFileInvoice, FaCheck } from 'react-icons/fa';

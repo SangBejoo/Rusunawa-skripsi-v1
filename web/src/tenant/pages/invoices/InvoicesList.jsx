@@ -40,6 +40,9 @@ const InvoicesList = () => {
   const [tabIndex, setTabIndex] = useState(0);
   const { tenant } = useTenantAuth();
   
+  // Move useColorModeValue here to avoid conditional hook call
+  const emptyBoxBgColor = useColorModeValue('white', 'gray.700');
+  
   // Status filter based on tab index
   const statusFilters = ['', 'pending', 'paid', 'failed', 'refunded'];
   
@@ -137,7 +140,7 @@ const InvoicesList = () => {
           <Box 
             textAlign="center" 
             p={10} 
-            bg={useColorModeValue('white', 'gray.700')}
+            bg={emptyBoxBgColor} // Use the variable defined at the top
             borderRadius="lg"
             boxShadow="sm"
           >

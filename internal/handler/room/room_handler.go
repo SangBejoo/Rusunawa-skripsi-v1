@@ -60,6 +60,36 @@ func (h *roomHandler) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (
 	}, nil
 }
 
+// GetRoomsByGender retrieves rooms filtered by tenant gender
+func (h *roomHandler) GetRoomsByGender(ctx context.Context, req *base.GetRoomsByGenderRequest) (*base.GetRoomsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomsByGender", "handler")
+	defer span.End()
+
+	rooms, total, err := h.roomUsecase.GetRoomsByGender(
+		ctx,
+		req.Gender,
+		req.Classification,
+		req.RentalType,
+		int(req.Page),
+		int(req.Limit),
+	)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
+	}
+
+	roomsList := entity.RoomList(rooms)
+
+	return &base.GetRoomsResponse{
+		Rooms:      roomsList.ToProto(),
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Rooms retrieved successfully",
+		},
+	}, nil
+}
+
 // CreateRoom creates a new room
 func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomRequest) (*base.CreateRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.CreateRoom", "handler")
@@ -70,7 +100,6 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 		req.Name,
 		req.Classification,
 		req.RentalType,
-		req.Rate,
 		int(req.Capacity),
 		req.Description,
 	)
@@ -99,7 +128,6 @@ func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomReques
 		req.Name,
 		req.Classification,
 		req.RentalType,
-		req.Rate,
 		int(req.Capacity),
 		req.Description,
 	)

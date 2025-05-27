@@ -54,6 +54,18 @@ service TenantDocumentService {
     // Get tenant's uploaded documents
     rpc GetTenantDocuments(GetTenantDocumentsRequest) returns (GetTenantDocumentsResponse){};
     
+    // Get specific document details
+    rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse){};
+    
+    // Update existing document
+    rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse){};
+    
+    // Delete tenant document
+    rpc DeleteDocument(DeleteDocumentRequest) returns (MessageStatusResponse){};
+    
+    // Admin approve/reject document
+    rpc ReviewDocument(ReviewDocumentRequest) returns (ReviewDocumentResponse){};
+    
     // Sign policy agreement
     rpc SignPolicyAgreement(SignPolicyRequest) returns (SignPolicyResponse){};
     
@@ -65,6 +77,7 @@ service TenantDocumentService {
 service RoomService {
     rpc GetRoom(GetRoomRequest) returns (GetRoomResponse){};
     rpc GetRooms(GetRoomsRequest) returns (GetRoomsResponse){};
+    rpc GetRoomsByGender(GetRoomsByGenderRequest) returns (GetRoomsResponse){}; // Added new endpoint
     rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse){};
     rpc UpdateRoom(UpdateRoomRequest) returns (UpdateRoomResponse){};
     rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
@@ -84,6 +97,14 @@ service BookingService {
 
 // Invoice and payment service
 service PaymentService {
+    rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse){};
+    rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse){};
+    rpc GetPaymentByInvoice(GetPaymentByInvoiceRequest) returns (GetPaymentResponse){};
+    rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (UpdatePaymentStatusResponse){};
+    rpc HandlePaymentCallback(PaymentCallbackRequest) returns (PaymentCallbackResponse){};
+    rpc GetTenantPayments(GetTenantPaymentsRequest) returns (GetPaymentsResponse){};
+    
+    // Existing invoice methods
     rpc CreateInvoice(CreateInvoiceRequest) returns (CreateInvoiceResponse){};
     rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse){};
     rpc GetInvoices(GetInvoicesRequest) returns (GetInvoicesResponse){};
@@ -399,6 +420,9 @@ message Document {
     string notes = 9; // Admin notes or feedback
     google.protobuf.Timestamp created_at = 10;
     google.protobuf.Timestamp updated_at = 11;
+    string approved_by = 12; // ID of the admin who approved the document
+    google.protobuf.Timestamp approved_at = 13; // When the document was approved
+    User approver = 14; // Include approver details (name, email, etc)
 }
 
 message PolicyAgreement {
@@ -488,9 +512,9 @@ message CreateRoomRequest {
     string name = 1;
     string classification = 2;
     string rental_type = 3;
-    double rate = 4;
-    int32 capacity = 5;
-    string description = 6;
+    int32 capacity = 4;
+    string description = 5;
+    // Note: rate field removed as it's now determined by the system
 }
 
 message CreateRoomResponse {
@@ -503,9 +527,9 @@ message UpdateRoomRequest {
     string name = 2;
     string classification = 3;
     string rental_type = 4;
-    double rate = 5;
-    int32 capacity = 6;
-    string description = 7;
+    int32 capacity = 5;
+    string description = 6;
+    // Note: rate field removed as it's now determined by the system
 }
 
 message UpdateRoomResponse {
@@ -711,4 +735,130 @@ message UpdateIssueStatusRequest {
 message UpdateIssueStatusResponse {
     Issue issue = 1;
     MessageStatusResponse status = 2;
+}
+
+// New and updated document messages
+message GetDocumentRequest {
+    string document_id = 1;
+}
+
+message GetDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateDocumentRequest {
+    string document_id = 1;
+    string tenant_id = 2;
+    string document_type = 3; // Optional, to change document type
+    string file_name = 4;     // Optional, to rename
+    bytes content = 5;        // Optional, new content
+    string description = 6;   // Optional description
+}
+
+message UpdateDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteDocumentRequest {
+    string document_id = 1;
+    string tenant_id = 2;     // For verification
+}
+
+message ReviewDocumentRequest {
+    string document_id = 1;
+    string reviewer_id = 2;   // Admin ID
+    bool approved = 3;
+    string notes = 4;         // Review comments/feedback
+    google.protobuf.Timestamp reviewed_at = 5;
+}
+
+message ReviewDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetRoomsByGenderRequest {
+    string gender = 1;           // 'L' or 'P'
+    string classification = 2;   // Optional filter by classification
+    string rental_type = 3;      // Optional filter by rental type
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+// Payment entity
+message Payment {
+    int32 payment_id = 1;
+    int32 invoice_id = 2;
+    double amount = 3;
+    string payment_method = 4;
+    string payment_channel = 5; // e.g., BCA, Mandiri, DANA, etc.
+    string transaction_id = 6;  // ID from payment gateway
+    string status = 7;
+    string payment_url = 8;     // URL for payment gateway redirect
+    string virtual_account = 9; // For bank transfers
+    string qr_code_url = 10;    // For QR-based payments
+    google.protobuf.Timestamp expiry_time = 11;
+    google.protobuf.Timestamp paid_at = 12;
+    google.protobuf.Timestamp created_at = 13;
+    google.protobuf.Timestamp updated_at = 14;
+}
+
+// New payment request/response messages
+message CreatePaymentRequest {
+    int32 invoice_id = 1;
+    string payment_method = 2; // bank_transfer, e_wallet, credit_card
+}
+
+message CreatePaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentRequest {
+    int32 payment_id = 1;
+}
+
+message GetPaymentByInvoiceRequest {
+    int32 invoice_id = 1;
+}
+
+message GetPaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdatePaymentStatusRequest {
+    int32 payment_id = 1;
+    string status = 2;
+}
+
+message UpdatePaymentStatusResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message PaymentCallbackRequest {
+    string transaction_id = 1;
+    string status = 2;
+    double amount = 3;
+}
+
+message PaymentCallbackResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetTenantPaymentsRequest {
+    string tenant_id = 1;
+    string status = 2; // Optional filter by status
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message GetPaymentsResponse {
+    repeated Payment payments = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
 }

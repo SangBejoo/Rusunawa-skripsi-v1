@@ -8,6 +8,7 @@ import (
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
+	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa" // Fixed import
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 )
 
@@ -15,6 +16,7 @@ import (
 type BookingUsecase struct {
 	bookingRepo         *bookingRepo.BookingRepository
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
+	tenantRepo          *tenantRepo.TenantRepository // Added tenant repo
 	roomUsecase         *roomUsecase.RoomUsecase
 }
 
@@ -23,46 +25,49 @@ func NewBookingUsecase(
 	bookingRepo *bookingRepo.BookingRepository,
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository,
 	roomUsecase *roomUsecase.RoomUsecase,
+	tenantRepo *tenantRepo.TenantRepository, // Added tenant repo parameter
 ) *BookingUsecase {
 	return &BookingUsecase{
 		bookingRepo:         bookingRepo,
 		bookingApprovalRepo: bookingApprovalRepo,
 		roomUsecase:         roomUsecase,
+		tenantRepo:          tenantRepo, // Set tenant repo
 	}
 }
 
 // CreateBooking creates a new booking
 func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roomID int, startDate, endDate time.Time) (*entity.Booking, error) {
-	// Validate inputs
-	if tenantID == "" {
-		return nil, errors.New("tenant ID is required")
-	}
-	if roomID <= 0 {
-		return nil, errors.New("invalid room ID")
-	}
-	if startDate.IsZero() || endDate.IsZero() {
-		return nil, errors.New("start and end dates are required")
-	}
-	if startDate.After(endDate) {
-		return nil, errors.New("start date cannot be after end date")
-	}
-	if startDate.Before(time.Now()) {
-		return nil, errors.New("start date cannot be in the past")
+	// Check if tenant exists
+	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, errors.New("tenant not found")
 	}
 
-	// Check if room exists
+	// Get room to validate it exists
 	room, err := u.roomUsecase.GetRoom(ctx, roomID)
 	if err != nil {
-		return nil, fmt.Errorf("room not found: %w", err)
+		return nil, errors.New("room not found")
 	}
 
-	// Check room availability
+	// Validate gender match with room classification
+	// Meeting rooms are available to all genders
+	if room.Classification == "ruang_rapat" {
+		// Allow all genders
+	} else if (tenant.Gender == "L" && room.Classification == "laki_laki") ||
+		(tenant.Gender == "P" && room.Classification == "perempuan") {
+		// Gender matches room type
+	} else {
+		// Gender doesn't match
+		return nil, errors.New("room gender classification does not match tenant gender")
+	}
+
+	// Check if room is available for the requested dates
 	isAvailable, err := u.roomUsecase.IsRoomAvailable(ctx, roomID, startDate, endDate)
 	if err != nil {
-		return nil, fmt.Errorf("failed to check room availability: %w", err)
+		return nil, err
 	}
 	if !isAvailable {
-		return nil, errors.New("room is not available for the selected dates")
+		return nil, errors.New("room is not available for the requested dates")
 	}
 
 	// Create booking
@@ -71,20 +76,28 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 		RoomID:    roomID,
 		StartDate: startDate,
 		EndDate:   endDate,
-		Status:    entity.BookingStatusPending,
+		Status:    "pending",
 	}
 
-	// Save booking to database
-	if err := u.bookingRepo.Create(ctx, booking); err != nil {
-		return nil, fmt.Errorf("failed to create booking: %w", err)
+	err = u.bookingRepo.Create(ctx, booking)
+	if err != nil {
+		return nil, err
 	}
 
-	// Mark room as unavailable for the booking period
-	if err := u.roomUsecase.MarkRoomUnavailable(ctx, roomID, startDate, endDate); err != nil {
-		return nil, fmt.Errorf("failed to update room availability: %w", err)
+	// Mark room as unavailable for the booked dates
+	err = u.roomUsecase.MarkRoomUnavailable(ctx, roomID, startDate, endDate)
+	if err != nil {
+		// If we failed to mark the room as unavailable, rollback the booking
+		deleteErr := u.bookingRepo.Delete(ctx, booking.ID)
+		if deleteErr != nil {
+			// Log the error but continue with the main error
+			fmt.Printf("Failed to delete booking during rollback: %v\n", deleteErr)
+		}
+		return nil, errors.New("failed to update room availability")
 	}
 
-	// Attach room information to the booking
+	// Load related data (tenant, room details)
+	booking.Tenant = tenant
 	booking.Room = room
 
 	return booking, nil

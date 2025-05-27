@@ -39,4 +39,7 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register payment service
 	base.RegisterPaymentServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register issue service
+	base.RegisterIssueServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

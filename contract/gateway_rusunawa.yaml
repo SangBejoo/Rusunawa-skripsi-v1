@@ -85,6 +85,20 @@ http:
     - selector: base.TenantDocumentService.GetTenantDocuments
       get: /v1/tenants/{tenant_id}/documents
     
+    - selector: base.TenantDocumentService.GetDocument
+      get: /v1/documents/{document_id}
+    
+    - selector: base.TenantDocumentService.UpdateDocument
+      put: /v1/documents/{document_id}
+      body: "*"
+    
+    - selector: base.TenantDocumentService.DeleteDocument
+      delete: /v1/documents/{document_id}
+    
+    - selector: base.TenantDocumentService.ReviewDocument
+      post: /v1/documents/{document_id}/review
+      body: "*"
+    
     - selector: base.TenantDocumentService.SignPolicyAgreement
       post: /v1/tenants/{tenant_id}/policies/sign
       body: "*"
@@ -161,6 +175,28 @@ http:
       post: /v1/invoices/{invoice_id}/receipt
       body: "*"
 
+    # Payment endpoints
+    - selector: base.PaymentService.CreatePayment
+      post: /v1/payments
+      body: "*"
+    
+    - selector: base.PaymentService.GetPayment
+      get: /v1/payments/{payment_id}
+    
+    - selector: base.PaymentService.GetPaymentByInvoice
+      get: /v1/invoices/{invoice_id}/payment
+    
+    - selector: base.PaymentService.UpdatePaymentStatus
+      put: /v1/payments/{payment_id}/status
+      body: "*"
+    
+    - selector: base.PaymentService.HandlePaymentCallback
+      post: /v1/payments/callback
+      body: "*"
+    
+    - selector: base.PaymentService.GetTenantPayments
+      get: /v1/tenants/{tenant_id}/payments
+    
     # Issue reporting endpoints
     - selector: base.IssueService.ReportIssue
       post: /v1/issues
