@@ -44,8 +44,8 @@ import {
   AlertDescription
 } from '@chakra-ui/react';
 import { AddIcon, EditIcon, DeleteIcon, ChevronDownIcon, SearchIcon, ViewIcon } from '@chakra-ui/icons';
-import { FiHome, FiUsers, FiKey, FiCalendar } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
+import { FiHome, FiUsers, FiKey, FiCalendar, FiEye, FiEdit, FiTrash2 } from 'react-icons/fi';
+import { Link, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import roomService from '../../../services/roomService';
 
@@ -67,6 +67,7 @@ const RoomsList = () => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const cancelRef = React.useRef();
   const toast = useToast();
+  const navigate = useNavigate();
   
   const bgColor = useColorModeValue('white', 'gray.700');
 
@@ -253,6 +254,10 @@ const RoomsList = () => {
     return matchesFilter && matchesSearch;
   });
 
+  const handleViewRoomDetails = (roomId) => {
+    navigate(`/admin/rooms/${roomId}`);
+  };
+  
   if (loading) {
     return (
       <DashboardLayout>
@@ -440,9 +445,9 @@ const RoomsList = () => {
                   const rowKey = isValidRoomId ? roomId : `room-index-${index}`;
 
                   return (
-                    <Tr key={rowKey}>
-                      <Td fontWeight="medium">{room.name || 'N/A'}</Td>
-                      <Td>
+                    <Tr key={rowKey} _hover={{ bg: "gray.50", cursor: "pointer" }}>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)} fontWeight="medium">{room.name || 'N/A'}</Td>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)}>
                         <Badge colorScheme={
                           room.classification === 'VIP' ? 'purple' : 
                           room.classification === 'ruang_rapat' ? 'orange' :
@@ -451,13 +456,13 @@ const RoomsList = () => {
                           {room.classification || 'N/A'}
                         </Badge>
                       </Td>
-                      <Td>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)}>
                         <Badge colorScheme={room.rental_type === 'harian' ? 'green' : 'blue'}>
                           {room.rental_type || 'N/A'}
                         </Badge>
                       </Td>
-                      <Td isNumeric>Rp {(room.rate || 0).toLocaleString()}</Td>
-                      <Td isNumeric>{room.capacity || 0}</Td>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)} isNumeric>Rp {(room.rate || 0).toLocaleString()}</Td>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)} isNumeric>{room.capacity || 0}</Td>
                       <Td>
                         <Flex gap={2}>
                           <Button

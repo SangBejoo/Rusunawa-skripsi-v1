@@ -6,19 +6,18 @@ import {
   FormLabel,
   FormErrorMessage,
   Input,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  NumberIncrementStepper,
-  NumberDecrementStepper,
   Select,
   Textarea,
   VStack,
   HStack,
-  InputGroup,
-  InputLeftAddon,
-  useToast
+  useToast,
+  Text,
+  Alert,
+  AlertIcon,
+  Tooltip,
+  Icon,
 } from '@chakra-ui/react';
+import { FiInfo } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import roomService from '../../services/roomService';
 
@@ -28,12 +27,19 @@ const RoomForm = ({ roomId, initialValues }) => {
     classification: '',
     rental_type: '',
     rate: 0,
-    capacity: 1,
+    capacity: 4, // Default capacity is always 4
     description: ''
   });
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(!!roomId);
+  // Rate definitions based on schema
+  const [rateInfo] = useState({
+    perempuan: { harian: 100000, bulanan: 350000 },
+    laki_laki: { harian: 100000, bulanan: 300000 },
+    non_mahasiswa: { harian: 150000, bulanan: 500000 },
+    ruang_rapat: { harian: 500000, bulanan: null }
+  });
   
   const navigate = useNavigate();
   const toast = useToast();
@@ -43,7 +49,11 @@ const RoomForm = ({ roomId, initialValues }) => {
     if (roomId) {
       fetchRoom();
     } else if (initialValues) {
-      setFormData(initialValues);
+      // Ensure capacity is always 4
+      setFormData({
+        ...initialValues,
+        capacity: 4
+      });
     }
   }, [roomId, initialValues]);
   
@@ -51,7 +61,11 @@ const RoomForm = ({ roomId, initialValues }) => {
     try {
       const response = await roomService.getRoom(roomId);
       if (response.room) {
-        setFormData(response.room);
+        // Ensure capacity is always 4 even when editing
+        setFormData({
+          ...response.room,
+          capacity: 4
+        });
       }
     } catch (error) {
       toast({
@@ -70,18 +84,32 @@ const RoomForm = ({ roomId, initialValues }) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     
+    // Automatically update the rate when classification or rental_type changes
+    if (name === 'classification' || name === 'rental_type') {
+      updateRateBasedOnSelections(
+        name === 'classification' ? value : formData.classification, 
+        name === 'rental_type' ? value : formData.rental_type
+      );
+      
+      // If classification is ruang_rapat, force rental_type to harian
+      if (name === 'classification' && value === 'ruang_rapat') {
+        setFormData(prev => ({ ...prev, rental_type: 'harian' }));
+      }
+    }
+    
     // Clear error for this field
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: undefined }));
     }
   };
   
-  const handleNumberChange = (name, value) => {
-    setFormData(prev => ({ ...prev, [name]: value }));
-    
-    // Clear error for this field
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: undefined }));
+  const updateRateBasedOnSelections = (classification, rentalType) => {
+    // Only update rate if both classification and rental_type are selected
+    if (classification && rentalType && rateInfo[classification] && rateInfo[classification][rentalType] !== undefined) {
+      setFormData(prev => ({
+        ...prev,
+        rate: rateInfo[classification][rentalType]
+      }));
     }
   };
   
@@ -100,12 +128,9 @@ const RoomForm = ({ roomId, initialValues }) => {
       newErrors.rental_type = 'Rental type is required';
     }
     
-    if (!formData.rate || formData.rate <= 0) {
-      newErrors.rate = 'Rate must be greater than 0';
-    }
-    
-    if (!formData.capacity || formData.capacity <= 0) {
-      newErrors.capacity = 'Capacity must be greater than 0';
+    // Don't allow monthly rental for meeting rooms
+    if (formData.classification === 'ruang_rapat' && formData.rental_type === 'bulanan') {
+      newErrors.rental_type = 'Meeting rooms are only available for daily rental';
     }
     
     setErrors(newErrors);
@@ -119,12 +144,18 @@ const RoomForm = ({ roomId, initialValues }) => {
       return;
     }
     
+    // Ensure capacity is always 4
+    const roomData = {
+      ...formData,
+      capacity: 4
+    };
+    
     setIsSubmitting(true);
     
     try {
       if (roomId) {
         // Update existing room
-        await roomService.updateRoom(roomId, formData);
+        await roomService.updateRoom(roomId, roomData);
         toast({
           title: 'Success',
           description: 'Room updated successfully',
@@ -134,7 +165,7 @@ const RoomForm = ({ roomId, initialValues }) => {
         });
       } else {
         // Create new room
-        await roomService.createRoom(formData);
+        await roomService.createRoom(roomData);
         toast({
           title: 'Success',
           description: 'Room created successfully',
@@ -163,6 +194,23 @@ const RoomForm = ({ roomId, initialValues }) => {
     return <Box>Loading room data...</Box>;
   }
   
+  // Get the current rate based on selection
+  const getCurrentRate = () => {
+    const { classification, rental_type } = formData;
+    if (classification && rental_type && rateInfo[classification]) {
+      return rateInfo[classification][rental_type];
+    }
+    return 0;
+  };
+  
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0
+    }).format(amount);
+  };
+  
   return (
     <Box as="form" onSubmit={handleSubmit}>
       <VStack spacing={4} align="stretch">
@@ -186,10 +234,10 @@ const RoomForm = ({ roomId, initialValues }) => {
             value={formData.classification}
             onChange={handleChange}
           >
-            <option value="perempuan">Perempuan</option>
-            <option value="laki_laki">Laki-laki</option>
-            <option value="VIP">VIP</option>
-            <option value="ruang_rapat">Ruang Rapat</option>
+            <option value="perempuan">Female Student Dormitory</option>
+            <option value="laki_laki">Male Student Dormitory</option>
+            <option value="non_mahasiswa">Non-Student Accommodation</option>
+            <option value="ruang_rapat">Meeting Room</option>
           </Select>
           <FormErrorMessage>{errors.classification}</FormErrorMessage>
         </FormControl>
@@ -202,49 +250,58 @@ const RoomForm = ({ roomId, initialValues }) => {
             placeholder="Select rental type"
             value={formData.rental_type}
             onChange={handleChange}
+            isDisabled={formData.classification === 'ruang_rapat'}
           >
             <option value="harian">Daily (Harian)</option>
-            <option value="bulanan">Monthly (Bulanan)</option>
+            {formData.classification !== 'ruang_rapat' && (
+              <option value="bulanan">Monthly (Bulanan)</option>
+            )}
           </Select>
+          {formData.classification === 'ruang_rapat' && (
+            <Text fontSize="sm" color="gray.500" mt={1}>
+              Meeting rooms are only available for daily rental
+            </Text>
+          )}
           <FormErrorMessage>{errors.rental_type}</FormErrorMessage>
         </FormControl>
         
-        <FormControl isRequired isInvalid={!!errors.rate}>
-          <FormLabel htmlFor="rate">Rate</FormLabel>
-          <InputGroup>
-            <InputLeftAddon>Rp</InputLeftAddon>
-            <NumberInput
-              id="rate"
-              min={0}
-              value={formData.rate}
-              onChange={(value) => handleNumberChange('rate', Number(value))}
-              width="full"
-            >
-              <NumberInputField borderLeftRadius={0} />
-              <NumberInputStepper>
-                <NumberIncrementStepper />
-                <NumberDecrementStepper />
-              </NumberInputStepper>
-            </NumberInput>
-          </InputGroup>
-          <FormErrorMessage>{errors.rate}</FormErrorMessage>
+        <FormControl>
+          <FormLabel>
+            Price Rate
+            <Tooltip label="Rates are automatically set based on room classification and rental type">
+              <span style={{ marginLeft: '5px', display: 'inline-flex', verticalAlign: 'middle' }}>
+                <Icon as={FiInfo} />
+              </span>
+            </Tooltip>
+          </FormLabel>
+          <Alert status="info" borderRadius="md" py={2}>
+            <AlertIcon />
+            <Text>
+              {formData.classification && formData.rental_type ? 
+                `Fixed rate: ${formatCurrency(getCurrentRate())} per ${formData.rental_type === 'harian' ? 'day' : 'month'}` : 
+                'Select classification and rental type to see the rate'}
+            </Text>
+          </Alert>
         </FormControl>
         
-        <FormControl isRequired isInvalid={!!errors.capacity}>
-          <FormLabel htmlFor="capacity">Capacity</FormLabel>
-          <NumberInput
+        <FormControl>
+          <FormLabel htmlFor="capacity">
+            Capacity
+            <Tooltip label="Room capacity is fixed at 4 persons">
+              <span style={{ marginLeft: '5px', display: 'inline-flex', verticalAlign: 'middle' }}>
+                <Icon as={FiInfo} />
+              </span>
+            </Tooltip>
+          </FormLabel>
+          <Input
             id="capacity"
-            min={1}
-            value={formData.capacity}
-            onChange={(value) => handleNumberChange('capacity', Number(value))}
-          >
-            <NumberInputField />
-            <NumberInputStepper>
-              <NumberIncrementStepper />
-              <NumberDecrementStepper />
-            </NumberInputStepper>
-          </NumberInput>
-          <FormErrorMessage>{errors.capacity}</FormErrorMessage>
+            value="4"
+            isReadOnly
+            bg="gray.50"
+          />
+          <Text fontSize="sm" color="gray.500" mt={1}>
+            Room capacity is fixed at 4 persons
+          </Text>
         </FormControl>
         
         <FormControl>

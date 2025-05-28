@@ -29,7 +29,6 @@ const RoomCard = ({ room }) => {
     switch(classification) {
       case 'perempuan': return 'pink';
       case 'laki_laki': return 'blue';
-      case 'VIP': return 'purple';
       case 'ruang_rapat': return 'orange';
       default: return 'gray';
     }
@@ -40,7 +39,6 @@ const RoomCard = ({ room }) => {
     switch(classification) {
       case 'perempuan': return 'Female Students';
       case 'laki_laki': return 'Male Students';
-      case 'VIP': return 'VIP Room';
       case 'ruang_rapat': return 'Meeting Room';
       default: return classification;
     }

@@ -219,7 +219,6 @@ const RoomListing = () => {
                 >
                   <option value="perempuan">Female Students</option>
                   <option value="laki_laki">Male Students</option>
-                  <option value="VIP">VIP Room</option>
                   <option value="ruang_rapat">Meeting Room</option>
                 </Select>
               </Box>

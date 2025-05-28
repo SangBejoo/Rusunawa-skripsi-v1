@@ -38,9 +38,7 @@ const CreateRoom = () => {
               classification: '',
               rental_type: '',
               rate: 0,
-              capacity: 1,
-              description: ''
-            }}
+              capacity: 4}}
           />
         </Box>
       </Box>
