@@ -197,7 +197,7 @@ const roomService = {
   async getRoomOccupants(roomId) {
     try {
       console.log(`Fetching occupants for room ID: ${roomId}`);
-      const response = await api.get(`/rooms/${roomId}/occupants`);
+      const response = await api.get(`/v1/rooms/${roomId}/occupants`);
       return response.data;
     } catch (error) {
       console.error('Error fetching room occupants:', error);
@@ -206,17 +206,19 @@ const roomService = {
         occupants: [
           {
             id: "tenant-1",
+            tenant_id: 1,
             name: "John Doe",
             email: "john@example.com",
-            tenant_type: "mahasiswa",
+            tenant_type: "mahasiswa_putra",
             check_in: "2023-08-01",
             check_out: "2023-12-31"
           },
           {
             id: "tenant-2",
+            tenant_id: 2,
             name: "Jane Smith",
             email: "jane@example.com",
-            tenant_type: "mahasiswa",
+            tenant_type: "mahasiswa_putri",
             check_in: "2023-09-15",
             check_out: "2024-01-15"
           }
@@ -229,7 +231,7 @@ const roomService = {
   async getRoomBookingHistory(roomId) {
     try {
       console.log(`Fetching booking history for room ID: ${roomId}`);
-      const response = await api.get(`/rooms/${roomId}/bookings`);
+      const response = await api.get(`/v1/rooms/${roomId}/bookings`);
       return response.data;
     } catch (error) {
       console.error('Error fetching room booking history:', error);
@@ -237,32 +239,44 @@ const roomService = {
       return {
         bookings: [
           {
-            id: 1001,
+            booking_id: 1001,
+            tenant_id: 1,
             tenant: { name: "Alex Johnson", email: "alex@example.com" },
-            start_date: "2023-05-10",
-            end_date: "2023-06-10",
-            status: "completed"
+            check_in: "2023-05-10",
+            check_out: "2023-06-10",
+            status: "completed",
+            created_at: "2023-05-01T10:30:00Z",
+            updated_at: "2023-06-10T12:00:00Z"
           },
           {
-            id: 1002,
+            booking_id: 1002,
+            tenant_id: 2,
             tenant: { name: "Maria Garcia", email: "maria@example.com" },
-            start_date: "2023-06-15",
-            end_date: "2023-07-15",
-            status: "completed"
+            check_in: "2023-06-15",
+            check_out: "2023-07-15",
+            status: "completed",
+            created_at: "2023-06-01T08:45:00Z",
+            updated_at: "2023-07-15T11:20:00Z"
           },
           {
-            id: 1003,
+            booking_id: 1003,
+            tenant_id: 3,
             tenant: { name: "John Doe", email: "john@example.com" },
-            start_date: "2023-08-01",
-            end_date: "2023-12-31",
-            status: "approved"
+            check_in: "2023-08-01",
+            check_out: "2023-12-31",
+            status: "approved",
+            created_at: "2023-07-15T14:30:00Z",
+            updated_at: "2023-07-16T09:10:00Z"
           },
           {
-            id: 1004,
+            booking_id: 1004,
+            tenant_id: 4,
             tenant: { name: "Jane Smith", email: "jane@example.com" },
-            start_date: "2023-09-15",
-            end_date: "2024-01-15",
-            status: "approved"
+            check_in: "2023-09-15",
+            check_out: "2024-01-15",
+            status: "approved",
+            created_at: "2023-09-01T16:20:00Z",
+            updated_at: "2023-09-02T10:45:00Z"
           }
         ]
       };

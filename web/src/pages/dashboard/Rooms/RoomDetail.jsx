@@ -142,12 +142,22 @@ const RoomDetail = () => {
   
   const getRoomTypeLabel = (classification) => {
     switch (classification) {
-      case 'perempuan': return 'Female Dormitory';
-      case 'laki_laki': return 'Male Dormitory';
+      case 'perempuan': return 'Female Student Dormitory';
+      case 'laki_laki': return 'Male Student Dormitory';
+      case 'non_mahasiswa': return 'Non-Student Accommodation';
       case 'ruang_rapat': return 'Meeting Room';
-      case 'VIP': return 'VIP Room';
       default: return classification;
     }
+  };
+
+  // Helper function to get pricing details based on classification and rental type
+  const getPricingDetails = () => {
+    if (!room) return { rate: 0, perWhat: 'day' };
+    
+    const rateValue = room.rate || 0;
+    const rentalType = room.rental_type === 'bulanan' ? 'month' : 'day';
+    
+    return { rate: rateValue, perWhat: rentalType };
   };
 
   if (loading) {
@@ -238,12 +248,12 @@ const RoomDetail = () => {
                 <Stat>
                   <StatLabel fontSize="sm">Room Rate</StatLabel>
                   <StatNumber fontSize="xl">{formatCurrency(room.rate)}</StatNumber>
-                  <StatHelpText>Per {room.rental_type === 'harian' ? 'day' : 'month'}</StatHelpText>
+                  <StatHelpText>Per {room.rental_type === 'bulanan' ? 'month' : 'day'}</StatHelpText>
                 </Stat>
                 
                 <Stat>
                   <StatLabel fontSize="sm">Capacity</StatLabel>
-                  <StatNumber fontSize="xl">{room.capacity}</StatNumber>
+                  <StatNumber fontSize="xl">{room.capacity || 4}</StatNumber>
                   <StatHelpText>Max occupants</StatHelpText>
                 </Stat>
                 
@@ -440,17 +450,17 @@ const RoomDetail = () => {
                             
                             <HStack>
                               <Icon as={FiUsers} color="brand.500" />
-                              <Text>Capacity: {room.capacity} persons</Text>
+                              <Text>Capacity: {room.capacity || 4} persons</Text>
                             </HStack>
                             
                             <HStack>
                               <Icon as={FiDollarSign} color="brand.500" />
-                              <Text>Rate: {formatCurrency(room.rate)}/{room.rental_type === 'harian' ? 'day' : 'month'}</Text>
+                              <Text>Rate: {formatCurrency(room.rate)}/{room.rental_type === 'bulanan' ? 'month' : 'day'}</Text>
                             </HStack>
                             
                             <HStack>
                               <Icon as={FiBriefcase} color="brand.500" />
-                              <Text>Rental Type: {room.rental_type === 'harian' ? 'Daily' : 'Monthly'}</Text>
+                              <Text>Rental Type: {room.rental_type === 'bulanan' ? 'Monthly' : 'Daily'}</Text>
                             </HStack>
                           </SimpleGrid>
                         </Box>
@@ -492,7 +502,8 @@ const RoomDetail = () => {
                       <Thead>
                         <Tr>
                           <Th>Tenant</Th>
-                          <Th>Period</Th>
+                          <Th>Check-in</Th>
+                          <Th>Check-out</Th>
                           <Th>Duration</Th>
                           <Th>Status</Th>
                           <Th>Booking ID</Th>
@@ -501,25 +512,27 @@ const RoomDetail = () => {
                       </Thead>
                       <Tbody>
                         {bookingHistory.map((booking) => {
-                          const startDate = new Date(booking.start_date || booking.startDate);
-                          const endDate = new Date(booking.end_date || booking.endDate);
+                          const startDate = new Date(booking.check_in || booking.start_date || booking.checkIn);
+                          const endDate = new Date(booking.check_out || booking.end_date || booking.checkOut);
                           const duration = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+                          const bookingId = booking.booking_id || booking.id || booking.bookingId;
                           
                           return (
-                            <Tr key={booking.id || booking.booking_id || booking.bookingId}>
+                            <Tr key={bookingId}>
                               <Td>
                                 <HStack>
                                   <Avatar size="sm" name={booking.tenant?.name} src="" />
                                   <Box>
-                                    <Text fontWeight="medium">{booking.tenant?.name}</Text>
-                                    <Text fontSize="xs" color="gray.500">{booking.tenant?.email}</Text>
+                                    <Text fontWeight="medium">{booking.tenant?.name || 'Unknown Tenant'}</Text>
+                                    <Text fontSize="xs" color="gray.500">{booking.tenant?.email || ''}</Text>
                                   </Box>
                                 </HStack>
                               </Td>
                               <Td whiteSpace="nowrap">
-                                {formatDate(booking.start_date || booking.startDate)} - 
-                                <br />
-                                {formatDate(booking.end_date || booking.endDate)}
+                                {formatDate(booking.check_in || booking.start_date || booking.checkIn)}
+                              </Td>
+                              <Td whiteSpace="nowrap">
+                                {formatDate(booking.check_out || booking.end_date || booking.checkOut)}
                               </Td>
                               <Td>{duration} {duration === 1 ? 'day' : 'days'}</Td>
                               <Td>
@@ -527,11 +540,11 @@ const RoomDetail = () => {
                                   {booking.status}
                                 </Badge>
                               </Td>
-                              <Td>#{booking.id || booking.booking_id || booking.bookingId}</Td>
+                              <Td>#{bookingId}</Td>
                               <Td>
                                 <Button 
                                   as={Link} 
-                                  to={`/admin/bookings/${booking.id || booking.booking_id || booking.bookingId}`}
+                                  to={`/admin/bookings/${bookingId}`}
                                   size="sm"
                                   variant="ghost"
                                 >
