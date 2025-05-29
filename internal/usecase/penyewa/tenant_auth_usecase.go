@@ -101,19 +101,39 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 
 		// If tenant is a student, calculate qualification score
 		if data.TenantType == "mahasiswa_putri" || data.TenantType == "mahasiswa_putra" {
-			tenantID, _ := strconv.Atoi(tenant.ID)
-			// Calculate qualification score asynchronously to not block registration
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
-
-				// Use the tenantRepo directly instead of creating a new repository instance
-				qualificationRepo := tenantRepo.NewQualificationRepository(u.tenantRepo.GetDB())
-				_, err := qualificationRepo.CalculateQualificationScore(ctx, tenantID)
-				if err != nil {
-					log.Printf("Failed to calculate qualification score: %v", err)
+			// Get numeric ID safely from database
+			var tenantID int
+			var idErr error
+			
+			// Try to convert ID to integer first
+			tenantID, idErr = strconv.Atoi(tenant.ID)
+			
+			// If the ID is not an integer, try to get it through the repository instead
+			if idErr != nil {
+				dbTenant, err := u.tenantRepo.GetByEmail(ctx, tenant.Email)
+				if err == nil && dbTenant != nil {
+					// Get ID from user_id which is more likely to be numeric
+					tenantID, idErr = strconv.Atoi(dbTenant.ID)
 				}
-			}()
+			}
+			
+			// Only calculate qualification if we have a valid tenant ID
+			if idErr == nil && tenantID > 0 {
+				// Calculate qualification score asynchronously to not block registration
+				go func(tid int) {
+					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer cancel()
+
+					// Use the tenantRepo directly instead of creating a new repository instance
+					qualificationRepo := tenantRepo.NewQualificationRepository(u.tenantRepo.GetDB())
+					_, err := qualificationRepo.CalculateQualificationScore(ctx, tid)
+					if err != nil {
+						log.Printf("Failed to calculate qualification score: %v", err)
+					}
+				}(tenantID)
+			} else {
+				log.Printf("Skipping qualification calculation - unable to get valid tenant ID for %s", tenant.Email)
+			}
 		}
 	}
 

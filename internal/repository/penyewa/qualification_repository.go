@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -24,6 +26,11 @@ func NewQualificationRepository(db *sql.DB) *QualificationRepository {
 // CalculateQualificationScore calculates and stores the qualification score for a tenant
 func (r *QualificationRepository) CalculateQualificationScore(ctx context.Context, tenantID int) (*entity.QualificationScore, error) {
 	fmt.Printf("Calculating qualification score for tenant ID: %d\n", tenantID)
+
+	// Validate tenant ID - don't proceed with ID 0
+	if tenantID <= 0 {
+		return nil, fmt.Errorf("invalid tenant ID: %d", tenantID)
+	}
 
 	// First check if the student_qualifications table exists
 	var tableExists bool
@@ -278,4 +285,53 @@ func (r *QualificationRepository) getTenantDetails(ctx context.Context, tenantID
 	}
 
 	return tenant, nil
+}
+
+// FindNumericTenantID attempts to find the numeric tenant ID from various inputs
+// This is a helper to handle cases where tenant IDs are UUID strings
+func (r *QualificationRepository) FindNumericTenantID(ctx context.Context, tenantIDStr string) (int, error) {
+	if tenantIDStr == "" {
+		return 0, errors.New("empty tenant ID provided")
+	}
+
+	// First try direct conversion
+	if directID, err := strconv.Atoi(tenantIDStr); err == nil {
+		// Verify this ID actually exists
+		var exists bool
+		err = r.db.QueryRowContext(ctx, `
+            SELECT EXISTS(SELECT 1 FROM tenants WHERE tenant_id = $1)
+        `, directID).Scan(&exists)
+
+		if err == nil && exists {
+			return directID, nil
+		}
+	}
+
+	// Try looking up by email if it appears to be an email
+	if strings.Contains(tenantIDStr, "@") {
+		var tenantID int
+		err := r.db.QueryRowContext(ctx, `
+            SELECT t.tenant_id 
+            FROM tenants t
+            JOIN users u ON t.user_id = u.user_id
+            WHERE u.email = $1
+        `, tenantIDStr).Scan(&tenantID)
+
+		if err == nil {
+			return tenantID, nil
+		}
+	}
+
+	// Try looking up by user_id
+	var tenantID int
+	err := r.db.QueryRowContext(ctx, `
+        SELECT tenant_id FROM tenants 
+        WHERE user_id::text = $1
+    `, tenantIDStr).Scan(&tenantID)
+
+	if err == nil {
+		return tenantID, nil
+	}
+
+	return 0, fmt.Errorf("could not find tenant with ID: %s", tenantIDStr)
 }
