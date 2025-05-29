@@ -3,6 +3,8 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log"
+	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -73,17 +75,46 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 	}
 
 	tenant := &entity.Tenant{
-		Email:      data.Email,
-		Name:       data.Name,
-		TenantType: data.TenantType,
-		Gender:     data.Gender,
-		Phone:      data.Phone,
-		Address:    data.Address,
-		Password:   string(hashedPassword),
+		Email:         data.Email,
+		Name:          data.Name,
+		TenantType:    data.TenantType,
+		Gender:        data.Gender,
+		Phone:         data.Phone,
+		Address:       data.Address,
+		Password:      string(hashedPassword),
+		HomeLatitude:  data.HomeLatitude,
+		HomeLongitude: data.HomeLongitude,
+		NIM:           data.NIM,
 	}
 
 	if err := u.tenantRepo.Create(ctx, tenant); err != nil {
 		return nil, err
+	}
+
+	// Calculate and store distance to campus if coordinates are provided
+	if data.HomeLatitude != 0 && data.HomeLongitude != 0 {
+		err = u.tenantRepo.UpdateTenantLocation(ctx, tenant.ID, data.HomeLatitude, data.HomeLongitude)
+		if err != nil {
+			// Log the error but don't fail the registration
+			log.Printf("Failed to calculate distance to campus: %v", err)
+		}
+
+		// If tenant is a student, calculate qualification score
+		if data.TenantType == "mahasiswa_putri" || data.TenantType == "mahasiswa_putra" {
+			tenantID, _ := strconv.Atoi(tenant.ID)
+			// Calculate qualification score asynchronously to not block registration
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+
+				// Use the tenantRepo directly instead of creating a new repository instance
+				qualificationRepo := tenantRepo.NewQualificationRepository(u.tenantRepo.GetDB())
+				_, err := qualificationRepo.CalculateQualificationScore(ctx, tenantID)
+				if err != nil {
+					log.Printf("Failed to calculate qualification score: %v", err)
+				}
+			}()
+		}
 	}
 
 	return tenant, nil

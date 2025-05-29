@@ -201,3 +201,111 @@ func (h *PaymentHandler) GetTenantPayments(ctx context.Context, req *base.GetTen
 		},
 	}, nil
 }
+
+// UploadManualPaymentReceipt uploads a receipt for manual payment
+func (h *PaymentHandler) UploadManualPaymentReceipt(ctx context.Context, req *base.UploadManualPaymentReceiptRequest) (*base.UploadManualPaymentReceiptResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UploadManualPaymentReceipt", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.PaymentId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	}
+	if req.ReceiptImage == nil || len(req.ReceiptImage) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "receipt image is required")
+	}
+	if req.FileType == "" {
+		return nil, status.Error(codes.InvalidArgument, "file type is required")
+	}
+
+	// Upload receipt
+	payment, err := h.paymentUsecase.UploadManualPaymentReceipt(
+		ctx,
+		int(req.PaymentId),
+		req.ReceiptImage,
+		req.FileType,
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to upload receipt: %v", err)
+	}
+
+	return &base.UploadManualPaymentReceiptResponse{
+		Payment: payment.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Receipt uploaded successfully and waiting for admin approval",
+		},
+	}, nil
+}
+
+// ApproveManualPayment approves or rejects a manual payment
+func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.ApproveManualPaymentRequest) (*base.ApproveManualPaymentResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.ApproveManualPayment", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.PaymentId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	}
+	if req.AdminId == "" {
+		return nil, status.Error(codes.InvalidArgument, "admin ID is required")
+	}
+
+	// Approve payment
+	payment, err := h.paymentUsecase.ApproveManualPayment(
+		ctx,
+		int(req.PaymentId),
+		req.Approved,
+		req.AdminId,
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to approve payment: %v", err)
+	}
+
+	statusMsg := "Payment rejected"
+	if req.Approved {
+		statusMsg = "Payment approved successfully"
+	}
+
+	return &base.ApproveManualPaymentResponse{
+		Payment: payment.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: statusMsg,
+		},
+	}, nil
+}
+
+// CheckMidtransPaymentStatus checks the status of a Midtrans payment
+func (h *PaymentHandler) CheckMidtransPaymentStatus(ctx context.Context, req *base.CheckMidtransPaymentStatusRequest) (*base.CheckMidtransPaymentStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CheckMidtransPaymentStatus", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.PaymentId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	}
+
+	// Check payment status
+	payment, err := h.paymentUsecase.CheckMidtransPaymentStatus(
+		ctx,
+		int(req.PaymentId),
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to check payment status: %v", err)
+	}
+
+	return &base.CheckMidtransPaymentStatusResponse{
+		Payment: payment.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Payment status checked successfully",
+		},
+	}, nil
+}

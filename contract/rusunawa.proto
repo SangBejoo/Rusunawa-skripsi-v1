@@ -44,6 +44,18 @@ service TenantService {
     rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse){};
     rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
     rpc UpdateTenantNIM(UpdateTenantNIMRequest) returns (UpdateTenantResponse){};
+    rpc UpdateTenantLocation(UpdateTenantLocationRequest) returns (UpdateTenantResponse){};
+    rpc AddToWaitingList(AddToWaitingListRequest) returns (WaitingListResponse){};
+    rpc GetWaitingListStatus(GetWaitingListStatusRequest) returns (WaitingListResponse){};
+    rpc RemoveFromWaitingList(RemoveFromWaitingListRequest) returns (MessageStatusResponse){};
+    rpc GetWaitingList(GetWaitingListRequest) returns (GetWaitingListResponse){};
+}
+
+// New service for tenant qualification operations
+service TenantQualificationService {
+    rpc CalculateQualificationScore(CalculateQualificationRequest) returns (QualificationScoreResponse){};
+    rpc GetQualificationResults(GetQualificationResultsRequest) returns (GetQualificationResultsResponse){};
+    rpc GetTenantQualification(GetTenantQualificationRequest) returns (QualificationScoreResponse){};
 }
 
 // Document management service for tenants
@@ -103,6 +115,9 @@ service PaymentService {
     rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (UpdatePaymentStatusResponse){};
     rpc HandlePaymentCallback(PaymentCallbackRequest) returns (PaymentCallbackResponse){};
     rpc GetTenantPayments(GetTenantPaymentsRequest) returns (GetPaymentsResponse){};
+    rpc UploadManualPaymentReceipt(UploadManualPaymentReceiptRequest) returns (UploadManualPaymentReceiptResponse){};
+    rpc ApproveManualPayment(ApproveManualPaymentRequest) returns (ApproveManualPaymentResponse){};
+    rpc CheckMidtransPaymentStatus(CheckMidtransPaymentStatusRequest) returns (CheckMidtransPaymentStatusResponse){};
     
     // Existing invoice methods
     rpc CreateInvoice(CreateInvoiceRequest) returns (CreateInvoiceResponse){};
@@ -119,6 +134,16 @@ service IssueService {
     rpc GetIssue(GetIssueRequest) returns (GetIssueResponse){};
     rpc GetIssues(GetIssuesRequest) returns (GetIssuesResponse){};
     rpc UpdateIssueStatus(UpdateIssueStatusRequest) returns (UpdateIssueStatusResponse){};
+}
+
+// Notification service
+service NotificationService {
+    rpc CreateNotification(CreateNotificationRequest) returns (CreateNotificationResponse){};
+    rpc GetNotifications(GetNotificationsRequest) returns (GetNotificationsResponse){};
+    rpc GetUserNotifications(GetUserNotificationsRequest) returns (GetNotificationsResponse){};
+    rpc MarkNotificationAsRead(MarkNotificationAsReadRequest) returns (MarkNotificationAsReadResponse){};
+    rpc MarkAllNotificationsAsRead(MarkAllNotificationsAsReadRequest) returns (MessageStatusResponse){};
+    rpc DeleteNotification(DeleteNotificationRequest) returns (MessageStatusResponse){};
 }
 
 message MessageStatusResponse {
@@ -158,8 +183,12 @@ message Tenant {
     string gender = 6; // 'L' or 'P'
     string phone = 8;
     string address = 9;
-    google.protobuf.Timestamp created_at = 10;
-    google.protobuf.Timestamp updated_at = 11;
+    double home_latitude = 10; // Added field
+    double home_longitude = 11; // Added field
+    double distance_to_campus = 12; // Added field
+    string nim = 13; // Added student ID field
+    google.protobuf.Timestamp created_at = 14;
+    google.protobuf.Timestamp updated_at = 15;
 }
 
 // Room related messages - removed rusun_id field
@@ -288,6 +317,9 @@ message TenantRegisterRequest {
     string gender = 5; // 'L' or 'P'
     string phone = 7;
     string address = 8;
+    double home_latitude = 9;  // Added field for location tracking
+    double home_longitude = 10; // Added field for location tracking
+    string nim = 11;          // Added field for student ID
 }
 
 message TenantRegisterResponse {
@@ -693,6 +725,38 @@ message UploadPaymentReceiptResponse {
     MessageStatusResponse status = 2;
 }
 
+message UploadManualPaymentReceiptRequest {
+    int32 payment_id = 1;
+    bytes receipt_image = 2;
+    string file_type = 3;
+}
+
+message UploadManualPaymentReceiptResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message ApproveManualPaymentRequest {
+    int32 payment_id = 1;
+    string admin_id = 2;
+    bool approved = 3;
+    string notes = 4; // Optional notes about the approval
+}
+
+message ApproveManualPaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message CheckMidtransPaymentStatusRequest {
+    int32 payment_id = 1;
+}
+
+message CheckMidtransPaymentStatusResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
 // Issue service messages
 message ReportIssueRequest {
     int32 booking_id = 1;
@@ -861,4 +925,157 @@ message GetPaymentsResponse {
     repeated Payment payments = 1;
     int32 total_count = 2;
     MessageStatusResponse status = 3;
+}
+
+// Notification related messages
+message NotificationType {
+    int32 type_id = 1;
+    string name = 2;
+    string template = 3;
+    string channel = 4;
+}
+
+message Notification {
+    int32 notification_id = 1;
+    int32 user_id = 2;
+    int32 type_id = 3;
+    string content = 4;
+    bool is_read = 5;
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp read_at = 7;
+    NotificationType notification_type = 8; // Include the type details
+    User user = 9; // Include user details
+}
+
+message CreateNotificationRequest {
+    int32 user_id = 1;
+    int32 type_id = 2;
+    string content = 3;
+}
+
+message CreateNotificationResponse {
+    Notification notification = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetNotificationsRequest {
+    int32 page = 1;
+    int32 limit = 2;
+}
+
+message GetNotificationsResponse {
+    repeated Notification notifications = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetUserNotificationsRequest {
+    int32 user_id = 1;
+    bool include_read = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message MarkNotificationAsReadRequest {
+    int32 notification_id = 1;
+}
+
+message MarkNotificationAsReadResponse {
+    Notification notification = 1;
+    MessageStatusResponse status = 2;
+}
+
+message MarkAllNotificationsAsReadRequest {
+    int32 user_id = 1;
+}
+
+message DeleteNotificationRequest {
+    int32 notification_id = 1;
+}
+
+// Waiting list related messages
+message WaitingListEntry {
+    int32 waiting_id = 1;
+    int32 tenant_id = 2;
+    int32 rank = 3;
+    string status = 4; // waiting, allocated, expired, cancelled
+    string notes = 5;
+    google.protobuf.Timestamp requested_at = 6;
+    google.protobuf.Timestamp resolved_at = 7;
+    Tenant tenant = 8; // Include tenant details
+}
+
+message AddToWaitingListRequest {
+    int32 tenant_id = 1;
+    string notes = 2;
+}
+
+message GetWaitingListStatusRequest {
+    int32 tenant_id = 1;
+}
+
+message WaitingListResponse {
+    WaitingListEntry waiting_entry = 1;
+    MessageStatusResponse status = 2;
+}
+
+message RemoveFromWaitingListRequest {
+    int32 waiting_id = 1;
+    string reason = 2;
+}
+
+message GetWaitingListRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    string status = 3; // Optional filter by status
+}
+
+message GetWaitingListResponse {
+    repeated WaitingListEntry waiting_list = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+// Qualification related messages
+message QualificationScore {
+    int32 qualification_id = 1;
+    int32 tenant_id = 2;
+    int32 rank = 3;
+    double distance_score = 4;
+    double total_score = 5;
+    bool qualified = 6;
+    string notes = 7;
+    Tenant tenant = 8;
+}
+
+message CalculateQualificationRequest {
+    int32 tenant_id = 1;
+}
+
+message QualificationScoreResponse {
+    QualificationScore qualification = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetQualificationResultsRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    bool qualified_only = 3;
+}
+
+message GetQualificationResultsResponse {
+    repeated QualificationScore qualifications = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetTenantQualificationRequest {
+    int32 tenant_id = 1;
+}
+
+// Added location related messages for tenant
+message UpdateTenantLocationRequest {
+    int32 tenant_id = 1;
+    double latitude = 2;
+    double longitude = 3;
 }

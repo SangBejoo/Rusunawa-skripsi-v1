@@ -307,6 +307,7 @@ func (u *RoomUsecase) isValidClassification(classification string) bool {
 		"non_mahasiswa": true,
 		"ruang_rapat":   true,
 	}
+
 	return validClassifications[classification]
 }
 
@@ -315,5 +316,6 @@ func (u *RoomUsecase) isValidRentalType(rentalType string) bool {
 		"harian":  true,
 		"bulanan": true,
 	}
+
 	return validRentalTypes[rentalType]
 }

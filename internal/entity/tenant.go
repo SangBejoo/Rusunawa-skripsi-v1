@@ -9,17 +9,21 @@ import (
 
 // Tenant represents a tenant entity in the system
 type Tenant struct {
-	ID         string    `db:"id" json:"id"`
-	UserID     string    `db:"user_id" json:"user_id"`
-	Email      string    `db:"email" json:"email"`
-	Name       string    `db:"name" json:"name"`
-	TenantType string    `db:"tenant_type" json:"tenant_type"` // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-	Gender     string    `db:"gender" json:"gender"`           // 'L' or 'P'
-	Phone      string    `db:"phone" json:"phone"`
-	Address    string    `db:"address" json:"address"`
-	Password   string    `db:"password" json:"-"` // Hashed password, not returned in API responses
-	CreatedAt  time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt  time.Time `db:"updated_at" json:"updated_at"`
+	ID               string    `db:"id" json:"id"`
+	UserID           string    `db:"user_id" json:"user_id"`
+	Email            string    `db:"email" json:"email"`
+	Name             string    `db:"name" json:"name"`
+	TenantType       string    `db:"tenant_type" json:"tenant_type"` // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	Gender           string    `db:"gender" json:"gender"`           // 'L' or 'P'
+	Phone            string    `db:"phone" json:"phone"`
+	Address          string    `db:"address" json:"address"`
+	HomeLatitude     float64   `db:"home_latitude" json:"home_latitude"`
+	HomeLongitude    float64   `db:"home_longitude" json:"home_longitude"`
+	DistanceToCampus float64   `db:"distance_to_campus" json:"distance_to_campus"`
+	NIM              string    `db:"nim" json:"nim"`    // Student ID number
+	Password         string    `db:"password" json:"-"` // Hashed password, not returned in API responses
+	CreatedAt        time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt        time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
@@ -29,16 +33,20 @@ func (t *Tenant) ToProto() *base.Tenant {
 	}
 
 	return &base.Tenant{
-		Id:         t.ID,
-		UserId:     t.UserID,
-		Email:      t.Email,
-		Name:       t.Name,
-		TenantType: t.TenantType,
-		Gender:     t.Gender,
-		Phone:      t.Phone,
-		Address:    t.Address,
-		CreatedAt:  timestamppb.New(t.CreatedAt),
-		UpdatedAt:  timestamppb.New(t.UpdatedAt),
+		Id:               t.ID,
+		UserId:           t.UserID,
+		Email:            t.Email,
+		Name:             t.Name,
+		TenantType:       t.TenantType,
+		Gender:           t.Gender,
+		Phone:            t.Phone,
+		Address:          t.Address,
+		HomeLatitude:     t.HomeLatitude,
+		HomeLongitude:    t.HomeLongitude,
+		DistanceToCampus: t.DistanceToCampus,
+		Nim:              t.NIM,
+		CreatedAt:        timestamppb.New(t.CreatedAt),
+		UpdatedAt:        timestamppb.New(t.UpdatedAt),
 	}
 }
 
@@ -56,6 +64,10 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	t.Gender = proto.Gender
 	t.Phone = proto.Phone
 	t.Address = proto.Address
+	t.HomeLatitude = proto.HomeLatitude
+	t.HomeLongitude = proto.HomeLongitude
+	t.DistanceToCampus = proto.DistanceToCampus
+	t.NIM = proto.Nim
 
 	if proto.CreatedAt != nil {
 		t.CreatedAt = proto.CreatedAt.AsTime()
@@ -91,13 +103,16 @@ type TenantLoginCredentials struct {
 
 // TenantRegistrationData represents registration data for a new tenant
 type TenantRegistrationData struct {
-	Email      string
-	Password   string
-	Name       string
-	TenantType string // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-	Gender     string // 'L' or 'P'
-	Phone      string
-	Address    string
+	Email         string
+	Password      string
+	Name          string
+	TenantType    string // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	Gender        string // 'L' or 'P'
+	Phone         string
+	Address       string
+	HomeLatitude  float64 // Added for location tracking
+	HomeLongitude float64 // Added for location tracking
+	NIM           string  // Added for student ID
 }
 
 // TenantResetPasswordData represents password reset data for a tenant

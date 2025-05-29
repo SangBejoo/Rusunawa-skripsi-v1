@@ -8,30 +8,33 @@ import (
 )
 
 const (
-	PaymentStatusPending  = "pending"
-	PaymentStatusSuccess  = "success"
-	PaymentStatusFailed   = "failed"
-	PaymentStatusExpired  = "expired"
-	PaymentStatusRefunded = "refunded"
+	PaymentStatusPending         = "pending"
+	PaymentStatusWaitingApproval = "waiting_approval" // New status for manual payments waiting for admin approval
+	PaymentStatusSuccess         = "success"
+	PaymentStatusFailed          = "failed"
+	PaymentStatusExpired         = "expired"
+	PaymentStatusRefunded        = "refunded"
 )
 
 // Payment represents a payment transaction
 type Payment struct {
-	ID             int       `db:"payment_id"`
-	InvoiceID      int       `db:"invoice_id"`
-	Amount         float64   `db:"amount"`
-	PaymentMethod  string    `db:"payment_method"`
-	PaymentChannel string    `db:"payment_channel"` // e.g., BCA, Mandiri, DANA, etc.
-	TransactionID  string    `db:"transaction_id"`  // ID from payment gateway
-	Status         string    `db:"status"`
-	PaymentURL     string    `db:"payment_url"`     // URL for payment gateway redirect
-	VirtualAccount string    `db:"virtual_account"` // For bank transfers
-	QRCodeURL      string    `db:"qr_code_url"`     // For QR-based payments
-	ExpiryTime     time.Time `db:"expiry_time"`
-	PaidAt         time.Time `db:"paid_at"`
-	CreatedAt      time.Time `db:"created_at"`
-	UpdatedAt      time.Time `db:"updated_at"`
-	Invoice        *Invoice  // Related invoice
+	ID              int       `db:"payment_id"`
+	InvoiceID       int       `db:"invoice_id"`
+	Amount          float64   `db:"amount"`
+	PaymentMethod   string    `db:"payment_method"`
+	PaymentChannel  string    `db:"payment_channel"` // e.g., BCA, Mandiri, DANA, etc.
+	TransactionID   string    `db:"transaction_id"`  // ID from payment gateway or internal ID for manual
+	Status          string    `db:"status"`
+	PaymentURL      string    `db:"payment_url"`     // URL for payment gateway redirect
+	VirtualAccount  string    `db:"virtual_account"` // For bank transfers
+	QRCodeURL       string    `db:"qr_code_url"`     // For QR-based payments
+	ExpiryTime      time.Time `db:"expiry_time"`
+	PaidAt          time.Time `db:"paid_at"`
+	CreatedAt       time.Time `db:"created_at"`
+	UpdatedAt       time.Time `db:"updated_at"`
+	ReceiptID       string    `db:"receipt_id"`        // ID for uploaded receipts
+	ReceiptFileType string    `db:"receipt_file_type"` // MIME type of receipt file
+	Invoice         *Invoice  // Related invoice
 }
 
 // ToProto converts a Payment entity to a Payment proto message

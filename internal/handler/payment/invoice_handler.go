@@ -14,17 +14,14 @@ func (h *PaymentHandler) CreateInvoice(ctx context.Context, req *base.CreateInvo
 	// Parse timestamps
 	dueDate := req.DueDate.AsTime()
 
-	// Create invoice entity
-	invoice := &entity.Invoice{
-		BookingID:     int(req.BookingId),
-		PaymentMethod: req.PaymentMethod,
-		InvoiceNo:     req.InvoiceNo,
-		DueDate:       dueDate,
-		Amount:        req.Amount,
-	}
-
-	// Call usecase
-	createdInvoice, err := h.invoiceUsecase.CreateInvoice(ctx, invoice)
+	// Call usecase with individual parameters instead of entity
+	createdInvoice, err := h.invoiceUsecase.CreateInvoice(
+		ctx,
+		int(req.BookingId),
+		req.PaymentMethod,
+		req.Amount,
+		dueDate,
+	)
 	if err != nil {
 		return &base.CreateInvoiceResponse{
 			Status: &base.MessageStatusResponse{
@@ -152,10 +149,11 @@ func (h *PaymentHandler) UpdateInvoiceStatus(ctx context.Context, req *base.Upda
 	}
 
 	if req.MidtransPaymentId != "" {
-		midtransPaymentID = &req.MidtransPaymentId
+		mid := req.MidtransPaymentId
+		midtransPaymentID = &mid
 	}
 
-	// Call usecase
+	// Call usecase with proper parameter types
 	invoice, err := h.invoiceUsecase.UpdateInvoiceStatus(
 		ctx,
 		int(req.InvoiceId),
@@ -186,7 +184,7 @@ func (h *PaymentHandler) UpdateInvoiceStatus(ctx context.Context, req *base.Upda
 
 // UploadPaymentReceipt implements the UploadPaymentReceipt RPC method
 func (h *PaymentHandler) UploadPaymentReceipt(ctx context.Context, req *base.UploadPaymentReceiptRequest) (*base.UploadPaymentReceiptResponse, error) {
-	// Call usecase
+	// Call usecase with proper parameters
 	receiptURL, err := h.invoiceUsecase.UploadPaymentReceipt(
 		ctx,
 		int(req.InvoiceId),

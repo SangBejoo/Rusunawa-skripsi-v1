@@ -896,11 +896,16 @@ var TenantAuth_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	TenantService_GetTenant_FullMethodName       = "/base.TenantService/GetTenant"
-	TenantService_GetTenants_FullMethodName      = "/base.TenantService/GetTenants"
-	TenantService_UpdateTenant_FullMethodName    = "/base.TenantService/UpdateTenant"
-	TenantService_DeleteTenant_FullMethodName    = "/base.TenantService/DeleteTenant"
-	TenantService_UpdateTenantNIM_FullMethodName = "/base.TenantService/UpdateTenantNIM"
+	TenantService_GetTenant_FullMethodName             = "/base.TenantService/GetTenant"
+	TenantService_GetTenants_FullMethodName            = "/base.TenantService/GetTenants"
+	TenantService_UpdateTenant_FullMethodName          = "/base.TenantService/UpdateTenant"
+	TenantService_DeleteTenant_FullMethodName          = "/base.TenantService/DeleteTenant"
+	TenantService_UpdateTenantNIM_FullMethodName       = "/base.TenantService/UpdateTenantNIM"
+	TenantService_UpdateTenantLocation_FullMethodName  = "/base.TenantService/UpdateTenantLocation"
+	TenantService_AddToWaitingList_FullMethodName      = "/base.TenantService/AddToWaitingList"
+	TenantService_GetWaitingListStatus_FullMethodName  = "/base.TenantService/GetWaitingListStatus"
+	TenantService_RemoveFromWaitingList_FullMethodName = "/base.TenantService/RemoveFromWaitingList"
+	TenantService_GetWaitingList_FullMethodName        = "/base.TenantService/GetWaitingList"
 )
 
 // TenantServiceClient is the client API for TenantService service.
@@ -914,6 +919,11 @@ type TenantServiceClient interface {
 	UpdateTenant(ctx context.Context, in *UpdateTenantRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
 	DeleteTenant(ctx context.Context, in *DeleteTenantRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	UpdateTenantNIM(ctx context.Context, in *UpdateTenantNIMRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
+	UpdateTenantLocation(ctx context.Context, in *UpdateTenantLocationRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
+	AddToWaitingList(ctx context.Context, in *AddToWaitingListRequest, opts ...grpc.CallOption) (*WaitingListResponse, error)
+	GetWaitingListStatus(ctx context.Context, in *GetWaitingListStatusRequest, opts ...grpc.CallOption) (*WaitingListResponse, error)
+	RemoveFromWaitingList(ctx context.Context, in *RemoveFromWaitingListRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	GetWaitingList(ctx context.Context, in *GetWaitingListRequest, opts ...grpc.CallOption) (*GetWaitingListResponse, error)
 }
 
 type tenantServiceClient struct {
@@ -974,6 +984,56 @@ func (c *tenantServiceClient) UpdateTenantNIM(ctx context.Context, in *UpdateTen
 	return out, nil
 }
 
+func (c *tenantServiceClient) UpdateTenantLocation(ctx context.Context, in *UpdateTenantLocationRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateTenantResponse)
+	err := c.cc.Invoke(ctx, TenantService_UpdateTenantLocation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) AddToWaitingList(ctx context.Context, in *AddToWaitingListRequest, opts ...grpc.CallOption) (*WaitingListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitingListResponse)
+	err := c.cc.Invoke(ctx, TenantService_AddToWaitingList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) GetWaitingListStatus(ctx context.Context, in *GetWaitingListStatusRequest, opts ...grpc.CallOption) (*WaitingListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitingListResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetWaitingListStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) RemoveFromWaitingList(ctx context.Context, in *RemoveFromWaitingListRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, TenantService_RemoveFromWaitingList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) GetWaitingList(ctx context.Context, in *GetWaitingListRequest, opts ...grpc.CallOption) (*GetWaitingListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWaitingListResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetWaitingList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantServiceServer is the server API for TenantService service.
 // All implementations must embed UnimplementedTenantServiceServer
 // for forward compatibility.
@@ -985,6 +1045,11 @@ type TenantServiceServer interface {
 	UpdateTenant(context.Context, *UpdateTenantRequest) (*UpdateTenantResponse, error)
 	DeleteTenant(context.Context, *DeleteTenantRequest) (*MessageStatusResponse, error)
 	UpdateTenantNIM(context.Context, *UpdateTenantNIMRequest) (*UpdateTenantResponse, error)
+	UpdateTenantLocation(context.Context, *UpdateTenantLocationRequest) (*UpdateTenantResponse, error)
+	AddToWaitingList(context.Context, *AddToWaitingListRequest) (*WaitingListResponse, error)
+	GetWaitingListStatus(context.Context, *GetWaitingListStatusRequest) (*WaitingListResponse, error)
+	RemoveFromWaitingList(context.Context, *RemoveFromWaitingListRequest) (*MessageStatusResponse, error)
+	GetWaitingList(context.Context, *GetWaitingListRequest) (*GetWaitingListResponse, error)
 	mustEmbedUnimplementedTenantServiceServer()
 }
 
@@ -1009,6 +1074,21 @@ func (UnimplementedTenantServiceServer) DeleteTenant(context.Context, *DeleteTen
 }
 func (UnimplementedTenantServiceServer) UpdateTenantNIM(context.Context, *UpdateTenantNIMRequest) (*UpdateTenantResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateTenantNIM not implemented")
+}
+func (UnimplementedTenantServiceServer) UpdateTenantLocation(context.Context, *UpdateTenantLocationRequest) (*UpdateTenantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateTenantLocation not implemented")
+}
+func (UnimplementedTenantServiceServer) AddToWaitingList(context.Context, *AddToWaitingListRequest) (*WaitingListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddToWaitingList not implemented")
+}
+func (UnimplementedTenantServiceServer) GetWaitingListStatus(context.Context, *GetWaitingListStatusRequest) (*WaitingListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetWaitingListStatus not implemented")
+}
+func (UnimplementedTenantServiceServer) RemoveFromWaitingList(context.Context, *RemoveFromWaitingListRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveFromWaitingList not implemented")
+}
+func (UnimplementedTenantServiceServer) GetWaitingList(context.Context, *GetWaitingListRequest) (*GetWaitingListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetWaitingList not implemented")
 }
 func (UnimplementedTenantServiceServer) mustEmbedUnimplementedTenantServiceServer() {}
 func (UnimplementedTenantServiceServer) testEmbeddedByValue()                       {}
@@ -1121,6 +1201,96 @@ func _TenantService_UpdateTenantNIM_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantService_UpdateTenantLocation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateTenantLocationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).UpdateTenantLocation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_UpdateTenantLocation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).UpdateTenantLocation(ctx, req.(*UpdateTenantLocationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_AddToWaitingList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddToWaitingListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).AddToWaitingList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_AddToWaitingList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).AddToWaitingList(ctx, req.(*AddToWaitingListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_GetWaitingListStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWaitingListStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetWaitingListStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetWaitingListStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetWaitingListStatus(ctx, req.(*GetWaitingListStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_RemoveFromWaitingList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveFromWaitingListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).RemoveFromWaitingList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_RemoveFromWaitingList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).RemoveFromWaitingList(ctx, req.(*RemoveFromWaitingListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_GetWaitingList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWaitingListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetWaitingList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetWaitingList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetWaitingList(ctx, req.(*GetWaitingListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantService_ServiceDesc is the grpc.ServiceDesc for TenantService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1147,6 +1317,209 @@ var TenantService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateTenantNIM",
 			Handler:    _TenantService_UpdateTenantNIM_Handler,
+		},
+		{
+			MethodName: "UpdateTenantLocation",
+			Handler:    _TenantService_UpdateTenantLocation_Handler,
+		},
+		{
+			MethodName: "AddToWaitingList",
+			Handler:    _TenantService_AddToWaitingList_Handler,
+		},
+		{
+			MethodName: "GetWaitingListStatus",
+			Handler:    _TenantService_GetWaitingListStatus_Handler,
+		},
+		{
+			MethodName: "RemoveFromWaitingList",
+			Handler:    _TenantService_RemoveFromWaitingList_Handler,
+		},
+		{
+			MethodName: "GetWaitingList",
+			Handler:    _TenantService_GetWaitingList_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
+
+const (
+	TenantQualificationService_CalculateQualificationScore_FullMethodName = "/base.TenantQualificationService/CalculateQualificationScore"
+	TenantQualificationService_GetQualificationResults_FullMethodName     = "/base.TenantQualificationService/GetQualificationResults"
+	TenantQualificationService_GetTenantQualification_FullMethodName      = "/base.TenantQualificationService/GetTenantQualification"
+)
+
+// TenantQualificationServiceClient is the client API for TenantQualificationService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// New service for tenant qualification operations
+type TenantQualificationServiceClient interface {
+	CalculateQualificationScore(ctx context.Context, in *CalculateQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error)
+	GetQualificationResults(ctx context.Context, in *GetQualificationResultsRequest, opts ...grpc.CallOption) (*GetQualificationResultsResponse, error)
+	GetTenantQualification(ctx context.Context, in *GetTenantQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error)
+}
+
+type tenantQualificationServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewTenantQualificationServiceClient(cc grpc.ClientConnInterface) TenantQualificationServiceClient {
+	return &tenantQualificationServiceClient{cc}
+}
+
+func (c *tenantQualificationServiceClient) CalculateQualificationScore(ctx context.Context, in *CalculateQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QualificationScoreResponse)
+	err := c.cc.Invoke(ctx, TenantQualificationService_CalculateQualificationScore_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantQualificationServiceClient) GetQualificationResults(ctx context.Context, in *GetQualificationResultsRequest, opts ...grpc.CallOption) (*GetQualificationResultsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetQualificationResultsResponse)
+	err := c.cc.Invoke(ctx, TenantQualificationService_GetQualificationResults_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantQualificationServiceClient) GetTenantQualification(ctx context.Context, in *GetTenantQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QualificationScoreResponse)
+	err := c.cc.Invoke(ctx, TenantQualificationService_GetTenantQualification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TenantQualificationServiceServer is the server API for TenantQualificationService service.
+// All implementations must embed UnimplementedTenantQualificationServiceServer
+// for forward compatibility.
+//
+// New service for tenant qualification operations
+type TenantQualificationServiceServer interface {
+	CalculateQualificationScore(context.Context, *CalculateQualificationRequest) (*QualificationScoreResponse, error)
+	GetQualificationResults(context.Context, *GetQualificationResultsRequest) (*GetQualificationResultsResponse, error)
+	GetTenantQualification(context.Context, *GetTenantQualificationRequest) (*QualificationScoreResponse, error)
+	mustEmbedUnimplementedTenantQualificationServiceServer()
+}
+
+// UnimplementedTenantQualificationServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedTenantQualificationServiceServer struct{}
+
+func (UnimplementedTenantQualificationServiceServer) CalculateQualificationScore(context.Context, *CalculateQualificationRequest) (*QualificationScoreResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CalculateQualificationScore not implemented")
+}
+func (UnimplementedTenantQualificationServiceServer) GetQualificationResults(context.Context, *GetQualificationResultsRequest) (*GetQualificationResultsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetQualificationResults not implemented")
+}
+func (UnimplementedTenantQualificationServiceServer) GetTenantQualification(context.Context, *GetTenantQualificationRequest) (*QualificationScoreResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantQualification not implemented")
+}
+func (UnimplementedTenantQualificationServiceServer) mustEmbedUnimplementedTenantQualificationServiceServer() {
+}
+func (UnimplementedTenantQualificationServiceServer) testEmbeddedByValue() {}
+
+// UnsafeTenantQualificationServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to TenantQualificationServiceServer will
+// result in compilation errors.
+type UnsafeTenantQualificationServiceServer interface {
+	mustEmbedUnimplementedTenantQualificationServiceServer()
+}
+
+func RegisterTenantQualificationServiceServer(s grpc.ServiceRegistrar, srv TenantQualificationServiceServer) {
+	// If the following call pancis, it indicates UnimplementedTenantQualificationServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&TenantQualificationService_ServiceDesc, srv)
+}
+
+func _TenantQualificationService_CalculateQualificationScore_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CalculateQualificationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantQualificationServiceServer).CalculateQualificationScore(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantQualificationService_CalculateQualificationScore_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantQualificationServiceServer).CalculateQualificationScore(ctx, req.(*CalculateQualificationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantQualificationService_GetQualificationResults_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetQualificationResultsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantQualificationServiceServer).GetQualificationResults(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantQualificationService_GetQualificationResults_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantQualificationServiceServer).GetQualificationResults(ctx, req.(*GetQualificationResultsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantQualificationService_GetTenantQualification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantQualificationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantQualificationServiceServer).GetTenantQualification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantQualificationService_GetTenantQualification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantQualificationServiceServer).GetTenantQualification(ctx, req.(*GetTenantQualificationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// TenantQualificationService_ServiceDesc is the grpc.ServiceDesc for TenantQualificationService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var TenantQualificationService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.TenantQualificationService",
+	HandlerType: (*TenantQualificationServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CalculateQualificationScore",
+			Handler:    _TenantQualificationService_CalculateQualificationScore_Handler,
+		},
+		{
+			MethodName: "GetQualificationResults",
+			Handler:    _TenantQualificationService_GetQualificationResults_Handler,
+		},
+		{
+			MethodName: "GetTenantQualification",
+			Handler:    _TenantQualificationService_GetTenantQualification_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -2210,18 +2583,21 @@ var BookingService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PaymentService_CreatePayment_FullMethodName         = "/base.PaymentService/CreatePayment"
-	PaymentService_GetPayment_FullMethodName            = "/base.PaymentService/GetPayment"
-	PaymentService_GetPaymentByInvoice_FullMethodName   = "/base.PaymentService/GetPaymentByInvoice"
-	PaymentService_UpdatePaymentStatus_FullMethodName   = "/base.PaymentService/UpdatePaymentStatus"
-	PaymentService_HandlePaymentCallback_FullMethodName = "/base.PaymentService/HandlePaymentCallback"
-	PaymentService_GetTenantPayments_FullMethodName     = "/base.PaymentService/GetTenantPayments"
-	PaymentService_CreateInvoice_FullMethodName         = "/base.PaymentService/CreateInvoice"
-	PaymentService_GetInvoice_FullMethodName            = "/base.PaymentService/GetInvoice"
-	PaymentService_GetInvoices_FullMethodName           = "/base.PaymentService/GetInvoices"
-	PaymentService_GetTenantInvoices_FullMethodName     = "/base.PaymentService/GetTenantInvoices"
-	PaymentService_UpdateInvoiceStatus_FullMethodName   = "/base.PaymentService/UpdateInvoiceStatus"
-	PaymentService_UploadPaymentReceipt_FullMethodName  = "/base.PaymentService/UploadPaymentReceipt"
+	PaymentService_CreatePayment_FullMethodName              = "/base.PaymentService/CreatePayment"
+	PaymentService_GetPayment_FullMethodName                 = "/base.PaymentService/GetPayment"
+	PaymentService_GetPaymentByInvoice_FullMethodName        = "/base.PaymentService/GetPaymentByInvoice"
+	PaymentService_UpdatePaymentStatus_FullMethodName        = "/base.PaymentService/UpdatePaymentStatus"
+	PaymentService_HandlePaymentCallback_FullMethodName      = "/base.PaymentService/HandlePaymentCallback"
+	PaymentService_GetTenantPayments_FullMethodName          = "/base.PaymentService/GetTenantPayments"
+	PaymentService_UploadManualPaymentReceipt_FullMethodName = "/base.PaymentService/UploadManualPaymentReceipt"
+	PaymentService_ApproveManualPayment_FullMethodName       = "/base.PaymentService/ApproveManualPayment"
+	PaymentService_CheckMidtransPaymentStatus_FullMethodName = "/base.PaymentService/CheckMidtransPaymentStatus"
+	PaymentService_CreateInvoice_FullMethodName              = "/base.PaymentService/CreateInvoice"
+	PaymentService_GetInvoice_FullMethodName                 = "/base.PaymentService/GetInvoice"
+	PaymentService_GetInvoices_FullMethodName                = "/base.PaymentService/GetInvoices"
+	PaymentService_GetTenantInvoices_FullMethodName          = "/base.PaymentService/GetTenantInvoices"
+	PaymentService_UpdateInvoiceStatus_FullMethodName        = "/base.PaymentService/UpdateInvoiceStatus"
+	PaymentService_UploadPaymentReceipt_FullMethodName       = "/base.PaymentService/UploadPaymentReceipt"
 )
 
 // PaymentServiceClient is the client API for PaymentService service.
@@ -2236,6 +2612,9 @@ type PaymentServiceClient interface {
 	UpdatePaymentStatus(ctx context.Context, in *UpdatePaymentStatusRequest, opts ...grpc.CallOption) (*UpdatePaymentStatusResponse, error)
 	HandlePaymentCallback(ctx context.Context, in *PaymentCallbackRequest, opts ...grpc.CallOption) (*PaymentCallbackResponse, error)
 	GetTenantPayments(ctx context.Context, in *GetTenantPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error)
+	UploadManualPaymentReceipt(ctx context.Context, in *UploadManualPaymentReceiptRequest, opts ...grpc.CallOption) (*UploadManualPaymentReceiptResponse, error)
+	ApproveManualPayment(ctx context.Context, in *ApproveManualPaymentRequest, opts ...grpc.CallOption) (*ApproveManualPaymentResponse, error)
+	CheckMidtransPaymentStatus(ctx context.Context, in *CheckMidtransPaymentStatusRequest, opts ...grpc.CallOption) (*CheckMidtransPaymentStatusResponse, error)
 	// Existing invoice methods
 	CreateInvoice(ctx context.Context, in *CreateInvoiceRequest, opts ...grpc.CallOption) (*CreateInvoiceResponse, error)
 	GetInvoice(ctx context.Context, in *GetInvoiceRequest, opts ...grpc.CallOption) (*GetInvoiceResponse, error)
@@ -2307,6 +2686,36 @@ func (c *paymentServiceClient) GetTenantPayments(ctx context.Context, in *GetTen
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetPaymentsResponse)
 	err := c.cc.Invoke(ctx, PaymentService_GetTenantPayments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) UploadManualPaymentReceipt(ctx context.Context, in *UploadManualPaymentReceiptRequest, opts ...grpc.CallOption) (*UploadManualPaymentReceiptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadManualPaymentReceiptResponse)
+	err := c.cc.Invoke(ctx, PaymentService_UploadManualPaymentReceipt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) ApproveManualPayment(ctx context.Context, in *ApproveManualPaymentRequest, opts ...grpc.CallOption) (*ApproveManualPaymentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApproveManualPaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentService_ApproveManualPayment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) CheckMidtransPaymentStatus(ctx context.Context, in *CheckMidtransPaymentStatusRequest, opts ...grpc.CallOption) (*CheckMidtransPaymentStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckMidtransPaymentStatusResponse)
+	err := c.cc.Invoke(ctx, PaymentService_CheckMidtransPaymentStatus_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2385,6 +2794,9 @@ type PaymentServiceServer interface {
 	UpdatePaymentStatus(context.Context, *UpdatePaymentStatusRequest) (*UpdatePaymentStatusResponse, error)
 	HandlePaymentCallback(context.Context, *PaymentCallbackRequest) (*PaymentCallbackResponse, error)
 	GetTenantPayments(context.Context, *GetTenantPaymentsRequest) (*GetPaymentsResponse, error)
+	UploadManualPaymentReceipt(context.Context, *UploadManualPaymentReceiptRequest) (*UploadManualPaymentReceiptResponse, error)
+	ApproveManualPayment(context.Context, *ApproveManualPaymentRequest) (*ApproveManualPaymentResponse, error)
+	CheckMidtransPaymentStatus(context.Context, *CheckMidtransPaymentStatusRequest) (*CheckMidtransPaymentStatusResponse, error)
 	// Existing invoice methods
 	CreateInvoice(context.Context, *CreateInvoiceRequest) (*CreateInvoiceResponse, error)
 	GetInvoice(context.Context, *GetInvoiceRequest) (*GetInvoiceResponse, error)
@@ -2419,6 +2831,15 @@ func (UnimplementedPaymentServiceServer) HandlePaymentCallback(context.Context, 
 }
 func (UnimplementedPaymentServiceServer) GetTenantPayments(context.Context, *GetTenantPaymentsRequest) (*GetPaymentsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTenantPayments not implemented")
+}
+func (UnimplementedPaymentServiceServer) UploadManualPaymentReceipt(context.Context, *UploadManualPaymentReceiptRequest) (*UploadManualPaymentReceiptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UploadManualPaymentReceipt not implemented")
+}
+func (UnimplementedPaymentServiceServer) ApproveManualPayment(context.Context, *ApproveManualPaymentRequest) (*ApproveManualPaymentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApproveManualPayment not implemented")
+}
+func (UnimplementedPaymentServiceServer) CheckMidtransPaymentStatus(context.Context, *CheckMidtransPaymentStatusRequest) (*CheckMidtransPaymentStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckMidtransPaymentStatus not implemented")
 }
 func (UnimplementedPaymentServiceServer) CreateInvoice(context.Context, *CreateInvoiceRequest) (*CreateInvoiceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateInvoice not implemented")
@@ -2567,6 +2988,60 @@ func _PaymentService_GetTenantPayments_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PaymentService_UploadManualPaymentReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadManualPaymentReceiptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).UploadManualPaymentReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_UploadManualPaymentReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).UploadManualPaymentReceipt(ctx, req.(*UploadManualPaymentReceiptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_ApproveManualPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveManualPaymentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).ApproveManualPayment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_ApproveManualPayment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).ApproveManualPayment(ctx, req.(*ApproveManualPaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_CheckMidtransPaymentStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckMidtransPaymentStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).CheckMidtransPaymentStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_CheckMidtransPaymentStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).CheckMidtransPaymentStatus(ctx, req.(*CheckMidtransPaymentStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PaymentService_CreateInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateInvoiceRequest)
 	if err := dec(in); err != nil {
@@ -2705,6 +3180,18 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTenantPayments",
 			Handler:    _PaymentService_GetTenantPayments_Handler,
+		},
+		{
+			MethodName: "UploadManualPaymentReceipt",
+			Handler:    _PaymentService_UploadManualPaymentReceipt_Handler,
+		},
+		{
+			MethodName: "ApproveManualPayment",
+			Handler:    _PaymentService_ApproveManualPayment_Handler,
+		},
+		{
+			MethodName: "CheckMidtransPaymentStatus",
+			Handler:    _PaymentService_CheckMidtransPaymentStatus_Handler,
 		},
 		{
 			MethodName: "CreateInvoice",
@@ -2949,6 +3436,302 @@ var IssueService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateIssueStatus",
 			Handler:    _IssueService_UpdateIssueStatus_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
+
+const (
+	NotificationService_CreateNotification_FullMethodName         = "/base.NotificationService/CreateNotification"
+	NotificationService_GetNotifications_FullMethodName           = "/base.NotificationService/GetNotifications"
+	NotificationService_GetUserNotifications_FullMethodName       = "/base.NotificationService/GetUserNotifications"
+	NotificationService_MarkNotificationAsRead_FullMethodName     = "/base.NotificationService/MarkNotificationAsRead"
+	NotificationService_MarkAllNotificationsAsRead_FullMethodName = "/base.NotificationService/MarkAllNotificationsAsRead"
+	NotificationService_DeleteNotification_FullMethodName         = "/base.NotificationService/DeleteNotification"
+)
+
+// NotificationServiceClient is the client API for NotificationService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Notification service
+type NotificationServiceClient interface {
+	CreateNotification(ctx context.Context, in *CreateNotificationRequest, opts ...grpc.CallOption) (*CreateNotificationResponse, error)
+	GetNotifications(ctx context.Context, in *GetNotificationsRequest, opts ...grpc.CallOption) (*GetNotificationsResponse, error)
+	GetUserNotifications(ctx context.Context, in *GetUserNotificationsRequest, opts ...grpc.CallOption) (*GetNotificationsResponse, error)
+	MarkNotificationAsRead(ctx context.Context, in *MarkNotificationAsReadRequest, opts ...grpc.CallOption) (*MarkNotificationAsReadResponse, error)
+	MarkAllNotificationsAsRead(ctx context.Context, in *MarkAllNotificationsAsReadRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	DeleteNotification(ctx context.Context, in *DeleteNotificationRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+}
+
+type notificationServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewNotificationServiceClient(cc grpc.ClientConnInterface) NotificationServiceClient {
+	return &notificationServiceClient{cc}
+}
+
+func (c *notificationServiceClient) CreateNotification(ctx context.Context, in *CreateNotificationRequest, opts ...grpc.CallOption) (*CreateNotificationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateNotificationResponse)
+	err := c.cc.Invoke(ctx, NotificationService_CreateNotification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) GetNotifications(ctx context.Context, in *GetNotificationsRequest, opts ...grpc.CallOption) (*GetNotificationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetNotificationsResponse)
+	err := c.cc.Invoke(ctx, NotificationService_GetNotifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) GetUserNotifications(ctx context.Context, in *GetUserNotificationsRequest, opts ...grpc.CallOption) (*GetNotificationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetNotificationsResponse)
+	err := c.cc.Invoke(ctx, NotificationService_GetUserNotifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) MarkNotificationAsRead(ctx context.Context, in *MarkNotificationAsReadRequest, opts ...grpc.CallOption) (*MarkNotificationAsReadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkNotificationAsReadResponse)
+	err := c.cc.Invoke(ctx, NotificationService_MarkNotificationAsRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) MarkAllNotificationsAsRead(ctx context.Context, in *MarkAllNotificationsAsReadRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, NotificationService_MarkAllNotificationsAsRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) DeleteNotification(ctx context.Context, in *DeleteNotificationRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, NotificationService_DeleteNotification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NotificationServiceServer is the server API for NotificationService service.
+// All implementations must embed UnimplementedNotificationServiceServer
+// for forward compatibility.
+//
+// Notification service
+type NotificationServiceServer interface {
+	CreateNotification(context.Context, *CreateNotificationRequest) (*CreateNotificationResponse, error)
+	GetNotifications(context.Context, *GetNotificationsRequest) (*GetNotificationsResponse, error)
+	GetUserNotifications(context.Context, *GetUserNotificationsRequest) (*GetNotificationsResponse, error)
+	MarkNotificationAsRead(context.Context, *MarkNotificationAsReadRequest) (*MarkNotificationAsReadResponse, error)
+	MarkAllNotificationsAsRead(context.Context, *MarkAllNotificationsAsReadRequest) (*MessageStatusResponse, error)
+	DeleteNotification(context.Context, *DeleteNotificationRequest) (*MessageStatusResponse, error)
+	mustEmbedUnimplementedNotificationServiceServer()
+}
+
+// UnimplementedNotificationServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedNotificationServiceServer struct{}
+
+func (UnimplementedNotificationServiceServer) CreateNotification(context.Context, *CreateNotificationRequest) (*CreateNotificationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateNotification not implemented")
+}
+func (UnimplementedNotificationServiceServer) GetNotifications(context.Context, *GetNotificationsRequest) (*GetNotificationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNotifications not implemented")
+}
+func (UnimplementedNotificationServiceServer) GetUserNotifications(context.Context, *GetUserNotificationsRequest) (*GetNotificationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetUserNotifications not implemented")
+}
+func (UnimplementedNotificationServiceServer) MarkNotificationAsRead(context.Context, *MarkNotificationAsReadRequest) (*MarkNotificationAsReadResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method MarkNotificationAsRead not implemented")
+}
+func (UnimplementedNotificationServiceServer) MarkAllNotificationsAsRead(context.Context, *MarkAllNotificationsAsReadRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method MarkAllNotificationsAsRead not implemented")
+}
+func (UnimplementedNotificationServiceServer) DeleteNotification(context.Context, *DeleteNotificationRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteNotification not implemented")
+}
+func (UnimplementedNotificationServiceServer) mustEmbedUnimplementedNotificationServiceServer() {}
+func (UnimplementedNotificationServiceServer) testEmbeddedByValue()                             {}
+
+// UnsafeNotificationServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to NotificationServiceServer will
+// result in compilation errors.
+type UnsafeNotificationServiceServer interface {
+	mustEmbedUnimplementedNotificationServiceServer()
+}
+
+func RegisterNotificationServiceServer(s grpc.ServiceRegistrar, srv NotificationServiceServer) {
+	// If the following call pancis, it indicates UnimplementedNotificationServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&NotificationService_ServiceDesc, srv)
+}
+
+func _NotificationService_CreateNotification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateNotificationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).CreateNotification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_CreateNotification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).CreateNotification(ctx, req.(*CreateNotificationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_GetNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).GetNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_GetNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).GetNotifications(ctx, req.(*GetNotificationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_GetUserNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUserNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).GetUserNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_GetUserNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).GetUserNotifications(ctx, req.(*GetUserNotificationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_MarkNotificationAsRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkNotificationAsReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).MarkNotificationAsRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_MarkNotificationAsRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).MarkNotificationAsRead(ctx, req.(*MarkNotificationAsReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_MarkAllNotificationsAsRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkAllNotificationsAsReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).MarkAllNotificationsAsRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_MarkAllNotificationsAsRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).MarkAllNotificationsAsRead(ctx, req.(*MarkAllNotificationsAsReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_DeleteNotification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteNotificationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).DeleteNotification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_DeleteNotification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).DeleteNotification(ctx, req.(*DeleteNotificationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// NotificationService_ServiceDesc is the grpc.ServiceDesc for NotificationService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var NotificationService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.NotificationService",
+	HandlerType: (*NotificationServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateNotification",
+			Handler:    _NotificationService_CreateNotification_Handler,
+		},
+		{
+			MethodName: "GetNotifications",
+			Handler:    _NotificationService_GetNotifications_Handler,
+		},
+		{
+			MethodName: "GetUserNotifications",
+			Handler:    _NotificationService_GetUserNotifications_Handler,
+		},
+		{
+			MethodName: "MarkNotificationAsRead",
+			Handler:    _NotificationService_MarkNotificationAsRead_Handler,
+		},
+		{
+			MethodName: "MarkAllNotificationsAsRead",
+			Handler:    _NotificationService_MarkAllNotificationsAsRead_Handler,
+		},
+		{
+			MethodName: "DeleteNotification",
+			Handler:    _NotificationService_DeleteNotification_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

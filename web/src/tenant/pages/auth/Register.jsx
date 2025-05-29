@@ -23,11 +23,13 @@ import {
   Tab,
   TabPanels,
   TabPanel,
-  useToast
+  useToast,
+  Divider
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import LocationPicker from '../../components/map/LocationPicker';
 
 const Register = () => {
   const [tabIndex, setTabIndex] = useState(0);
@@ -40,7 +42,9 @@ const Register = () => {
     address: '',
     gender: '',
     nim: '',
-    tenant_type: ''
+    tenant_type: '',
+    home_latitude: 0,
+    home_longitude: 0
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -86,6 +90,15 @@ const Register = () => {
     }
   };
 
+  // Handle location change from LocationPicker
+  const handleLocationChange = (location) => {
+    setFormData(prev => ({ 
+      ...prev, 
+      home_latitude: location.lat,
+      home_longitude: location.lng
+    }));
+  };
+
   const validateForm = () => {
     // Basic validation
     if (!formData.name.trim()) {
@@ -127,6 +140,11 @@ const Register = () => {
 
     if (tabIndex === 0 && !formData.nim) {
       setError('Student ID (NIM) is required');
+      return false;
+    }
+
+    if (formData.home_latitude === 0 && formData.home_longitude === 0) {
+      setError('Please select your home location on the map');
       return false;
     }
     
@@ -303,6 +321,21 @@ const Register = () => {
                     bg={inputBgColor}
                   />
                 </FormControl>
+
+                <Divider my={2} />
+                
+                <FormControl isRequired>
+                  <FormLabel>Your Home Location</FormLabel>
+                  <LocationPicker 
+                    value={{
+                      lat: formData.home_latitude || 0,
+                      lng: formData.home_longitude || 0
+                    }}
+                    onChange={handleLocationChange}
+                  />
+                </FormControl>
+                
+                <Divider my={2} />
                 
                 <FormControl isRequired>
                   <FormLabel htmlFor="password">Password</FormLabel>

@@ -2,6 +2,7 @@ package penyewa
 
 import (
 	"context"
+	"strconv"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -67,7 +68,7 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 		req.Address,
 		req.TenantType,
 		req.Gender, // Added missing comma here
-		"", // Empty string for removed nim parameter
+		"",         // Empty string for removed nim parameter
 	)
 
 	if err != nil {
@@ -98,5 +99,70 @@ func (h *tenantHandler) DeleteTenant(ctx context.Context, req *base.DeleteTenant
 	return &base.MessageStatusResponse{
 		Status:  "success",
 		Message: "Tenant deleted successfully",
+	}, nil
+}
+
+// UpdateTenantLocation updates a tenant's home location and calculates distance to campus
+func (h *tenantHandler) UpdateTenantLocation(ctx context.Context, req *base.UpdateTenantLocationRequest) (*base.UpdateTenantResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenantLocation", "handler")
+	defer span.End()
+
+	// Convert tenant ID from int32 to string (req.TenantId is already an int32)
+	tenantID := strconv.Itoa(int(req.TenantId))
+
+	// First get the tenant to ensure it exists
+	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
+	}
+
+	// Now use the actual database tenant ID (from the retrieved tenant)
+	tenant, err = h.tenantUsecase.UpdateTenantLocation(
+		ctx,
+		tenant.ID, // Use the actual database ID that was retrieved
+		req.Latitude,
+		req.Longitude,
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to update tenant location: %v", err)
+	}
+
+	return &base.UpdateTenantResponse{
+		Tenant: tenant.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Tenant location updated successfully",
+		},
+	}, nil
+}
+
+// UpdateTenantNIM updates a tenant's student ID (NIM)
+func (h *tenantHandler) UpdateTenantNIM(ctx context.Context, req *base.UpdateTenantNIMRequest) (*base.UpdateTenantResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenantNIM", "handler")
+	defer span.End()
+
+	// Get the tenant first to ensure it exists and get the correct ID
+	tenant, err := h.tenantUsecase.GetTenant(ctx, req.TenantId)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
+	}
+
+	// Use the actual tenant ID from the database
+	tenant, err = h.tenantUsecase.UpdateTenantNIM(ctx, tenant.ID, req.Nim)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to update tenant NIM: %v", err)
+	}
+
+	return &base.UpdateTenantResponse{
+		Tenant: tenant.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Tenant NIM updated successfully",
+		},
 	}, nil
 }

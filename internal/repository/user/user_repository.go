@@ -136,30 +136,31 @@ func (r *UserRepository) Delete(ctx context.Context, id string) error {
 
 // List retrieves users with pagination
 func (r *UserRepository) List(ctx context.Context, page, limit int) ([]*entity.User, int, error) {
+	// Default pagination values
 	if page < 1 {
 		page = 1
 	}
 	if limit < 1 {
 		limit = 10
 	}
-
 	offset := (page - 1) * limit
 
 	// Get total count
 	var total int
-	// Update the query to use PostgreSQL parameter syntax
-	countErr := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users").Scan(&total)
+	countErr := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&total)
 	if countErr != nil {
 		return nil, 0, countErr
 	}
 
-	// Get users with pagination - fix column names to match DB schema
+	// Get users with pagination
 	query := `
-		SELECT u.user_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at 
-		FROM users u
-		JOIN roles r ON u.role_id = r.role_id
-		ORDER BY u.created_at DESC LIMIT $1 OFFSET $2
-	`
+        SELECT u.user_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
+        FROM users u
+        JOIN roles r ON u.role_id = r.role_id
+        ORDER BY u.created_at DESC
+        LIMIT $1 OFFSET $2
+    `
+
 	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
 		return nil, 0, err

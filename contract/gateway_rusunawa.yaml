@@ -77,6 +77,36 @@ http:
     - selector: base.TenantService.DeleteTenant
       delete: /v1/tenants/{tenant_id}
     
+    # New tenant endpoints
+      
+    - selector: base.TenantService.UpdateTenantLocation
+      put: /v1/tenants/{tenant_id}/location
+      body: "*"
+      
+    - selector: base.TenantService.AddToWaitingList
+      post: /v1/tenants/{tenant_id}/waiting-list
+      body: "*"
+      
+    - selector: base.TenantService.GetWaitingListStatus
+      get: /v1/tenants/{tenant_id}/waiting-list
+      
+    - selector: base.TenantService.RemoveFromWaitingList
+      delete: /v1/waiting-list/{waiting_id}
+      
+    - selector: base.TenantService.GetWaitingList
+      get: /v1/waiting-list
+    
+    # Tenant qualification endpoints
+    - selector: base.TenantQualificationService.CalculateQualificationScore
+      post: /v1/tenants/{tenant_id}/qualification
+      body: "*"
+      
+    - selector: base.TenantQualificationService.GetQualificationResults
+      get: /v1/qualifications
+      
+    - selector: base.TenantQualificationService.GetTenantQualification
+      get: /v1/tenants/{tenant_id}/qualification
+    
     # TenantDocumentService endpoints - Document operations for tenants
     - selector: base.TenantDocumentService.UploadApprovalDocument
       post: /v1/tenants/{tenant_id}/documents
@@ -105,6 +135,28 @@ http:
     
     - selector: base.TenantDocumentService.VerifyDocumentStatus
       get: /v1/documents/{document_id}/verify
+      
+    # Notification endpoints
+    - selector: base.NotificationService.CreateNotification
+      post: /v1/notifications
+      body: "*"
+    
+    - selector: base.NotificationService.GetNotifications
+      get: /v1/notifications
+    
+    - selector: base.NotificationService.GetUserNotifications
+      get: /v1/users/{user_id}/notifications
+    
+    - selector: base.NotificationService.MarkNotificationAsRead
+      put: /v1/notifications/{notification_id}/read
+      body: "*"
+    
+    - selector: base.NotificationService.MarkAllNotificationsAsRead
+      put: /v1/users/{user_id}/notifications/read-all
+      body: "*"
+    
+    - selector: base.NotificationService.DeleteNotification
+      delete: /v1/notifications/{notification_id}
 
     # Room management endpoints
     - selector: base.RoomService.GetRoom
@@ -196,6 +248,17 @@ http:
     
     - selector: base.PaymentService.GetTenantPayments
       get: /v1/tenants/{tenant_id}/payments
+    
+    - selector: base.PaymentService.UploadManualPaymentReceipt
+      post: /v1/payments/{payment_id}/receipt
+      body: "*"
+    
+    - selector: base.PaymentService.ApproveManualPayment
+      post: /v1/payments/{payment_id}/approve
+      body: "*"
+    
+    - selector: base.PaymentService.CheckMidtransPaymentStatus
+      get: /v1/payments/{payment_id}/check-status
     
     # Issue reporting endpoints
     - selector: base.IssueService.ReportIssue

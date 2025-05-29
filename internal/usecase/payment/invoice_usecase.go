@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/ioutil"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -32,210 +29,166 @@ func NewInvoiceUsecase(
 }
 
 // CreateInvoice creates a new invoice for a booking
-func (u *InvoiceUsecase) CreateInvoice(ctx context.Context, invoice *entity.Invoice) (*entity.Invoice, error) {
-	// Validate inputs
-	if invoice.BookingID <= 0 {
-		return nil, errors.New("booking ID is required")
-	}
-
-	if invoice.Amount <= 0 {
-		return nil, errors.New("invalid amount")
-	}
-
-	if invoice.DueDate.IsZero() {
-		return nil, errors.New("due date is required")
-	}
-
-	// Verify that booking exists
-	booking, err := u.bookingRepo.GetByID(ctx, invoice.BookingID)
+func (u *InvoiceUsecase) CreateInvoice(ctx context.Context, bookingID int, paymentMethod string, amount float64, dueDate time.Time) (*entity.Invoice, error) {
+	// Get the booking to verify it exists and check its status
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
-		return nil, fmt.Errorf("booking not found: %w", err)
+		return nil, fmt.Errorf("error retrieving booking: %w", err)
 	}
 
-	// Check if an invoice already exists for this booking
-	existingInvoice, err := u.invoiceRepo.GetByBookingID(ctx, invoice.BookingID)
-	if err == nil {
-		return nil, fmt.Errorf("invoice already exists for this booking (ID: %d)", existingInvoice.ID)
+	// Validate booking status
+	if booking.Status != "approved" {
+		return nil, errors.New("invoices can only be created for approved bookings")
 	}
 
-	// Ensure booking is in a valid state for invoicing
-	if booking.Status != entity.BookingStatusApproved {
-		return nil, fmt.Errorf("cannot create invoice for booking with status: %s", booking.Status)
+	// Check if invoice already exists
+	existingInvoice, err := u.invoiceRepo.GetByBookingID(ctx, bookingID)
+	if err == nil && existingInvoice != nil {
+		return nil, errors.New("invoice already exists for this booking")
 	}
 
-	// Generate invoice number if not provided
-	if invoice.InvoiceNo == "" {
-		invoice.InvoiceNo = generateInvoiceNumber()
+	// If amount is not provided, calculate from room rate and booking duration
+	if amount <= 0 && booking.Room != nil {
+		// Calculate days between check-in and check-out
+		days := int(booking.EndDate.Sub(booking.StartDate).Hours()/24) + 1 // Include both start and end days
+		if days < 1 {
+			days = 1
+		}
+
+		// Calculate amount based on room rate and rental type
+		if booking.Room.RentalType == "bulanan" {
+			// For monthly rentals, calculate months (round up)
+			months := (days + 29) / 30 // Round up division
+			amount = float64(months) * booking.Room.Rate
+		} else {
+			// For daily rentals
+			amount = float64(days) * booking.Room.Rate
+		}
 	}
 
-	// Set default payment method if not provided
-	if invoice.PaymentMethod == "" {
-		invoice.PaymentMethod = "Bank Transfer"
+	if amount <= 0 {
+		return nil, errors.New("invalid invoice amount")
 	}
 
-	// Save invoice to database
-	if err := u.invoiceRepo.Create(ctx, invoice); err != nil {
-		return nil, fmt.Errorf("failed to create invoice: %w", err)
+	// Set due date if not provided
+	if dueDate.IsZero() {
+		// Default due date: 3 days from now
+		dueDate = time.Now().AddDate(0, 0, 3)
 	}
 
-	// Retrieve the created invoice with all details
-	createdInvoice, err := u.invoiceRepo.GetByID(ctx, invoice.ID)
+	// Create unique invoice number
+	invoiceNo := fmt.Sprintf("INV-%d-%d", bookingID, time.Now().Unix())
+
+	// Create invoice entity
+	invoice := &entity.Invoice{
+		BookingID:     bookingID,
+		PaymentMethod: paymentMethod,
+		InvoiceNo:     invoiceNo,
+		DueDate:       dueDate,
+		Amount:        amount,
+		Status:        "pending",
+	}
+
+	// Save to repository
+	err = u.invoiceRepo.Create(ctx, invoice)
 	if err != nil {
-		return nil, fmt.Errorf("created invoice but failed to retrieve it: %w", err)
+		return nil, fmt.Errorf("error creating invoice: %w", err)
 	}
 
-	return createdInvoice, nil
+	return invoice, nil
 }
 
 // GetInvoice retrieves an invoice by ID
 func (u *InvoiceUsecase) GetInvoice(ctx context.Context, invoiceID int) (*entity.Invoice, error) {
-	if invoiceID <= 0 {
-		return nil, errors.New("invalid invoice ID")
-	}
-
-	invoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get invoice: %w", err)
-	}
-
-	return invoice, nil
+	return u.invoiceRepo.GetByID(ctx, invoiceID)
 }
 
 // GetInvoiceByBookingID retrieves an invoice by booking ID
 func (u *InvoiceUsecase) GetInvoiceByBookingID(ctx context.Context, bookingID int) (*entity.Invoice, error) {
-	if bookingID <= 0 {
-		return nil, errors.New("invalid booking ID")
-	}
-
-	invoice, err := u.invoiceRepo.GetByBookingID(ctx, bookingID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get invoice: %w", err)
-	}
-
-	return invoice, nil
+	return u.invoiceRepo.GetByBookingID(ctx, bookingID)
 }
 
-// GetInvoices retrieves invoices with optional filters
+// GetInvoices retrieves invoices with pagination and optional status filter
 func (u *InvoiceUsecase) GetInvoices(ctx context.Context, status string, page, limit int) ([]*entity.Invoice, int, error) {
 	return u.invoiceRepo.List(ctx, status, page, limit)
 }
 
 // GetTenantInvoices retrieves invoices for a specific tenant
-func (u *InvoiceUsecase) GetTenantInvoices(ctx context.Context, tenantID, status string, page, limit int) ([]*entity.Invoice, int, error) {
-	if tenantID == "" {
-		return nil, 0, errors.New("tenant ID is required")
-	}
-
+func (u *InvoiceUsecase) GetTenantInvoices(ctx context.Context, tenantID string, status string, page, limit int) ([]*entity.Invoice, int, error) {
 	return u.invoiceRepo.GetTenantInvoices(ctx, tenantID, status, page, limit)
 }
 
 // UpdateInvoiceStatus updates the status of an invoice
 func (u *InvoiceUsecase) UpdateInvoiceStatus(ctx context.Context, invoiceID int, status string, midtransPaymentID *string, paidAt *time.Time) (*entity.Invoice, error) {
-	if invoiceID <= 0 {
-		return nil, errors.New("invalid invoice ID")
-	}
-
 	// Validate status
 	validStatuses := map[string]bool{
-		entity.InvoiceStatusPending:  true,
-		entity.InvoiceStatusPaid:     true,
-		entity.InvoiceStatusFailed:   true,
-		entity.InvoiceStatusRefunded: true,
+		"pending":  true,
+		"paid":     true,
+		"failed":   true,
+		"refunded": true,
 	}
 
 	if !validStatuses[status] {
-		return nil, errors.New("invalid status value")
+		return nil, errors.New("invalid invoice status")
 	}
 
-	// Get invoice to check if exists
-	_, err := u.invoiceRepo.GetByID(ctx, invoiceID)
+	// Get current invoice
+	invoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get invoice: %w", err)
+		return nil, err
 	}
 
-	// For paid status, set paid_at time if not provided
-	if status == entity.InvoiceStatusPaid && paidAt == nil {
-		now := time.Now()
-		paidAt = &now
+	// Apply business rules
+	// 1. Don't allow changing from 'paid' to 'pending' or 'failed'
+	if invoice.Status == "paid" && (status == "pending" || status == "failed") {
+		return nil, errors.New("cannot change status of a paid invoice to pending or failed")
+	}
+
+	// 2. If marking as paid, ensure we have a payment ID or paid date
+	var paidAtValue time.Time
+	var midtransIDValue string
+
+	if midtransPaymentID != nil {
+		midtransIDValue = *midtransPaymentID
+	}
+
+	if paidAt != nil {
+		paidAtValue = *paidAt
+	} else if status == "paid" && midtransIDValue == "" && paidAtValue.IsZero() {
+		paidAtValue = time.Now() // Set paid time to now if not provided
 	}
 
 	// Update status
-	if err := u.invoiceRepo.UpdateStatus(ctx, invoiceID, status, midtransPaymentID, paidAt); err != nil {
-		return nil, fmt.Errorf("failed to update invoice status: %w", err)
+	err = u.invoiceRepo.UpdateStatus(ctx, invoiceID, status, midtransIDValue, paidAtValue)
+	if err != nil {
+		return nil, err
 	}
 
 	// Get updated invoice
-	updatedInvoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
+	return u.invoiceRepo.GetByID(ctx, invoiceID)
+}
+
+// UploadPaymentReceipt uploads a receipt for an invoice
+func (u *InvoiceUsecase) UploadPaymentReceipt(ctx context.Context, invoiceID int, receiptImage []byte, fileType string) (string, error) {
+	// Validate receipt image
+	if len(receiptImage) == 0 {
+		return "", errors.New("receipt image is required")
+	}
+
+	// Get current invoice - check if it exists
+	_, err := u.invoiceRepo.GetByID(ctx, invoiceID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get updated invoice: %w", err)
+		return "", err
 	}
 
-	return updatedInvoice, nil
-}
+	// Generate a filename for the receipt
+	receiptURL := fmt.Sprintf("receipts/invoice-%d-%d.%s", invoiceID, time.Now().Unix(), fileType)
 
-// UploadPaymentReceipt uploads a payment receipt for an invoice
-func (u *InvoiceUsecase) UploadPaymentReceipt(ctx context.Context, invoiceID int, content []byte, fileType string) (string, error) {
-	// Get existing invoice
-	invoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
+	// Update invoice with receipt URL
+	err = u.invoiceRepo.UploadPaymentReceipt(ctx, invoiceID, receiptURL)
 	if err != nil {
-		return "", errors.New("invoice not found")
+		return "", err
 	}
 
-	// Check if invoice is pending
-	if invoice.Status != "pending" {
-		return "", errors.New("invoice is not in pending status")
-	}
-
-	// Store receipt content directly in database
-	receiptID := fmt.Sprintf("receipt-%d-%d", invoiceID, time.Now().Unix())
-
-	// Fix the type mismatch by casting invoiceID to int32
-	if err := u.invoiceRepo.SaveReceipt(ctx, int32(invoiceID), content, receiptID, fileType); err != nil {
-		return "", fmt.Errorf("failed to save receipt: %w", err)
-	}
-
-	// Return the receipt identifier
-	return receiptID, nil
-}
-
-// SavePaymentReceipt saves a payment receipt file to the local filesystem
-func (u *InvoiceUsecase) SavePaymentReceipt(invoiceId int, receiptImage []byte, fileType string) (string, error) {
-	// Ensure upload directory exists
-	uploadDir := "uploads/receipts"
-	if err := os.MkdirAll(uploadDir, 0755); err != nil {
-		return "", fmt.Errorf("failed to create upload directory: %w", err)
-	}
-
-	// Generate a unique filename
-	ext := getFileExtension(fileType)
-	filename := fmt.Sprintf("invoice_%d_%s%s", invoiceId, time.Now().Format("20060102150405"), ext)
-	filePath := filepath.Join(uploadDir, filename)
-
-	// Write the file
-	if err := ioutil.WriteFile(filePath, receiptImage, 0644); err != nil {
-		return "", fmt.Errorf("failed to save file: %w", err)
-	}
-
-	// Return the relative path
-	return filePath, nil
-}
-
-// Helper functions
-func generateInvoiceNumber() string {
-	return fmt.Sprintf("INV-%s-%04d", time.Now().Format("20060102"), time.Now().UnixNano()%10000)
-}
-
-func getFileExtension(fileType string) string {
-	switch fileType {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	case "image/gif":
-		return ".gif"
-	case "application/pdf":
-		return ".pdf"
-	default:
-		return ".bin"
-	}
+	return receiptURL, nil
 }

@@ -358,6 +358,46 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, 
 	return payments, total, nil
 }
 
+// SavePaymentReceipt stores a payment receipt in the database
+func (r *PaymentRepository) SavePaymentReceipt(ctx context.Context, paymentID int, content []byte, receiptID string, fileType string) error {
+	// Update the payment with receipt information
+	query := `
+		UPDATE payments 
+		SET 
+			receipt_content = $1,
+			receipt_id = $2, 
+			receipt_file_type = $3,
+			updated_at = $4
+		WHERE payment_id = $5
+	`
+
+	now := time.Now()
+	result, err := r.db.ExecContext(
+		ctx,
+		query,
+		content,
+		receiptID,
+		fileType,
+		now,
+		paymentID,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to save payment receipt: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("payment not found")
+	}
+
+	return nil
+}
+
 // Helper methods
 func (r *PaymentRepository) getInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error) {
 	query := `

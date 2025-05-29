@@ -54,13 +54,16 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 	}
 
 	regData := &entity.TenantRegistrationData{
-		Email:      req.Email,
-		Password:   req.Password,
-		Name:       req.Name,
-		TenantType: req.TenantType,
-		Gender:     req.Gender,
-		Phone:      req.Phone,
-		Address:    req.Address,
+		Email:         req.Email,
+		Password:      req.Password,
+		Name:          req.Name,
+		TenantType:    req.TenantType,
+		Gender:        req.Gender,
+		Phone:         req.Phone,
+		Address:       req.Address,
+		HomeLatitude:  req.HomeLatitude,  // Changed from req.home_latitude
+		HomeLongitude: req.HomeLongitude, // Changed from req.home_longitude
+		NIM:           req.Nim,           // Changed from req.nim
 	}
 
 	tenant, err := h.tenantAuthUsecase.TenantRegister(ctx, regData)
