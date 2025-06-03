@@ -1,87 +1,119 @@
 import React from 'react';
-import { 
-  Box, 
-  Flex, 
-  VStack, 
-  Text, 
-  Icon, 
-  Link,
-  useColorModeValue 
+import {
+  Box,
+  Flex,
+  Icon,
+  Text,
+  VStack,
+  Divider,
+  Link as ChakraLink,
+  useColorModeValue
 } from '@chakra-ui/react';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
-import { FiHome, FiUsers, FiSettings, FiBarChart2 } from 'react-icons/fi';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  FiHome,
+  FiUsers,
+  FiKey,
+  FiCalendar,
+  FiFileText,
+  FiAlertCircle,
+  FiLogOut,
+  FiUser,
+  FiDollarSign,
+  FiBarChart2
+} from 'react-icons/fi';
 
-const SidebarItem = ({ icon, children, to, active }) => {
-  const activeBg = useColorModeValue('brand.100', 'brand.900');
-  const activeColor = useColorModeValue('brand.700', 'brand.200');
-  const hoverBg = useColorModeValue('gray.100', 'gray.700');
+const NavItem = ({ icon, children, to, onClick }) => {
+  const location = useLocation();
+  const isActive = location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const activeBg = useColorModeValue('brand.50', 'whiteAlpha.200');
+  const hoverBg = useColorModeValue('gray.100', 'whiteAlpha.100');
   
   return (
-    <Link
-      as={RouterLink}
+    <ChakraLink
+      as={to ? Link : 'button'}
       to={to}
+      onClick={onClick}
       style={{ textDecoration: 'none' }}
       _focus={{ boxShadow: 'none' }}
-      width="100%"
+      width="full"
     >
       <Flex
         align="center"
-        p="4"
-        mx="4"
-        borderRadius="lg"
-        role="group"
+        px="4"
+        py="3"
         cursor="pointer"
-        bg={active ? activeBg : 'transparent'}
-        color={active ? activeColor : 'inherit'}
-        _hover={{
-          bg: active ? activeBg : hoverBg,
-        }}
+        role="group"
+        fontWeight={isActive ? "semibold" : "normal"}
+        bg={isActive ? activeBg : 'transparent'}
+        color={isActive ? 'brand.600' : 'inherit'}
+        borderLeft={isActive ? "4px" : "0px"}
+        borderColor="brand.500"
+        _hover={{ bg: hoverBg }}
+        borderRadius="md"
       >
         {icon && (
           <Icon
-            mr="4"
+            mr="3"
             fontSize="16"
             as={icon}
           />
         )}
         {children}
       </Flex>
-    </Link>
+    </ChakraLink>
   );
 };
 
-const Sidebar = () => {
-  const location = useLocation();
-  const bg = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
-  
-  const menuItems = [
-    { name: 'Dashboard', icon: FiHome, path: '/admin/dashboard' },
-    { name: 'User Management', icon: FiUsers, path: '/admin/users' },
-    { name: 'Settings', icon: FiSettings, path: '/admin/settings' }
-  ];
-  
+const Sidebar = ({ onLogout }) => {
   return (
     <Box
-      bg={bg}
+      as="aside"
+      bg={useColorModeValue('white', 'gray.800')}
       borderRight="1px"
-      borderRightColor={borderColor}
-      w={{ base: 'full', md: '250px' }}
-      pos="fixed"
-      h="calc(100vh - 60px)"
-      display={{ base: 'none', md: 'block' }}
+      borderRightColor={useColorModeValue('gray.200', 'gray.700')}
+      w={{ base: 'full', md: 60 }}
+      h="full"
+      overflowY="auto"
+      boxShadow="sm"
     >
-      <VStack align="stretch" spacing={1} mt={5}>
-        {menuItems.map((item) => (
-          <SidebarItem 
-            key={item.name}
-            icon={item.icon}
-            to={item.path}
-            active={location.pathname === item.path}
-          >
-            {item.name}
-          </SidebarItem>
-        ))}
+      <Flex h="20" alignItems="center" justifyContent="space-between" px="4">
+        <Text fontSize="2xl" fontWeight="bold" color="brand.500">
+          Rusunawa Admin
+        </Text>
+      </Flex>
+
+      <VStack spacing="1" align="stretch" px="2">
+        <NavItem icon={FiHome} to="/admin/dashboard">
+          Dashboard
+        </NavItem>
+        <NavItem icon={FiBarChart2} to="/admin/analytics">
+          Analytics
+        </NavItem>
+        <NavItem icon={FiUsers} to="/admin/users">
+          Users
+        </NavItem>
+        <NavItem icon={FiUser} to="/admin/tenants">
+          Tenants
+        </NavItem>
+        <NavItem icon={FiKey} to="/admin/rooms">
+          Rooms
+        </NavItem>
+        <NavItem icon={FiCalendar} to="/admin/bookings">
+          Bookings
+        </NavItem>
+        <NavItem icon={FiDollarSign} to="/admin/invoices">
+          Invoices
+        </NavItem>
+        <NavItem icon={FiAlertCircle} to="/admin/issues">
+          Issues
+        </NavItem>
+
+        <Divider my="4" />
+        
+        <NavItem icon={FiLogOut} onClick={onLogout}>
+          Logout
+        </NavItem>
       </VStack>
     </Box>
   );

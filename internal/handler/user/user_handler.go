@@ -89,3 +89,23 @@ func (h *userHandler) DeleteUser(ctx context.Context, req *base.DeleteUserReques
 		Message: "User deleted successfully",
 	}, nil
 }
+
+// CreateUser creates a new user
+func (h *userHandler) CreateUser(ctx context.Context, req *base.CreateUserRequest) (*base.CreateUserResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CreateUser", "handler")
+	defer span.End()
+
+	user, err := h.userUsecase.CreateUser(ctx, req.Email, req.Name, req.Password, req.Role)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to create user: %v", err)
+	}
+
+	return &base.CreateUserResponse{
+		User: user.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "User created successfully",
+		},
+	}, nil
+}

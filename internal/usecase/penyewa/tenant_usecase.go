@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
@@ -34,7 +35,7 @@ func (u *TenantUsecase) GetTenants(ctx context.Context, page, limit int) ([]*ent
 }
 
 // UpdateTenant updates tenant information
-func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, password, phone, address string) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, password, phone, address, tenantType, gender string, _ string) (*entity.Tenant, error) {
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
@@ -62,6 +63,15 @@ func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, passw
 		tenant.Address = address
 	}
 
+	// Update tenant type and handle NIM requirements
+	if tenantType != "" {
+		tenant.TenantType = tenantType
+	}
+
+	if gender != "" {
+		tenant.Gender = gender
+	}
+
 	if password != "" {
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 		if err != nil {
@@ -86,4 +96,78 @@ func (u *TenantUsecase) DeleteTenant(ctx context.Context, id string) error {
 	}
 
 	return u.tenantRepo.Delete(ctx, id)
+}
+
+// UpdateTenantLocation updates a tenant's home location coordinates and calculates distance to campus
+func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id string, latitude, longitude float64) (*entity.Tenant, error) {
+	// Verify tenant exists - just check if it exists, we don't need to store the tenant here
+	_, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, errors.New("tenant not found")
+	}
+
+	// Update the location in the repository - this will calculate and store the distance
+	err = u.tenantRepo.UpdateTenantLocation(ctx, id, latitude, longitude)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update location: %v", err)
+	}
+
+	// Get the updated tenant with new location data
+	updatedTenant, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return updatedTenant, nil
+}
+
+// UpdateTenantNIM updates a tenant's student ID (NIM)
+func (u *TenantUsecase) UpdateTenantNIM(ctx context.Context, id string, nim string) (*entity.Tenant, error) {
+	// Verify tenant exists
+	tenant, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, errors.New("tenant not found")
+	}
+
+	// Business logic validation: Only allow NIM for student tenants
+	if tenant.TenantType != "mahasiswa" {
+		return nil, errors.New("NIM can only be set for student tenants")
+	}
+
+	// Business logic validation: Ensure NIM is not empty for students
+	if nim == "" {
+		return nil, errors.New("NIM is required for student tenants")
+	}
+
+	// Update the NIM
+	err = u.tenantRepo.UpdateTenantNIM(ctx, id, nim)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update NIM: %w", err)
+	}
+
+	// Get the updated tenant
+	updatedTenant, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return updatedTenant, nil
+}
+
+// CreateTenant creates a new tenant with type-specific validation
+func (u *TenantUsecase) CreateTenant(ctx context.Context, data *entity.TenantRegistrationData) (*entity.Tenant, error) {
+	// Validate tenant type
+	if data.TenantType != "mahasiswa" && data.TenantType != "non_mahasiswa" {
+		return nil, errors.New("invalid tenant type: must be 'mahasiswa' or 'non_mahasiswa'")
+	}
+
+	// Business logic validation: Enforce NIM for student tenants
+	if data.TenantType == "mahasiswa" && data.NIM == "" {
+		return nil, errors.New("NIM is required for student tenants")
+	}
+
+	// Proceed with tenant creation
+	// ...existing creation logic...
+
+	return nil, errors.New("not implemented") // Add appropriate return values based on the function signature
 }

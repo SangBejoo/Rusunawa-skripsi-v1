@@ -41,10 +41,24 @@ func (h *authHandler) Register(ctx context.Context, req *base.RegisterRequest) (
 	span, ctx := apm.StartSpan(ctx, "handler.Register", "handler")
 	defer span.End()
 
+	// Validate required fields
+	if req.Email == "" {
+		return nil, status.Error(codes.InvalidArgument, "email is required")
+	}
+	if req.Password == "" {
+		return nil, status.Error(codes.InvalidArgument, "password is required")
+	}
+	if req.Name == "" {
+		return nil, status.Error(codes.InvalidArgument, "name is required")
+	}
+
+	// Role is optional, will default to "user" in usecase if not provided
+
 	regData := &entity.RegistrationData{
 		Email:    req.Email,
 		Password: req.Password,
 		Name:     req.Name,
+		Role:     req.Role,
 	}
 
 	user, err := h.authUsecase.Register(ctx, regData)

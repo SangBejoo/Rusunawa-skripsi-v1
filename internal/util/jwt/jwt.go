@@ -1,23 +1,20 @@
 package jwt
 
 import (
-	"errors"
+	"fmt"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/golang-jwt/jwt"
 )
 
-var (
-	ErrInvalidToken = errors.New("invalid token")
-	ErrExpiredToken = errors.New("token expired")
-)
-
+// JWTManager is a JSON web token manager
 type JWTManager struct {
 	secretKey     string
 	tokenDuration time.Duration
 }
 
+// NewJWTManager creates a new JWT manager
 func NewJWTManager(secretKey string, tokenDuration time.Duration) *JWTManager {
 	return &JWTManager{
 		secretKey:     secretKey,
@@ -25,62 +22,57 @@ func NewJWTManager(secretKey string, tokenDuration time.Duration) *JWTManager {
 	}
 }
 
-// GenerateToken creates a new token for a user
+// Claims represents the JWT claims for user authentication
+type Claims struct {
+	UserID string `json:"user_id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+	Name   string `json:"name"`
+	jwt.StandardClaims
+}
+
+// TenantClaims represents the JWT claims for tenant authentication
+type TenantClaims struct {
+	TenantID   string `json:"tenant_id"`
+	Email      string `json:"email"`
+	Name       string `json:"name"`
+	Gender     string `json:"gender"`      // "L" or "P"
+	TenantType string `json:"tenant_type"` // "mahasiswa" or "non_mahasiswa"
+	jwt.StandardClaims
+}
+
+// GenerateToken generates a JWT token for user authentication
 func (m *JWTManager) GenerateToken(user *entity.User) (string, error) {
-	expirationTime := time.Now().Add(m.tokenDuration)
+	expiresAt := time.Now().Add(m.tokenDuration)
 
-	claims := jwt.MapClaims{
-		"user_id": user.ID,
-		"email":   user.Email,
-		"exp":     expirationTime.Unix(),
+	claims := &Claims{
+		UserID: user.ID,
+		Email:  user.Email,
+		Role:   user.Role,
+		Name:   user.Name,
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: expiresAt.Unix(),
+		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-
 	return token.SignedString([]byte(m.secretKey))
 }
 
-// VerifyToken checks if the token is valid
-func (m *JWTManager) VerifyToken(tokenString string) (*entity.TokenClaim, error) {
-	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		_, ok := token.Method.(*jwt.SigningMethodHMAC)
-		if !ok {
-			return nil, ErrInvalidToken
-		}
-		return []byte(m.secretKey), nil
-	})
-
-	if err != nil {
-		if errors.Is(err, jwt.ErrTokenExpired) {
-			return nil, ErrExpiredToken
-		}
-		return nil, ErrInvalidToken
-	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok || !token.Valid {
-		return nil, ErrInvalidToken
-	}
-
-	userID, _ := claims["user_id"].(string)
-	email, _ := claims["email"].(string)
-	exp, _ := claims["exp"].(float64)
-
-	return &entity.TokenClaim{
-		UserID: userID,
-		Email:  email,
-		Exp:    time.Unix(int64(exp), 0),
-	}, nil
-}
-
-// GenerateTenantToken creates a new token for a tenant
+// GenerateTenantToken generates a JWT token for tenant authentication
 func (m *JWTManager) GenerateTenantToken(tenant *entity.Tenant) (string, error) {
-	expirationTime := time.Now().Add(m.tokenDuration)
+	expiresAt := time.Now().Add(m.tokenDuration)
 
-	claims := jwt.MapClaims{
-		"tenant_id": tenant.ID,
-		"email":     tenant.Email,
-		"exp":       expirationTime.Unix(),
+	// Create fuller set of claims with all necessary tenant information
+	claims := &TenantClaims{
+		TenantID:   tenant.ID,
+		Email:      tenant.Email,
+		Name:       tenant.Name,
+		Gender:     tenant.Gender,
+		TenantType: tenant.TenantType,
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: expiresAt.Unix(),
+		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -88,35 +80,75 @@ func (m *JWTManager) GenerateTenantToken(tenant *entity.Tenant) (string, error) 
 	return token.SignedString([]byte(m.secretKey))
 }
 
-// VerifyTenantToken checks if the tenant token is valid
-func (m *JWTManager) VerifyTenantToken(tokenString string) (*entity.TenantTokenClaim, error) {
-	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		_, ok := token.Method.(*jwt.SigningMethodHMAC)
-		if !ok {
-			return nil, ErrInvalidToken
-		}
-		return []byte(m.secretKey), nil
-	})
+// VerifyToken verifies a user JWT token and returns its claims
+func (m *JWTManager) VerifyToken(tokenString string) (*Claims, error) {
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		&Claims{},
+		func(token *jwt.Token) (interface{}, error) {
+			_, ok := token.Method.(*jwt.SigningMethodHMAC)
+			if !ok {
+				return nil, fmt.Errorf("unexpected token signing method")
+			}
+
+			return []byte(m.secretKey), nil
+		},
+	)
 
 	if err != nil {
-		if errors.Is(err, jwt.ErrTokenExpired) {
-			return nil, ErrExpiredToken
-		}
-		return nil, ErrInvalidToken
+		return nil, fmt.Errorf("invalid token: %w", err)
 	}
 
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok || !token.Valid {
-		return nil, ErrInvalidToken
+	claims, ok := token.Claims.(*Claims)
+	if !ok {
+		return nil, fmt.Errorf("invalid token claims")
 	}
 
-	tenantID, _ := claims["tenant_id"].(string)
-	email, _ := claims["email"].(string)
-	exp, _ := claims["exp"].(float64)
+	return claims, nil
+}
 
-	return &entity.TenantTokenClaim{
-		TenantID: tenantID,
-		Email:    email,
-		Exp:      time.Unix(int64(exp), 0),
-	}, nil
+// VerifyTenantToken verifies a tenant JWT token and returns its claims
+func (m *JWTManager) VerifyTenantToken(tokenString string) (*TenantClaims, error) {
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		&TenantClaims{},
+		func(token *jwt.Token) (interface{}, error) {
+			_, ok := token.Method.(*jwt.SigningMethodHMAC)
+			if !ok {
+				return nil, fmt.Errorf("unexpected token signing method")
+			}
+			return []byte(m.secretKey), nil
+		},
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf("invalid token: %w", err)
+	}
+
+	claims, ok := token.Claims.(*TenantClaims)
+	if !ok {
+		return nil, fmt.Errorf("invalid token claims")
+	}
+
+	return claims, nil
+}
+
+// ConvertEntityClaimToJWTClaim converts entity tenant claim to JWT tenant claim
+func ConvertEntityClaimToJWTClaim(entityClaim *entity.TenantTokenClaim) *TenantClaims {
+	if entityClaim == nil {
+		return nil
+	}
+
+	// Extract expiration time from StandardClaims (which is int64)
+	// and set it directly in the new StandardClaims
+	return &TenantClaims{
+		TenantID:   entityClaim.TenantID,
+		Email:      entityClaim.Email,
+		Name:       entityClaim.Name,
+		Gender:     entityClaim.Gender,
+		TenantType: entityClaim.TenantType,
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: entityClaim.StandardClaims.ExpiresAt,
+		},
+	}
 }

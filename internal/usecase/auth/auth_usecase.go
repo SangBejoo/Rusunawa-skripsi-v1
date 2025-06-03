@@ -12,20 +12,22 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// AuthUsecase handles authentication business logic
 type AuthUsecase struct {
 	userRepo   *userRepo.UserRepository
 	authRepo   *authRepo.AuthRepository
 	jwtManager *jwt.JWTManager
 }
 
+// NewAuthUsecase creates a new auth usecase instance
 func NewAuthUsecase(
-	userRepo *userRepo.UserRepository,
-	authRepo *authRepo.AuthRepository,
+	userRepository *userRepo.UserRepository,
+	authRepository *authRepo.AuthRepository,
 	jwtManager *jwt.JWTManager,
 ) *AuthUsecase {
 	return &AuthUsecase{
-		userRepo:   userRepo,
-		authRepo:   authRepo,
+		userRepo:   userRepository,
+		authRepo:   authRepository,
 		jwtManager: jwtManager,
 	}
 }
@@ -42,6 +44,7 @@ func (u *AuthUsecase) Login(ctx context.Context, credentials *entity.LoginCreden
 		return nil, "", errors.New("invalid email or password")
 	}
 
+	// Use the correct JWT method for users
 	token, err := u.jwtManager.GenerateToken(user)
 	if err != nil {
 		return nil, "", err
@@ -58,16 +61,39 @@ func (u *AuthUsecase) Register(ctx context.Context, data *entity.RegistrationDat
 		return nil, errors.New("email already in use")
 	}
 
+	// Validate role
+	role := data.Role
+	if role == "" {
+		role = "user" // Default role
+	}
+
+	// Ensure the role exists in our system
+	validRoles := map[string]bool{
+		"admin":            true,
+		"user":             true,
+		"super_admin":      true,
+		"wakil_direktorat": true,
+		"penyewa":          true,
+	}
+	if !validRoles[role] {
+		return nil, errors.New("invalid role specified")
+	}
+
 	// Hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(data.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 
+	// Create the user with all required fields
+	now := time.Now()
 	user := &entity.User{
-		Email:    data.Email,
-		Name:     data.Name,
-		Password: string(hashedPassword),
+		Email:     data.Email,
+		Name:      data.Name,
+		Role:      role,
+		Password:  string(hashedPassword),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	if err := u.userRepo.Create(ctx, user); err != nil {
@@ -140,8 +166,9 @@ func (u *AuthUsecase) ResetPassword(ctx context.Context, data *entity.ResetPassw
 	return nil
 }
 
-// VerifyToken checks if a token is valid and returns the associated user
+// VerifyToken verifies a token and returns the associated user
 func (u *AuthUsecase) VerifyToken(ctx context.Context, tokenString string) (*entity.User, error) {
+	// Use the correct JWT verification method for users
 	claims, err := u.jwtManager.VerifyToken(tokenString)
 	if err != nil {
 		return nil, err

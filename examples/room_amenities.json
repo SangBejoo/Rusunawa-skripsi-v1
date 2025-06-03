@@ -1,0 +1,20 @@
+{
+  "amenities": [
+    {
+      "feature_id": 1,
+      "quantity": 1
+    },
+    {
+      "feature_id": 2,
+      "quantity": 1
+    },
+    {
+      "feature_id": 6,
+      "quantity": 1
+    },
+    {
+      "feature_id": 7,
+      "quantity": 1
+    }
+  ]
+}

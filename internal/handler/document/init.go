@@ -1,24 +1,30 @@
 package document
 
 import (
+	"log"
+
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	documentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/document"
 )
 
-// documentHandler implements the TenantDocumentService
-type documentHandler struct {
+// DocumentHandler implements the TenantDocumentService
+type DocumentHandler struct {
 	base.UnimplementedTenantDocumentServiceServer
 	documentUsecase *documentUsecase.DocumentUsecase
-	policyUsecase   *documentUsecase.PolicyUsecase
 }
 
-// NewDocumentHandler creates a new documentHandler instance
-func NewDocumentHandler(
-	documentUsecase *documentUsecase.DocumentUsecase,
-	policyUsecase *documentUsecase.PolicyUsecase,
-) *documentHandler {
-	return &documentHandler{
-		documentUsecase: documentUsecase,
-		policyUsecase:   policyUsecase,
+// NewDocumentHandler creates a new document handler instance
+func NewDocumentHandler(documentUsecase *documentUsecase.DocumentUsecase) *DocumentHandler {
+	if documentUsecase == nil {
+		log.Fatal("document usecase cannot be nil")
 	}
+
+	handler := &DocumentHandler{
+		documentUsecase: documentUsecase,
+	}
+
+	// Log that the document handler has been initialized
+	log.Println("Document handler initialized successfully")
+
+	return handler
 }

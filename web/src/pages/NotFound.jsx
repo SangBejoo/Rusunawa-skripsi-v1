@@ -1,42 +1,38 @@
 import React from 'react';
 import {
   Box,
-  Button,
   Heading,
   Text,
+  Button,
   Container,
   VStack,
-  useColorModeValue,
+  Icon
 } from '@chakra-ui/react';
-import { Link as RouterLink } from 'react-router-dom';
+import { FiAlertTriangle } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
 
 const NotFound = () => {
   return (
-    <Container maxW="container.md" py={20}>
-      <VStack spacing={8} align="center" textAlign="center">
-        <Heading
-          size="4xl"
-          bgGradient="linear(to-r, brand.400, brand.600)"
-          backgroundClip="text"
-        >
-          404
+    <Container maxW="lg" py={20}>
+      <VStack spacing={6} textAlign="center">
+        <Icon as={FiAlertTriangle} boxSize="50px" color="red.500" />
+        
+        <Heading as="h1" size="2xl">
+          404 - Page Not Found
         </Heading>
         
-        <Heading size="xl">Page Not Found</Heading>
-        
-        <Text fontSize="lg" color={useColorModeValue('gray.600', 'gray.400')}>
-          The page you're looking for does not seem to exist.
+        <Text fontSize="xl" color="gray.600">
+          The page you're looking for doesn't exist or has been moved.
         </Text>
         
-        <Box>
+        <Box pt={6}>
           <Button
-            as={RouterLink}
-            to="/"
-            colorScheme="blue"
+            as={Link}
+            to="/admin/dashboard"
+            colorScheme="brand"
             size="lg"
-            fontWeight="bold"
           >
-            Go to Home
+            Return to Dashboard
           </Button>
         </Box>
       </VStack>

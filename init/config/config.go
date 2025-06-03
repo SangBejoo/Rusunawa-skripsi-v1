@@ -42,7 +42,7 @@ func Load() *Main {
 			Directory: util.GetEnv("LOG_DIRECTORY", ""),
 		},
 		RestServer: restServer{
-			Port: util.GetEnv("REST_PORT", 8000),
+			Port: util.GetEnv("REST_PORT", 8001),
 		},
 		GrpcServer: grpcServer{
 			Port: util.GetEnv("GRPC_PORT", 6000),

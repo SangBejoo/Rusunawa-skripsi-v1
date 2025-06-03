@@ -1,34 +1,115 @@
-import api from './api';
+import api, { checkApiConnectivity } from '../utils/api';
 
 const authService = {
-  login: async (email, password) => {
+  // Login function
+  async login(email, password) {
     try {
-      const response = await api.post('/v1/auth/login', { email, password });
+      // Perform quick connectivity test before attempting login
+      const isConnected = await checkApiConnectivity();
+      if (!isConnected) {
+        throw new Error('Cannot connect to server. Please check your internet connection and try again.');
+      }
+      
+      const response = await api.post('/v1/auth/login', { 
+        email: email.trim(),
+        password: password
+      });
+      
+      // Validate response structure
+      if (!response.data || !response.data.token) {
+        console.error('Invalid login response:', response.data);
+        throw new Error('Invalid response from authentication server');
+      }
+      
       return response.data;
     } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
+      // Special handling for network errors
+      if (error.message === 'Network Error' || !error.response) {
+        throw new Error('Cannot connect to server. Please check your internet connection and try again.');
+      }
+      
+      // Pass through server validation errors
+      if (error.response?.data?.message) {
+        throw new Error(error.response.data.message);
+      }
+      
+      throw error;
     }
   },
-  
-  register: async (userData) => {
+
+  // Registration function
+  async register(userData) {
     try {
-      const response = await api.post('/v1/auth/register', userData);
+      // Perform quick connectivity test before attempting registration
+      const isConnected = await checkApiConnectivity();
+      if (!isConnected) {
+        throw new Error('Cannot connect to server. Please check your internet connection and try again.');
+      }
+      
+      // Make sure to exactly match the RegisterRequest proto definition
+      const registerData = {
+        email: userData.email.trim(),
+        password: userData.password,
+        name: userData.name.trim(),
+        role: userData.role || 'admin'
+      };
+      
+      console.log('Attempting registration with:', { 
+        email: registerData.email,
+        name: registerData.name,
+        role: registerData.role
+      });
+      
+      const response = await api.post('/v1/auth/register', {
+        email: userData.email.trim(),
+        password: userData.password,
+        name: userData.name.trim(),
+        role: userData.role || 'admin'
+      });
+      
       return response.data;
     } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
+      // Special handling for network errors
+      if (error.message === 'Network Error' || !error.response) {
+        throw new Error('Cannot connect to server. Please check your internet connection and try again.');
+      }
+      
+      // Pass through server validation errors
+      if (error.response?.data?.message) {
+        throw new Error(error.response.data.message);
+      }
+      
+      throw error;
     }
   },
-  
-  forgotPassword: async (email) => {
+
+  // Verify token function
+  async verifyToken(token) {
+    try {
+      if (!token) {
+        throw new Error('No token provided');
+      }
+      
+      const response = await api.post('/v1/auth/verify-token', { token });
+      return response.data;
+    } catch (error) {
+      console.error('Token verification error:', error.response?.data || error.message);
+      throw error;
+    }
+  },
+
+  // Forgot password function
+  async forgotPassword(email) {
     try {
       const response = await api.post('/v1/auth/forgot-password', { email });
       return response.data;
     } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
+      throw error;
     }
   },
-  
-  resetPassword: async (token, newPassword) => {
+
+  // Reset password function
+  async resetPassword(token, newPassword) {
     try {
       const response = await api.post('/v1/auth/reset-password', { 
         token, 
@@ -36,25 +117,7 @@ const authService = {
       });
       return response.data;
     } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
-    }
-  },
-  
-  verifyToken: async (token) => {
-    try {
-      const response = await api.post('/v1/auth/verify-token', { token });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
-    }
-  },
-
-  healthCheck: async () => {
-    try {
-      const response = await api.get('/v1/health');
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'An unexpected error occurred', status: 'ERROR' };
+      throw error;
     }
   }
 };

@@ -17,3 +17,10 @@ func NewUserHandler(userUsecase *userUsecase.UserUsecase) *userHandler {
 		userUsecase: userUsecase,
 	}
 }
+
+// List of implemented methods for UserService:
+// - GetUser
+// - GetUsers
+// - UpdateUser
+// - DeleteUser
+// - CreateUser

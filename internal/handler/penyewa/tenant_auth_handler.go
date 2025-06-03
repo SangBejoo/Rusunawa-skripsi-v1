@@ -2,6 +2,7 @@ package penyewa
 
 import (
 	"context"
+	"log"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -15,12 +16,7 @@ func (h *tenantAuthHandler) TenantLogin(ctx context.Context, req *base.TenantLog
 	span, ctx := apm.StartSpan(ctx, "handler.TenantLogin", "handler")
 	defer span.End()
 
-	credentials := &entity.TenantLoginCredentials{
-		Email:    req.Email,
-		Password: req.Password,
-	}
-
-	tenant, token, err := h.tenantAuthUsecase.Login(ctx, credentials)
+	tenant, token, err := h.tenantAuthUsecase.TenantLogin(ctx, req.Email, req.Password)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Unauthenticated, "Login failed: %v", err)
@@ -41,22 +37,52 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 	span, ctx := apm.StartSpan(ctx, "handler.TenantRegister", "handler")
 	defer span.End()
 
-	regData := &entity.TenantRegistrationData{
-		Email:    req.Email,
-		Password: req.Password,
-		Name:     req.Name,
-		Phone:    req.Phone,
-		Address:  req.Address,
+	// Validate request
+	if req.Email == "" {
+		return nil, status.Error(codes.InvalidArgument, "email is required")
+	}
+	if req.Password == "" {
+		return nil, status.Error(codes.InvalidArgument, "password is required")
+	}
+	if req.Name == "" {
+		return nil, status.Error(codes.InvalidArgument, "name is required")
+	}
+	if req.TenantType == "" {
+		return nil, status.Error(codes.InvalidArgument, "tenant type is required")
+	}
+	if req.Gender == "" {
+		return nil, status.Error(codes.InvalidArgument, "gender is required")
 	}
 
-	tenant, err := h.tenantAuthUsecase.Register(ctx, regData)
+	regData := &entity.TenantRegistrationData{
+		Email:         req.Email,
+		Password:      req.Password,
+		Name:          req.Name,
+		TenantType:    req.TenantType,
+		Gender:        req.Gender,
+		Phone:         req.Phone,
+		Address:       req.Address,
+		HomeLatitude:  req.HomeLatitude,
+		HomeLongitude: req.HomeLongitude,
+		NIM:           req.Nim,
+	}
+
+	tenant, err := h.tenantAuthUsecase.TenantRegister(ctx, regData)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Registration failed: %v", err)
 	}
 
+	// Log the tenant data before conversion for debugging
+	log.Printf("Created tenant before proto conversion: %+v", tenant)
+
+	protoTenant := tenant.ToProto()
+
+	// Log the proto tenant for debugging
+	log.Printf("Proto tenant after conversion: %+v", protoTenant)
+
 	return &base.TenantRegisterResponse{
-		Tenant: tenant.ToProto(),
+		Tenant: protoTenant,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Registration successful",
@@ -69,7 +95,7 @@ func (h *tenantAuthHandler) TenantForgotPassword(ctx context.Context, req *base.
 	span, ctx := apm.StartSpan(ctx, "handler.TenantForgotPassword", "handler")
 	defer span.End()
 
-	err := h.tenantAuthUsecase.ForgotPassword(ctx, req.Email)
+	err := h.tenantAuthUsecase.TenantForgotPassword(ctx, req.Email)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Password reset request failed: %v", err)
@@ -87,12 +113,7 @@ func (h *tenantAuthHandler) TenantResetPassword(ctx context.Context, req *base.T
 	span, ctx := apm.StartSpan(ctx, "handler.TenantResetPassword", "handler")
 	defer span.End()
 
-	resetData := &entity.TenantResetPasswordData{
-		Token:       req.Token,
-		NewPassword: req.NewPassword,
-	}
-
-	err := h.tenantAuthUsecase.ResetPassword(ctx, resetData)
+	err := h.tenantAuthUsecase.TenantResetPassword(ctx, req.Token, req.NewPassword)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Password reset failed: %v", err)
@@ -109,8 +130,8 @@ func (h *tenantAuthHandler) TenantVerifyToken(ctx context.Context, req *base.Ten
 	span, ctx := apm.StartSpan(ctx, "handler.TenantVerifyToken", "handler")
 	defer span.End()
 
-	tenant, err := h.tenantAuthUsecase.VerifyToken(ctx, req.Token)
-	if err != nil {
+	valid, tenant, err := h.tenantAuthUsecase.TenantVerifyToken(ctx, req.Token)
+	if err != nil || !valid {
 		// Don't expose the error details
 		return &base.TenantVerifyTokenResponse{
 			Valid: false,

@@ -8,18 +8,38 @@ import (
 	"google.golang.org/grpc"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	analyticsHandler "github.com/SangBejoo/Rusunawa/internal/handler/analytics"
 	authHandler "github.com/SangBejoo/Rusunawa/internal/handler/auth"
 	baseHandler "github.com/SangBejoo/Rusunawa/internal/handler/base"
+	booking "github.com/SangBejoo/Rusunawa/internal/handler/booking"
 	documentHandler "github.com/SangBejoo/Rusunawa/internal/handler/document"
+	issueHandler "github.com/SangBejoo/Rusunawa/internal/handler/issue"
+	notificationHandler "github.com/SangBejoo/Rusunawa/internal/handler/notification"
+	paymentHandler "github.com/SangBejoo/Rusunawa/internal/handler/payment"
 	tenantHandler "github.com/SangBejoo/Rusunawa/internal/handler/penyewa"
+	roomHandler "github.com/SangBejoo/Rusunawa/internal/handler/room"
 	userHandler "github.com/SangBejoo/Rusunawa/internal/handler/user"
+
+	analyticsRepo "github.com/SangBejoo/Rusunawa/internal/repository/analytics"
 	authRepo "github.com/SangBejoo/Rusunawa/internal/repository/auth"
+	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	documentRepo "github.com/SangBejoo/Rusunawa/internal/repository/document"
+	issueRepo "github.com/SangBejoo/Rusunawa/internal/repository/issue"
+	notificationRepo "github.com/SangBejoo/Rusunawa/internal/repository/notification"
+	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
+	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
+
+	analyticsUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	authUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/auth"
+	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
 	documentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/document"
+	issueUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/issue"
+	notificationUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/notification"
+	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 	tenantUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/penyewa"
+	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 	userUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/user"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 )
@@ -32,6 +52,15 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	tenantAuthRepository := tenantRepo.NewTenantAuthRepository(repo.DB)
 	documentRepository := documentRepo.NewDocumentRepository(repo.DB)
 	policyRepository := documentRepo.NewPolicyRepository(repo.DB)
+	roomRepository := roomRepo.NewRoomRepository(repo.DB)
+	roomAvailabilityRepository := roomRepo.NewRoomAvailabilityRepository(repo.DB)
+	bookingRepository := bookingRepo.NewBookingRepository(repo.DB)
+	bookingApprovalRepository := bookingRepo.NewBookingApprovalRepository(repo.DB)
+	invoiceRepository := paymentRepo.NewInvoiceRepository(repo.DB)
+	issueRepository := issueRepo.NewIssueRepository(repo.DB)
+	paymentRepository := paymentRepo.NewPaymentRepository(repo.DB)
+	analyticsRepository := analyticsRepo.NewAnalyticsRepository(repo.DB)
+	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB)
 
 	// Initialize JWT manager
 	jwtSecret := util.GetEnv("JWT_SECRET", "default-super-secret-key")
@@ -43,8 +72,19 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	userUc := userUsecase.NewUserUsecase(userRepository)
 	tenantUc := tenantUsecase.NewTenantUsecase(tenantRepository)
 	tenantAuthUc := tenantUsecase.NewTenantAuthUsecase(tenantRepository, tenantAuthRepository, jwtManager)
-	documentUc := documentUsecase.NewDocumentUsecase(documentRepository, tenantRepository, policyRepository)
-	policyUc := documentUsecase.NewPolicyUsecase(policyRepository, tenantRepository)
+	documentUc := documentUsecase.NewDocumentUsecase(
+		documentRepository,
+		policyRepository,
+		tenantRepository,
+		userRepository,
+	)
+	roomUc := roomUsecase.NewRoomUsecase(roomRepository, roomAvailabilityRepository)
+	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository) // Added tenantRepository
+	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository)
+	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
+	paymentUc := paymentUsecase.NewPaymentUsecase(paymentRepository, invoiceRepository)
+	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
+	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository)
 
 	// Initialize handlers
 	baseServer := baseHandler.NewBaseHandler()
@@ -52,7 +92,13 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	userServer := userHandler.NewUserHandler(userUc)
 	tenantServer := tenantHandler.NewTenantHandler(tenantUc)
 	tenantAuthServer := tenantHandler.NewTenantAuthHandler(tenantAuthUc)
-	documentServer := documentHandler.NewDocumentHandler(documentUc, policyUc)
+	documentServer := documentHandler.NewDocumentHandler(documentUc)
+	roomServer := roomHandler.NewRoomHandler(roomUc)
+	bookingServer := booking.NewBookingHandler(bookingUc)
+	paymentServer := paymentHandler.NewPaymentHandler(invoiceUc, paymentUc)
+	issueServer := issueHandler.NewIssueHandler(issueUc)
+	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
+	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)
 
 	// Register services
 	base.RegisterBaseServer(server, baseServer)
@@ -61,4 +107,10 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	base.RegisterTenantAuthServer(server, tenantAuthServer)
 	base.RegisterTenantServiceServer(server, tenantServer)
 	base.RegisterTenantDocumentServiceServer(server, documentServer)
+	base.RegisterRoomServiceServer(server, roomServer)
+	base.RegisterBookingServiceServer(server, bookingServer)
+	base.RegisterPaymentServiceServer(server, paymentServer)
+	base.RegisterIssueServiceServer(server, issueServer)
+	base.RegisterAnalyticsServiceServer(server, analyticsServer)
+	base.RegisterNotificationServiceServer(server, notificationServer)
 }
