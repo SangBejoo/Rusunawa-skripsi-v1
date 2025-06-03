@@ -20,7 +20,8 @@ import {
   FiLogOut,
   FiUser,
   FiDollarSign,
-  FiBarChart2
+  FiBarChart2,
+  FiSettings
 } from 'react-icons/fi';
 
 const NavItem = ({ icon, children, to, onClick }) => {
@@ -66,6 +67,9 @@ const NavItem = ({ icon, children, to, onClick }) => {
 };
 
 const Sidebar = ({ onLogout }) => {
+  // Add this for debugging
+  console.log("Sidebar component rendering");
+  
   return (
     <Box
       as="aside"
@@ -107,6 +111,9 @@ const Sidebar = ({ onLogout }) => {
         </NavItem>
         <NavItem icon={FiAlertCircle} to="/admin/issues">
           Issues
+        </NavItem>
+        <NavItem icon={FiSettings} to="/admin/settings">
+          Settings
         </NavItem>
 
         <Divider my="4" />

@@ -17,6 +17,9 @@ const DashboardLayout = ({ children }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const bgColor = useColorModeValue('gray.50', 'gray.900');
 
+  // Add this for debugging
+  console.log("DashboardLayout rendering, isAuthenticated:", isAuthenticated);
+
   useEffect(() => {
     // If not authenticated and not loading, redirect to login
     if (!isAuthenticated && !loading) {
