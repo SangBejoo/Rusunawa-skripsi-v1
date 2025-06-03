@@ -36,6 +36,7 @@ import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import { formatDate } from '../../../utils/formatters';
 import { isValidBookingId } from '../../../utils/bookingUtils';
+import { getStringValue, getClassificationString, getRentalTypeString } from '../../../utils/stringUtils';
 
 const BookingDetail = () => {
   const { bookingId } = useParams();
@@ -197,10 +198,10 @@ const BookingDetail = () => {
       setCancellingBooking(false);
     }
   };
-
   // Get room image based on classification
   const getRoomImage = (classification) => {
-    switch(classification?.toLowerCase()) {
+    const classType = getStringValue(classification);
+    switch(classType?.toLowerCase()) {
       case 'perempuan': return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
       case 'laki_laki': return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
       case 'vip': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
@@ -244,12 +245,12 @@ const BookingDetail = () => {
       console.warn('Invalid dates for amount calculation:', { startDateValue, endDateValue });
       return 0;
     }
+      const days = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
     
-    const days = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
-    
-    if (booking.room.rental_type === 'harian') {
+    const rentalType = getStringValue(booking.room.rental_type);
+    if (rentalType === 'harian') {
       return booking.room.rate * days;
-    } else if (booking.room.rental_type === 'bulanan') {
+    } else if (rentalType === 'bulanan') {
       const months = Math.ceil(days / 30);
       return booking.room.rate * months;
     }
@@ -388,26 +389,23 @@ const BookingDetail = () => {
             <Card bg={cardBgColor} mb={6}>
               <CardBody>
                 <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={6}>
-                  <Box>
-                    <Image
+                  <Box>                    <Image
                       src={booking.room?.image_url || getRoomImage(booking.room?.classification)}
-                      alt={booking.room?.name}
+                      alt={getStringValue(booking.room?.name)}
                       borderRadius="md"
                       objectFit="cover"
                       height="200px"
                       width="100%"
                     />
                   </Box>
-                  <Box>
-                    <Heading as="h2" size="md" mb={2}>
-                      {booking.room?.name}
-                    </Heading>
-                    <Badge colorScheme={
-                      booking.room?.classification === 'VIP' ? 'purple' : 
-                      booking.room?.classification === 'ruang_rapat' ? 'orange' :
-                      booking.room?.classification === 'perempuan' ? 'pink' : 'blue'
+                  <Box>                    <Heading as="h2" size="md" mb={2}>
+                      {getStringValue(booking.room?.name)}
+                    </Heading><Badge colorScheme={
+                      getStringValue(booking.room?.classification) === 'VIP' ? 'purple' : 
+                      getStringValue(booking.room?.classification) === 'ruang_rapat' ? 'orange' :
+                      getStringValue(booking.room?.classification) === 'perempuan' ? 'pink' : 'blue'
                     }>
-                      {booking.room?.classification}
+                      {getStringValue(booking.room?.classification)}
                     </Badge>
                     
                     <VStack align="start" spacing={2} mt={4}>
@@ -417,11 +415,10 @@ const BookingDetail = () => {
                           {formatBookingDate(booking.start_date || booking.check_in || booking.startDate || booking.checkIn)} - {formatBookingDate(booking.end_date || booking.check_out || booking.endDate || booking.checkOut)}
                         </Text>
                       </HStack>
-                      <Text>
-                        {booking.room?.capacity} person(s) · {booking.room?.rental_type} rate
+                      <Text>                        {booking.room?.capacity} person(s) · {getStringValue(booking.room?.rental_type)} rate
                       </Text>
                       <Text fontWeight="bold">
-                        Rp {booking.room?.rate?.toLocaleString('id-ID')} / {booking.room?.rental_type === 'harian' ? 'day' : 'month'}
+                        Rp {booking.room?.rate?.toLocaleString('id-ID')} / {getStringValue(booking.room?.rental_type) === 'harian' ? 'day' : 'month'}
                       </Text>
                     </VStack>
                   </Box>
@@ -522,10 +519,9 @@ const BookingDetail = () => {
                     <Text fontSize="sm" color="gray.500">Booking ID</Text>
                     <Text fontWeight="medium">#{booking.booking_id}</Text>
                   </Box>
-                  
-                  <Box>
+                    <Box>
                     <Text fontSize="sm" color="gray.500">Room</Text>
-                    <Text fontWeight="medium">{booking.room?.name || 'N/A'}</Text>
+                    <Text fontWeight="medium">{getStringValue(booking.room?.name) || 'N/A'}</Text>
                   </Box>
                   
                   <Box>

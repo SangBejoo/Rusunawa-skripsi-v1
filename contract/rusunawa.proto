@@ -49,13 +49,15 @@ service TenantService {
     rpc GetWaitingListStatus(GetWaitingListStatusRequest) returns (WaitingListResponse){};
     rpc RemoveFromWaitingList(RemoveFromWaitingListRequest) returns (MessageStatusResponse){};
     rpc GetWaitingList(GetWaitingListRequest) returns (GetWaitingListResponse){};
-}
-
-// New service for tenant qualification operations
-service TenantQualificationService {
-    rpc CalculateQualificationScore(CalculateQualificationRequest) returns (QualificationScoreResponse){};
-    rpc GetQualificationResults(GetQualificationResultsRequest) returns (GetQualificationResultsResponse){};
-    rpc GetTenantQualification(GetTenantQualificationRequest) returns (QualificationScoreResponse){};
+    
+    // Add endpoint to recalculate distance to campus
+    rpc RecalculateDistanceToCampus(RecalculateDistanceRequest) returns (UpdateTenantResponse){};
+    
+    // Add endpoint to filter tenants by type
+    rpc GetTenantsByType(GetTenantsByTypeRequest) returns (GetTenantsResponse){};
+    
+    // Validate student tenant information
+    rpc ValidateStudentInfo(ValidateStudentInfoRequest) returns (ValidateStudentInfoResponse){};
 }
 
 // Document management service for tenants
@@ -89,12 +91,21 @@ service TenantDocumentService {
 service RoomService {
     rpc GetRoom(GetRoomRequest) returns (GetRoomResponse){};
     rpc GetRooms(GetRoomsRequest) returns (GetRoomsResponse){};
-    rpc GetRoomsByGender(GetRoomsByGenderRequest) returns (GetRoomsResponse){}; // Added new endpoint
+    rpc GetRoomsByGender(GetRoomsByGenderRequest) returns (GetRoomsResponse){}; 
     rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse){};
     rpc UpdateRoom(UpdateRoomRequest) returns (UpdateRoomResponse){};
     rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
     rpc GetRoomAvailability(GetRoomAvailabilityRequest) returns (GetRoomAvailabilityResponse){};
     rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
+    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
+    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
+    
+    // New amenity-related endpoints
+    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};
+    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
+    rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
+    rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
+    rpc GetAvailableFeatures(GetAvailableFeaturesRequest) returns (GetAvailableFeaturesResponse){};
 }
 
 // Booking management service
@@ -146,6 +157,30 @@ service NotificationService {
     rpc DeleteNotification(DeleteNotificationRequest) returns (MessageStatusResponse){};
 }
 
+// Analytics service for business intelligence and forecasting
+service AnalyticsService {
+    // Revenue analytics
+    rpc GetRevenueAnalytics(RevenueAnalyticsRequest) returns (RevenueAnalyticsResponse){};
+    
+    // Occupancy rate analytics
+    rpc GetOccupancyAnalytics(OccupancyAnalyticsRequest) returns (OccupancyAnalyticsResponse){};
+    
+    // Booking trends analytics
+    rpc GetBookingTrendsAnalytics(BookingTrendsRequest) returns (BookingTrendsResponse){};
+    
+    // Revenue forecasting
+    rpc GetRevenueForecasting(RevenueForecastingRequest) returns (RevenueForecastingResponse){};
+    
+    // Popular room analytics
+    rpc GetPopularRoomsAnalytics(PopularRoomsRequest) returns (PopularRoomsResponse){};
+    
+    // Tenant demographics analytics
+    rpc GetTenantDemographics(TenantDemographicsRequest) returns (TenantDemographicsResponse){};
+    
+    // Dashboard summary
+    rpc GetDashboardSummary(DashboardSummaryRequest) returns (DashboardSummaryResponse){};
+}
+
 message MessageStatusResponse {
     string message = 1;
     string status = 2;
@@ -163,108 +198,144 @@ message CreateUserResponse {
   MessageStatusResponse status = 2;
 }
 
-// User related messages
+// Core database entity messages
+message Role {
+    int32 role_id = 1;
+    string name = 2;
+}
+
 message User {
-    string id = 1;
-    string email = 2;
-    string name = 3;
-    string role = 4; // Added to match roles table
-    google.protobuf.Timestamp created_at = 5;
-    google.protobuf.Timestamp updated_at = 6;
+    int32 user_id = 1;                  // Match SERIAL type in DB
+    int32 role_id = 2;                  // Match INTEGER type in DB
+    string full_name = 3;               // Match TEXT type in DB
+    string email = 4;                   // Match TEXT type in DB
+    string password_hash = 5;           // Match TEXT type in DB
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp updated_at = 7;
+    Role role = 8;                      // Added for convenience (not in DB schema)
 }
 
-// Tenant related messages - updated to match database schema
+message TenantType {
+    int32 type_id = 1;
+    string name = 2;                    // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+}
+
 message Tenant {
-    string id = 1;
-    string user_id = 2;
-    string email = 3;
-    string name = 4;
-    string tenant_type = 5; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-    string gender = 6; // 'L' or 'P'
-    string phone = 8;
-    string address = 9;
-    double home_latitude = 10; // Added field
-    double home_longitude = 11; // Added field
-    double distance_to_campus = 12; // Added field
-    string nim = 13; // Added student ID field
-    google.protobuf.Timestamp created_at = 14;
-    google.protobuf.Timestamp updated_at = 15;
+    int32 tenant_id = 1;                // Match SERIAL type in DB
+    int32 user_id = 2;                  // Match INTEGER type in DB
+    int32 type_id = 3;                  // Match INTEGER type in DB
+    string gender = 4;                  // Match CHAR(1) type in DB
+    string phone = 5;                   // Match TEXT type in DB
+    string address = 6;                 // Match TEXT type in DB
+    string nim = 7;                     // Match TEXT type in DB
+    double home_latitude = 8;           // Match NUMERIC(10,7) type in DB
+    double home_longitude = 9;          // Match NUMERIC(10,7) type in DB
+    double distance_to_campus = 10;     // Match NUMERIC(10,2) type in DB
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+    User user = 13;                     // Added for convenience (not in DB schema)
+    TenantType tenant_type = 14;        // Added for convenience (not in DB schema)
 }
 
-// Room related messages - removed rusun_id field
+message DocumentType {
+    int32 doc_type_id = 1;
+    string name = 2;
+}
+
+// Consolidated Document message - fixed duplicate definition
+message Document {
+    int32 doc_id = 1;                   // Match SERIAL type in DB
+    int32 tenant_id = 2;                // Match INTEGER type in DB
+    int32 doc_type_id = 3;              // Match INTEGER type in DB
+    string file_url = 4;                // Match TEXT type in DB - URL to access the stored image/document
+    string file_name = 5;               // Match TEXT type in DB - Original filename
+    string file_type = 6;               // Match TEXT type in DB - MIME type (e.g., "image/jpeg", "image/png")
+    string status = 7;                  // Match TEXT type in DB - pending, approved, rejected
+    string notes = 8;                   // Match TEXT type in DB - Admin feedback or comments
+    google.protobuf.Timestamp uploaded_at = 9;
+    DocumentType document_type = 10;    // Added for convenience
+    bytes content = 11;                 // Binary data for the image (used in requests, not stored in DB)
+    string document_url = 12;           // URL alias for file_url
+    google.protobuf.Timestamp created_at = 13; // Alias for uploaded_at
+    google.protobuf.Timestamp updated_at = 14;
+    string approved_by = 15;            // ID of approver
+    google.protobuf.Timestamp approved_at = 16;
+    User approver = 17;                 // Approver details
+    bool is_image = 18;                 // Flag to indicate if document is an image
+    int32 image_width = 19;             // Width of the image in pixels (if applicable)
+    int32 image_height = 20;            // Height of the image in pixels (if applicable)
+    string thumbnail_url = 21;          // URL to a smaller version of the image (if applicable)
+}
+
+// Updated UploadDocumentRequest to better handle image uploads
+message UploadDocumentRequest {
+    int32 tenant_id = 1;                // Changed from string to int32 to match DB schema
+    int32 doc_type_id = 2;              // Changed to use the ID directly
+    string document_type = 3;           // For backwards compatibility
+    string file_name = 4;
+    string file_type = 5;               // MIME type (e.g., "image/jpeg", "image/png")
+    bytes content = 6;                  // Binary data for the image
+    string description = 7;             // Optional description or notes
+    bool is_image = 8;                  // Flag to indicate upload is an image
+}
+
+// Room classification message
+message RoomClassification {
+    int32 classification_id = 1;
+    string name = 2;                    // perempuan, laki_laki, VIP, ruang_rapat
+}
+
+message RentalType {
+    int32 rental_type_id = 1;
+    string name = 2;                    // harian, bulanan
+}
+
+message RoomRate {
+    int32 rate_id = 1;
+    int32 classification_id = 2;
+    int32 rental_type_id = 3;
+    double rate = 4;                    // Match NUMERIC(12,2) type in DB
+    RoomClassification classification = 5; // Added for convenience (not in DB schema)
+    RentalType rental_type = 6;         // Added for convenience (not in DB schema)
+}
+
 message Room {
     int32 room_id = 1;
     string name = 2;
-    string classification = 3; // perempuan, laki_laki, VIP, ruang_rapat
-    string rental_type = 4; // harian, bulanan
-    double rate = 5;
-    int32 capacity = 6;
-    string description = 7;
-    google.protobuf.Timestamp created_at = 8;
-    google.protobuf.Timestamp updated_at = 9;
+    int32 classification_id = 3;
+    int32 rental_type_id = 4;
+    int32 rate_id = 5;                  // Can be null in DB
+    double rate = 6;                    // Match NUMERIC(12,2) type in DB
+    int32 capacity = 7;
+    string description = 8;
+    google.protobuf.Timestamp created_at = 9;
+    google.protobuf.Timestamp updated_at = 10;
+    RoomClassification classification = 11; // Added for convenience (not in DB schema)
+    RentalType rental_type = 12;        // Added for convenience (not in DB schema)
+    repeated RoomAmenity amenities = 13; // Added for convenience (not in DB schema)
+}
+
+message RoomFeature {
+    int32 feature_id = 1;
+    string name = 2;
+    string description = 3;
+}
+
+message RoomAmenity {
+    int32 room_id = 1;
+    int32 feature_id = 2;
+    int32 quantity = 3;
+    RoomFeature feature = 4;            // Added for convenience (not in DB schema)
 }
 
 message RoomAvailability {
     int32 availability_id = 1;
     int32 room_id = 2;
-    google.protobuf.Timestamp date = 3;
+    google.protobuf.Timestamp date = 3; // Match DATE type in DB
     bool is_available = 4;
 }
 
-// Booking related messages
-message Booking {
-    int32 booking_id = 1;
-    string tenant_id = 2;
-    int32 room_id = 3;
-    google.protobuf.Timestamp start_date = 4;
-    google.protobuf.Timestamp end_date = 5;
-    string status = 6; // pending, approved, rejected, cancelled, completed
-    google.protobuf.Timestamp created_at = 7;
-    google.protobuf.Timestamp updated_at = 8;
-    Room room = 9; // Include room details
-    repeated BookingApproval approvals = 10; // Include approval details
-    Tenant tenant = 11; // Add tenant details field
-}
-
-message BookingApproval {
-    int32 approval_id = 1;
-    int32 booking_id = 2;
-    int32 approver_id = 3; // Changed from string to int32
-    bool approved = 4;
-    string comments = 5;
-    google.protobuf.Timestamp acted_at = 6;
-    User approver = 7; // Include approver details
-}
-
-// Invoice related messages
-message Invoice {
-    int32 invoice_id = 1;
-    int32 booking_id = 2;
-    string payment_method = 3;
-    string invoice_no = 4;
-    google.protobuf.Timestamp issued_at = 5;
-    google.protobuf.Timestamp due_date = 6;
-    double amount = 7;
-    string status = 8; // pending, paid, failed, refunded
-    string midtrans_payment_id = 9;
-    string receipt_url = 10;
-    google.protobuf.Timestamp paid_at = 11;
-    google.protobuf.Timestamp updated_at = 12;
-}
-
-// Issue related messages
-message Issue {
-    int32 issue_id = 1;
-    int32 booking_id = 2;
-    string reported_by = 3;
-    string description = 4;
-    string status = 5; // open, in_progress, resolved, closed
-    google.protobuf.Timestamp reported_at = 6;
-    google.protobuf.Timestamp resolved_at = 7;
-    User reporter = 8; // Include reporter details
-}
-
-// Existing auth messages
+// Authentication messages
 message LoginRequest {
     string email = 1;
     string password = 2;
@@ -297,43 +368,24 @@ message ResetPasswordRequest {
     string new_password = 2;
 }
 
-// Tenant messages - updated
-message TenantLoginRequest {
-    string email = 1;
-    string password = 2;
+message VerifyTokenRequest {
+    string token = 1;
 }
 
-message TenantLoginResponse {
-    string token = 1;
-    Tenant tenant = 2;
+message VerifyTokenResponse {
+    bool valid = 1;
+    User user = 2; // Only returned if token is valid
     MessageStatusResponse status = 3;
 }
 
-message TenantRegisterRequest {
-    string email = 1;
-    string password = 2;
-    string name = 3;
-    string tenant_type = 4; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-    string gender = 5; // 'L' or 'P'
-    string phone = 7;
-    string address = 8;
-    double home_latitude = 9;  // Added field for location tracking
-    double home_longitude = 10; // Added field for location tracking
-    string nim = 11;          // Added field for student ID
-}
-
-message TenantRegisterResponse {
-    Tenant tenant = 1;
-    MessageStatusResponse status = 2;
-}
-
-message TenantForgotPasswordRequest {
-    string email = 1;
-}
-
-message TenantResetPasswordRequest {
+message TenantVerifyTokenRequest {
     string token = 1;
-    string new_password = 2;
+}
+
+message TenantVerifyTokenResponse {
+    bool valid = 1;
+    Tenant tenant = 2; // Only returned if token is valid
+    MessageStatusResponse status = 3;
 }
 
 // CRUD operation messages - keep existing
@@ -374,28 +426,8 @@ message DeleteUserRequest {
     string user_id = 1;
 }
 
-message VerifyTokenRequest {
-    string token = 1;
-}
-
-message VerifyTokenResponse {
-    bool valid = 1;
-    User user = 2; // Only returned if token is valid
-    MessageStatusResponse status = 3;
-}
-
-message TenantVerifyTokenRequest {
-    string token = 1;
-}
-
-message TenantVerifyTokenResponse {
-    bool valid = 1;
-    Tenant tenant = 2; // Only returned if token is valid
-    MessageStatusResponse status = 3;
-}
-
 message GetTenantRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;              // Changed from string to int32
 }
 
 message GetTenantResponse {
@@ -415,13 +447,13 @@ message GetTenantsResponse {
 }
 
 message UpdateTenantRequest {
-    string tenant_id = 1;
-    string name = 2;
+    int32 tenant_id = 1;              // Changed from string to int32
+    string full_name = 2;             // Match the exact column name in users table
     string email = 3;
-    string password = 4; // Optional, only if changing password
+    string password = 4;              // Optional, only if changing password
     string phone = 5;
     string address = 6;
-    string tenant_type = 7;
+    int32 type_id = 7;                // Match INTEGER type in DB
     string gender = 8;
 }
 
@@ -431,32 +463,15 @@ message UpdateTenantResponse {
 }
 
 message DeleteTenantRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;              // Changed from string to int32
 }
 
 message UpdateTenantNIMRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;              // Changed from string to int32
     string nim = 2;
 }
 
-// Document related messages - keep existing
-message Document {
-    string id = 1;
-    string tenant_id = 2;
-    string file_name = 3;
-    string file_type = 4;
-    string document_type = 5; // e.g., "approval", "policy"
-    string status = 6; // e.g., "pending", "approved", "rejected"
-    bytes content = 7; // For small documents, otherwise use a URL
-    string document_url = 8; // URL to access the document if stored externally
-    string notes = 9; // Admin notes or feedback
-    google.protobuf.Timestamp created_at = 10;
-    google.protobuf.Timestamp updated_at = 11;
-    string approved_by = 12; // ID of the admin who approved the document
-    google.protobuf.Timestamp approved_at = 13; // When the document was approved
-    User approver = 14; // Include approver details (name, email, etc)
-}
-
+// Define PolicyAgreement before it's used
 message PolicyAgreement {
     string id = 1;
     string tenant_id = 2;
@@ -468,15 +483,7 @@ message PolicyAgreement {
     google.protobuf.Timestamp expires_at = 8; // Optional expiration date
 }
 
-message UploadDocumentRequest {
-    string tenant_id = 1;
-    string document_type = 2; // e.g., "approval", "identity", etc.
-    string file_name = 3;
-    string file_type = 4; // MIME type
-    bytes content = 5;
-    string description = 6; // Optional description
-}
-
+// Document related messages - keep existing
 message UploadDocumentResponse {
     Document document = 1;
     MessageStatusResponse status = 2;
@@ -508,8 +515,9 @@ message SignPolicyResponse {
     MessageStatusResponse status = 2;
 }
 
+// Add missing VerifyDocumentRequest and VerifyDocumentResponse
 message VerifyDocumentRequest {
-    string document_id = 1;
+    string document_id = 1; 
 }
 
 message VerifyDocumentResponse {
@@ -542,11 +550,12 @@ message GetRoomsResponse {
 
 message CreateRoomRequest {
     string name = 1;
-    string classification = 2;
-    string rental_type = 3;
+    int32 classification_id = 2;      // Changed to int32 to match database
+    int32 rental_type_id = 3;         // Changed to int32 to match database
     int32 capacity = 4;
     string description = 5;
-    // Note: rate field removed as it's now determined by the system
+    // rate_id and rate are set automatically based on classification and rental type
+    repeated RoomAmenityInput amenities = 6;  // Add amenities here
 }
 
 message CreateRoomResponse {
@@ -557,11 +566,12 @@ message CreateRoomResponse {
 message UpdateRoomRequest {
     int32 room_id = 1;
     string name = 2;
-    string classification = 3;
-    string rental_type = 4;
+    int32 classification_id = 3;      // Changed to int32
+    int32 rental_type_id = 4;         // Changed to int32
     int32 capacity = 5;
     string description = 6;
-    // Note: rate field removed as it's now determined by the system
+    // rate_id and rate are updated automatically based on classification and rental type
+    repeated RoomAmenityInput amenities = 7;  // Add amenities here
 }
 
 message UpdateRoomResponse {
@@ -595,9 +605,25 @@ message UpdateRoomAvailabilityResponse {
     MessageStatusResponse status = 2;
 }
 
+// Booking related messages
+message Booking {
+    int32 booking_id = 1;
+    string tenant_id = 2;
+    int32 room_id = 3;
+    google.protobuf.Timestamp start_date = 4;
+    google.protobuf.Timestamp end_date = 5;
+    double total_amount = 6; // Total booking amount calculated at booking time
+    string status = 7; // pending, approved, rejected, cancelled, completed
+    google.protobuf.Timestamp created_at = 8;
+    google.protobuf.Timestamp updated_at = 9;
+    Room room = 10;                      // Added for convenience (not in DB schema)
+    repeated BookingApproval approvals = 11; // Include approval details
+    Tenant tenant = 12;                 // Add tenant details field
+}
+
 // Booking service messages
 message CreateBookingRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
     int32 room_id = 2;
     google.protobuf.Timestamp start_date = 3;
     google.protobuf.Timestamp end_date = 4;
@@ -632,7 +658,7 @@ message GetBookingsResponse {
 }
 
 message GetTenantBookingsRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
     string status = 2; // Optional filter by status
     int32 page = 3;
     int32 limit = 4;
@@ -696,7 +722,7 @@ message GetInvoicesResponse {
 }
 
 message GetTenantInvoicesRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
     string status = 2; // Optional filter by status
     int32 page = 3;
     int32 limit = 4;
@@ -915,7 +941,7 @@ message PaymentCallbackResponse {
 }
 
 message GetTenantPaymentsRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
     string status = 2; // Optional filter by status
     int32 page = 3;
     int32 limit = 4;
@@ -1036,46 +1062,340 @@ message GetWaitingListResponse {
     MessageStatusResponse status = 3;
 }
 
-// Qualification related messages
-message QualificationScore {
-    int32 qualification_id = 1;
-    int32 tenant_id = 2;
-    int32 rank = 3;
-    double distance_score = 4;
-    double total_score = 5;
-    bool qualified = 6;
-    string notes = 7;
-    Tenant tenant = 8;
+// Request to recalculate distance to campus
+message RecalculateDistanceRequest {
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
 }
 
-message CalculateQualificationRequest {
-    int32 tenant_id = 1;
+// Add missing UpdateTenantLocationRequest definition
+message UpdateTenantLocationRequest {
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
+    double home_latitude = 2;
+    double home_longitude = 3;
 }
 
-message QualificationScoreResponse {
-    QualificationScore qualification = 1;
+// Add missing GetTenantsByTypeRequest definition
+message GetTenantsByTypeRequest {
+    string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+    int32 page = 2;
+    int32 limit = 3;
+}
+
+// Request to validate student information
+message ValidateStudentInfoRequest {
+    int32 tenant_id = 1;  // Changed from string to int32 for consistency
+    string nim = 2; // Student ID number (required for students)
+    string school_name = 3; // Optional additional validation
+}
+
+message ValidateStudentInfoResponse {
+    bool is_valid = 1;
+    string error_message = 2; // Contains validation errors if any
+    MessageStatusResponse status = 3;
+}
+
+// Update TenantRegisterRequest to include validation comments
+message TenantRegisterRequest {
+    string email = 1;
+    string password = 2;
+    string name = 3;    string tenant_type = 4; // mahasiswa, non_mahasiswa
+    string gender = 5; // 'L' or 'P'
+    string phone = 7;
+    string address = 8;
+    double home_latitude = 9;
+    double home_longitude = 10;
+    string nim = 11;  // Required if tenant_type is mahasiswa
+    int32 type_id = 12;               // Optional: can be set server-side based on tenant_type
+}
+
+// Add tenant filtering by classification
+message GetRoomsByStudentTypeRequest {
+    string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+    string rental_type = 2; // Optional filter by rental type
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+// Add missing BookingApproval message definition
+message BookingApproval {
+    int32 approval_id = 1;
+    int32 booking_id = 2;
+    int32 approver_id = 3;
+    bool approved = 4;
+    string comments = 5;
+    google.protobuf.Timestamp acted_at = 6;
+    User approver = 7;  // Include approver details
+}
+
+// Add missing Invoice message definition
+message Invoice {
+    int32 invoice_id = 1;
+    int32 booking_id = 2;
+    string payment_method = 3;
+    string invoice_no = 4;
+    google.protobuf.Timestamp issued_at = 5;
+    google.protobuf.Timestamp due_date = 6;
+    double amount = 7;
+    string status = 8;  // pending, paid, failed, refunded
+    string midtrans_payment_id = 9;
+    string receipt_url = 10;
+    google.protobuf.Timestamp paid_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+}
+
+// Add missing Issue message definition
+message Issue {
+    int32 issue_id = 1;
+    int32 booking_id = 2;
+    int32 reported_by = 3;  // Changed from string to int32
+    string description = 4;
+    string status = 5;  // open, in_progress, resolved, closed
+    google.protobuf.Timestamp reported_at = 6;
+    google.protobuf.Timestamp resolved_at = 7;
+    User reporter = 8;  // Include reporter details
+}
+
+// Analytics message definitions
+message RevenueAnalyticsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+    string group_by = 3; // monthly, weekly, daily, classification, tenant_type
+    bool include_unpaid = 4; // include pending payments
+}
+
+message RevenueData {
+    string period = 1; // Date or category label
+    double total_revenue = 2;
+    double paid_revenue = 3;
+    double pending_revenue = 4;
+    int32 transaction_count = 5;
+    string category = 6; // Additional grouping (room type, tenant type)
+}
+
+message RevenueAnalyticsResponse {
+    repeated RevenueData revenue_data = 1;
+    double total_revenue = 2;
+    double average_revenue = 3;
+    double growth_rate = 4; // compared to previous period
+    MessageStatusResponse status = 5;
+}
+
+message OccupancyAnalyticsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+    string group_by = 3; // monthly, weekly, daily, classification
+}
+
+message OccupancyData {
+    string period = 1; // Date or category label
+    double occupancy_rate = 2; // percentage
+    int32 total_rooms = 3;
+    int32 occupied_rooms = 4;
+    string category = 5; // Additional grouping (room type)
+}
+
+message OccupancyAnalyticsResponse {
+    repeated OccupancyData occupancy_data = 1;
+    double average_occupancy_rate = 2;
+    MessageStatusResponse status = 3;
+}
+
+message BookingTrendsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+    string group_by = 3; // monthly, weekly, daily, tenant_type
+}
+
+message BookingTrendData {
+    string period = 1; // Date or category label
+    int32 new_bookings = 2;
+    int32 completed_bookings = 3;
+    int32 cancelled_bookings = 4;
+    double average_stay_duration = 5; // in days
+    string category = 6; // Additional grouping
+}
+
+message BookingTrendsResponse {
+    repeated BookingTrendData booking_data = 1;
+    int32 total_bookings = 2;
+    double average_stay_duration = 3;
+    MessageStatusResponse status = 4;
+}
+
+message RevenueForecastingRequest {
+    int32 forecast_months = 1; // How many months ahead to forecast
+    google.protobuf.Timestamp start_from = 2; // Start forecasting from this date
+}
+
+message ForecastData {
+    string period = 1; // Month/year
+    double forecasted_revenue = 2;
+    double confidence_low = 3; // Lower bound of confidence interval
+    double confidence_high = 4; // Upper bound of confidence interval
+}
+
+message RevenueForecastingResponse {
+    repeated ForecastData forecast = 1;
+    string model_type = 2; // What forecasting model was used
+    double accuracy_score = 3; // Model accuracy metric
+    MessageStatusResponse status = 4;
+}
+
+message PopularRoomsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+    int32 limit = 3; // Number of top rooms to return
+}
+
+message RoomPopularityData {
+    int32 room_id = 1;
+    string room_name = 2;
+    string classification = 3;
+    int32 booking_count = 4;
+    double occupancy_rate = 5;
+    double revenue = 6;
+}
+
+message PopularRoomsResponse {
+    repeated RoomPopularityData popular_rooms = 1;
     MessageStatusResponse status = 2;
 }
 
-message GetQualificationResultsRequest {
-    int32 page = 1;
-    int32 limit = 2;
-    bool qualified_only = 3;
+message TenantDemographicsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
 }
 
-message GetQualificationResultsResponse {
-    repeated QualificationScore qualifications = 1;
+message DemographicData {
+    string category = 1; // Gender, tenant_type
+    string label = 2; // Category value (male, female, student, etc)
+    int32 count = 3;
+    double percentage = 4;
+}
+
+message TenantDemographicsResponse {
+    repeated DemographicData demographics = 1;
+    int32 total_tenants = 2;
+    MessageStatusResponse status = 3;
+}
+
+message DashboardSummaryRequest {
+    string time_range = 1; // today, this_week, this_month, this_year
+}
+
+message DashboardSummaryResponse {
+    double total_revenue = 1;
+    int32 total_bookings = 2;
+    int32 active_tenants = 3;
+    double occupancy_rate = 4;
+    int32 pending_approvals = 5;
+    double revenue_change = 6; // Percent change from previous period
+    double occupancy_change = 7; // Percent change from previous period
+    int32 bookings_change = 8; // Percent change from previous period
+    MessageStatusResponse status = 9;
+}
+
+// Tenant Authentication messages
+message TenantLoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message TenantLoginResponse {
+    string token = 1;
+    Tenant tenant = 2;
+    MessageStatusResponse status = 3;
+}
+
+// TenantRegisterRequest is already defined, ensure TenantRegisterResponse is present
+message TenantRegisterResponse {
+    Tenant tenant = 1;
+    MessageStatusResponse status = 2;
+}
+
+message TenantForgotPasswordRequest {
+    string email = 1;
+}
+
+message TenantResetPasswordRequest {
+    string token = 1;
+    string new_password = 2;
+}
+
+// REMOVE THE DUPLICATE RoomAvailability that was here (around line 1362 based on error):
+// message RoomAvailability {
+//     int32 availability_id = 1;
+//     int32 room_id = 2;
+//     google.protobuf.Timestamp date = 3;
+//     bool is_available = 4;
+// }
+
+// REMOVE THE DUPLICATE GetRoomsByStudentTypeRequest that was here (around line 1370 based on error):
+// message GetRoomsByStudentTypeRequest {
+//     string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+//     string rental_type = 2; // Optional filter by rental type
+//     int32 page = 3;
+//     int32 limit = 4;
+// }
+
+message GetRoomRatesRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    // Optional filters can be added here, e.g., by classification_id or rental_type_id
+    // int32 classification_id = 3;
+    // int32 rental_type_id = 4;
+}
+
+message GetRoomRatesResponse {
+    repeated RoomRate room_rates = 1;
     int32 total_count = 2;
     MessageStatusResponse status = 3;
 }
 
-message GetTenantQualificationRequest {
-    int32 tenant_id = 1;
+// New message definitions for Room Amenities
+message GetRoomAmenitiesRequest {
+    int32 room_id = 1;
 }
 
-// Added location related messages for tenant
-message UpdateTenantLocationRequest {
-    int32 tenant_id = 1;
-    double latitude = 2;
-    double longitude = 3;
+message GetRoomAmenitiesResponse {
+    repeated RoomAmenity amenities = 1;
+    MessageStatusResponse status = 2;
+}
+
+message AddRoomAmenitiesRequest {
+    int32 room_id = 1;
+    repeated RoomAmenityInput amenities = 2;
+}
+
+message RoomAmenityInput {
+    int32 feature_id = 1;
+    int32 quantity = 2;
+}
+
+message AddRoomAmenitiesResponse {
+    repeated RoomAmenity amenities = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateRoomAmenityRequest {
+    int32 room_id = 1;
+    int32 feature_id = 2;
+    int32 quantity = 3;
+}
+
+message UpdateRoomAmenityResponse {
+    RoomAmenity amenity = 1;
+    MessageStatusResponse status = 2;
+}
+
+message RemoveRoomAmenityRequest {
+    int32 room_id = 1;
+    int32 feature_id = 2;
+}
+
+message GetAvailableFeaturesRequest {}
+
+message GetAvailableFeaturesResponse {
+    repeated RoomFeature features = 1;
+    MessageStatusResponse status = 2;
 }

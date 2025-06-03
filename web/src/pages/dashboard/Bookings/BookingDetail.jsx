@@ -71,6 +71,7 @@ import {
 import bookingService from '../../../services/bookingService';
 import { isValidBookingId } from '../../../utils/bookingUtils';
 import { useAuth } from '../../../utils/authContext'; // Add this import at the top with other imports
+import { getStringValue, getClassificationString, getRentalTypeString, getInvoiceId, isValidInvoiceId, getTenantTypeString, getTenantName, getTenantEmail } from '../../../utils/stringUtils';
 
 const BookingDetail = () => {
   const { id } = useParams();
@@ -356,14 +357,23 @@ const BookingDetail = () => {
     }
     return `${diffDays} day${diffDays !== 1 ? 's' : ''}`;
   };
-  
-  // Calculate amount based on room rate and duration
+    // Calculate amount based on room rate and duration
   const calculateAmount = () => {
     if (!booking || !booking.room || typeof booking.room.rate !== 'number') {
       console.warn('Admin BookingDetail - calculateAmount: Pre-condition failed - Missing booking, room, or room rate. Booking:', booking);
       return 'N/A';
     }
 
+    // If we have totalAmount directly on the booking, use that instead of calculating
+    if (booking.totalAmount && typeof booking.totalAmount === 'number') {
+      return new Intl.NumberFormat('id-ID', {
+        style: 'currency', 
+        currency: 'IDR',
+        maximumFractionDigits: 0
+      }).format(booking.totalAmount);
+    }
+
+    // If we need to calculate it manually (fallback)
     // Try common variations for date field names
     const startDateValue = booking.startDate || booking.start_date || booking.check_in || booking.checkIn;
     const endDateValue = booking.endDate || booking.end_date || booking.check_out || booking.checkOut;
@@ -380,7 +390,11 @@ const BookingDetail = () => {
     const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     
-    if (diffDays <= 0 && booking.room.rentalType === 'harian') { 
+    // Get rental type, handling both snake_case and camelCase, and object values
+    const rentalTypeObj = booking.room.rental_type || booking.room.rentalType;
+    const rentalType = getStringValue(rentalTypeObj);
+    
+    if (diffDays <= 0 && rentalType === 'harian') { 
         console.warn('calculateAmount: Duration is zero or negative for daily rental:', diffDays);
     }
 
@@ -392,7 +406,7 @@ const BookingDetail = () => {
     
     // For daily rentals, if diffDays is 0 (e.g. same day check-in/out), charge for 1 day.
     // For monthly, it's a flat rate.
-    const billingDays = booking.room.rentalType === 'harian' ? Math.max(1, diffDays) : 1;
+    const billingDays = rentalType === 'harian' ? Math.max(1, diffDays) : 1;
     const amount = dailyRate * billingDays;
     
     return new Intl.NumberFormat('id-ID', {
@@ -698,21 +712,33 @@ const BookingDetail = () => {
                         <Icon as={FiDollarSign} mr={1} color={iconColor} />
                         <Text fontWeight="bold">{amountDisplay}</Text>
                       </Flex>
-                      
-                      {booking.invoice && (
+                        {booking.invoice && (
                         <>
                           <Text fontWeight="semibold" color="gray.600">Invoice:</Text>
                           <Flex align="center">
                             <Badge colorScheme={getStatusColor(booking.invoice.status)}>
                               {booking.invoice.status}
                             </Badge>
+                            {/* Use our utility functions for invoice ID validation */}
                             <Button 
                               as={Link} 
-                              to={`/admin/invoices/${booking.invoice.invoice_id}`}
+                              to={`/admin/invoices/${getInvoiceId(booking.invoice) || ''}`}
                               variant="link"
                               colorScheme="brand"
                               size="sm"
                               ml={2}
+                              isDisabled={!isValidInvoiceId(getInvoiceId(booking.invoice))}
+                              onClick={(e) => {
+                                if (!isValidInvoiceId(getInvoiceId(booking.invoice))) {
+                                  e.preventDefault();
+                                  toast({
+                                    title: 'Cannot view invoice',
+                                    description: 'Invoice ID is missing or invalid',
+                                    status: 'error',
+                                    duration: 3000
+                                  });
+                                }
+                              }}
                             >
                               View Invoice
                             </Button>
@@ -781,21 +807,31 @@ const BookingDetail = () => {
               <CardBody p={0}>
                 {booking.room ? (
                   <Flex direction={{ base: 'column', md: 'row' }}>
-                    <Image 
-                      src={`https://source.unsplash.com/featured/?${booking.room.classification.toLowerCase()},room`}
-                      alt={booking.room.name}
-                      objectFit="cover"
+                    {/* Replace the image with a logo icon */}
+                    <Box 
+                      display="flex" 
+                      justifyContent="center" 
+                      alignItems="center"
+                      bg={iconBgColor}
                       maxW={{ base: '100%', md: '200px' }}
+                      minW={{ md: '200px' }}
                       height={{ base: '180px', md: 'auto' }}
-                      fallbackSrc="https://via.placeholder.com/200x300?text=Room+Image" 
-                    />
+                    >
+                      <Icon 
+                        as={FiHome} 
+                        boxSize="80px" 
+                        color={iconColor} 
+                        opacity={0.8} 
+                        p={4}
+                      />
+                    </Box>
                     
                     <Box p={5}>
                       <HStack justifyContent="space-between" mb={3} flexWrap="wrap">
-                        <Heading size="md">{booking.room.name || 'Room Name Missing'}</Heading>
+                        <Heading size="md">{getStringValue(booking.room.name) || 'Room Name Missing'}</Heading>
                         <HStack>
-                          <Badge colorScheme="purple">{booking.room.classification || 'N/A'}</Badge>
-                          <Badge colorScheme="blue">{booking.room.rentalType || 'N/A'}</Badge>
+                          <Badge colorScheme="purple">{getStringValue(booking.room.classification) || 'N/A'}</Badge>
+                          <Badge colorScheme="blue">{getStringValue(booking.room.rental_type || booking.room.rentalType) || 'N/A'}</Badge>
                         </HStack>
                       </HStack>
                       
@@ -808,7 +844,7 @@ const BookingDetail = () => {
                             maximumFractionDigits: 0
                           }).format(booking.room.rate) : 'Rate N/A'}
                           <Box as="span" fontWeight="normal" fontSize="sm" color="gray.500">
-                            /{booking.room.rentalType === 'harian' ? 'day' : booking.room.rentalType ? booking.room.rentalType : 'period'}
+                            /{getStringValue(booking.room.rentalType) === 'harian' ? 'day' : getStringValue(booking.room.rentalType) || 'period'}
                           </Box>
                         </Text>
                         
@@ -859,20 +895,20 @@ const BookingDetail = () => {
                     <Flex alignItems="center" justifyContent="space-between">
                       <HStack>
                         <Avatar 
-                          name={booking.tenant.name} 
+                          name={booking.tenant?.user?.fullName || booking.tenant?.name || 'Tenant Name Missing'} 
                           size="md" 
                           bg="brand.500" 
                         />
                         <Box>
-                          <Heading size="sm">{booking.tenant.name || 'Tenant Name Missing'}</Heading>
+                          <Heading size="sm">{getTenantName(booking.tenant)}</Heading>
                           <Text fontSize="sm" color="gray.500">
-                            {booking.tenant.tenantType || booking.tenant.tenant_type || 'Type N/A'}
+                            {getTenantTypeString(booking.tenant?.tenantType?.name || booking.tenant?.type_id || 'unknown') || 'Type N/A'}
                           </Text>
                         </Box>
                       </HStack>
                       
-                      <Badge colorScheme={booking.tenant.gender === 'P' ? "pink" : "blue"}>
-                        {booking.tenant.gender === 'P' ? 'Female' : booking.tenant.gender === 'L' ? 'Male' : 'Gender N/A'}
+                      <Badge colorScheme={booking.tenant?.gender === 'P' ? "pink" : booking.tenant?.gender === 'L' ? "blue" : "gray"}>
+                        {booking.tenant?.gender === 'P' ? 'Female' : booking.tenant?.gender === 'L' ? 'Male' : 'Gender N/A'}
                       </Badge>
                     </Flex>
                     
@@ -883,7 +919,7 @@ const BookingDetail = () => {
                         <Icon as={FiMail} mt={1} mr={2} color={iconColor} />
                         <Box>
                           <Text fontSize="xs" color="gray.500">Email</Text>
-                          <Text>{booking.tenant.email || 'Email N/A'}</Text>
+                          <Text>{getTenantEmail(booking.tenant)}</Text>
                         </Box>
                       </Flex>
                       
@@ -895,25 +931,24 @@ const BookingDetail = () => {
                         </Box>
                       </Flex>
                       
-                      {booking.tenant.address && (
-                        <Flex>
-                          <Icon as={FiHome} mt={1} mr={2} color={iconColor} />
-                          <Box>
-                            <Text fontSize="xs" color="gray.500">Address</Text>
-                            <Text>{booking.tenant.address}</Text>
-                          </Box>
-                        </Flex>
-                      )}
+                      <Flex>
+                        <Icon as={FiHome} mt={1} mr={2} color={iconColor} />
+                        <Box>
+                          <Text fontSize="xs" color="gray.500">Address</Text>
+                          <Text>{booking.tenant.address || 'Address N/A'}</Text>
+                        </Box>
+                      </Flex>
                     </VStack>
                     
                     <Button 
                       as={Link}
-                      to={`/admin/tenants/view/${booking.tenant.id || booking.tenant.tenant_id}`}
+                      to={`/admin/tenants/view/${booking.tenant.id || booking.tenant.tenant_id || ''}`}
                       size="sm"
                       colorScheme="brand"
                       variant="outline"
                       leftIcon={<FiUser />}
                       mt={2}
+                      isDisabled={!booking.tenant.id && !booking.tenant.tenant_id}
                     >
                       View Tenant Profile
                     </Button>
@@ -975,14 +1010,24 @@ const BookingDetail = () => {
                         {/* Ensure 'paid_at' or 'paidAt' matches the field in your invoice object */}
                         <Text>{formatDate(booking.invoice.paid_at || booking.invoice.paidAt || booking.invoice.payment_date, "invoice_paid_at")}</Text>
                       </HStack>
-                    )}
-                    
-                    <Button 
+                    )}                      <Button 
                       as={Link}
-                      to={`/admin/invoices/${booking.invoice.invoice_id}`}
+                      to={`/admin/invoices/${getInvoiceId(booking.invoice) || ''}`}
                       colorScheme="brand"
                       leftIcon={<FiFileText />}
                       mt={2}
+                      isDisabled={!isValidInvoiceId(getInvoiceId(booking.invoice))}
+                      onClick={(e) => {
+                        if (!isValidInvoiceId(getInvoiceId(booking.invoice))) {
+                          e.preventDefault();
+                          toast({
+                            title: 'Cannot view invoice',
+                            description: 'Invoice ID is missing or invalid',
+                            status: 'error',
+                            duration: 3000
+                          });
+                        }
+                      }}
                     >
                       View Complete Invoice
                     </Button>
@@ -1009,15 +1054,19 @@ const BookingDetail = () => {
                   <Stat>
                     <StatLabel fontSize="sm">Amount</StatLabel>
                     <StatNumber fontSize="2xl">
-                      {typeof booking.room?.rate === 'number' ? new Intl.NumberFormat('id-ID', {
+                      {booking.totalAmount ? new Intl.NumberFormat('id-ID', {
                         style: 'currency',
                         currency: 'IDR',
                         maximumFractionDigits: 0,
                         notation: 'compact'
-                      }).format(booking.room.rate) : 'Rate N/A'}
+                      }).format(booking.totalAmount) : 'N/A'}
                     </StatNumber>
                     <StatHelpText>
-                      {booking.room ? `${typeof booking.room.rate === 'number' ? booking.room.rate : 'N/A'} per ${booking.room.rentalType === 'harian' ? 'day' : booking.room.rentalType || 'period'}` : 'No rate info'}
+                      {booking.room ? `${typeof booking.room.rate === 'number' ? new Intl.NumberFormat('id-ID', {
+                        style: 'currency',
+                        currency: 'IDR',
+                        maximumFractionDigits: 0
+                      }).format(booking.room.rate) : 'N/A'} per ${getStringValue(booking.room.rentalType) === 'harian' ? 'day' : getStringValue(booking.room.rentalType) || 'period'}` : 'No rate info'}
                     </StatHelpText>
                   </Stat>
                 </SimpleGrid>

@@ -35,3 +35,12 @@ export const performLogout = () => {
     window.location.href = '/admin/login';
   }
 };
+
+/**
+ * Get the authorization header for authenticated API requests
+ * @returns {Object} Authorization header object
+ */
+export const getAuthHeader = () => {
+  const token = localStorage.getItem('tenantToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};

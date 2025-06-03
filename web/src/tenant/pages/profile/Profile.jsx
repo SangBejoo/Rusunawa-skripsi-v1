@@ -248,12 +248,9 @@ const Profile = () => {
                     <Text fontWeight="bold" fontSize="sm" color="gray.500">Address</Text>
                     <Text>{tenant?.address || 'Not provided'}</Text>
                   </Box>
-                  
-                  <Box>
+                    <Box>
                     <Text fontWeight="bold" fontSize="sm" color="gray.500">Tenant Type</Text>
-                    <Text>{tenant?.tenant_type === 'mahasiswa_putri' ? 'Female Student' : 
-                           tenant?.tenant_type === 'mahasiswa_putra' ? 'Male Student' : 
-                           'Non-Student'}</Text>
+                    <Text>{tenant?.tenant_type === 'mahasiswa' ? 'Student' : 'Non-Student'}</Text>
                   </Box>
                   
                   {tenant?.nim && (

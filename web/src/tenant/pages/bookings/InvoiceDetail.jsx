@@ -50,8 +50,11 @@ const InvoiceDetail = () => {
   const navigate = useNavigate();
   const toast = useToast();
   
+  // Move ALL useColorModeValue calls to the top level
   const bgColor = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const boxBgColor = useColorModeValue('gray.50', 'gray.700');
+  const itemBgColor = useColorModeValue('gray.50', 'gray.700');
 
   useEffect(() => {
     fetchInvoiceDetails();
@@ -228,8 +231,8 @@ const InvoiceDetail = () => {
           direction={{ base: 'column', md: 'row' }}
           justify="space-between"
           align={{ base: 'flex-start', md: 'center' }}
-          mb={6}
-        >
+          mb={6
+        }>
           <Box>
             <Heading as="h1" size="xl">
               Invoice #{invoice.invoice_no}
@@ -325,7 +328,7 @@ const InvoiceDetail = () => {
                   borderRadius="md" 
                   overflow="hidden"
                 >
-                  <Box p={4} bg={useColorModeValue('gray.50', 'gray.700')}>
+                  <Box p={4} bg={boxBgColor}>
                     <Flex>
                       <Text flex="3" fontWeight="medium">Item</Text>
                       <Text flex="1" textAlign="right" fontWeight="medium">Amount</Text>
@@ -346,7 +349,7 @@ const InvoiceDetail = () => {
                     </Flex>
                   </Box>
                   <Divider m={0} />
-                  <Box p={4} bg={useColorModeValue('gray.50', 'gray.700')}>
+                  <Box p={4} bg={itemBgColor}>
                     <Flex>
                       <Text flex="3" fontWeight="bold">Total</Text>
                       <Text flex="1" textAlign="right" fontWeight="bold">{formatCurrency(invoice.amount)}</Text>

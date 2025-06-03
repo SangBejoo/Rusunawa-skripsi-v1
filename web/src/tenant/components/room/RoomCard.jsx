@@ -12,10 +12,15 @@ import {
 } from '@chakra-ui/react';
 import { FaBed, FaUsers, FaMoneyBillWave } from 'react-icons/fa';
 import { Link as RouterLink } from 'react-router-dom';
+import { getStringValue, getClassificationString, getRentalTypeString } from '../../../utils/stringUtils';
 
-const RoomCard = ({ room }) => {
+const RoomCard = ({ room }) => {  
+  // Get classification name and rental type using utility functions
+  const classificationName = getClassificationString(room.classification);
+  const rentalTypeName = getRentalTypeString(room.rental_type);
+  
   // Default image if none provided
-  const roomImage = getRoomImage(room.classification);
+  const roomImage = getRoomImage(classificationName);
   
   // Format currency
   const formatter = new Intl.NumberFormat('id-ID', {
@@ -72,13 +77,12 @@ const RoomCard = ({ room }) => {
       />
 
       <Box p="6">
-        <Box display="flex" alignItems="baseline">
-          <Badge 
+        <Box display="flex" alignItems="baseline">          <Badge 
             borderRadius="full" 
             px="2" 
-            colorScheme={getBadgeColor(room.classification)}
+            colorScheme={getBadgeColor(classificationName)}
           >
-            {getClassificationLabel(room.classification)}
+            {getClassificationLabel(classificationName)}
           </Badge>
           <Box
             color="gray.500"
@@ -107,7 +111,7 @@ const RoomCard = ({ room }) => {
           <Flex align="center">
             <FaMoneyBillWave color="#38A169" />
             <Text ml={2} fontSize="md" fontWeight="bold" color="green.500">
-              {formatter.format(room.rate)} <Box as="span" fontSize="sm" fontWeight="normal" color="gray.500">{getRentalTypeLabel(room.rental_type)}</Box>
+              {formatter.format(room.rate)} <Box as="span" fontSize="sm" fontWeight="normal" color="gray.500">{getRentalTypeLabel(rentalTypeName)}</Box>
             </Text>
           </Flex>
           
@@ -142,12 +146,14 @@ const RoomCard = ({ room }) => {
 
 // Helper function to get room image based on classification
 function getRoomImage(classification) {
-  switch(classification) {
+  const classType = getStringValue(classification);
+    
+  switch(classType.toLowerCase()) {
     case 'perempuan':
       return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
     case 'laki_laki':
       return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
-    case 'VIP':
+    case 'vip':
       return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
     case 'ruang_rapat':
       return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';

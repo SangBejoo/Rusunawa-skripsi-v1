@@ -2,6 +2,7 @@ package penyewa
 
 import (
 	"context"
+	"log"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -61,9 +62,9 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 		Gender:        req.Gender,
 		Phone:         req.Phone,
 		Address:       req.Address,
-		HomeLatitude:  req.HomeLatitude,  // Changed from req.home_latitude
-		HomeLongitude: req.HomeLongitude, // Changed from req.home_longitude
-		NIM:           req.Nim,           // Changed from req.nim
+		HomeLatitude:  req.HomeLatitude,
+		HomeLongitude: req.HomeLongitude,
+		NIM:           req.Nim,
 	}
 
 	tenant, err := h.tenantAuthUsecase.TenantRegister(ctx, regData)
@@ -72,8 +73,16 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 		return nil, status.Errorf(codes.InvalidArgument, "Registration failed: %v", err)
 	}
 
+	// Log the tenant data before conversion for debugging
+	log.Printf("Created tenant before proto conversion: %+v", tenant)
+
+	protoTenant := tenant.ToProto()
+
+	// Log the proto tenant for debugging
+	log.Printf("Proto tenant after conversion: %+v", protoTenant)
+
 	return &base.TenantRegisterResponse{
-		Tenant: tenant.ToProto(),
+		Tenant: protoTenant,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Registration successful",

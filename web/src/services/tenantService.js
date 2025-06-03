@@ -2,13 +2,37 @@ import api from '../utils/api';
 
 const tenantService = {
   // Get all tenants (paginated)
-  async getTenants(page = 1, limit = 10) {
+  async getTenants(page = 1, limit = 10, search = '', tenantType = '') {
     try {
-      const response = await api.get('/v1/tenants', {
-        params: { page, limit }
-      });
-      return response.data;
+      const params = {
+        page,
+        limit,
+        ...(search && { search }),
+        ...(tenantType && { tenant_type: tenantType })
+      };
+      
+      console.log("Requesting tenants with params:", params);
+      
+      const response = await api.get('/v1/tenants', { params });
+      console.log("Raw API response for tenants:", response.data);
+      
+      // Check and log all tenant types for debugging
+      if (response.data.tenants && Array.isArray(response.data.tenants)) {
+        const typeStats = {};
+        response.data.tenants.forEach(tenant => {
+          const type = tenant.tenantType?.name || 'unknown';
+          typeStats[type] = (typeStats[type] || 0) + 1;
+        });
+        console.log("Tenant types in response:", typeStats);
+      }
+      
+      return {
+        tenants: response.data.tenants || [],
+        total_count: response.data.totalCount || response.data.total_count || 0,
+        status: response.data.status
+      };
     } catch (error) {
+      console.error('Error fetching tenants:', error);
       throw error;
     }
   },

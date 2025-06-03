@@ -1,6 +1,8 @@
 package entity
 
 import (
+	"fmt"
+	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -11,9 +13,10 @@ import (
 type Tenant struct {
 	ID               string    `db:"id" json:"id"`
 	UserID           string    `db:"user_id" json:"user_id"`
+	TypeID           int       `db:"type_id" json:"type_id"`
 	Email            string    `db:"email" json:"email"`
 	Name             string    `db:"name" json:"name"`
-	TenantType       string    `db:"tenant_type" json:"tenant_type"` // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	TenantType       string    `db:"tenant_type" json:"tenant_type"` // mahasiswa, non_mahasiswa
 	Gender           string    `db:"gender" json:"gender"`           // 'L' or 'P'
 	Phone            string    `db:"phone" json:"phone"`
 	Address          string    `db:"address" json:"address"`
@@ -24,20 +27,89 @@ type Tenant struct {
 	Password         string    `db:"password" json:"-"` // Hashed password, not returned in API responses
 	CreatedAt        time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt        time.Time `db:"updated_at" json:"updated_at"`
+
+	// User-related fields (added)
+	RoleID        int       `db:"role_id" json:"role_id"`
+	RoleName      string    `db:"role_name" json:"role_name"`
+	UserCreatedAt time.Time `db:"user_created_at" json:"user_created_at"`
+	UserUpdatedAt time.Time `db:"user_updated_at" json:"user_updated_at"`
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
 func (t *Tenant) ToProto() *base.Tenant {
 	if t == nil {
+		fmt.Println("ToProto called with nil tenant")
 		return nil
 	}
 
-	return &base.Tenant{
-		Id:               t.ID,
-		UserId:           t.UserID,
-		Email:            t.Email,
-		Name:             t.Name,
-		TenantType:       t.TenantType,
+	// Debug logging
+	fmt.Printf("Converting tenant to proto - ID: %s, Name: %s, Type: %s, RoleID: %d, RoleName: %s\n",
+		t.ID, t.Name, t.TenantType, t.RoleID, t.RoleName)
+
+	// Convert string IDs to int32 if possible
+	var tenantId, userId int32
+	if id, err := strconv.ParseInt(t.ID, 10, 32); err == nil {
+		tenantId = int32(id)
+	} else {
+		fmt.Printf("Error parsing tenant ID '%s': %v\n", t.ID, err)
+	}
+	if id, err := strconv.ParseInt(t.UserID, 10, 32); err == nil {
+		userId = int32(id)
+	} else {
+		fmt.Printf("Error parsing user ID '%s': %v\n", t.UserID, err)
+	}
+
+	// Simplified tenant type mapping
+	var typeId int32 = int32(t.TypeID)
+	if typeId == 0 {
+		switch t.TenantType {
+		case "mahasiswa":
+			typeId = 1
+		case "non_mahasiswa":
+			typeId = 2
+		default:
+			typeId = 0 // Unknown type
+		}
+	}
+
+	// Ensure we have valid timestamps
+	createdAt := t.CreatedAt
+	updatedAt := t.UpdatedAt
+	userCreatedAt := t.UserCreatedAt
+	userUpdatedAt := t.UserUpdatedAt
+
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	if updatedAt.IsZero() {
+		updatedAt = time.Now()
+	}
+	if userCreatedAt.IsZero() {
+		userCreatedAt = time.Now()
+	}
+	if userUpdatedAt.IsZero() {
+		userUpdatedAt = time.Now()
+	}
+
+	// Create user object with complete information
+	user := &base.User{
+		UserId:   userId,
+		RoleId:   int32(t.RoleID),
+		FullName: t.Name,
+		Email:    t.Email,
+		// Don't include password hash in responses
+		CreatedAt: timestamppb.New(userCreatedAt),
+		UpdatedAt: timestamppb.New(userUpdatedAt),
+		Role: &base.Role{
+			RoleId: int32(t.RoleID),
+			Name:   t.RoleName,
+		},
+	}
+
+	protoTenant := &base.Tenant{
+		TenantId:         tenantId,
+		UserId:           userId,
+		TypeId:           typeId,
 		Gender:           t.Gender,
 		Phone:            t.Phone,
 		Address:          t.Address,
@@ -45,9 +117,18 @@ func (t *Tenant) ToProto() *base.Tenant {
 		HomeLongitude:    t.HomeLongitude,
 		DistanceToCampus: t.DistanceToCampus,
 		Nim:              t.NIM,
-		CreatedAt:        timestamppb.New(t.CreatedAt),
-		UpdatedAt:        timestamppb.New(t.UpdatedAt),
+		CreatedAt:        timestamppb.New(createdAt),
+		UpdatedAt:        timestamppb.New(updatedAt),
+		// Populate nested objects
+		TenantType: &base.TenantType{
+			TypeId: typeId,
+			Name:   t.TenantType,
+		},
+		User: user,
 	}
+
+	fmt.Printf("Successfully converted tenant ID %s to proto with tenant_id %d\n", t.ID, tenantId)
+	return protoTenant
 }
 
 // FromProto populates a Tenant entity from a Tenant proto message
@@ -56,11 +137,31 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 		return
 	}
 
-	t.ID = proto.Id
-	t.UserID = proto.UserId
-	t.Email = proto.Email
-	t.Name = proto.Name
-	t.TenantType = proto.TenantType
+	// Convert int32 IDs to string
+	t.ID = strconv.Itoa(int(proto.TenantId))
+	t.UserID = strconv.Itoa(int(proto.UserId))
+
+	// Simplified tenant type mapping
+	if proto.TenantType != nil && proto.TenantType.Name != "" {
+		t.TenantType = proto.TenantType.Name
+	} else {
+		// Just map directly from type ID
+		switch proto.TypeId {
+		case 1:
+			t.TenantType = "mahasiswa"
+		case 2:
+			t.TenantType = "non_mahasiswa"
+		default:
+			t.TenantType = "unknown" // Default value for invalid types
+		}
+	}
+
+	// Get Name and Email from the User object if available
+	if proto.User != nil {
+		t.Email = proto.User.Email
+		t.Name = proto.User.FullName
+	}
+
 	t.Gender = proto.Gender
 	t.Phone = proto.Phone
 	t.Address = proto.Address
@@ -87,11 +188,20 @@ func (tl TenantList) ToProto() []*base.Tenant {
 		return nil
 	}
 
-	tenants := make([]*base.Tenant, len(tl))
+	fmt.Printf("Converting tenant list with %d tenants to proto\n", len(tl))
+
+	tenants := make([]*base.Tenant, 0, len(tl))
 	for i, tenant := range tl {
-		tenants[i] = tenant.ToProto()
+		fmt.Printf("Converting tenant %d: %s - %s\n", i, tenant.ID, tenant.Name)
+		protoTenant := tenant.ToProto()
+		if protoTenant != nil {
+			tenants = append(tenants, protoTenant)
+		} else {
+			fmt.Printf("WARNING: tenant.ToProto() returned nil for tenant %d: %s\n", i, tenant.ID)
+		}
 	}
 
+	fmt.Printf("Returning %d proto tenants\n", len(tenants))
 	return tenants
 }
 
@@ -106,7 +216,7 @@ type TenantRegistrationData struct {
 	Email         string
 	Password      string
 	Name          string
-	TenantType    string // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+	TenantType    string // mahasiswa, non_mahasiswa
 	Gender        string // 'L' or 'P'
 	Phone         string
 	Address       string

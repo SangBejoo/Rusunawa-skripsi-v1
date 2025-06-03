@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -52,10 +51,14 @@ func (u *TenantAuthUsecase) Login(ctx context.Context, credentials *entity.Tenan
 		return nil, "", errors.New("invalid email or password")
 	}
 
+	// Generate JWT token with complete tenant information
 	token, err := u.jwtManager.GenerateTenantToken(tenant)
 	if err != nil {
 		return nil, "", err
 	}
+
+	// Log success
+	log.Printf("Tenant login successful: %s (%s)", tenant.Email, tenant.ID)
 
 	return tenant, token, nil
 }
@@ -66,6 +69,21 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 	existingTenant, err := u.tenantRepo.GetByEmail(ctx, data.Email)
 	if err == nil && existingTenant != nil {
 		return nil, errors.New("email already in use")
+	}
+
+	// Validate tenant type
+	if data.TenantType != "mahasiswa" && data.TenantType != "non_mahasiswa" {
+		return nil, errors.New("invalid tenant type: must be 'mahasiswa' or 'non_mahasiswa'")
+	}
+
+	// Validate NIM for student tenants
+	if data.TenantType == "mahasiswa" && data.NIM == "" {
+		return nil, errors.New("student ID (NIM) is required for student tenants")
+	}
+
+	// Validate gender
+	if data.Gender != "L" && data.Gender != "P" {
+		return nil, errors.New("gender must be 'L' or 'P'")
 	}
 
 	// Hash the password
@@ -91,53 +109,18 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 		return nil, err
 	}
 
-	// Calculate and store distance to campus if coordinates are provided
-	if data.HomeLatitude != 0 && data.HomeLongitude != 0 {
-		err = u.tenantRepo.UpdateTenantLocation(ctx, tenant.ID, data.HomeLatitude, data.HomeLongitude)
-		if err != nil {
-			// Log the error but don't fail the registration
-			log.Printf("Failed to calculate distance to campus: %v", err)
-		}
-
-		// If tenant is a student, calculate qualification score
-		if data.TenantType == "mahasiswa_putri" || data.TenantType == "mahasiswa_putra" {
-			// Get numeric ID safely from database
-			var tenantID int
-			var idErr error
-			
-			// Try to convert ID to integer first
-			tenantID, idErr = strconv.Atoi(tenant.ID)
-			
-			// If the ID is not an integer, try to get it through the repository instead
-			if idErr != nil {
-				dbTenant, err := u.tenantRepo.GetByEmail(ctx, tenant.Email)
-				if err == nil && dbTenant != nil {
-					// Get ID from user_id which is more likely to be numeric
-					tenantID, idErr = strconv.Atoi(dbTenant.ID)
-				}
-			}
-			
-			// Only calculate qualification if we have a valid tenant ID
-			if idErr == nil && tenantID > 0 {
-				// Calculate qualification score asynchronously to not block registration
-				go func(tid int) {
-					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-					defer cancel()
-
-					// Use the tenantRepo directly instead of creating a new repository instance
-					qualificationRepo := tenantRepo.NewQualificationRepository(u.tenantRepo.GetDB())
-					_, err := qualificationRepo.CalculateQualificationScore(ctx, tid)
-					if err != nil {
-						log.Printf("Failed to calculate qualification score: %v", err)
-					}
-				}(tenantID)
-			} else {
-				log.Printf("Skipping qualification calculation - unable to get valid tenant ID for %s", tenant.Email)
-			}
-		}
+	// Fetch the complete tenant record to ensure all fields are populated
+	completeData, err := u.tenantRepo.GetByID(ctx, tenant.ID)
+	if err != nil {
+		// If we can't get the complete data, just log the error but return what we have
+		log.Printf("Warning: Unable to fetch complete tenant data after creation: %v", err)
+		return tenant, nil
 	}
 
-	return tenant, nil
+	// Log successful registration
+	log.Printf("Tenant registered successfully: %s (%s)", completeData.Email, completeData.ID)
+
+	return completeData, nil
 }
 
 // TenantForgotPassword initiates the password recovery process for tenants

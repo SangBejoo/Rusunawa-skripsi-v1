@@ -51,7 +51,9 @@ func (r *InvoiceRepository) GetByID(ctx context.Context, id int) (*entity.Invoic
 		SELECT 
 			i.invoice_id, i.booking_id, pm.name, i.invoice_no, 
 			i.issued_at, i.due_date, i.amount, i.status, 
-			i.midtrans_payment_id, i.receipt_url, i.paid_at, i.updated_at
+			COALESCE(i.midtrans_payment_id, '') as midtrans_payment_id, 
+			COALESCE(i.receipt_url, '') as receipt_url, 
+			i.paid_at, i.updated_at
 		FROM invoices i
 		JOIN payment_methods pm ON i.method_id = pm.method_id
 		WHERE i.invoice_id = $1
@@ -97,7 +99,9 @@ func (r *InvoiceRepository) GetByBookingID(ctx context.Context, bookingID int) (
 		SELECT 
 			i.invoice_id, i.booking_id, pm.name, i.invoice_no, 
 			i.issued_at, i.due_date, i.amount, i.status, 
-			i.midtrans_payment_id, i.receipt_url, i.paid_at, i.updated_at
+			COALESCE(i.midtrans_payment_id, '') as midtrans_payment_id, 
+			COALESCE(i.receipt_url, '') as receipt_url, 
+			i.paid_at, i.updated_at
 		FROM invoices i
 		JOIN payment_methods pm ON i.method_id = pm.method_id
 		WHERE i.booking_id = $1
@@ -256,10 +260,12 @@ func (r *InvoiceRepository) List(ctx context.Context, status string, page, limit
 		SELECT 
 			i.invoice_id, i.booking_id, pm.name, i.invoice_no, 
 			i.issued_at, i.due_date, i.amount, i.status, 
-			i.midtrans_payment_id, i.receipt_url, i.paid_at, i.updated_at
+			COALESCE(i.midtrans_payment_id, '') as midtrans_payment_id, 
+			COALESCE(i.receipt_url, '') as receipt_url, 
+			i.paid_at, i.updated_at
 	` + baseQuery + filterQuery + `
 		ORDER BY i.issued_at DESC
-		LIMIT $` + string(rune('0'+argIndex)) + ` OFFSET $` + string(rune('0'+argIndex+1))
+		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
 
 	args = append(args, limit, offset)
 
@@ -351,10 +357,12 @@ func (r *InvoiceRepository) GetTenantInvoices(ctx context.Context, tenantID stri
 		SELECT 
 			i.invoice_id, i.booking_id, pm.name, i.invoice_no, 
 			i.issued_at, i.due_date, i.amount, i.status, 
-			i.midtrans_payment_id, i.receipt_url, i.paid_at, i.updated_at
+			COALESCE(i.midtrans_payment_id, '') as midtrans_payment_id, 
+			COALESCE(i.receipt_url, '') as receipt_url, 
+			i.paid_at, i.updated_at
 	` + baseQuery + filterQuery + `
 		ORDER BY i.issued_at DESC
-		LIMIT $` + string(rune('0'+argIndex)) + ` OFFSET $` + string(rune('0'+argIndex+1))
+		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
 
 	args = append(args, limit, offset)
 

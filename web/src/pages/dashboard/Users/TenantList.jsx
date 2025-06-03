@@ -9,8 +9,6 @@ import {
   Th,
   Td,
   Badge,
-  HStack,
-  IconButton,
   useDisclosure,
   AlertDialog,
   AlertDialogBody,
@@ -42,6 +40,7 @@ const TenantList = () => {
   const [tenantToDelete, setTenantToDelete] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [tenantTypeFilter, setTenantTypeFilter] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const { isOpen, onOpen, onClose } = useDisclosure();
   const cancelRef = React.useRef();
   const toast = useToast();
@@ -53,7 +52,30 @@ const TenantList = () => {
   const fetchTenants = async () => {
     setLoading(true);
     try {
+      console.log("Fetching tenant data...");
       const response = await api.get('/v1/tenants');
+      
+      console.log("API Response:", response);
+      console.log("API Response data:", response.data);
+      
+      if (response.data.tenants && Array.isArray(response.data.tenants)) {
+        console.log("API Response for tenants:", response.data.tenants);
+        
+        // Debug each tenant's detailed structure
+        response.data.tenants.forEach((tenant, index) => {
+          console.log(`Tenant details (${index}):`, {
+            tenantId: tenant.tenantId,
+            name: tenant.user?.fullName,
+            email: tenant.user?.email,
+            nim: tenant.nim,
+            typeId: tenant.typeId,
+            tenantTypeName: tenant.tenantType?.name,
+            gender: tenant.gender,
+            rawTenant: tenant // Log the whole tenant object for debugging
+          });
+        });
+      }
+      
       setTenants(response.data.tenants || []);
     } catch (error) {
       console.error('Failed to fetch tenants:', error);
@@ -70,13 +92,14 @@ const TenantList = () => {
 
   const handleDeleteConfirm = async () => {
     try {
-      await api.delete(`/v1/tenants/${tenantToDelete.id}`);
+      const tenantId = tenantToDelete.tenantId;
+      await api.delete(`/v1/tenants/${tenantId}`);
       
-      setTenants(tenants.filter(tenant => tenant.id !== tenantToDelete.id));
+      setTenants(tenants.filter(t => t.tenantId !== tenantId));
       
       toast({
         title: 'Tenant deleted',
-        description: `${tenantToDelete.name} has been successfully removed.`,
+        description: `Tenant has been successfully removed.`,
         status: 'success',
         duration: 5000,
         isClosable: true,
@@ -95,17 +118,61 @@ const TenantList = () => {
     }
   };
 
-  // Filter tenants based on search query and type filter
-  const filteredTenants = tenants.filter(tenant => {
-    const matchesSearch = 
-      tenant.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      tenant.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tenant.nim?.toLowerCase().includes(searchQuery.toLowerCase());
-      
-    const matchesType = tenantTypeFilter ? tenant.tenant_type === tenantTypeFilter : true;
+  const handleShowAllToggle = () => {
+    setShowAll(!showAll);
+  };
+
+  // Replace filteredTenants assignment
+  const filteredTenants = showAll
+    ? tenants
+    : tenants.filter(tenant => {
+    if (!tenant) return false;
     
-    return matchesSearch && matchesType;
+    // Extract tenant properties safely
+    const name = tenant.user?.fullName || '';
+    const email = tenant.user?.email || '';
+    const nim = tenant.nim || '';
+    
+    // **FIXED**: Get tenant type using correct path
+    // First check if tenantType object exists and has a name
+    let tenantTypeName = '';
+    if (tenant.tenantType && tenant.tenantType.name) {
+      tenantTypeName = tenant.tenantType.name;
+      console.log(`Found tenant type in tenantType.name: ${tenantTypeName}`);
+    } else if (tenant.typeId) {
+      // If no tenantType object but typeId exists, map it
+      tenantTypeName = tenant.typeId === 1 ? 'mahasiswa' : 'non_mahasiswa';
+      console.log(`Determined tenant type from typeId ${tenant.typeId}: ${tenantTypeName}`);
+    }
+    
+    console.log(`Processing tenant: ${name}, Email: ${email}, NIM: ${nim}, Type: ${tenantTypeName}`);
+    
+    // Handle the search query - match against name, email, or NIM (if it exists)
+    const matchesSearch = !searchQuery || 
+      name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      email.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      (nim && nim.toLowerCase().includes(searchQuery.toLowerCase()));
+    
+    // **FIXED**: Improve tenant type matching logic
+    const matchesType = !tenantTypeFilter || tenantTypeFilter === tenantTypeName;
+    
+    // Final decision with detailed reason
+    const includeInList = matchesSearch && matchesType;
+    console.log(`Include ${name} (${tenantTypeName}) in list: ${includeInList} (search: ${matchesSearch}, type match: ${matchesType})`);
+    
+    return includeInList;
   });
+  
+  // Create finalTenants array that bypasses filtering if showAll is true
+  const finalTenants = showAll
+    ? tenants
+    : filteredTenants;
+
+  // Add more detailed debug info
+  console.log(`Filtered ${tenants.length} tenants to ${filteredTenants.length} results`);
+  console.log("Tenant types in filtered results:", filteredTenants.map(t => 
+    ({ name: t.name, type: t.tenantType?.name || (t.typeId === 1 ? 'mahasiswa' : 'non_mahasiswa') })
+  ));
 
   if (loading) {
     return (
@@ -129,7 +196,9 @@ const TenantList = () => {
   return (
     <Box>
       <Flex justifyContent="space-between" alignItems="center" mb="6" flexWrap="wrap" gap={2}>
-        <Text fontSize="xl" fontWeight="medium">Tenant Accounts</Text>
+        <Text fontSize="xl" fontWeight="medium">
+          Tenant Accounts ({tenants.length} total)
+        </Text>
         <Button
           leftIcon={<AddIcon />}
           colorScheme="brand"
@@ -160,13 +229,16 @@ const TenantList = () => {
           maxW="250px"
         >
           <option value="">All types</option>
-          <option value="mahasiswa_putri">Mahasiswa Putri</option>
-          <option value="mahasiswa_putra">Mahasiswa Putra</option>
+          <option value="mahasiswa">Mahasiswa</option>
           <option value="non_mahasiswa">Non Mahasiswa</option>
         </Select>
+
+        <Button onClick={handleShowAllToggle} variant="outline" colorScheme="brand">
+          {showAll ? "Hide All" : "Show All"}
+        </Button>
       </Flex>
 
-      {filteredTenants.length === 0 ? (
+      {finalTenants.length === 0 ? (
         <Box textAlign="center" py="10">
           <Text>No tenants found matching your criteria.</Text>
         </Box>
@@ -180,24 +252,20 @@ const TenantList = () => {
                 <Th>NIM</Th>
                 <Th>Type</Th>
                 <Th>Gender</Th>
-                {/* Add this column in <Th> and <Td> if you want to show created_at */}
-                {/* <Th>Created</Th> */}
                 <Th>Actions</Th>
               </Tr>
             </Thead>
             <Tbody>
-              {filteredTenants.map(tenant => (
-                <Tr key={tenant.id}>
-                  <Td fontWeight="medium">{tenant.name}</Td>
-                  <Td>{tenant.email}</Td>
+              {finalTenants.map(tenant => (
+                <Tr key={tenant.tenantId}>
+                  <Td fontWeight="medium">{tenant.user?.fullName || "Unknown"}</Td>
+                  <Td>{tenant.user?.email || "N/A"}</Td>
                   <Td>{tenant.nim || '-'}</Td>
                   <Td>
                     <Badge colorScheme={
-                      tenant.tenant_type === 'mahasiswa_putri' ? 'pink' : 
-                      tenant.tenant_type === 'mahasiswa_putra' ? 'blue' : 'purple'
+                      tenant.tenantType?.name === 'non_mahasiswa' || tenant.typeId === 2 ? 'purple' : 'blue'
                     }>
-                      {tenant.tenant_type === 'mahasiswa_putri' ? 'Mahasiswa Putri' : 
-                       tenant.tenant_type === 'mahasiswa_putra' ? 'Mahasiswa Putra' : 'Non-Mahasiswa'}
+                      {tenant.tenantType?.name === 'non_mahasiswa' || tenant.typeId === 2 ? 'Non-Mahasiswa' : 'Mahasiswa'}
                     </Badge>
                   </Td>
                   <Td>
@@ -205,11 +273,6 @@ const TenantList = () => {
                       {tenant.gender === 'P' ? 'Perempuan' : 'Laki-laki'}
                     </Badge>
                   </Td>
-                  {/* <Td>
-                    {tenant.created_at
-                      ? new Date(tenant.created_at.seconds * 1000).toLocaleDateString()
-                      : '-'}
-                  </Td> */}
                   <Td>
                     <Menu>
                       <MenuButton as={Button} rightIcon={<ChevronDownIcon />} size="sm">
@@ -219,14 +282,14 @@ const TenantList = () => {
                         <MenuItem 
                           icon={<ViewIcon />} 
                           as={Link} 
-                          to={`/admin/tenants/view/${tenant.id}`}
+                          to={`/admin/tenants/view/${tenant.tenantId}`}
                         >
                           View Details
                         </MenuItem>
                         <MenuItem 
                           icon={<EditIcon />} 
                           as={Link} 
-                          to={`/admin/tenants/edit/${tenant.id}`}
+                          to={`/admin/tenants/edit/${tenant.tenantId}`}
                         >
                           Edit
                         </MenuItem>
@@ -260,7 +323,7 @@ const TenantList = () => {
             </AlertDialogHeader>
 
             <AlertDialogBody>
-              Are you sure you want to delete {tenantToDelete?.name}? This action cannot be undone and will remove all associated data including bookings and documents.
+              Are you sure you want to delete this tenant? This action cannot be undone and will remove all associated data.
             </AlertDialogBody>
 
             <AlertDialogFooter>

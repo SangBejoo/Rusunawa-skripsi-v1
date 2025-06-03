@@ -70,13 +70,35 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 		return nil, errors.New("room is not available for the requested dates")
 	}
 
+	// Calculate total amount
+	daysCount := int(endDate.Sub(startDate).Hours() / 24)
+	if daysCount < 1 {
+		daysCount = 1 // Minimum 1 day booking
+	}
+
+	var totalAmount float64
+	if room.RentalType == "harian" {
+		totalAmount = room.Rate * float64(daysCount)
+	} else if room.RentalType == "bulanan" {
+		// For monthly, ensure at least one month is charged if daysCount is > 0
+		monthsCount := (daysCount + 29) / 30   // Ceiling division for months
+		if monthsCount == 0 && daysCount > 0 { // Ensure at least one month for any part of a month
+			monthsCount = 1
+		}
+		totalAmount = room.Rate * float64(monthsCount)
+	} else {
+		// Default to daily calculation if rental type is unknown or not set
+		totalAmount = room.Rate * float64(daysCount)
+	}
+
 	// Create booking
 	booking := &entity.Booking{
-		TenantID:  tenantID,
-		RoomID:    roomID,
-		StartDate: startDate,
-		EndDate:   endDate,
-		Status:    "pending",
+		TenantID:    tenantID,
+		RoomID:      roomID,
+		StartDate:   startDate,
+		EndDate:     endDate,
+		TotalAmount: totalAmount,
+		Status:      entity.BookingStatusPending,
 	}
 
 	err = u.bookingRepo.Create(ctx, booking)
@@ -96,11 +118,13 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 		return nil, errors.New("failed to update room availability")
 	}
 
-	// Load related data (tenant, room details)
-	booking.Tenant = tenant
-	booking.Room = room
+	// Get the complete booking with all related data properly populated
+	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.ID)
+	if err != nil {
+		return nil, fmt.Errorf("booking created but failed to retrieve details: %w", err)
+	}
 
-	return booking, nil
+	return completeBooking, nil
 }
 
 // GetBooking retrieves a booking by ID
@@ -128,7 +152,7 @@ func (u *BookingUsecase) GetTenantBookings(ctx context.Context, tenantID, status
 		return nil, 0, errors.New("tenant ID is required")
 	}
 
-	return u.bookingRepo.GetTenantBookings(ctx, tenantID, status, page, limit)
+	return u.bookingRepo.GetByTenantID(ctx, tenantID, status, page, limit) // Corrected method call
 }
 
 // UpdateBookingStatus updates the status of a booking
@@ -206,12 +230,13 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 		return nil, errors.New("can only approve or reject pending bookings")
 	}
 
-	// Create approval record
+	// Create approval record with current time
 	approval := &entity.BookingApproval{
 		BookingID:  bookingID,
 		ApproverID: approverID,
 		Approved:   approved,
 		Comments:   comments,
+		ActedAt:    time.Now(), // Set the current time
 	}
 
 	if err := u.bookingApprovalRepo.Create(ctx, approval); err != nil {

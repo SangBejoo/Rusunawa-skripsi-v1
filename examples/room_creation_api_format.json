@@ -1,0 +1,7 @@
+{
+  "name": "Conference Room A",
+  "classification_id": 1,
+  "rental_type_id": 2,
+  "capacity": 4,
+  "description": "Meeting room with projector and whiteboard"
+}

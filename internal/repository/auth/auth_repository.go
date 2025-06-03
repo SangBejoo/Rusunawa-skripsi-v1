@@ -1,4 +1,4 @@
-package repository
+package auth
 
 import (
 	"context"
@@ -10,35 +10,36 @@ import (
 	"github.com/google/uuid"
 )
 
+// AuthRepository handles database operations for authentication
 type AuthRepository struct {
 	db *sql.DB
 }
 
+// NewAuthRepository creates a new auth repository
 func NewAuthRepository(db *sql.DB) *AuthRepository {
 	return &AuthRepository{
 		db: db,
 	}
 }
 
-// CreatePasswordReset stores a password reset token
+// CreatePasswordReset creates a password reset token for a user
 func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID string) (*entity.PasswordReset, error) {
+	token := uuid.New().String()
+	expiresAt := time.Now().Add(24 * time.Hour) // Token expires in 24 hours
+
 	reset := &entity.PasswordReset{
 		UserID:    userID,
-		Token:     uuid.New().String(),
-		ExpiresAt: time.Now().Add(24 * time.Hour), // Token valid for 24 hours
+		Token:     token,
+		ExpiresAt: expiresAt,
 		Used:      false,
 	}
 
-	query := `INSERT INTO password_resets (user_id, token, expires_at, used) VALUES (?, ?, ?, ?)`
-	_, err := r.db.ExecContext(
-		ctx,
-		query,
-		reset.UserID,
-		reset.Token,
-		reset.ExpiresAt,
-		reset.Used,
-	)
-
+	// Store in database
+	query := `
+		INSERT INTO password_resets (user_id, token, expires_at, used)
+		VALUES ($1, $2, $3, $4)
+	`
+	_, err := r.db.ExecContext(ctx, query, reset.UserID, reset.Token, reset.ExpiresAt, reset.Used)
 	if err != nil {
 		return nil, err
 	}
@@ -46,9 +47,13 @@ func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID string)
 	return reset, nil
 }
 
-// GetPasswordResetByToken retrieves a password reset by token
+// GetPasswordResetByToken retrieves a password reset token
 func (r *AuthRepository) GetPasswordResetByToken(ctx context.Context, token string) (*entity.PasswordReset, error) {
-	query := `SELECT user_id, token, expires_at, used FROM password_resets WHERE token = ?`
+	query := `
+		SELECT user_id, token, expires_at, used
+		FROM password_resets
+		WHERE token = $1
+	`
 
 	reset := &entity.PasswordReset{}
 	err := r.db.QueryRowContext(ctx, query, token).Scan(
@@ -60,7 +65,7 @@ func (r *AuthRepository) GetPasswordResetByToken(ctx context.Context, token stri
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("invalid token")
+			return nil, errors.New("token not found")
 		}
 		return nil, err
 	}
@@ -70,7 +75,25 @@ func (r *AuthRepository) GetPasswordResetByToken(ctx context.Context, token stri
 
 // MarkPasswordResetUsed marks a password reset token as used
 func (r *AuthRepository) MarkPasswordResetUsed(ctx context.Context, token string) error {
-	query := `UPDATE password_resets SET used = true WHERE token = ?`
-	_, err := r.db.ExecContext(ctx, query, token)
-	return err
+	query := `
+		UPDATE password_resets
+		SET used = true
+		WHERE token = $1
+	`
+
+	result, err := r.db.ExecContext(ctx, query, token)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("token not found")
+	}
+
+	return nil
 }

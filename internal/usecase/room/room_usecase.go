@@ -55,7 +55,7 @@ func (u *RoomUsecase) ValidateRoomGenderMatch(ctx context.Context, roomID int, g
 }
 
 // CreateRoom creates a new room with pricing based on classification and rental type
-func (u *RoomUsecase) CreateRoom(ctx context.Context, name, classification, rentalType string, capacity int, description string) (*entity.Room, error) {
+func (u *RoomUsecase) CreateRoom(ctx context.Context, name, classification, rentalType string, capacity int, description string, amenities []*entity.RoomAmenity) (*entity.Room, error) {
 	// Validate inputs
 	if name == "" {
 		return nil, errors.New("room name is required")
@@ -105,16 +105,35 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name, classification, rent
 		Description:    description,
 	}
 
+	// Create the room first
 	err = u.roomRepo.Create(ctx, room)
 	if err != nil {
 		return nil, err
+	}
+
+	// Add amenities if provided
+	if len(amenities) > 0 {
+		// Update room IDs for all amenities
+		for _, amenity := range amenities {
+			amenity.RoomID = room.ID
+		}
+
+		// Add the amenities to the room
+		addedAmenities, err := u.roomRepo.AddRoomAmenities(ctx, room.ID, amenities)
+		if err != nil {
+			// Consider transaction rollback here if database supports it
+			return nil, fmt.Errorf("room created but failed to add amenities: %w", err)
+		}
+
+		// Update the room's amenities list
+		room.Amenities = addedAmenities
 	}
 
 	return room, nil
 }
 
 // UpdateRoom updates room details while enforcing pricing rules
-func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name, classification, rentalType string, capacity int, description string) (*entity.Room, error) {
+func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name, classification, rentalType string, capacity int, description string, amenities []*entity.RoomAmenity) (*entity.Room, error) {
 	// Check if room exists
 	room, err := u.roomRepo.GetByID(ctx, roomID)
 	if err != nil {
@@ -179,9 +198,79 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name, classifi
 		room.Description = description
 	}
 
+	// Update the room in the database
 	err = u.roomRepo.Update(ctx, room)
 	if err != nil {
 		return nil, err
+	}
+
+	// If amenities are provided, handle them
+	if amenities != nil {
+		// First, get existing amenities
+		existingAmenities, err := u.roomRepo.GetRoomAmenities(ctx, roomID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get existing amenities: %w", err)
+		}
+
+		// Create a map of existing amenities for quick lookup
+		existingMap := make(map[int]*entity.RoomAmenity)
+		for _, a := range existingAmenities {
+			existingMap[a.FeatureID] = a
+		}
+
+		// Create slices for add, update, delete operations
+		var toAdd, toUpdate []*entity.RoomAmenity
+		featureIDsToKeep := make(map[int]bool)
+
+		// Classify amenities by operation (add or update)
+		for _, a := range amenities {
+			a.RoomID = roomID
+			featureIDsToKeep[a.FeatureID] = true
+
+			if existing, ok := existingMap[a.FeatureID]; ok {
+				// Update if quantity changed
+				if existing.Quantity != a.Quantity {
+					toUpdate = append(toUpdate, a)
+				}
+			} else {
+				// Add new amenity
+				toAdd = append(toAdd, a)
+			}
+		}
+
+		// Find amenities to remove (those in existing that aren't in the new set)
+		for _, existing := range existingAmenities {
+			if !featureIDsToKeep[existing.FeatureID] {
+				// Delete this amenity
+				err := u.roomRepo.RemoveRoomAmenity(ctx, roomID, existing.FeatureID)
+				if err != nil {
+					return nil, fmt.Errorf("failed to remove amenity: %w", err)
+				}
+			}
+		}
+
+		// Add new amenities
+		if len(toAdd) > 0 {
+			_, err := u.roomRepo.AddRoomAmenities(ctx, roomID, toAdd)
+			if err != nil {
+				return nil, fmt.Errorf("failed to add amenities: %w", err)
+			}
+		}
+
+		// Update existing amenities
+		for _, a := range toUpdate {
+			_, err := u.roomRepo.UpdateRoomAmenity(ctx, roomID, a.FeatureID, a.Quantity)
+			if err != nil {
+				return nil, fmt.Errorf("failed to update amenity: %w", err)
+			}
+		}
+
+		// Refresh amenities
+		updatedAmenities, err := u.roomRepo.GetRoomAmenities(ctx, roomID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to refresh amenities: %w", err)
+		}
+		room.Amenities = updatedAmenities
 	}
 
 	return room, nil
@@ -297,6 +386,88 @@ func (u *RoomUsecase) MarkRoomAvailable(ctx context.Context, roomID int, startDa
 	}
 
 	return u.roomAvailabilityRepo.MarkRoomAvailable(ctx, roomID, startDate, endDate)
+}
+
+// AddRoomAmenities adds amenities to a room
+func (u *RoomUsecase) AddRoomAmenities(ctx context.Context, roomID int, amenities []*entity.RoomAmenity) ([]*entity.RoomAmenity, error) {
+	// Validate inputs
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+	if len(amenities) == 0 {
+		return nil, errors.New("no amenities provided")
+	}
+
+	// Check if room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Add amenities
+	return u.roomRepo.AddRoomAmenities(ctx, roomID, amenities)
+}
+
+// GetRoomAmenities retrieves all amenities for a room
+func (u *RoomUsecase) GetRoomAmenities(ctx context.Context, roomID int) ([]*entity.RoomAmenity, error) {
+	// Validate inputs
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+
+	// Check if room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+
+	return u.roomRepo.GetRoomAmenities(ctx, roomID)
+}
+
+// UpdateRoomAmenity updates the quantity of an amenity for a room
+func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID, featureID, quantity int) (*entity.RoomAmenity, error) {
+	// Validate inputs
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+	if featureID <= 0 {
+		return nil, errors.New("invalid feature ID")
+	}
+	if quantity <= 0 {
+		return nil, errors.New("quantity must be positive")
+	}
+
+	// Check if room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+
+	return u.roomRepo.UpdateRoomAmenity(ctx, roomID, featureID, quantity)
+}
+
+// RemoveRoomAmenity removes an amenity from a room
+func (u *RoomUsecase) RemoveRoomAmenity(ctx context.Context, roomID, featureID int) error {
+	// Validate inputs
+	if roomID <= 0 {
+		return errors.New("invalid room ID")
+	}
+	if featureID <= 0 {
+		return errors.New("invalid feature ID")
+	}
+
+	// Check if room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return err
+	}
+
+	return u.roomRepo.RemoveRoomAmenity(ctx, roomID, featureID)
+}
+
+// GetAvailableFeatures retrieves all available room features that can be added as amenities
+func (u *RoomUsecase) GetAvailableFeatures(ctx context.Context) ([]*entity.RoomFeature, error) {
+	return u.roomRepo.GetAvailableFeatures(ctx)
 }
 
 // Helper methods to validate input

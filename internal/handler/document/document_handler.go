@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"strconv"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"go.elastic.co/apm/v2"
@@ -15,8 +16,8 @@ func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.
 	span, ctx := apm.StartSpan(ctx, "handler.UploadApprovalDocument", "handler")
 	defer span.End()
 
-	// Validate request
-	if req.TenantId == "" {
+	// Validate request - ensure tenant ID is provided
+	if req.TenantId == 0 {
 		return nil, status.Error(codes.InvalidArgument, "tenant ID is required")
 	}
 	if req.FileName == "" {
@@ -25,22 +26,34 @@ func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.
 	if req.FileType == "" {
 		return nil, status.Error(codes.InvalidArgument, "file type is required")
 	}
-	if req.DocumentType == "" {
+
+	// Get document type from either ID or string field
+	documentType := req.DocumentType
+	if req.DocTypeId != 0 {
+		// Look up document type by ID if needed in the future
+		// For now, fall back to the string type if provided
+	}
+
+	if documentType == "" {
 		return nil, status.Error(codes.InvalidArgument, "document type is required")
 	}
+
 	if req.Content == nil || len(req.Content) == 0 {
 		return nil, status.Error(codes.InvalidArgument, "document content is required")
 	}
 
-	// Validate document size (optional, to prevent very large uploads)
+	// Validate document size (prevent very large uploads)
 	if len(req.Content) > 10*1024*1024 { // 10 MB limit
 		return nil, status.Error(codes.InvalidArgument, "document size exceeds maximum allowed (10MB)")
 	}
 
+	// Convert tenant ID from int32 to string
+	tenantID := strconv.Itoa(int(req.TenantId))
+
 	doc, err := h.documentUsecase.UploadDocument(
 		ctx,
-		req.TenantId,
-		req.DocumentType,
+		tenantID,
+		documentType,
 		req.FileName,
 		req.FileType,
 		req.Content,

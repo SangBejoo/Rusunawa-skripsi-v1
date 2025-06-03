@@ -49,6 +49,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import roomService from '../../../services/roomService';
 
+// Helper function to safely extract string values from objects
+const getStringValue = (obj) => {
+  if (!obj) return '';
+  return typeof obj === 'object' && obj !== null ? obj.name || '' : obj;
+};
+
 const RoomsList = () => {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -238,13 +244,13 @@ const RoomsList = () => {
       setRoomToDelete(null);
     }
   };
-
   const filteredRooms = rooms.filter(room => {
     // This filter assumes `room` objects in the `rooms` state are already validated by fetchRooms
-    // Filter by classification
+    // Filter by classification - handle both string and object values
+    const classificationValue = getStringValue(room.classification);
     const matchesFilter = 
       filter === 'all' || 
-      room.classification.toLowerCase() === filter.toLowerCase();
+      (classificationValue && classificationValue.toLowerCase() === filter.toLowerCase());
     
     // Filter by search query
     const matchesSearch = 
@@ -446,19 +452,18 @@ const RoomsList = () => {
 
                   return (
                     <Tr key={rowKey} _hover={{ bg: "gray.50", cursor: "pointer" }}>
-                      <Td onClick={() => handleViewRoomDetails(room.room_id)} fontWeight="medium">{room.name || 'N/A'}</Td>
-                      <Td onClick={() => handleViewRoomDetails(room.room_id)}>
+                      <Td onClick={() => handleViewRoomDetails(room.room_id)} fontWeight="medium">{room.name || 'N/A'}</Td>                      <Td onClick={() => handleViewRoomDetails(room.room_id)}>
                         <Badge colorScheme={
-                          room.classification === 'VIP' ? 'purple' : 
-                          room.classification === 'ruang_rapat' ? 'orange' :
-                          room.classification === 'perempuan' ? 'pink' : 'blue'
+                          getStringValue(room.classification) === 'VIP' ? 'purple' : 
+                          getStringValue(room.classification) === 'ruang_rapat' ? 'orange' :
+                          getStringValue(room.classification) === 'perempuan' ? 'pink' : 'blue'
                         }>
-                          {room.classification || 'N/A'}
+                          {getStringValue(room.classification) || 'N/A'}
                         </Badge>
                       </Td>
                       <Td onClick={() => handleViewRoomDetails(room.room_id)}>
-                        <Badge colorScheme={room.rental_type === 'harian' ? 'green' : 'blue'}>
-                          {room.rental_type || 'N/A'}
+                        <Badge colorScheme={getStringValue(room.rental_type) === 'harian' ? 'green' : 'blue'}>
+                          {getStringValue(room.rental_type) || 'N/A'}
                         </Badge>
                       </Td>
                       <Td onClick={() => handleViewRoomDetails(room.room_id)} isNumeric>Rp {(room.rate || 0).toLocaleString()}</Td>

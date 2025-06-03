@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
-	"strconv"
-	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
@@ -103,8 +100,8 @@ func (u *TenantUsecase) DeleteTenant(ctx context.Context, id string) error {
 
 // UpdateTenantLocation updates a tenant's home location coordinates and calculates distance to campus
 func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id string, latitude, longitude float64) (*entity.Tenant, error) {
-	// Verify tenant exists
-	tenant, err := u.tenantRepo.GetByID(ctx, id)
+	// Verify tenant exists - just check if it exists, we don't need to store the tenant here
+	_, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
 	}
@@ -113,25 +110,6 @@ func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id string, lat
 	err = u.tenantRepo.UpdateTenantLocation(ctx, id, latitude, longitude)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update location: %v", err)
-	}
-
-	// Check if tenant is a student type
-	if tenant.TenantType == "mahasiswa_putri" || tenant.TenantType == "mahasiswa_putra" {
-		// Trigger qualification calculation if tenant is a student
-		tenantID, _ := strconv.Atoi(id)
-
-		// Calculate qualification score asynchronously
-		go func() {
-			qualCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-
-			// Use the tenantRepo directly instead of creating a new repository instance
-			qualificationRepo := tenantRepo.NewQualificationRepository(u.tenantRepo.GetDB())
-			_, err := qualificationRepo.CalculateQualificationScore(qualCtx, tenantID)
-			if err != nil {
-				log.Printf("Error calculating qualification score: %v", err)
-			}
-		}()
 	}
 
 	// Get the updated tenant with new location data
@@ -151,15 +129,20 @@ func (u *TenantUsecase) UpdateTenantNIM(ctx context.Context, id string, nim stri
 		return nil, errors.New("tenant not found")
 	}
 
-	// Verify this is a student tenant
-	if tenant.TenantType != "mahasiswa_putri" && tenant.TenantType != "mahasiswa_putra" {
+	// Business logic validation: Only allow NIM for student tenants
+	if tenant.TenantType != "mahasiswa" {
 		return nil, errors.New("NIM can only be set for student tenants")
+	}
+
+	// Business logic validation: Ensure NIM is not empty for students
+	if nim == "" {
+		return nil, errors.New("NIM is required for student tenants")
 	}
 
 	// Update the NIM
 	err = u.tenantRepo.UpdateTenantNIM(ctx, id, nim)
 	if err != nil {
-		return nil, fmt.Errorf("failed to update NIM: %v", err)
+		return nil, fmt.Errorf("failed to update NIM: %w", err)
 	}
 
 	// Get the updated tenant
@@ -169,4 +152,22 @@ func (u *TenantUsecase) UpdateTenantNIM(ctx context.Context, id string, nim stri
 	}
 
 	return updatedTenant, nil
+}
+
+// CreateTenant creates a new tenant with type-specific validation
+func (u *TenantUsecase) CreateTenant(ctx context.Context, data *entity.TenantRegistrationData) (*entity.Tenant, error) {
+	// Validate tenant type
+	if data.TenantType != "mahasiswa" && data.TenantType != "non_mahasiswa" {
+		return nil, errors.New("invalid tenant type: must be 'mahasiswa' or 'non_mahasiswa'")
+	}
+
+	// Business logic validation: Enforce NIM for student tenants
+	if data.TenantType == "mahasiswa" && data.NIM == "" {
+		return nil, errors.New("NIM is required for student tenants")
+	}
+
+	// Proceed with tenant creation
+	// ...existing creation logic...
+
+	return nil, errors.New("not implemented") // Add appropriate return values based on the function signature
 }

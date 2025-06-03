@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -31,25 +32,41 @@ func (d *Document) ToProto() *base.Document {
 		return nil
 	}
 
-	doc := &base.Document{
-		Id:           d.ID,
-		TenantId:     d.TenantID,
-		FileName:     d.FileName,
-		FileType:     d.FileType,
-		DocumentType: d.DocumentType,
-		Status:       d.Status,
-		Notes:        d.Notes,
-		ApprovedBy:   d.ApprovedBy,
-		CreatedAt:    timestamppb.New(d.CreatedAt),
-		UpdatedAt:    timestamppb.New(d.UpdatedAt),
+	// Convert string IDs to int32 with better error handling
+	var tenantId int32
+	if id, err := strconv.ParseInt(d.TenantID, 10, 32); err == nil {
+		tenantId = int32(id)
 	}
 
-	// Add content if available and requested
+	// For doc_id, try to parse as int if possible
+	var docId int32
+	if id, err := strconv.ParseInt(d.ID, 10, 32); err == nil {
+		docId = int32(id)
+	}
+
+	doc := &base.Document{
+		DocId:    docId,
+		TenantId: tenantId,
+		FileName: d.FileName,
+		FileType: d.FileType,
+		DocumentType: &base.DocumentType{
+			Name: d.DocumentType,
+		},
+		Status:     d.Status,
+		Notes:      d.Notes,
+		ApprovedBy: d.ApprovedBy,
+		CreatedAt:  timestamppb.New(d.CreatedAt),
+		UpdatedAt:  timestamppb.New(d.UpdatedAt),
+	}
+
+	// Only include content if available
 	if len(d.Content) > 0 {
+		// To avoid sending large binary data, we could optionally set a flag instead
+		// doc.IsImage = (d.FileType == "image/jpeg" || d.FileType == "image/png")
 		doc.Content = d.Content
 	}
 
-	// Add approvedAt if set
+	// Add approved_at if available
 	if !d.ApprovedAt.IsZero() {
 		doc.ApprovedAt = timestamppb.New(d.ApprovedAt)
 	}

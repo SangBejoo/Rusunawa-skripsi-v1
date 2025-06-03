@@ -95,10 +95,10 @@ func (u *PaymentUsecase) CreatePayment(ctx context.Context, invoiceID int, payme
 		case "e_wallet":
 			// Extract QR Code or payment URL from actions
 			for _, action := range midtransResp.Actions {
-				if action.Name == "generate-qr-code" {
-					payment.QRCodeURL = action.URL
-				} else if action.Name == "deeplink-redirect" {
-					payment.PaymentURL = action.URL
+				if action["name"] == "generate-qr-code" {
+					payment.QRCodeURL = action["url"]
+				} else if action["name"] == "deeplink-redirect" {
+					payment.PaymentURL = action["url"]
 				}
 			}
 		case "credit_card":

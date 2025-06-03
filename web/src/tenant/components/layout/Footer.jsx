@@ -93,11 +93,9 @@ const Footer = () => {
             <Link as={RouterLink} to={'/tenant/help'}>Help Center</Link>
             <Link as={RouterLink} to={'/tenant/terms'}>Terms of Service</Link>
             <Link as={RouterLink} to={'/tenant/privacy'}>Privacy Policy</Link>
-          </Stack>
-          <Stack align={'flex-start'}>
+          </Stack>          <Stack align={'flex-start'}>
             <ListHeader>Rooms</ListHeader>
-            <Link as={RouterLink} to={'/tenant/rooms?type=mahasiswa_putri'}>For Female Students</Link>
-            <Link as={RouterLink} to={'/tenant/rooms?type=mahasiswa_putra'}>For Male Students</Link>
+            <Link as={RouterLink} to={'/tenant/rooms?type=mahasiswa'}>For Students</Link>
             <Link as={RouterLink} to={'/tenant/rooms?type=VIP'}>VIP Rooms</Link>
             <Link as={RouterLink} to={'/tenant/rooms?type=ruang_rapat'}>Meeting Rooms</Link>
           </Stack>

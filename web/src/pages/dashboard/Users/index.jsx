@@ -37,6 +37,7 @@ import { AddIcon, EditIcon, DeleteIcon, ChevronDownIcon } from '@chakra-ui/icons
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import api from '../../../utils/api';
+import { getRoleString } from '../../../utils/stringUtils';
 import AdminList from './AdminList';
 import TenantList from './TenantList';
 
@@ -87,8 +88,7 @@ const UserManagement = () => {
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to delete user. Please try again.',
-        status: 'error',
+        description: 'Failed to delete user. Please try again.',        status: 'error',
         duration: 5000,
         isClosable: true,
       });
@@ -146,43 +146,55 @@ const UserManagement = () => {
                     </Tr>
                   </Thead>
                   <Tbody>
-                    {users.filter(user => user.role === 'admin').map(user => (
-                      <Tr key={user.id}>
-                        <Td fontWeight="medium">{user.name}</Td>
-                        <Td>{user.email}</Td>
-                        <Td>
-                          <Badge colorScheme={user.role === 'admin' ? 'purple' : 'green'}>
-                            {user.role || 'user'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          {new Date(user.created_at).toLocaleDateString()}
-                        </Td>
-                        <Td>
-                          <Menu>
-                            <MenuButton as={Button} rightIcon={<ChevronDownIcon />} size="sm">
-                              Actions
-                            </MenuButton>
-                            <MenuList>
-                              <MenuItem 
-                                icon={<EditIcon />} 
-                                as={Link} 
-                                to={`/admin/users/edit/${user.id}`}
-                              >
-                                Edit
-                              </MenuItem>
-                              <MenuItem 
-                                icon={<DeleteIcon />} 
-                                color="red.500"
-                                onClick={() => handleDeleteClick(user)}
-                              >
-                                Delete
-                              </MenuItem>
-                            </MenuList>
-                          </Menu>
-                        </Td>
-                      </Tr>
-                    ))}
+                    {users.filter(user => {
+                      const role = getRoleString(user.role);
+                      return role === 'admin' || role === 'super_admin' || role === 'wakil_direktorat';
+                    }).map(user => {
+                      const role = getRoleString(user.role);
+                      return (
+                        <Tr key={user.id}>
+                          <Td fontWeight="medium">{user.name}</Td>
+                          <Td>{user.email}</Td>
+                          <Td>
+                            <Badge colorScheme={
+                              role === 'super_admin' ? 'red' :
+                              role === 'wakil_direktorat' ? 'blue' :
+                              role === 'admin' ? 'purple' : 'green'
+                            }>
+                              {role || 'user'}
+                            </Badge>
+                          </Td>
+                          <Td>
+                            {user.created_at && !isNaN(new Date(user.created_at).getTime())
+                              ? new Date(user.created_at).toLocaleDateString()
+                              : '-'}
+                          </Td>
+                          <Td>
+                            <Menu>
+                              <MenuButton as={Button} rightIcon={<ChevronDownIcon />} size="sm">
+                                Actions
+                              </MenuButton>
+                              <MenuList>
+                                <MenuItem 
+                                  icon={<EditIcon />} 
+                                  as={Link} 
+                                  to={`/admin/users/edit/${user.id}`}
+                                >
+                                  Edit
+                                </MenuItem>
+                                <MenuItem 
+                                  icon={<DeleteIcon />} 
+                                  color="red.500"
+                                  onClick={() => handleDeleteClick(user)}
+                                >
+                                  Delete
+                                </MenuItem>
+                              </MenuList>
+                            </Menu>
+                          </Td>
+                        </Tr>
+                      );
+                    })}
                   </Tbody>
                 </Table>
               </Box>
@@ -200,43 +212,51 @@ const UserManagement = () => {
                     </Tr>
                   </Thead>
                   <Tbody>
-                    {users.filter(user => user.role !== 'admin').map(user => (
-                      <Tr key={user.id}>
-                        <Td fontWeight="medium">{user.name}</Td>
-                        <Td>{user.email}</Td>
-                        <Td>
-                          <Badge colorScheme={user.role === 'admin' ? 'purple' : 'green'}>
-                            {user.role || 'user'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          {new Date(user.created_at).toLocaleDateString()}
-                        </Td>
-                        <Td>
-                          <Menu>
-                            <MenuButton as={Button} rightIcon={<ChevronDownIcon />} size="sm">
-                              Actions
-                            </MenuButton>
-                            <MenuList>
-                              <MenuItem 
-                                icon={<EditIcon />} 
-                                as={Link} 
-                                to={`/admin/users/edit/${user.id}`}
-                              >
-                                Edit
-                              </MenuItem>
-                              <MenuItem 
-                                icon={<DeleteIcon />} 
-                                color="red.500"
-                                onClick={() => handleDeleteClick(user)}
-                              >
-                                Delete
-                              </MenuItem>
-                            </MenuList>
-                          </Menu>
-                        </Td>
-                      </Tr>
-                    ))}
+                    {users.filter(user => {
+                      const role = getRoleString(user.role);
+                      return role !== 'admin' && role !== 'super_admin' && role !== 'wakil_direktorat';
+                    }).map(user => {
+                      const role = getRoleString(user.role);
+                      return (
+                        <Tr key={user.id}>
+                          <Td fontWeight="medium">{user.name}</Td>
+                          <Td>{user.email}</Td>
+                          <Td>
+                            <Badge colorScheme={role === 'penyewa' ? 'green' : 'gray'}>
+                              {role || 'user'}
+                            </Badge>
+                          </Td>
+                          <Td>
+                            {user.created_at && !isNaN(new Date(user.created_at).getTime())
+                              ? new Date(user.created_at).toLocaleDateString()
+                              : '-'}
+                          </Td>
+                          <Td>
+                            <Menu>
+                              <MenuButton as={Button} rightIcon={<ChevronDownIcon />} size="sm">
+                                Actions
+                              </MenuButton>
+                              <MenuList>
+                                <MenuItem 
+                                  icon={<EditIcon />} 
+                                  as={Link} 
+                                  to={`/admin/users/edit/${user.id}`}
+                                >
+                                  Edit
+                                </MenuItem>
+                                <MenuItem 
+                                  icon={<DeleteIcon />} 
+                                  color="red.500"
+                                  onClick={() => handleDeleteClick(user)}
+                                >
+                                  Delete
+                                </MenuItem>
+                              </MenuList>
+                            </Menu>
+                          </Td>
+                        </Tr>
+                      );
+                    })}
                   </Tbody>
                 </Table>
               </Box>

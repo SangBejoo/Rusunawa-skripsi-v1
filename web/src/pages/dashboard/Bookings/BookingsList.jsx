@@ -388,7 +388,7 @@ const BookingsList = () => {
                 <Tbody>
                   {bookings.map((booking, index) => (
                     <Tr 
-                      key={booking.bookingId || index} // Use bookingId, fallback to index if needed for key
+                      key={booking.bookingId || index} 
                       _hover={{ bg: useColorModeValue('gray.50', 'gray.900') }}
                       cursor="pointer"
                       onClick={() => {
@@ -407,24 +407,24 @@ const BookingsList = () => {
                         }
                       }}
                     >
-                      <Td fontWeight="medium">#{booking.bookingId}</Td>
+                      <Td fontWeight="medium">#{booking.bookingId || booking.booking_id || booking.id || 'N/A'}</Td>
                       <Td>
                         <HStack>
-                          <Avatar size="sm" name={booking.tenant?.name} src="" />
+                          <Avatar size="sm" name={booking.tenant?.name || booking.tenant?.full_name || 'Unknown tenant'} src="" />
                           <Stack spacing={0}>
-                            <Text fontWeight="medium">{booking.tenant?.name || "Unknown tenant"}</Text>
-                            <Text fontSize="xs" color="gray.500">{booking.tenant?.email || ""}</Text>
+                            <Text fontWeight="medium">{booking.tenant?.name || booking.tenant?.full_name || 'Unknown tenant'}</Text>
+                            <Text fontSize="xs" color="gray.500">{booking.tenant?.email || 'N/A'}</Text>
                           </Stack>
                         </HStack>
                       </Td>
-                      <Td>{booking.room?.name || "Unknown room"}</Td>
+                      <Td>{booking.room?.name || 'Unknown room'}</Td>
                       <Td fontSize="sm">
-                        {formatDate(booking.start_date)} to<br /> 
-                        {formatDate(booking.end_date)}
+                        {(booking.start_date || booking.startDate) ? formatDate(booking.start_date || booking.startDate) : 'N/A'} to<br />
+                        {(booking.end_date || booking.endDate) ? formatDate(booking.end_date || booking.endDate) : 'N/A'}
                       </Td>
                       <Td>
                         <Badge colorScheme={getStatusColor(booking.status)}>
-                          {booking.status}
+                          {booking.status || 'N/A'}
                         </Badge>
                       </Td>
                       <Td>
@@ -434,14 +434,15 @@ const BookingsList = () => {
                               booking.invoice.status === 'paid' ? 'green' : 
                               booking.invoice.status === 'pending' ? 'yellow' : 'gray'
                             }>
-                              {booking.invoice.status}
+                              {booking.invoice.status || 'N/A'}
                             </Badge>
                             <Button 
                               as={Link}
-                              to={`/admin/invoices/${booking.invoice.invoice_id}`}
+                              to={`/admin/invoices/${booking.invoice.invoice_id || booking.invoice.id || ''}`}
                               size="xs"
                               variant="link"
                               colorScheme="brand"
+                              isDisabled={!booking.invoice.invoice_id && !booking.invoice.id}
                             >
                               View
                             </Button>

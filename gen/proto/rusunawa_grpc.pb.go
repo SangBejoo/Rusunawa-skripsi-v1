@@ -896,16 +896,19 @@ var TenantAuth_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	TenantService_GetTenant_FullMethodName             = "/base.TenantService/GetTenant"
-	TenantService_GetTenants_FullMethodName            = "/base.TenantService/GetTenants"
-	TenantService_UpdateTenant_FullMethodName          = "/base.TenantService/UpdateTenant"
-	TenantService_DeleteTenant_FullMethodName          = "/base.TenantService/DeleteTenant"
-	TenantService_UpdateTenantNIM_FullMethodName       = "/base.TenantService/UpdateTenantNIM"
-	TenantService_UpdateTenantLocation_FullMethodName  = "/base.TenantService/UpdateTenantLocation"
-	TenantService_AddToWaitingList_FullMethodName      = "/base.TenantService/AddToWaitingList"
-	TenantService_GetWaitingListStatus_FullMethodName  = "/base.TenantService/GetWaitingListStatus"
-	TenantService_RemoveFromWaitingList_FullMethodName = "/base.TenantService/RemoveFromWaitingList"
-	TenantService_GetWaitingList_FullMethodName        = "/base.TenantService/GetWaitingList"
+	TenantService_GetTenant_FullMethodName                   = "/base.TenantService/GetTenant"
+	TenantService_GetTenants_FullMethodName                  = "/base.TenantService/GetTenants"
+	TenantService_UpdateTenant_FullMethodName                = "/base.TenantService/UpdateTenant"
+	TenantService_DeleteTenant_FullMethodName                = "/base.TenantService/DeleteTenant"
+	TenantService_UpdateTenantNIM_FullMethodName             = "/base.TenantService/UpdateTenantNIM"
+	TenantService_UpdateTenantLocation_FullMethodName        = "/base.TenantService/UpdateTenantLocation"
+	TenantService_AddToWaitingList_FullMethodName            = "/base.TenantService/AddToWaitingList"
+	TenantService_GetWaitingListStatus_FullMethodName        = "/base.TenantService/GetWaitingListStatus"
+	TenantService_RemoveFromWaitingList_FullMethodName       = "/base.TenantService/RemoveFromWaitingList"
+	TenantService_GetWaitingList_FullMethodName              = "/base.TenantService/GetWaitingList"
+	TenantService_RecalculateDistanceToCampus_FullMethodName = "/base.TenantService/RecalculateDistanceToCampus"
+	TenantService_GetTenantsByType_FullMethodName            = "/base.TenantService/GetTenantsByType"
+	TenantService_ValidateStudentInfo_FullMethodName         = "/base.TenantService/ValidateStudentInfo"
 )
 
 // TenantServiceClient is the client API for TenantService service.
@@ -924,6 +927,12 @@ type TenantServiceClient interface {
 	GetWaitingListStatus(ctx context.Context, in *GetWaitingListStatusRequest, opts ...grpc.CallOption) (*WaitingListResponse, error)
 	RemoveFromWaitingList(ctx context.Context, in *RemoveFromWaitingListRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	GetWaitingList(ctx context.Context, in *GetWaitingListRequest, opts ...grpc.CallOption) (*GetWaitingListResponse, error)
+	// Add endpoint to recalculate distance to campus
+	RecalculateDistanceToCampus(ctx context.Context, in *RecalculateDistanceRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
+	// Add endpoint to filter tenants by type
+	GetTenantsByType(ctx context.Context, in *GetTenantsByTypeRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error)
+	// Validate student tenant information
+	ValidateStudentInfo(ctx context.Context, in *ValidateStudentInfoRequest, opts ...grpc.CallOption) (*ValidateStudentInfoResponse, error)
 }
 
 type tenantServiceClient struct {
@@ -1034,6 +1043,36 @@ func (c *tenantServiceClient) GetWaitingList(ctx context.Context, in *GetWaiting
 	return out, nil
 }
 
+func (c *tenantServiceClient) RecalculateDistanceToCampus(ctx context.Context, in *RecalculateDistanceRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateTenantResponse)
+	err := c.cc.Invoke(ctx, TenantService_RecalculateDistanceToCampus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) GetTenantsByType(ctx context.Context, in *GetTenantsByTypeRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantsResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetTenantsByType_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantServiceClient) ValidateStudentInfo(ctx context.Context, in *ValidateStudentInfoRequest, opts ...grpc.CallOption) (*ValidateStudentInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateStudentInfoResponse)
+	err := c.cc.Invoke(ctx, TenantService_ValidateStudentInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantServiceServer is the server API for TenantService service.
 // All implementations must embed UnimplementedTenantServiceServer
 // for forward compatibility.
@@ -1050,6 +1089,12 @@ type TenantServiceServer interface {
 	GetWaitingListStatus(context.Context, *GetWaitingListStatusRequest) (*WaitingListResponse, error)
 	RemoveFromWaitingList(context.Context, *RemoveFromWaitingListRequest) (*MessageStatusResponse, error)
 	GetWaitingList(context.Context, *GetWaitingListRequest) (*GetWaitingListResponse, error)
+	// Add endpoint to recalculate distance to campus
+	RecalculateDistanceToCampus(context.Context, *RecalculateDistanceRequest) (*UpdateTenantResponse, error)
+	// Add endpoint to filter tenants by type
+	GetTenantsByType(context.Context, *GetTenantsByTypeRequest) (*GetTenantsResponse, error)
+	// Validate student tenant information
+	ValidateStudentInfo(context.Context, *ValidateStudentInfoRequest) (*ValidateStudentInfoResponse, error)
 	mustEmbedUnimplementedTenantServiceServer()
 }
 
@@ -1089,6 +1134,15 @@ func (UnimplementedTenantServiceServer) RemoveFromWaitingList(context.Context, *
 }
 func (UnimplementedTenantServiceServer) GetWaitingList(context.Context, *GetWaitingListRequest) (*GetWaitingListResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetWaitingList not implemented")
+}
+func (UnimplementedTenantServiceServer) RecalculateDistanceToCampus(context.Context, *RecalculateDistanceRequest) (*UpdateTenantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecalculateDistanceToCampus not implemented")
+}
+func (UnimplementedTenantServiceServer) GetTenantsByType(context.Context, *GetTenantsByTypeRequest) (*GetTenantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantsByType not implemented")
+}
+func (UnimplementedTenantServiceServer) ValidateStudentInfo(context.Context, *ValidateStudentInfoRequest) (*ValidateStudentInfoResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ValidateStudentInfo not implemented")
 }
 func (UnimplementedTenantServiceServer) mustEmbedUnimplementedTenantServiceServer() {}
 func (UnimplementedTenantServiceServer) testEmbeddedByValue()                       {}
@@ -1291,6 +1345,60 @@ func _TenantService_GetWaitingList_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantService_RecalculateDistanceToCampus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecalculateDistanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).RecalculateDistanceToCampus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_RecalculateDistanceToCampus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).RecalculateDistanceToCampus(ctx, req.(*RecalculateDistanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_GetTenantsByType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantsByTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetTenantsByType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetTenantsByType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetTenantsByType(ctx, req.(*GetTenantsByTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantService_ValidateStudentInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ValidateStudentInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).ValidateStudentInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_ValidateStudentInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).ValidateStudentInfo(ctx, req.(*ValidateStudentInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantService_ServiceDesc is the grpc.ServiceDesc for TenantService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1338,188 +1446,17 @@ var TenantService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "GetWaitingList",
 			Handler:    _TenantService_GetWaitingList_Handler,
 		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "rusunawa.proto",
-}
-
-const (
-	TenantQualificationService_CalculateQualificationScore_FullMethodName = "/base.TenantQualificationService/CalculateQualificationScore"
-	TenantQualificationService_GetQualificationResults_FullMethodName     = "/base.TenantQualificationService/GetQualificationResults"
-	TenantQualificationService_GetTenantQualification_FullMethodName      = "/base.TenantQualificationService/GetTenantQualification"
-)
-
-// TenantQualificationServiceClient is the client API for TenantQualificationService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// New service for tenant qualification operations
-type TenantQualificationServiceClient interface {
-	CalculateQualificationScore(ctx context.Context, in *CalculateQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error)
-	GetQualificationResults(ctx context.Context, in *GetQualificationResultsRequest, opts ...grpc.CallOption) (*GetQualificationResultsResponse, error)
-	GetTenantQualification(ctx context.Context, in *GetTenantQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error)
-}
-
-type tenantQualificationServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewTenantQualificationServiceClient(cc grpc.ClientConnInterface) TenantQualificationServiceClient {
-	return &tenantQualificationServiceClient{cc}
-}
-
-func (c *tenantQualificationServiceClient) CalculateQualificationScore(ctx context.Context, in *CalculateQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(QualificationScoreResponse)
-	err := c.cc.Invoke(ctx, TenantQualificationService_CalculateQualificationScore_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *tenantQualificationServiceClient) GetQualificationResults(ctx context.Context, in *GetQualificationResultsRequest, opts ...grpc.CallOption) (*GetQualificationResultsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetQualificationResultsResponse)
-	err := c.cc.Invoke(ctx, TenantQualificationService_GetQualificationResults_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *tenantQualificationServiceClient) GetTenantQualification(ctx context.Context, in *GetTenantQualificationRequest, opts ...grpc.CallOption) (*QualificationScoreResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(QualificationScoreResponse)
-	err := c.cc.Invoke(ctx, TenantQualificationService_GetTenantQualification_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// TenantQualificationServiceServer is the server API for TenantQualificationService service.
-// All implementations must embed UnimplementedTenantQualificationServiceServer
-// for forward compatibility.
-//
-// New service for tenant qualification operations
-type TenantQualificationServiceServer interface {
-	CalculateQualificationScore(context.Context, *CalculateQualificationRequest) (*QualificationScoreResponse, error)
-	GetQualificationResults(context.Context, *GetQualificationResultsRequest) (*GetQualificationResultsResponse, error)
-	GetTenantQualification(context.Context, *GetTenantQualificationRequest) (*QualificationScoreResponse, error)
-	mustEmbedUnimplementedTenantQualificationServiceServer()
-}
-
-// UnimplementedTenantQualificationServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedTenantQualificationServiceServer struct{}
-
-func (UnimplementedTenantQualificationServiceServer) CalculateQualificationScore(context.Context, *CalculateQualificationRequest) (*QualificationScoreResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CalculateQualificationScore not implemented")
-}
-func (UnimplementedTenantQualificationServiceServer) GetQualificationResults(context.Context, *GetQualificationResultsRequest) (*GetQualificationResultsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetQualificationResults not implemented")
-}
-func (UnimplementedTenantQualificationServiceServer) GetTenantQualification(context.Context, *GetTenantQualificationRequest) (*QualificationScoreResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetTenantQualification not implemented")
-}
-func (UnimplementedTenantQualificationServiceServer) mustEmbedUnimplementedTenantQualificationServiceServer() {
-}
-func (UnimplementedTenantQualificationServiceServer) testEmbeddedByValue() {}
-
-// UnsafeTenantQualificationServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to TenantQualificationServiceServer will
-// result in compilation errors.
-type UnsafeTenantQualificationServiceServer interface {
-	mustEmbedUnimplementedTenantQualificationServiceServer()
-}
-
-func RegisterTenantQualificationServiceServer(s grpc.ServiceRegistrar, srv TenantQualificationServiceServer) {
-	// If the following call pancis, it indicates UnimplementedTenantQualificationServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&TenantQualificationService_ServiceDesc, srv)
-}
-
-func _TenantQualificationService_CalculateQualificationScore_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CalculateQualificationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TenantQualificationServiceServer).CalculateQualificationScore(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: TenantQualificationService_CalculateQualificationScore_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TenantQualificationServiceServer).CalculateQualificationScore(ctx, req.(*CalculateQualificationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _TenantQualificationService_GetQualificationResults_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetQualificationResultsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TenantQualificationServiceServer).GetQualificationResults(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: TenantQualificationService_GetQualificationResults_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TenantQualificationServiceServer).GetQualificationResults(ctx, req.(*GetQualificationResultsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _TenantQualificationService_GetTenantQualification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetTenantQualificationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TenantQualificationServiceServer).GetTenantQualification(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: TenantQualificationService_GetTenantQualification_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TenantQualificationServiceServer).GetTenantQualification(ctx, req.(*GetTenantQualificationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// TenantQualificationService_ServiceDesc is the grpc.ServiceDesc for TenantQualificationService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var TenantQualificationService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "base.TenantQualificationService",
-	HandlerType: (*TenantQualificationServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "CalculateQualificationScore",
-			Handler:    _TenantQualificationService_CalculateQualificationScore_Handler,
+			MethodName: "RecalculateDistanceToCampus",
+			Handler:    _TenantService_RecalculateDistanceToCampus_Handler,
 		},
 		{
-			MethodName: "GetQualificationResults",
-			Handler:    _TenantQualificationService_GetQualificationResults_Handler,
+			MethodName: "GetTenantsByType",
+			Handler:    _TenantService_GetTenantsByType_Handler,
 		},
 		{
-			MethodName: "GetTenantQualification",
-			Handler:    _TenantQualificationService_GetTenantQualification_Handler,
+			MethodName: "ValidateStudentInfo",
+			Handler:    _TenantService_ValidateStudentInfo_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -1923,6 +1860,13 @@ const (
 	RoomService_DeleteRoom_FullMethodName             = "/base.RoomService/DeleteRoom"
 	RoomService_GetRoomAvailability_FullMethodName    = "/base.RoomService/GetRoomAvailability"
 	RoomService_UpdateRoomAvailability_FullMethodName = "/base.RoomService/UpdateRoomAvailability"
+	RoomService_GetRoomsByStudentType_FullMethodName  = "/base.RoomService/GetRoomsByStudentType"
+	RoomService_GetRoomRates_FullMethodName           = "/base.RoomService/GetRoomRates"
+	RoomService_GetRoomAmenities_FullMethodName       = "/base.RoomService/GetRoomAmenities"
+	RoomService_AddRoomAmenities_FullMethodName       = "/base.RoomService/AddRoomAmenities"
+	RoomService_UpdateRoomAmenity_FullMethodName      = "/base.RoomService/UpdateRoomAmenity"
+	RoomService_RemoveRoomAmenity_FullMethodName      = "/base.RoomService/RemoveRoomAmenity"
+	RoomService_GetAvailableFeatures_FullMethodName   = "/base.RoomService/GetAvailableFeatures"
 )
 
 // RoomServiceClient is the client API for RoomService service.
@@ -1939,6 +1883,14 @@ type RoomServiceClient interface {
 	DeleteRoom(ctx context.Context, in *DeleteRoomRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	GetRoomAvailability(ctx context.Context, in *GetRoomAvailabilityRequest, opts ...grpc.CallOption) (*GetRoomAvailabilityResponse, error)
 	UpdateRoomAvailability(ctx context.Context, in *UpdateRoomAvailabilityRequest, opts ...grpc.CallOption) (*UpdateRoomAvailabilityResponse, error)
+	GetRoomsByStudentType(ctx context.Context, in *GetRoomsByStudentTypeRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error)
+	GetRoomRates(ctx context.Context, in *GetRoomRatesRequest, opts ...grpc.CallOption) (*GetRoomRatesResponse, error)
+	// New amenity-related endpoints
+	GetRoomAmenities(ctx context.Context, in *GetRoomAmenitiesRequest, opts ...grpc.CallOption) (*GetRoomAmenitiesResponse, error)
+	AddRoomAmenities(ctx context.Context, in *AddRoomAmenitiesRequest, opts ...grpc.CallOption) (*AddRoomAmenitiesResponse, error)
+	UpdateRoomAmenity(ctx context.Context, in *UpdateRoomAmenityRequest, opts ...grpc.CallOption) (*UpdateRoomAmenityResponse, error)
+	RemoveRoomAmenity(ctx context.Context, in *RemoveRoomAmenityRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	GetAvailableFeatures(ctx context.Context, in *GetAvailableFeaturesRequest, opts ...grpc.CallOption) (*GetAvailableFeaturesResponse, error)
 }
 
 type roomServiceClient struct {
@@ -2029,6 +1981,76 @@ func (c *roomServiceClient) UpdateRoomAvailability(ctx context.Context, in *Upda
 	return out, nil
 }
 
+func (c *roomServiceClient) GetRoomsByStudentType(ctx context.Context, in *GetRoomsByStudentTypeRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomsByStudentType_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetRoomRates(ctx context.Context, in *GetRoomRatesRequest, opts ...grpc.CallOption) (*GetRoomRatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomRatesResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomRates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetRoomAmenities(ctx context.Context, in *GetRoomAmenitiesRequest, opts ...grpc.CallOption) (*GetRoomAmenitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomAmenitiesResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomAmenities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) AddRoomAmenities(ctx context.Context, in *AddRoomAmenitiesRequest, opts ...grpc.CallOption) (*AddRoomAmenitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddRoomAmenitiesResponse)
+	err := c.cc.Invoke(ctx, RoomService_AddRoomAmenities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) UpdateRoomAmenity(ctx context.Context, in *UpdateRoomAmenityRequest, opts ...grpc.CallOption) (*UpdateRoomAmenityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateRoomAmenityResponse)
+	err := c.cc.Invoke(ctx, RoomService_UpdateRoomAmenity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) RemoveRoomAmenity(ctx context.Context, in *RemoveRoomAmenityRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, RoomService_RemoveRoomAmenity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetAvailableFeatures(ctx context.Context, in *GetAvailableFeaturesRequest, opts ...grpc.CallOption) (*GetAvailableFeaturesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAvailableFeaturesResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetAvailableFeatures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoomServiceServer is the server API for RoomService service.
 // All implementations must embed UnimplementedRoomServiceServer
 // for forward compatibility.
@@ -2043,6 +2065,14 @@ type RoomServiceServer interface {
 	DeleteRoom(context.Context, *DeleteRoomRequest) (*MessageStatusResponse, error)
 	GetRoomAvailability(context.Context, *GetRoomAvailabilityRequest) (*GetRoomAvailabilityResponse, error)
 	UpdateRoomAvailability(context.Context, *UpdateRoomAvailabilityRequest) (*UpdateRoomAvailabilityResponse, error)
+	GetRoomsByStudentType(context.Context, *GetRoomsByStudentTypeRequest) (*GetRoomsResponse, error)
+	GetRoomRates(context.Context, *GetRoomRatesRequest) (*GetRoomRatesResponse, error)
+	// New amenity-related endpoints
+	GetRoomAmenities(context.Context, *GetRoomAmenitiesRequest) (*GetRoomAmenitiesResponse, error)
+	AddRoomAmenities(context.Context, *AddRoomAmenitiesRequest) (*AddRoomAmenitiesResponse, error)
+	UpdateRoomAmenity(context.Context, *UpdateRoomAmenityRequest) (*UpdateRoomAmenityResponse, error)
+	RemoveRoomAmenity(context.Context, *RemoveRoomAmenityRequest) (*MessageStatusResponse, error)
+	GetAvailableFeatures(context.Context, *GetAvailableFeaturesRequest) (*GetAvailableFeaturesResponse, error)
 	mustEmbedUnimplementedRoomServiceServer()
 }
 
@@ -2076,6 +2106,27 @@ func (UnimplementedRoomServiceServer) GetRoomAvailability(context.Context, *GetR
 }
 func (UnimplementedRoomServiceServer) UpdateRoomAvailability(context.Context, *UpdateRoomAvailabilityRequest) (*UpdateRoomAvailabilityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateRoomAvailability not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomsByStudentType(context.Context, *GetRoomsByStudentTypeRequest) (*GetRoomsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomsByStudentType not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomRates(context.Context, *GetRoomRatesRequest) (*GetRoomRatesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomRates not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomAmenities(context.Context, *GetRoomAmenitiesRequest) (*GetRoomAmenitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomAmenities not implemented")
+}
+func (UnimplementedRoomServiceServer) AddRoomAmenities(context.Context, *AddRoomAmenitiesRequest) (*AddRoomAmenitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddRoomAmenities not implemented")
+}
+func (UnimplementedRoomServiceServer) UpdateRoomAmenity(context.Context, *UpdateRoomAmenityRequest) (*UpdateRoomAmenityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateRoomAmenity not implemented")
+}
+func (UnimplementedRoomServiceServer) RemoveRoomAmenity(context.Context, *RemoveRoomAmenityRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveRoomAmenity not implemented")
+}
+func (UnimplementedRoomServiceServer) GetAvailableFeatures(context.Context, *GetAvailableFeaturesRequest) (*GetAvailableFeaturesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAvailableFeatures not implemented")
 }
 func (UnimplementedRoomServiceServer) mustEmbedUnimplementedRoomServiceServer() {}
 func (UnimplementedRoomServiceServer) testEmbeddedByValue()                     {}
@@ -2242,6 +2293,132 @@ func _RoomService_UpdateRoomAvailability_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoomService_GetRoomsByStudentType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomsByStudentTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomsByStudentType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomsByStudentType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomsByStudentType(ctx, req.(*GetRoomsByStudentTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetRoomRates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomRatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomRates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomRates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomRates(ctx, req.(*GetRoomRatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetRoomAmenities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomAmenitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomAmenities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomAmenities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomAmenities(ctx, req.(*GetRoomAmenitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_AddRoomAmenities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddRoomAmenitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).AddRoomAmenities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_AddRoomAmenities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).AddRoomAmenities(ctx, req.(*AddRoomAmenitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_UpdateRoomAmenity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateRoomAmenityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).UpdateRoomAmenity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_UpdateRoomAmenity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).UpdateRoomAmenity(ctx, req.(*UpdateRoomAmenityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_RemoveRoomAmenity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveRoomAmenityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).RemoveRoomAmenity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_RemoveRoomAmenity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).RemoveRoomAmenity(ctx, req.(*RemoveRoomAmenityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetAvailableFeatures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAvailableFeaturesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetAvailableFeatures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetAvailableFeatures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetAvailableFeatures(ctx, req.(*GetAvailableFeaturesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoomService_ServiceDesc is the grpc.ServiceDesc for RoomService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2280,6 +2457,34 @@ var RoomService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateRoomAvailability",
 			Handler:    _RoomService_UpdateRoomAvailability_Handler,
+		},
+		{
+			MethodName: "GetRoomsByStudentType",
+			Handler:    _RoomService_GetRoomsByStudentType_Handler,
+		},
+		{
+			MethodName: "GetRoomRates",
+			Handler:    _RoomService_GetRoomRates_Handler,
+		},
+		{
+			MethodName: "GetRoomAmenities",
+			Handler:    _RoomService_GetRoomAmenities_Handler,
+		},
+		{
+			MethodName: "AddRoomAmenities",
+			Handler:    _RoomService_AddRoomAmenities_Handler,
+		},
+		{
+			MethodName: "UpdateRoomAmenity",
+			Handler:    _RoomService_UpdateRoomAmenity_Handler,
+		},
+		{
+			MethodName: "RemoveRoomAmenity",
+			Handler:    _RoomService_RemoveRoomAmenity_Handler,
+		},
+		{
+			MethodName: "GetAvailableFeatures",
+			Handler:    _RoomService_GetAvailableFeatures_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -3732,6 +3937,354 @@ var NotificationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteNotification",
 			Handler:    _NotificationService_DeleteNotification_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
+
+const (
+	AnalyticsService_GetRevenueAnalytics_FullMethodName       = "/base.AnalyticsService/GetRevenueAnalytics"
+	AnalyticsService_GetOccupancyAnalytics_FullMethodName     = "/base.AnalyticsService/GetOccupancyAnalytics"
+	AnalyticsService_GetBookingTrendsAnalytics_FullMethodName = "/base.AnalyticsService/GetBookingTrendsAnalytics"
+	AnalyticsService_GetRevenueForecasting_FullMethodName     = "/base.AnalyticsService/GetRevenueForecasting"
+	AnalyticsService_GetPopularRoomsAnalytics_FullMethodName  = "/base.AnalyticsService/GetPopularRoomsAnalytics"
+	AnalyticsService_GetTenantDemographics_FullMethodName     = "/base.AnalyticsService/GetTenantDemographics"
+	AnalyticsService_GetDashboardSummary_FullMethodName       = "/base.AnalyticsService/GetDashboardSummary"
+)
+
+// AnalyticsServiceClient is the client API for AnalyticsService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Analytics service for business intelligence and forecasting
+type AnalyticsServiceClient interface {
+	// Revenue analytics
+	GetRevenueAnalytics(ctx context.Context, in *RevenueAnalyticsRequest, opts ...grpc.CallOption) (*RevenueAnalyticsResponse, error)
+	// Occupancy rate analytics
+	GetOccupancyAnalytics(ctx context.Context, in *OccupancyAnalyticsRequest, opts ...grpc.CallOption) (*OccupancyAnalyticsResponse, error)
+	// Booking trends analytics
+	GetBookingTrendsAnalytics(ctx context.Context, in *BookingTrendsRequest, opts ...grpc.CallOption) (*BookingTrendsResponse, error)
+	// Revenue forecasting
+	GetRevenueForecasting(ctx context.Context, in *RevenueForecastingRequest, opts ...grpc.CallOption) (*RevenueForecastingResponse, error)
+	// Popular room analytics
+	GetPopularRoomsAnalytics(ctx context.Context, in *PopularRoomsRequest, opts ...grpc.CallOption) (*PopularRoomsResponse, error)
+	// Tenant demographics analytics
+	GetTenantDemographics(ctx context.Context, in *TenantDemographicsRequest, opts ...grpc.CallOption) (*TenantDemographicsResponse, error)
+	// Dashboard summary
+	GetDashboardSummary(ctx context.Context, in *DashboardSummaryRequest, opts ...grpc.CallOption) (*DashboardSummaryResponse, error)
+}
+
+type analyticsServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewAnalyticsServiceClient(cc grpc.ClientConnInterface) AnalyticsServiceClient {
+	return &analyticsServiceClient{cc}
+}
+
+func (c *analyticsServiceClient) GetRevenueAnalytics(ctx context.Context, in *RevenueAnalyticsRequest, opts ...grpc.CallOption) (*RevenueAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevenueAnalyticsResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetRevenueAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetOccupancyAnalytics(ctx context.Context, in *OccupancyAnalyticsRequest, opts ...grpc.CallOption) (*OccupancyAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OccupancyAnalyticsResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetOccupancyAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetBookingTrendsAnalytics(ctx context.Context, in *BookingTrendsRequest, opts ...grpc.CallOption) (*BookingTrendsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BookingTrendsResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetBookingTrendsAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetRevenueForecasting(ctx context.Context, in *RevenueForecastingRequest, opts ...grpc.CallOption) (*RevenueForecastingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevenueForecastingResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetRevenueForecasting_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetPopularRoomsAnalytics(ctx context.Context, in *PopularRoomsRequest, opts ...grpc.CallOption) (*PopularRoomsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PopularRoomsResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetPopularRoomsAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetTenantDemographics(ctx context.Context, in *TenantDemographicsRequest, opts ...grpc.CallOption) (*TenantDemographicsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TenantDemographicsResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetTenantDemographics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsServiceClient) GetDashboardSummary(ctx context.Context, in *DashboardSummaryRequest, opts ...grpc.CallOption) (*DashboardSummaryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DashboardSummaryResponse)
+	err := c.cc.Invoke(ctx, AnalyticsService_GetDashboardSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AnalyticsServiceServer is the server API for AnalyticsService service.
+// All implementations must embed UnimplementedAnalyticsServiceServer
+// for forward compatibility.
+//
+// Analytics service for business intelligence and forecasting
+type AnalyticsServiceServer interface {
+	// Revenue analytics
+	GetRevenueAnalytics(context.Context, *RevenueAnalyticsRequest) (*RevenueAnalyticsResponse, error)
+	// Occupancy rate analytics
+	GetOccupancyAnalytics(context.Context, *OccupancyAnalyticsRequest) (*OccupancyAnalyticsResponse, error)
+	// Booking trends analytics
+	GetBookingTrendsAnalytics(context.Context, *BookingTrendsRequest) (*BookingTrendsResponse, error)
+	// Revenue forecasting
+	GetRevenueForecasting(context.Context, *RevenueForecastingRequest) (*RevenueForecastingResponse, error)
+	// Popular room analytics
+	GetPopularRoomsAnalytics(context.Context, *PopularRoomsRequest) (*PopularRoomsResponse, error)
+	// Tenant demographics analytics
+	GetTenantDemographics(context.Context, *TenantDemographicsRequest) (*TenantDemographicsResponse, error)
+	// Dashboard summary
+	GetDashboardSummary(context.Context, *DashboardSummaryRequest) (*DashboardSummaryResponse, error)
+	mustEmbedUnimplementedAnalyticsServiceServer()
+}
+
+// UnimplementedAnalyticsServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedAnalyticsServiceServer struct{}
+
+func (UnimplementedAnalyticsServiceServer) GetRevenueAnalytics(context.Context, *RevenueAnalyticsRequest) (*RevenueAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetOccupancyAnalytics(context.Context, *OccupancyAnalyticsRequest) (*OccupancyAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOccupancyAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetBookingTrendsAnalytics(context.Context, *BookingTrendsRequest) (*BookingTrendsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBookingTrendsAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetRevenueForecasting(context.Context, *RevenueForecastingRequest) (*RevenueForecastingResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueForecasting not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetPopularRoomsAnalytics(context.Context, *PopularRoomsRequest) (*PopularRoomsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPopularRoomsAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetTenantDemographics(context.Context, *TenantDemographicsRequest) (*TenantDemographicsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantDemographics not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) GetDashboardSummary(context.Context, *DashboardSummaryRequest) (*DashboardSummaryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDashboardSummary not implemented")
+}
+func (UnimplementedAnalyticsServiceServer) mustEmbedUnimplementedAnalyticsServiceServer() {}
+func (UnimplementedAnalyticsServiceServer) testEmbeddedByValue()                          {}
+
+// UnsafeAnalyticsServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to AnalyticsServiceServer will
+// result in compilation errors.
+type UnsafeAnalyticsServiceServer interface {
+	mustEmbedUnimplementedAnalyticsServiceServer()
+}
+
+func RegisterAnalyticsServiceServer(s grpc.ServiceRegistrar, srv AnalyticsServiceServer) {
+	// If the following call pancis, it indicates UnimplementedAnalyticsServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&AnalyticsService_ServiceDesc, srv)
+}
+
+func _AnalyticsService_GetRevenueAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevenueAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetRevenueAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetRevenueAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetRevenueAnalytics(ctx, req.(*RevenueAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetOccupancyAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OccupancyAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetOccupancyAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetOccupancyAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetOccupancyAnalytics(ctx, req.(*OccupancyAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetBookingTrendsAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BookingTrendsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetBookingTrendsAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetBookingTrendsAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetBookingTrendsAnalytics(ctx, req.(*BookingTrendsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetRevenueForecasting_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevenueForecastingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetRevenueForecasting(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetRevenueForecasting_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetRevenueForecasting(ctx, req.(*RevenueForecastingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetPopularRoomsAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PopularRoomsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetPopularRoomsAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetPopularRoomsAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetPopularRoomsAnalytics(ctx, req.(*PopularRoomsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetTenantDemographics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantDemographicsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetTenantDemographics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetTenantDemographics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetTenantDemographics(ctx, req.(*TenantDemographicsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AnalyticsService_GetDashboardSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DashboardSummaryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServiceServer).GetDashboardSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnalyticsService_GetDashboardSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServiceServer).GetDashboardSummary(ctx, req.(*DashboardSummaryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// AnalyticsService_ServiceDesc is the grpc.ServiceDesc for AnalyticsService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var AnalyticsService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.AnalyticsService",
+	HandlerType: (*AnalyticsServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetRevenueAnalytics",
+			Handler:    _AnalyticsService_GetRevenueAnalytics_Handler,
+		},
+		{
+			MethodName: "GetOccupancyAnalytics",
+			Handler:    _AnalyticsService_GetOccupancyAnalytics_Handler,
+		},
+		{
+			MethodName: "GetBookingTrendsAnalytics",
+			Handler:    _AnalyticsService_GetBookingTrendsAnalytics_Handler,
+		},
+		{
+			MethodName: "GetRevenueForecasting",
+			Handler:    _AnalyticsService_GetRevenueForecasting_Handler,
+		},
+		{
+			MethodName: "GetPopularRoomsAnalytics",
+			Handler:    _AnalyticsService_GetPopularRoomsAnalytics_Handler,
+		},
+		{
+			MethodName: "GetTenantDemographics",
+			Handler:    _AnalyticsService_GetTenantDemographics_Handler,
+		},
+		{
+			MethodName: "GetDashboardSummary",
+			Handler:    _AnalyticsService_GetDashboardSummary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

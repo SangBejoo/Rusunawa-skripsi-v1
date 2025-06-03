@@ -2,6 +2,7 @@ package payment
 
 import (
 	"context"
+	"strconv" // Add this import for int32 to string conversion
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -170,15 +171,18 @@ func (h *PaymentHandler) GetTenantPayments(ctx context.Context, req *base.GetTen
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenantPayments", "handler")
 	defer span.End()
 
-	// Validate request
-	if req.TenantId == "" {
+	// Validate request - change string check to int32 check
+	if req.TenantId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "tenant ID is required")
 	}
 
-	// Get tenant payments
+	// Convert tenant ID from int32 to string
+	tenantIDStr := strconv.Itoa(int(req.TenantId))
+
+	// Get tenant payments with converted ID
 	payments, total, err := h.paymentUsecase.GetTenantPayments(
 		ctx,
-		req.TenantId,
+		tenantIDStr,
 		req.Status,
 		int(req.Page),
 		int(req.Limit),
@@ -211,7 +215,7 @@ func (h *PaymentHandler) UploadManualPaymentReceipt(ctx context.Context, req *ba
 	if req.PaymentId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
 	}
-	if req.ReceiptImage == nil || len(req.ReceiptImage) == 0 {
+	if len(req.ReceiptImage) == 0 {
 		return nil, status.Error(codes.InvalidArgument, "receipt image is required")
 	}
 	if req.FileType == "" {

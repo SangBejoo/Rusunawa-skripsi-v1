@@ -16,8 +16,19 @@ import {
   AlertIcon,
   Tooltip,
   Icon,
+  Heading,
+  Divider,
+  NumberInput,
+  NumberInputField,
+  NumberInputStepper,
+  NumberIncrementStepper,
+  NumberDecrementStepper,
+  Flex,
+  Badge,
+  IconButton,
+  Stack,
 } from '@chakra-ui/react';
-import { FiInfo } from 'react-icons/fi';
+import { FiInfo, FiPlus, FiTrash2 } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import roomService from '../../services/roomService';
 
@@ -30,6 +41,10 @@ const RoomForm = ({ roomId, initialValues }) => {
     capacity: 4, // Default capacity is always 4
     description: ''
   });
+  const [amenities, setAmenities] = useState([]);
+  const [availableFeatures, setAvailableFeatures] = useState([]);
+  const [selectedFeature, setSelectedFeature] = useState('');
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(!!roomId);
@@ -44,33 +59,104 @@ const RoomForm = ({ roomId, initialValues }) => {
   const navigate = useNavigate();
   const toast = useToast();
   
-  // Load room data if editing
+  // Helper functions to extract string values from objects or strings
+  const getClassificationValue = (classification) => {
+    if (!classification) return '';
+    return typeof classification === 'object' ? classification.name : classification;
+  };
+  
+  const getRentalTypeValue = (rentalType) => {
+    if (!rentalType) return '';
+    return typeof rentalType === 'object' ? rentalType.name : rentalType;
+  };
+  
+  // Load room data if editing and fetch available features for amenities
   useEffect(() => {
+    fetchAvailableFeatures();
+    
     if (roomId) {
       fetchRoom();
     } else if (initialValues) {
-      // Ensure capacity is always 4
-      setFormData({
-        ...initialValues,
+      setFormData(prev => ({
+        ...prev,
+        classification: initialValues.classification?.name || '',
+        rental_type: initialValues.rental_type?.name || '',
+        // Ensure capacity is always 4
         capacity: 4
-      });
+      }));
     }
   }, [roomId, initialValues]);
+  
+  const fetchAvailableFeatures = async () => {
+    try {
+      const response = await roomService.getAvailableFeatures();
+      console.log("API Response for features:", response);
+      
+      if (response && Array.isArray(response.features)) {
+        // Ensure we have proper feature objects with IDs as numbers
+        const formattedFeatures = response.features.map(feature => ({
+          ...feature,
+          feature_id: Number(feature.feature_id)
+        }));
+        
+        console.log("Formatted features:", formattedFeatures);
+        setAvailableFeatures(formattedFeatures);
+      } else {
+        throw new Error("Invalid features data received");
+      }
+    } catch (error) {
+      console.error("Error fetching available features:", error);
+      // Add mock data as fallback for testing/development
+      setAvailableFeatures([
+        { feature_id: 1, name: "AC", description: "Air Conditioning" },
+        { feature_id: 2, name: "private_bathroom", description: "Private attached bathroom" },
+        { feature_id: 3, name: "shared_bathroom", description: "Shared bathroom" },
+        { feature_id: 4, name: "single_bed", description: "Single bed" },
+        { feature_id: 5, name: "double_bed", description: "Double bed" },
+        { feature_id: 6, name: "desk", description: "Study desk" },
+        { feature_id: 7, name: "wifi", description: "Wi-Fi access" },
+        { feature_id: 8, name: "wardrobe", description: "Clothes wardrobe" }
+      ]);
+      toast({
+        title: "Warning",
+        description: "Using default amenities. API connection failed.",
+        status: "warning",
+        duration: 3000,
+      });
+    }
+  };
   
   const fetchRoom = async () => {
     try {
       const response = await roomService.getRoom(roomId);
       if (response.room) {
+        // Process room data from API - extract string values from possible objects
+        const roomData = response.room;
         // Ensure capacity is always 4 even when editing
         setFormData({
-          ...response.room,
+          ...roomData,
+          // Ensure we have string values for classification and rental_type
+          classification: getClassificationValue(roomData.classification),
+          rental_type: getRentalTypeValue(roomData.rental_type),
           capacity: 4
         });
+        
+        // Get room amenities if available
+        if (roomId) {
+          try {
+            const amenitiesResponse = await roomService.getRoomAmenities(roomId);
+            if (amenitiesResponse.amenities) {
+              setAmenities(amenitiesResponse.amenities);
+            }
+          } catch (error) {
+            console.error("Error fetching room amenities:", error);
+          }
+        }
       }
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to load room data',
+        description: 'Failed to load room data: ' + (error.response?.data?.message || error.message),
         status: 'error',
         duration: 5000,
         isClosable: true,
@@ -137,6 +223,81 @@ const RoomForm = ({ roomId, initialValues }) => {
     return Object.keys(newErrors).length === 0;
   };
   
+  const handleAddAmenity = () => {
+    if (!selectedFeature) {
+      toast({
+        title: "Error",
+        description: "Please select a feature to add",
+        status: "error",
+        duration: 3000,
+      });
+      return;
+    }
+
+    console.log("Adding amenity with feature:", selectedFeature);
+    
+    // Convert selectedFeature to a number to ensure consistent type comparison
+    const featureId = Number(selectedFeature);
+    
+    // Find the feature in the available features
+    const feature = availableFeatures.find(f => Number(f.feature_id) === featureId);
+    
+    if (!feature) {
+      toast({
+        title: "Error",
+        description: "The selected feature could not be found. Please try again.",
+        status: "error",
+        duration: 3000,
+      });
+      return;
+    }
+
+    // Check if this feature already exists in amenities
+    const exists = amenities.some(a => Number(a.feature_id) === featureId);
+    
+    if (exists) {
+      toast({
+        title: "Warning",
+        description: `${feature.name} is already added to this room`,
+        status: "warning",
+        duration: 3000,
+      });
+      return;
+    }
+
+    // Add the new amenity
+    const newAmenity = {
+      feature_id: featureId,
+      quantity: selectedQuantity,
+      feature: feature
+    };
+    
+    setAmenities(prev => [...prev, newAmenity]);
+    setSelectedFeature('');
+    setSelectedQuantity(1);
+    
+    toast({
+      title: "Success",
+      description: `Added ${selectedQuantity}x ${feature.name}`,
+      status: "success",
+      duration: 2000,
+    });
+  };
+
+  const handleRemoveAmenity = (featureId) => {
+    if (featureId === undefined || featureId === null) {
+      console.error("Invalid feature ID for removal");
+      return;
+    }
+    
+    setAmenities(amenities.filter(a => {
+      if (!a || a.feature_id === undefined || a.feature_id === null) {
+        return false;
+      }
+      return String(a.feature_id) !== String(featureId);
+    }));
+  };
+  
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -144,11 +305,26 @@ const RoomForm = ({ roomId, initialValues }) => {
       return;
     }
     
-    // Ensure capacity is always 4
+    // Format amenities to ensure they are properly structured for the API
+    const formattedAmenities = amenities.map(amenity => {
+      return {
+        feature_id: Number(amenity.feature_id), // Ensure it's a number
+        quantity: Number(amenity.quantity) // Ensure it's a number
+        // Don't send the feature object itself to the API
+      };
+    });
+    
+    // Prepare room data with string values for API
     const roomData = {
       ...formData,
-      capacity: 4
+      capacity: 4,
+      classification: getClassificationValue(formData.classification),
+      rental_type: getRentalTypeValue(formData.rental_type),
+      // Use the formatted amenities
+      amenities: formattedAmenities
     };
+    
+    console.log("Sending room data to API:", roomData);
     
     setIsSubmitting(true);
     
@@ -180,7 +356,7 @@ const RoomForm = ({ roomId, initialValues }) => {
     } catch (error) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Failed to save room',
+        description: error.response?.data?.message || error.message || 'Failed to save room',
         status: 'error',
         duration: 5000,
         isClosable: true,
@@ -196,7 +372,10 @@ const RoomForm = ({ roomId, initialValues }) => {
   
   // Get the current rate based on selection
   const getCurrentRate = () => {
-    const { classification, rental_type } = formData;
+    // Get plain string values to match with rateInfo keys
+    const classification = getClassificationValue(formData.classification);
+    const rental_type = getRentalTypeValue(formData.rental_type);
+    
     if (classification && rental_type && rateInfo[classification]) {
       return rateInfo[classification][rental_type];
     }
@@ -210,6 +389,105 @@ const RoomForm = ({ roomId, initialValues }) => {
       minimumFractionDigits: 0
     }).format(amount);
   };
+  
+  // Render the Room Amenities section with improved UI
+  const renderAmenitiesSection = () => (
+    <Box mt={6} bg="gray.50" p={4} borderRadius="md">
+      <Heading size="md" mb={4}>Room Amenities</Heading>
+      <Divider mb={4} />
+      
+      <HStack mb={4} alignItems="flex-end" spacing={4}>
+        <FormControl flex="3">
+          <FormLabel>Feature</FormLabel>
+          <Select 
+            placeholder="Select feature" 
+            value={selectedFeature}
+            onChange={(e) => setSelectedFeature(e.target.value)}
+            isDisabled={availableFeatures.length === 0}
+          >
+            {availableFeatures.map((feature) => (
+              <option 
+                key={feature.feature_id} 
+                value={feature.feature_id}
+              >
+                {feature.name} - {feature.description || 'No description'}
+              </option>
+            ))}
+          </Select>
+        </FormControl>
+        
+        <FormControl flex="1">
+          <FormLabel>Quantity</FormLabel>
+          <NumberInput 
+            min={1} 
+            max={20} 
+            value={selectedQuantity}
+            onChange={(valueString) => setSelectedQuantity(parseInt(valueString))}
+          >
+            <NumberInputField />
+            <NumberInputStepper>
+              <NumberIncrementStepper />
+              <NumberDecrementStepper />
+            </NumberInputStepper>
+          </NumberInput>
+        </FormControl>
+        
+        <Button 
+          leftIcon={<FiPlus />} 
+          colorScheme="green" 
+          onClick={handleAddAmenity}
+          isDisabled={!selectedFeature || availableFeatures.length === 0}
+        >
+          Add
+        </Button>
+      </HStack>
+      
+      {amenities.length > 0 ? (
+        <Box borderWidth="1px" borderRadius="md" p={4} bg="white" shadow="sm">
+          <Text fontWeight="bold" mb={3}>Added Amenities:</Text>
+          <VStack align="stretch" spacing={2} maxH="300px" overflowY="auto">
+            {amenities.map((amenity) => (
+              <Flex 
+                key={amenity.feature_id} 
+                justify="space-between" 
+                align="center"
+                p={2}
+                borderWidth="1px"
+                borderRadius="md"
+                bg="gray.50"
+                _hover={{ bg: 'gray.100' }}
+              >
+                <HStack>
+                  <Badge colorScheme="blue" fontSize="0.8em" p={1}>
+                    {amenity.quantity}x
+                  </Badge>
+                  <Text fontWeight="medium">
+                    {amenity.feature?.name || `Feature ID: ${amenity.feature_id}`}
+                  </Text>
+                  <Text fontSize="sm" color="gray.500">
+                    {amenity.feature?.description}
+                  </Text>
+                </HStack>
+                <IconButton
+                  icon={<FiTrash2 />}
+                  size="sm"
+                  colorScheme="red"
+                  variant="ghost"
+                  onClick={() => handleRemoveAmenity(amenity.feature_id)}
+                  aria-label="Remove amenity"
+                />
+              </Flex>
+            ))}
+          </VStack>
+        </Box>
+      ) : (
+        <Alert status="info" borderRadius="md">
+          <AlertIcon />
+          <Text>No amenities added yet. Add some features to this room.</Text>
+        </Alert>
+      )}
+    </Box>
+  );
   
   return (
     <Box as="form" onSubmit={handleSubmit}>
@@ -231,7 +509,7 @@ const RoomForm = ({ roomId, initialValues }) => {
             id="classification"
             name="classification"
             placeholder="Select classification"
-            value={formData.classification}
+            value={typeof formData.classification === 'object' ? formData.classification.name : formData.classification}
             onChange={handleChange}
           >
             <option value="perempuan">Female Student Dormitory</option>
@@ -248,7 +526,7 @@ const RoomForm = ({ roomId, initialValues }) => {
             id="rental_type"
             name="rental_type"
             placeholder="Select rental type"
-            value={formData.rental_type}
+            value={typeof formData.rental_type === 'object' ? formData.rental_type.name : formData.rental_type}
             onChange={handleChange}
             isDisabled={formData.classification === 'ruang_rapat'}
           >
@@ -278,7 +556,11 @@ const RoomForm = ({ roomId, initialValues }) => {
             <AlertIcon />
             <Text>
               {formData.classification && formData.rental_type ? 
-                `Fixed rate: ${formatCurrency(getCurrentRate())} per ${formData.rental_type === 'harian' ? 'day' : 'month'}` : 
+                `Fixed rate: ${formatCurrency(getCurrentRate())} per ${
+                  typeof formData.rental_type === 'object' ? 
+                    formData.rental_type.name === 'harian' ? 'day' : 'month' 
+                    : formData.rental_type === 'harian' ? 'day' : 'month'
+                }` : 
                 'Select classification and rental type to see the rate'}
             </Text>
           </Alert>
@@ -315,8 +597,10 @@ const RoomForm = ({ roomId, initialValues }) => {
           />
         </FormControl>
         
+        {renderAmenitiesSection()}
+
         <HStack spacing={4} pt={4}>
-          <Button 
+          <Button
             onClick={() => navigate('/admin/rooms')}
             variant="outline"
           >

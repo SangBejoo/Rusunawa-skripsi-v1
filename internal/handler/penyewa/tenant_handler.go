@@ -16,7 +16,9 @@ func (h *tenantHandler) GetTenant(ctx context.Context, req *base.GetTenantReques
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenant", "handler")
 	defer span.End()
 
-	tenant, err := h.tenantUsecase.GetTenant(ctx, req.TenantId)
+	// Convert int32 tenant ID to string
+	tenantID := strconv.Itoa(int(req.TenantId))
+	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
@@ -58,17 +60,27 @@ func (h *tenantHandler) GetTenants(ctx context.Context, req *base.GetTenantsRequ
 func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenantRequest) (*base.UpdateTenantResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenant", "handler")
 	defer span.End()
+	// Get tenant type name from type_id
+	var tenantType string
+	switch req.TypeId {
+	case 1:
+		tenantType = "mahasiswa"
+	case 2:
+		tenantType = "non_mahasiswa"
+	}
 
+	// Convert int32 tenant ID to string
+	tenantID := strconv.Itoa(int(req.TenantId))
 	tenant, err := h.tenantUsecase.UpdateTenant(ctx,
-		req.TenantId,
-		req.Name,
+		tenantID,
+		req.FullName, // Changed from req.Name to req.FullName
 		req.Email,
 		req.Password,
 		req.Phone,
 		req.Address,
-		req.TenantType,
-		req.Gender, // Added missing comma here
-		"",         // Empty string for removed nim parameter
+		tenantType, // Using derived tenantType from req.TypeId
+		req.Gender,
+		"", // Empty string for removed nim parameter
 	)
 
 	if err != nil {
@@ -90,7 +102,9 @@ func (h *tenantHandler) DeleteTenant(ctx context.Context, req *base.DeleteTenant
 	span, ctx := apm.StartSpan(ctx, "handler.DeleteTenant", "handler")
 	defer span.End()
 
-	err := h.tenantUsecase.DeleteTenant(ctx, req.TenantId)
+	// Convert int32 tenant ID to string
+	tenantID := strconv.Itoa(int(req.TenantId))
+	err := h.tenantUsecase.DeleteTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Failed to delete tenant: %v", err)
@@ -120,9 +134,9 @@ func (h *tenantHandler) UpdateTenantLocation(ctx context.Context, req *base.Upda
 	// Now use the actual database tenant ID (from the retrieved tenant)
 	tenant, err = h.tenantUsecase.UpdateTenantLocation(
 		ctx,
-		tenant.ID, // Use the actual database ID that was retrieved
-		req.Latitude,
-		req.Longitude,
+		tenant.ID,         // Use the actual database ID that was retrieved
+		req.HomeLatitude,  // Changed from req.Latitude
+		req.HomeLongitude, // Changed from req.Longitude
 	)
 
 	if err != nil {
@@ -145,7 +159,9 @@ func (h *tenantHandler) UpdateTenantNIM(ctx context.Context, req *base.UpdateTen
 	defer span.End()
 
 	// Get the tenant first to ensure it exists and get the correct ID
-	tenant, err := h.tenantUsecase.GetTenant(ctx, req.TenantId)
+	// Convert int32 tenant ID to string
+	tenantID := strconv.Itoa(int(req.TenantId))
+	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)

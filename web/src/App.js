@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import AdminRoutes from './adminRoutes'; // Changed from AppRoutes to AdminRoutes for clarity
-import TenantRoutes from './tenantRoutes';
+import TenantRoutes from './tenant/tenantRoutes.jsx';
 
 function App() {
   return (

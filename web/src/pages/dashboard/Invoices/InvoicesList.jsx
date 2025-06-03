@@ -32,13 +32,11 @@ import {
   AlertIcon,
   Link as ChakraLink
 } from '@chakra-ui/react';
-import { Link } from 'react-router-dom';
-import { FiSearch, FiMoreVertical, FiFilter, FiDollarSign, FiDownload, FiCheckCircle, FiXCircle } from 'react-icons/fi';
-import { AiOutlineEye } from 'react-icons/ai';
+import { Link, useNavigate } from 'react-router-dom';
+import { FiSearch, FiMoreVertical, FiFilter, FiDollarSign, FiDownload, FiCheckCircle, FiXCircle, FiEye } from 'react-icons/fi';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import invoiceService from '../../../services/invoiceService';
-import DatePicker from 'react-datepicker';
-import "react-datepicker/dist/react-datepicker.css";
+import { useColorModeValue } from '@chakra-ui/react';
 
 const InvoicesList = () => {
   const [invoices, setInvoices] = useState([]);
@@ -50,6 +48,8 @@ const InvoicesList = () => {
   const [searchQuery, setSearchQuery] = useState('');
   
   const toast = useToast();
+  const navigate = useNavigate();
+  const bgColor = useColorModeValue('white', 'gray.700');
   
   // Status filter based on tab index
   const statusFilters = ['', 'pending', 'paid', 'failed', 'refunded'];
@@ -125,11 +125,16 @@ const InvoicesList = () => {
   const formatDate = (timestamp) => {
     if (!timestamp) return 'N/A';
     
-    const date = timestamp.seconds 
-      ? new Date(timestamp.seconds * 1000) 
-      : new Date(timestamp);
-      
-    return date.toLocaleDateString();
+    try {
+      const date = new Date(timestamp);
+      return date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    } catch (e) {
+      return 'Invalid date';
+    }
   };
   
   // Get status badge color
@@ -228,9 +233,8 @@ const InvoicesList = () => {
           
           <HStack>
             <Select placeholder="Payment Method" size="md">
-              <option value="bank_transfer">Bank Transfer</option>
-              <option value="midtrans">Midtrans Payment</option>
-              <option value="cash">Cash</option>
+              <option value="manual_upload">Manual Upload</option>
+              <option value="midtrans">Midtrans</option>
             </Select>
           </HStack>
         </Flex>
@@ -270,51 +274,40 @@ const InvoicesList = () => {
           </Box>
         ) : (
           <>
-            <Box overflowX="auto">
+            <Box overflowX="auto" bg={bgColor} borderRadius="md" boxShadow="sm">
               <Table variant="simple">
                 <Thead>
                   <Tr>
                     <Th>Invoice #</Th>
-                    <Th>Booking</Th>
-                    <Th>Tenant</Th>
+                    <Th>Booking ID</Th>
+                    <Th>Payment Method</Th>
                     <Th>Amount</Th>
-                    <Th>Issue Date</Th>
+                    <Th>Issued Date</Th>
                     <Th>Due Date</Th>
                     <Th>Status</Th>
-                    <Th>Actions</Th>
+                    <Th width="100px">Actions</Th>
                   </Tr>
                 </Thead>
                 <Tbody>
                   {invoices.map(invoice => (
-                    <Tr key={invoice.invoice_id}>
-                      <Td fontWeight="medium">{invoice.invoice_no}</Td>
+                    <Tr key={invoice.invoiceId}>
+                      <Td fontWeight="medium">{invoice.invoiceNo}</Td>
                       <Td>
                         <ChakraLink
                           as={Link}
-                          to={`/admin/bookings/${invoice.booking_id}`}
+                          to={`/admin/bookings/${invoice.bookingId}`}
                           color="brand.500"
                         >
-                          #{invoice.booking_id}
+                          #{invoice.bookingId}
                         </ChakraLink>
                       </Td>
-                      <Td>
-                        {invoice.booking?.tenant ? (
-                          <ChakraLink
-                            as={Link}
-                            to={`/admin/tenants/view/${invoice.booking.tenant.id}`}
-                          >
-                            {invoice.booking.tenant.name}
-                          </ChakraLink>
-                        ) : (
-                          'Unknown'
-                        )}
-                      </Td>
+                      <Td>{invoice.paymentMethod === 'midtrans' ? 'Midtrans' : 'Manual Upload'}</Td>
                       <Td fontWeight="medium">{formatCurrency(invoice.amount)}</Td>
-                      <Td>{formatDate(invoice.issued_at)}</Td>
-                      <Td>{formatDate(invoice.due_date)}</Td>
+                      <Td>{formatDate(invoice.issuedAt)}</Td>
+                      <Td>{formatDate(invoice.dueDate)}</Td>
                       <Td>
                         <Badge colorScheme={getStatusColor(invoice.status)}>
-                          {invoice.status}
+                          {invoice.status.toUpperCase()}
                         </Badge>
                       </Td>
                       <Td>
@@ -327,9 +320,8 @@ const InvoicesList = () => {
                           />
                           <MenuList>
                             <MenuItem 
-                              as={Link} 
-                              to={`/admin/invoices/${invoice.invoice_id}`}
-                              icon={<AiOutlineEye />}
+                              icon={<FiEye />}
+                              onClick={() => navigate(`/admin/invoices/${invoice.invoiceId}`)}
                             >
                               View Details
                             </MenuItem>
@@ -337,7 +329,7 @@ const InvoicesList = () => {
                             {invoice.status === 'pending' && (
                               <MenuItem 
                                 icon={<FiCheckCircle color="green" />}
-                                onClick={() => handleMarkAsPaid(invoice.invoice_id)}
+                                onClick={() => handleMarkAsPaid(invoice.invoiceId)}
                               >
                                 Mark as Paid
                               </MenuItem>
@@ -346,7 +338,7 @@ const InvoicesList = () => {
                             {invoice.status === 'paid' && (
                               <MenuItem 
                                 icon={<FiDownload />}
-                                onClick={() => window.print()}
+                                onClick={() => window.open(invoice.receiptUrl, '_blank')}
                               >
                                 Download Receipt
                               </MenuItem>
@@ -356,7 +348,7 @@ const InvoicesList = () => {
                               <MenuItem 
                                 icon={<FiXCircle color="red" />}
                                 onClick={() => {
-                                  invoiceService.updateInvoiceStatus(invoice.invoice_id, 'failed');
+                                  invoiceService.updateInvoiceStatus(invoice.invoiceId, 'failed');
                                   fetchInvoices();
                                 }}
                               >

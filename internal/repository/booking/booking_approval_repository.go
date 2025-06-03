@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors" // Add this import for the errors package
+	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -22,6 +23,11 @@ func NewBookingApprovalRepository(db *sql.DB) *BookingApprovalRepository {
 
 // Create inserts a new booking approval into the database
 func (r *BookingApprovalRepository) Create(ctx context.Context, approval *entity.BookingApproval) error {
+	// Make sure ActedAt is set
+	if approval.ActedAt.IsZero() {
+		approval.ActedAt = time.Now()
+	}
+
 	query := `
 		INSERT INTO booking_approvals (booking_id, approver_id, approved, comments, acted_at)
 		VALUES ($1, $2, $3, $4, $5)

@@ -2,6 +2,7 @@ package payment
 
 import (
 	"context"
+	"strconv" // Add strconv import for int to string conversion
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -104,10 +105,13 @@ func (h *PaymentHandler) GetInvoices(ctx context.Context, req *base.GetInvoicesR
 
 // GetTenantInvoices implements the GetTenantInvoices RPC method
 func (h *PaymentHandler) GetTenantInvoices(ctx context.Context, req *base.GetTenantInvoicesRequest) (*base.GetInvoicesResponse, error) {
+	// Convert tenant ID from int32 to string
+	tenantIDStr := strconv.Itoa(int(req.TenantId))
+
 	// Call usecase
 	invoices, totalCount, err := h.invoiceUsecase.GetTenantInvoices(
 		ctx,
-		req.TenantId,
+		tenantIDStr, // Using the converted string ID now
 		req.Status,
 		int(req.Page),
 		int(req.Limit),

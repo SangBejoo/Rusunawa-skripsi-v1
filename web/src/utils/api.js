@@ -392,4 +392,382 @@ function normalizeRoomFields(room) {
   };
 }
 
+// INVOICE API METHODS
+api.invoices = {
+  /**
+   * Get all invoices with pagination and filtering
+   * @param {number} page - Page number (default: 1)
+   * @param {number} limit - Items per page (default: 10)
+   * @param {string} status - Filter by status (optional)
+   * @param {string} paymentMethod - Filter by payment method (optional)
+   * @param {string} search - Search by invoice number (optional)
+   * @returns {Promise<Object>} - Invoice list response
+   */
+  getAll: async (params = {}) => {
+    try {
+      const response = await api.get('/v1/invoices', { params });
+      
+      // Format the response to match the component expectations
+      return {
+        invoices: response.data.invoices || [],
+        total_count: response.data.totalCount || 0,
+        status: response.data.status
+      };
+    } catch (error) {
+      // Handle mocks for development if needed
+      if (process.env.NODE_ENV === 'development' && !error.response) {
+        console.warn('Using mock data for invoices');
+        const mockInvoices = [
+          {
+            invoiceId: 3,
+            bookingId: 4,
+            paymentMethod: "midtrans",
+            invoiceNo: "INV-2023-004",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-06-01T00:00:00Z",
+            amount: 350000,
+            status: "pending",
+            midtransPaymentId: "mid-trx-123458",
+            receiptUrl: "",
+            paidAt: null,
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          },
+          {
+            invoiceId: 1,
+            bookingId: 1,
+            paymentMethod: "manual_upload",
+            invoiceNo: "INV-2023-001",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-06-03T00:00:00Z",
+            amount: 300000,
+            status: "paid",
+            midtransPaymentId: "",
+            receiptUrl: "https://storage.example.com/payments/receipt_budi.jpg",
+            paidAt: "2025-05-29T05:20:58.179612Z",
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          },
+          {
+            invoiceId: 2,
+            bookingId: 2,
+            paymentMethod: "midtrans",
+            invoiceNo: "INV-2023-002",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-06-02T00:00:00Z",
+            amount: 350000,
+            status: "paid",
+            midtransPaymentId: "mid-trx-123456",
+            receiptUrl: "",
+            paidAt: "2025-05-28T05:20:58.179612Z",
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          },
+          {
+            invoiceId: 4,
+            bookingId: 5,
+            paymentMethod: "manual_upload",
+            invoiceNo: "INV-2023-005",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-05-31T00:00:00Z",
+            amount: 500000,
+            status: "paid",
+            midtransPaymentId: "",
+            receiptUrl: "https://storage.example.com/payments/receipt_rudi.jpg",
+            paidAt: "2025-05-30T05:20:58.179612Z",
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          }
+        ];
+        
+        // Apply pagination if provided
+        let filteredInvoices = [...mockInvoices];
+        
+        // Apply status filter if provided
+        if (params.status) {
+          filteredInvoices = filteredInvoices.filter(inv => 
+            inv.status.toLowerCase() === params.status.toLowerCase()
+          );
+        }
+        
+        // Apply payment method filter if provided
+        if (params.payment_method) {
+          filteredInvoices = filteredInvoices.filter(inv => 
+            inv.paymentMethod === params.payment_method
+          );
+        }
+        
+        // Apply search if provided
+        if (params.search) {
+          filteredInvoices = filteredInvoices.filter(inv => 
+            inv.invoiceNo.toLowerCase().includes(params.search.toLowerCase())
+          );
+        }
+        
+        // Paginate results
+        const page = parseInt(params.page) || 1;
+        const limit = parseInt(params.limit) || 10;
+        const startIndex = (page - 1) * limit;
+        const endIndex = startIndex + limit;
+        const paginatedInvoices = filteredInvoices.slice(startIndex, endIndex);
+        
+        return {
+          invoices: paginatedInvoices,
+          total_count: filteredInvoices.length,
+          status: {
+            status: "success",
+            message: "Invoices retrieved successfully (mock data)"
+          }
+        };
+      }
+      
+      throw error;
+    }
+  },
+  
+  /**
+   * Get a single invoice by ID
+   * @param {string|number} id - Invoice ID
+   * @returns {Promise<Object>} - Invoice details response
+   */
+  getById: async (id) => {
+    try {
+      const response = await api.get(`/v1/invoices/${id}`);
+      
+      return {
+        invoice: response.data.invoice,
+        status: response.data.status
+      };
+    } catch (error) {
+      // Mock data for development
+      if (process.env.NODE_ENV === 'development' && !error.response) {
+        console.warn(`Using mock data for invoice ${id}`);
+        
+        // Find the invoice in our mock data based on ID
+        const mockInvoices = [
+          {
+            invoiceId: 3,
+            bookingId: 4,
+            paymentMethod: "midtrans",
+            invoiceNo: "INV-2023-004",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-06-01T00:00:00Z",
+            amount: 350000,
+            status: "pending",
+            midtransPaymentId: "mid-trx-123458",
+            receiptUrl: "",
+            paidAt: null,
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          },
+          {
+            invoiceId: 1,
+            bookingId: 1,
+            paymentMethod: "manual_upload",
+            invoiceNo: "INV-2023-001",
+            issuedAt: "2025-05-31T05:20:58.179612Z",
+            dueDate: "2025-06-03T00:00:00Z",
+            amount: 300000,
+            status: "paid",
+            midtransPaymentId: "",
+            receiptUrl: "https://storage.example.com/payments/receipt_budi.jpg",
+            paidAt: "2025-05-29T05:20:58.179612Z",
+            updatedAt: "2025-05-31T05:20:58.179612Z"
+          }
+        ];
+        
+        const invoice = mockInvoices.find(inv => inv.invoiceId === parseInt(id));
+        
+        if (invoice) {
+          return {
+            invoice,
+            status: {
+              status: "success",
+              message: "Invoice retrieved successfully (mock data)"
+            }
+          };
+        } else {
+          throw new Error(`Invoice with ID ${id} not found`);
+        }
+      }
+      
+      throw error;
+    }
+  },
+  
+  /**
+   * Update invoice status
+   * @param {string|number} id - Invoice ID
+   * @param {string} status - New status ('paid', 'failed', etc.)
+   * @param {string|null} midtransPaymentId - Midtrans payment ID (optional)
+   * @param {string|null} paidAt - Payment date (optional)
+   * @returns {Promise<Object>} - Update status response
+   */
+  updateStatus: async (id, status, midtransPaymentId = null, paidAt = null) => {
+    try {
+      const payload = {
+        status,
+        ...(midtransPaymentId && { midtransPaymentId }),
+        ...(paidAt && { paidAt }),
+      };
+      
+      const response = await api.patch(`/v1/invoices/${id}`, payload);
+      return response.data;
+    } catch (error) {
+      // Mock success response for development
+      if (process.env.NODE_ENV === 'development' && !error.response) {
+        console.warn(`Using mock data for updating invoice ${id} status to ${status}`);
+        
+        return {
+          invoice: {
+            invoiceId: parseInt(id),
+            status,
+            paidAt: status === 'paid' ? (paidAt || new Date().toISOString()) : null,
+            midtransPaymentId: midtransPaymentId || null,
+            updatedAt: new Date().toISOString()
+          },
+          status: {
+            status: "success",
+            message: `Invoice ${id} status updated to ${status} successfully (mock data)`
+          }
+        };
+      }
+      
+      throw error;
+    }
+  },
+  
+  /**
+   * Upload payment receipt for manual payments
+   * @param {string|number} id - Invoice ID
+   * @param {File} receiptFile - Receipt file to upload
+   * @returns {Promise<Object>} - Upload response
+   */
+  uploadReceipt: async (id, receiptFile) => {
+    try {
+      // Create FormData for file upload
+      const formData = new FormData();
+      formData.append('receipt', receiptFile);
+      
+      // Special headers for file upload
+      const config = {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      };
+      
+      const response = await api.post(`/v1/invoices/${id}/receipt`, formData, config);
+      return response.data;
+    } catch (error) {
+      // Mock success response for development
+      if (process.env.NODE_ENV === 'development' && !error.response) {
+        console.warn(`Using mock data for uploading receipt for invoice ${id}`);
+        
+        return {
+          invoice: {
+            invoiceId: parseInt(id),
+            status: 'pending',
+            receiptUrl: URL.createObjectURL(receiptFile),
+            updatedAt: new Date().toISOString()
+          },
+          status: {
+            status: "success",
+            message: "Receipt uploaded successfully, awaiting verification (mock data)"
+          }
+        };
+      }
+      
+      throw error;
+    }
+  },
+  
+  /**
+   * Process payment with Midtrans
+   * @param {string|number} id - Invoice ID
+   * @returns {Promise<Object>} - Payment initiation response
+   */
+  processPayment: async (id) => {
+    try {
+      const response = await api.post(`/v1/invoices/${id}/pay`);
+      return response.data;
+    } catch (error) {
+      // Mock success response for development
+      if (process.env.NODE_ENV === 'development' && !error.response) {
+        console.warn(`Using mock data for initiating payment for invoice ${id}`);
+        
+        return {
+          paymentUrl: `https://midtrans-sandbox.example.com/pay/${id}`,
+          invoice: {
+            invoiceId: parseInt(id),
+            status: 'pending',
+            midtransPaymentId: `mock-midtrans-${Date.now()}`,
+            updatedAt: new Date().toISOString()
+          },
+          status: {
+            status: "success",
+            message: "Payment initiation successful (mock data)"
+          }
+        };
+      }
+      
+      throw error;
+    }
+  }
+};
+
+// ISSUE API METHODS
+api.issues = {
+  getAll: async (params = {}) => {
+    try {
+      const response = await api.get('/v1/issues', { params });
+      return {
+        issues: response.data.issues || [],
+        total_count: response.data.totalCount || 0,
+        status: response.data.status
+      };
+    } catch (error) {
+      console.error('Error fetching issues:', error);
+      throw error;
+    }
+  },
+  
+  getById: async (id) => {
+    try {
+      const response = await api.get(`/v1/issues/${id}`);
+      return {
+        issue: response.data.issue,
+        status: response.data.status
+      };
+    } catch (error) {
+      console.error(`Error fetching issue ${id}:`, error);
+      throw error;
+    }
+  },
+  
+  create: async (data) => {
+    try {
+      const response = await api.post('/v1/issues', data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating issue:', error);
+      throw error;
+    }
+  },
+  
+  updateStatus: async (id, status, comment = '') => {
+    try {
+      const response = await api.patch(`/v1/issues/${id}/status`, { status, comment });
+      return response.data;
+    } catch (error) {
+      console.error(`Error updating issue ${id} status:`, error);
+      throw error;
+    }
+  },
+  
+  addComment: async (id, comment) => {
+    try {
+      const response = await api.post(`/v1/issues/${id}/comments`, { comment });
+      return response.data;
+    } catch (error) {
+      console.error(`Error adding comment to issue ${id}:`, error);
+      throw error;
+    }
+  }
+};
+
 export default api;

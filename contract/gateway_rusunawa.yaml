@@ -78,7 +78,6 @@ http:
       delete: /v1/tenants/{tenant_id}
     
     # New tenant endpoints
-      
     - selector: base.TenantService.UpdateTenantLocation
       put: /v1/tenants/{tenant_id}/location
       body: "*"
@@ -95,17 +94,6 @@ http:
       
     - selector: base.TenantService.GetWaitingList
       get: /v1/waiting-list
-    
-    # Tenant qualification endpoints
-    - selector: base.TenantQualificationService.CalculateQualificationScore
-      post: /v1/tenants/{tenant_id}/qualification
-      body: "*"
-      
-    - selector: base.TenantQualificationService.GetQualificationResults
-      get: /v1/qualifications
-      
-    - selector: base.TenantQualificationService.GetTenantQualification
-      get: /v1/tenants/{tenant_id}/qualification
     
     # TenantDocumentService endpoints - Document operations for tenants
     - selector: base.TenantDocumentService.UploadApprovalDocument
@@ -182,6 +170,24 @@ http:
     - selector: base.RoomService.UpdateRoomAvailability
       put: /v1/rooms/{room_id}/availability
       body: "*"
+
+    # Room amenity endpoints
+    - selector: base.RoomService.GetRoomAmenities
+      get: /v1/rooms/{room_id}/amenities
+    
+    - selector: base.RoomService.AddRoomAmenities
+      post: /v1/rooms/{room_id}/amenities
+      body: "*"
+    
+    - selector: base.RoomService.UpdateRoomAmenity
+      put: /v1/rooms/{room_id}/amenities/{feature_id}
+      body: "*"
+    
+    - selector: base.RoomService.RemoveRoomAmenity
+      delete: /v1/rooms/{room_id}/amenities/{feature_id}
+    
+    - selector: base.RoomService.GetAvailableFeatures
+      get: /v1/room-features
 
     # Booking management endpoints
     - selector: base.BookingService.CreateBooking
@@ -279,3 +285,49 @@ http:
     - selector: base.TenantService.UpdateTenantNIM
       put: /v1/tenants/{tenant_id}/nim
       body: "*"
+
+    # New tenant endpoints
+    - selector: base.TenantService.RecalculateDistanceToCampus
+      post: /v1/tenants/{tenant_id}/recalculate-distance
+      body: "*"
+      
+    - selector: base.TenantService.GetTenantsByType
+      get: /v1/tenants/by-type/{tenant_type}
+      
+    - selector: base.TenantService.ValidateStudentInfo
+      post: /v1/tenants/{tenant_id}/validate-student
+      body: "*"
+    
+    # Add new room endpoint
+    - selector: base.RoomService.GetRoomsByStudentType
+      get: /v1/rooms/by-student-type/{tenant_type}
+    
+    # Add route for getting room rates
+    - selector: base.RoomService.GetRoomRates
+      get: /v1/room-rates
+      
+    # Add route for getting rooms by gender  
+    - selector: base.RoomService.GetRoomsByGender
+      get: /v1/rooms/by-gender/{gender}
+
+    # Analytics Dashboard endpoints
+    - selector: base.AnalyticsService.GetRevenueAnalytics
+      get: /v1/analytics/revenue
+      
+    - selector: base.AnalyticsService.GetOccupancyAnalytics
+      get: /v1/analytics/occupancy
+      
+    - selector: base.AnalyticsService.GetBookingTrendsAnalytics
+      get: /v1/analytics/booking-trends
+      
+    - selector: base.AnalyticsService.GetRevenueForecasting
+      get: /v1/analytics/revenue-forecast
+      
+    - selector: base.AnalyticsService.GetPopularRoomsAnalytics
+      get: /v1/analytics/popular-rooms
+      
+    - selector: base.AnalyticsService.GetTenantDemographics
+      get: /v1/analytics/tenant-demographics
+      
+    - selector: base.AnalyticsService.GetDashboardSummary
+      get: /v1/analytics/dashboard-summary

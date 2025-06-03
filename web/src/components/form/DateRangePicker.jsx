@@ -24,7 +24,7 @@ import InvoiceDetail from './pages/dashboard/Invoices/InvoiceDetail';
 // Not Found Page
 import NotFound from './pages/NotFound';
 
-const AdminRoutes = () => {
+export const AdminRoutes = () => {
   return (
     <AuthProvider>
       <Routes>
@@ -71,8 +71,6 @@ const AdminRoutes = () => {
     </AuthProvider>
   );
 };
-
-export default AdminRoutes;
 
 // DateRangePicker Component (if used)
 import React from 'react';

@@ -5,6 +5,7 @@ import {
   Container,
   FormControl,
   FormLabel,
+  FormErrorMessage,
   Heading,
   Input,
   VStack,
@@ -24,9 +25,13 @@ import {
   TabPanels,
   TabPanel,
   useToast,
-  Divider
+  Divider,
+  Badge,
+  Icon,
+  Tooltip
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
+import { ViewIcon, ViewOffIcon, InfoIcon } from '@chakra-ui/icons';
+import { FaGraduationCap, FaUserTie } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import LocationPicker from '../../components/map/LocationPicker';
@@ -42,13 +47,15 @@ const Register = () => {
     address: '',
     gender: '',
     nim: '',
-    tenant_type: '',
+    tenant_type: 'mahasiswa', // Default to student
     home_latitude: 0,
     home_longitude: 0
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [validationErrors, setValidationErrors] = useState({});
+  const [locationSelected, setLocationSelected] = useState(false);
   
   // Move all hooks to the top
   const { register } = useTenantAuth();
@@ -59,6 +66,8 @@ const Register = () => {
   const pageBgColor = useColorModeValue('gray.50', 'gray.800');
   const boxBgColor = useColorModeValue('white', 'gray.700');
   const inputBgColor = useColorModeValue('white', 'gray.700');
+  const studentBadgeBg = useColorModeValue('brand.100', 'brand.800');
+  const nonStudentBadgeBg = useColorModeValue('gray.100', 'gray.700');
 
   const handleTabChange = (index) => {
     setTabIndex(index);
@@ -67,26 +76,29 @@ const Register = () => {
       // Student tab
       setFormData(prev => ({ 
         ...prev, 
-        tenant_type: formData.gender === 'P' ? 'mahasiswa_putri' : 'mahasiswa_putra' 
+        tenant_type: 'mahasiswa' 
       }));
     } else {
       // Non-student tab
       setFormData(prev => ({ ...prev, tenant_type: 'non_mahasiswa', nim: '' }));
     }
+    // Clear any validation errors when switching tabs
+    setValidationErrors({});
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     
-    // Update gender and tenant_type accordingly
-    if (name === 'gender' && tabIndex === 0) {
-      setFormData(prev => ({ 
-        ...prev, 
-        [name]: value,
-        tenant_type: value === 'P' ? 'mahasiswa_putri' : 'mahasiswa_putra'
-      }));
-    } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
+    // Just update the field value without changing tenant_type based on gender
+    setFormData(prev => ({ ...prev, [name]: value }));
+
+    // Clear validation error for this field when the user makes changes
+    if (validationErrors[name]) {
+      setValidationErrors(prev => {
+        const newErrors = {...prev};
+        delete newErrors[name];
+        return newErrors;
+      });
     }
   };
 
@@ -97,58 +109,65 @@ const Register = () => {
       home_latitude: location.lat,
       home_longitude: location.lng
     }));
+    setLocationSelected(true);
+    
+    // Clear location validation error
+    if (validationErrors.location) {
+      setValidationErrors(prev => {
+        const newErrors = {...prev};
+        delete newErrors.location;
+        return newErrors;
+      });
+    }
   };
 
   const validateForm = () => {
+    const errors = {};
+    
     // Basic validation
     if (!formData.name.trim()) {
-      setError('Name is required');
-      return false;
+      errors.name = 'Name is required';
     }
     
     if (!formData.email.trim()) {
-      setError('Email is required');
-      return false;
-    }
-    
-    // Simple email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(formData.email)) {
-      setError('Please enter a valid email address');
-      return false;
+      errors.email = 'Email is required';
+    } else {
+      // Simple email validation
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.email)) {
+        errors.email = 'Please enter a valid email address';
+      }
     }
     
     if (!formData.password) {
-      setError('Password is required');
-      return false;
-    }
-    
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
-      return false;
+      errors.password = 'Password is required';
+    } else if (formData.password.length < 6) {
+      errors.password = 'Password must be at least 6 characters long';
     }
     
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
-      return false;
+      errors.confirmPassword = 'Passwords do not match';
     }
 
     if (!formData.gender) {
-      setError('Gender is required');
-      return false;
+      errors.gender = 'Gender is required';
     }
 
-    if (tabIndex === 0 && !formData.nim) {
-      setError('Student ID (NIM) is required');
-      return false;
+    if (formData.tenant_type === 'mahasiswa' && !formData.nim) {
+      errors.nim = 'Student ID (NIM) is required for student accounts';
     }
 
     if (formData.home_latitude === 0 && formData.home_longitude === 0) {
-      setError('Please select your home location on the map');
-      return false;
+      errors.location = 'Please select your home location on the map';
+    }
+
+    // Validate phone number (optional field but must be valid if provided)
+    if (formData.phone && !/^[0-9+\-\s()]*$/.test(formData.phone)) {
+      errors.phone = 'Please enter a valid phone number';
     }
     
-    return true;
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
   };
 
   const handleSubmit = async (e) => {
@@ -156,6 +175,14 @@ const Register = () => {
     setError('');
     
     if (!validateForm()) {
+      // Show a toast for validation errors
+      toast({
+        title: 'Form has errors',
+        description: 'Please fix the highlighted fields and try again.',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
       return;
     }
 
@@ -168,8 +195,10 @@ const Register = () => {
       await register(registrationData);
       
       toast({
-        title: 'Account created.',
-        description: "Registration successful! You can now login.",
+        title: 'Account created!',
+        description: formData.tenant_type === 'mahasiswa' 
+          ? "Student account registered successfully. You can now login." 
+          : "Account registered successfully. You can now login.",
         status: 'success',
         duration: 5000,
         isClosable: true,
@@ -177,6 +206,7 @@ const Register = () => {
       
       navigate('/tenant/login');
     } catch (err) {
+      console.error('Registration error:', err);
       setError(err.response?.data?.message || err.message || 'Registration failed. Please try again.');
     } finally {
       setIsLoading(false);
@@ -211,20 +241,39 @@ const Register = () => {
               colorScheme="brand"
             >
               <TabList mb="1em">
-                <Tab>I'm a Student</Tab>
-                <Tab>I'm not a Student</Tab>
+                <Tab>
+                  <Flex align="center">
+                    <Icon as={FaGraduationCap} mr={2} />
+                    <Text>Student</Text>
+                  </Flex>
+                </Tab>
+                <Tab>
+                  <Flex align="center">
+                    <Icon as={FaUserTie} mr={2} />
+                    <Text>Non-Student</Text>
+                  </Flex>
+                </Tab>
               </TabList>
               <TabPanels>
-                {/* Both tabs use the same form but different validation/fields */}
                 <TabPanel>
-                  <Text mb={4}>
-                    Student accounts require a valid Student ID (NIM)
-                  </Text>
+                  <VStack spacing={1} align="start">
+                    <Badge colorScheme="brand" px={2} py={1} borderRadius="md" bg={studentBadgeBg}>
+                      Student Account
+                    </Badge>
+                    <Text mt={2} fontSize="sm">
+                      Student accounts require a valid Student ID (NIM) and grant access to student-specific rooms and rates.
+                    </Text>
+                  </VStack>
                 </TabPanel>
                 <TabPanel>
-                  <Text mb={4}>
-                    Register as a non-student for general room booking
-                  </Text>
+                  <VStack spacing={1} align="start">
+                    <Badge colorScheme="gray" px={2} py={1} borderRadius="md" bg={nonStudentBadgeBg}>
+                      Non-Student Account
+                    </Badge>
+                    <Text mt={2} fontSize="sm">
+                      Non-student accounts are for general users who don't qualify for student-specific rooms.
+                    </Text>
+                  </VStack>
                 </TabPanel>
               </TabPanels>
             </Tabs>
@@ -238,7 +287,7 @@ const Register = () => {
             
             <form onSubmit={handleSubmit} style={{ width: '100%' }}>
               <VStack spacing="4" align="flex-start">
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.name}>
                   <FormLabel htmlFor="name">Full Name</FormLabel>
                   <Input
                     id="name"
@@ -249,9 +298,10 @@ const Register = () => {
                     placeholder="Full Name"
                     bg={inputBgColor}
                   />
+                  <FormErrorMessage>{validationErrors.name}</FormErrorMessage>
                 </FormControl>
                 
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.email}>
                   <FormLabel htmlFor="email">Email</FormLabel>
                   <Input
                     id="email"
@@ -262,10 +312,11 @@ const Register = () => {
                     placeholder="your.email@example.com"
                     bg={inputBgColor}
                   />
+                  <FormErrorMessage>{validationErrors.email}</FormErrorMessage>
                 </FormControl>
 
                 <Flex width="100%" gap={4} direction={{ base: 'column', md: 'row' }}>
-                  <FormControl isRequired>
+                  <FormControl isRequired isInvalid={!!validationErrors.gender}>
                     <FormLabel htmlFor="gender">Gender</FormLabel>
                     <Select
                       id="gender"
@@ -278,11 +329,17 @@ const Register = () => {
                       <option value="P">Female</option>
                       <option value="L">Male</option>
                     </Select>
+                    <FormErrorMessage>{validationErrors.gender}</FormErrorMessage>
                   </FormControl>
                   
                   {tabIndex === 0 && (
-                    <FormControl isRequired>
-                      <FormLabel htmlFor="nim">Student ID (NIM)</FormLabel>
+                    <FormControl isRequired isInvalid={!!validationErrors.nim}>
+                      <FormLabel htmlFor="nim">
+                        Student ID (NIM)
+                        <Tooltip label="Required for student accounts to access student-specific rooms">
+                          <InfoIcon ml={1} color="gray.400" />
+                        </Tooltip>
+                      </FormLabel>
                       <Input
                         id="nim"
                         name="nim"
@@ -292,11 +349,12 @@ const Register = () => {
                         placeholder="Enter your NIM"
                         bg={inputBgColor}
                       />
+                      <FormErrorMessage>{validationErrors.nim}</FormErrorMessage>
                     </FormControl>
                   )}
                 </Flex>
                 
-                <FormControl>
+                <FormControl isInvalid={!!validationErrors.phone}>
                   <FormLabel htmlFor="phone">Phone Number</FormLabel>
                   <Input
                     id="phone"
@@ -307,6 +365,7 @@ const Register = () => {
                     placeholder="Phone number"
                     bg={inputBgColor}
                   />
+                  <FormErrorMessage>{validationErrors.phone}</FormErrorMessage>
                 </FormControl>
                 
                 <FormControl>
@@ -324,8 +383,13 @@ const Register = () => {
 
                 <Divider my={2} />
                 
-                <FormControl isRequired>
-                  <FormLabel>Your Home Location</FormLabel>
+                <FormControl isRequired isInvalid={!!validationErrors.location}>
+                  <FormLabel>
+                    Your Home Location
+                    <Tooltip label="Used to calculate distance to campus for room assignment priority">
+                      <InfoIcon ml={1} color="gray.400" />
+                    </Tooltip>
+                  </FormLabel>
                   <LocationPicker 
                     value={{
                       lat: formData.home_latitude || 0,
@@ -333,11 +397,17 @@ const Register = () => {
                     }}
                     onChange={handleLocationChange}
                   />
+                  {!locationSelected && !validationErrors.location && (
+                    <Text fontSize="xs" color="gray.500" mt={1}>
+                      Click on the map to select your home location
+                    </Text>
+                  )}
+                  <FormErrorMessage>{validationErrors.location}</FormErrorMessage>
                 </FormControl>
                 
                 <Divider my={2} />
                 
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.password}>
                   <FormLabel htmlFor="password">Password</FormLabel>
                   <InputGroup>
                     <Input
@@ -357,9 +427,10 @@ const Register = () => {
                       />
                     </InputRightElement>
                   </InputGroup>
+                  <FormErrorMessage>{validationErrors.password}</FormErrorMessage>
                 </FormControl>
 
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.confirmPassword}>
                   <FormLabel htmlFor="confirmPassword">Confirm Password</FormLabel>
                   <Input
                     id="confirmPassword"
@@ -369,6 +440,7 @@ const Register = () => {
                     onChange={handleChange}
                     bg={inputBgColor}
                   />
+                  <FormErrorMessage>{validationErrors.confirmPassword}</FormErrorMessage>
                 </FormControl>
                 
                 <Button
@@ -380,7 +452,7 @@ const Register = () => {
                   width="full"
                   mt={4}
                 >
-                  Create Account
+                  Create {formData.tenant_type === 'mahasiswa' ? 'Student' : ''} Account
                 </Button>
               </VStack>
             </form>

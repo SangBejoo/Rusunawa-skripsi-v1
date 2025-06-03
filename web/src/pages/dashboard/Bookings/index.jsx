@@ -229,24 +229,24 @@ const BookingsList = () => {
                 </Thead>
                 <Tbody>
                   {bookings.map(booking => (
-                    <Tr key={booking.bookingId || booking.id}> {/* Use bookingId */}
-                      <Td fontWeight="medium">#{booking.bookingId || booking.id}</Td> {/* Use bookingId */}
+                    <Tr key={booking.bookingId || booking.id}>{/* Use bookingId */}
+                      <Td fontWeight="medium">#{booking.bookingId || booking.id}</Td>{/* Remove whitespace between cells */}
                       <Td>
-                        {booking.tenant?.name || 'Unknown'}
-                        {booking.tenant?.email && (
-                          <Text fontSize="xs" color="gray.500">{booking.tenant.email}</Text>
+                        {booking.tenant?.user?.fullName || booking.tenant?.name || 'Unknown'}
+                        {booking.tenant?.user?.email && (
+                          <Text fontSize="xs" color="gray.500">{booking.tenant.user.email}</Text>
                         )}
-                      </Td>
+                      </Td>{/* Remove whitespace between cells */}
                       <Td>
                         {booking.room?.name || 'N/A'}
-                      </Td>
-                      <Td>{formatDate(booking.startDate || booking.start_date)}</Td> {/* Handle potential snake_case from older data if any */}
-                      <Td>{formatDate(booking.endDate || booking.end_date)}</Td>
+                      </Td>{/* Remove whitespace between cells */}
+                      <Td>{formatDate(booking.startDate || booking.start_date)}</Td>{/* Remove whitespace between cells */}
+                      <Td>{formatDate(booking.endDate || booking.end_date)}</Td>{/* Remove whitespace between cells */}
                       <Td>
                         <Badge colorScheme={getStatusColor(booking.status)}>
                           {booking.status}
                         </Badge>
-                      </Td>
+                      </Td>{/* Remove whitespace between cells */}
                       <Td>
                         <Menu>
                           <MenuButton 

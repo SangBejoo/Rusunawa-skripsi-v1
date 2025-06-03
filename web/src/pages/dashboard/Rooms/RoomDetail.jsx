@@ -29,7 +29,6 @@ import {
   Alert,
   AlertIcon,
   useColorModeValue,
-  Image,
   Stack,
   Progress,
   Tab,
@@ -56,6 +55,13 @@ import {
   FiXCircle,
 } from 'react-icons/fi';
 import roomService from '../../../services/roomService';
+import bookingService from '../../../services/bookingService';
+
+// Add helper function to safely extract string values from objects
+const getStringValue = (obj, property = 'name') => {
+  if (!obj) return '';
+  return typeof obj === 'object' ? obj[property] || '' : obj;
+};
 
 const RoomDetail = () => {
   const { id } = useParams();
@@ -71,11 +77,12 @@ const RoomDetail = () => {
     totalBookings: 0,
     averageStay: 0,
   });
-
+  
   // Move all useColorModeValue hooks to the top level
   const bgColor = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const tabHeaderBg = useColorModeValue('gray.50', 'gray.700');
+  const iconColor = useColorModeValue('brand.500', 'brand.200');
 
   useEffect(() => {
     fetchRoomDetails();
@@ -85,20 +92,113 @@ const RoomDetail = () => {
     setLoading(true);
     try {
       // 1. Fetch room details
-      const roomData = await roomService.getRoom(id);
-      setRoom(roomData);
-
-      // 2. Fetch current occupants
-      const occupantsData = await roomService.getRoomOccupants(id);
-      setCurrentOccupants(occupantsData.occupants || []);
-
-      // 3. Fetch booking history
-      const bookingsData = await roomService.getRoomBookingHistory(id);
-      setBookingHistory(bookingsData.bookings || []);
-
-      // 4. Calculate occupancy statistics
-      const stats = await roomService.getRoomOccupancyStats(id);
-      setOccupancyStats(stats);
+      const roomResponse = await roomService.getRoom(id);
+      console.log('Room data from API:', roomResponse);
+      
+      // Extract the room data from the nested structure (roomResponse.room)
+      const roomData = roomResponse.room;
+      
+      if (!roomData || !roomData.roomId) {
+        // Try alternative ways to access room data if it's still nested or has different field names
+        if (roomResponse.room && (roomResponse.room.roomId || roomResponse.room.room_id)) {
+          // If we have room data but it's using a different field name
+          const extractedRoom = roomResponse.room;
+          extractedRoom.roomId = extractedRoom.roomId || extractedRoom.room_id;
+          setRoom(extractedRoom);
+        } else {
+          console.error('Invalid room data structure:', roomResponse);
+          throw new Error('Invalid room data structure');
+        }
+      } else {
+        // Set the room data directly
+        setRoom(roomData);
+      }
+      
+      // 2. Get related booking data to extract more information
+      try {
+        // Find bookings for this room to extract occupants and history
+        const bookingsResponse = await bookingService.getBookings(1, 100, { room_id: id });
+        console.log('Bookings for room:', bookingsResponse);
+        
+        if (bookingsResponse && Array.isArray(bookingsResponse.bookings)) {
+          // Find current/active bookings to determine occupants
+          const activeBookings = bookingsResponse.bookings.filter(
+            b => b.status === 'approved' || b.status === 'pending'
+          );
+          
+          // Extract tenant data from active bookings as occupants
+          const extractedOccupants = activeBookings.map(booking => ({
+            id: booking.tenant?.tenantId || booking.tenant?.id,
+            tenant_id: booking.tenant?.tenantId || booking.tenant?.id,
+            name: booking.tenant?.user?.fullName || booking.tenant?.name || 'Unknown',
+            email: booking.tenant?.user?.email || booking.tenant?.email || '',
+            tenant_type: booking.tenant?.tenantType?.name || booking.tenant?.type || 'Unknown type',
+            check_in: booking.startDate || booking.start_date,
+            check_out: booking.endDate || booking.end_date
+          }));
+          
+          setCurrentOccupants(extractedOccupants);
+          
+          // Use all bookings for history
+          const processedHistory = bookingsResponse.bookings.map(booking => ({
+            booking_id: booking.bookingId || booking.id,
+            tenant: {
+              name: booking.tenant?.user?.fullName || booking.tenant?.name || 'Unknown',
+              email: booking.tenant?.user?.email || booking.tenant?.email || ''
+            },
+            check_in: booking.startDate || booking.start_date,
+            check_out: booking.endDate || booking.end_date,
+            status: booking.status || 'unknown',
+            created_at: booking.createdAt,
+            updated_at: booking.updatedAt
+          }));
+          
+          setBookingHistory(processedHistory);
+          
+          // Calculate simple occupancy statistics from booking data
+          const now = new Date();
+          const totalBookings = bookingsResponse.bookings.length;
+          
+          // Calculate days occupied from booking durations
+          let totalDaysBooked = 0;
+          bookingsResponse.bookings.forEach(booking => {
+            const startDate = new Date(booking.startDate || booking.start_date);
+            const endDate = new Date(booking.endDate || booking.end_date);
+            const days = Math.max(0, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
+            totalDaysBooked += days;
+          });
+          
+          // Calculate average stay
+          const avgStay = totalBookings > 0 ? Math.round(totalDaysBooked / totalBookings) : 0;
+          
+          // Calculate rough occupancy rate (as percentage of days occupied in last 365 days)
+          const occupancyRate = Math.min(100, Math.round((totalDaysBooked / 365) * 100));
+          
+          setOccupancyStats({
+            occupancyRate,
+            daysOccupied: totalDaysBooked,
+            totalBookings,
+            averageStay: avgStay
+          });
+          
+          // Also ensure room has amenities list if it's in the booking data
+          if (bookingsResponse.bookings.length > 0 && 
+              bookingsResponse.bookings[0].room && 
+              bookingsResponse.bookings[0].room.amenities) {
+            
+            const roomWithAmenities = {
+              ...roomData,
+              amenities: bookingsResponse.bookings[0].room.amenities
+            };
+            
+            // Update room data with amenities
+            setRoom(roomWithAmenities);
+          }
+        }
+      } catch (bookingError) {
+        console.warn('Could not fetch booking data for room:', bookingError);
+        // Don't fail completely - continue with what we have
+      }
       
     } catch (err) {
       console.error('Failed to fetch room details:', err);
@@ -141,12 +241,15 @@ const RoomDetail = () => {
   };
   
   const getRoomTypeLabel = (classification) => {
-    switch (classification) {
+    // Extract the string value from classification (which might be an object)
+    const classValue = getStringValue(classification);
+    
+    switch (classValue) {
       case 'perempuan': return 'Female Student Dormitory';
       case 'laki_laki': return 'Male Student Dormitory';
       case 'non_mahasiswa': return 'Non-Student Accommodation';
       case 'ruang_rapat': return 'Meeting Room';
-      default: return classification;
+      default: return classValue;
     }
   };
 
@@ -158,6 +261,41 @@ const RoomDetail = () => {
     const rentalType = room.rental_type === 'bulanan' ? 'month' : 'day';
     
     return { rate: rateValue, perWhat: rentalType };
+  };
+
+  const renderAmenities = () => {
+    if (!room || !room.amenities || room.amenities.length === 0) {
+      return (
+        <Text color="gray.500" fontStyle="italic">No amenities available for this room.</Text>
+      );
+    }
+
+    return (
+      <VStack align="stretch" spacing={2}>
+        {room.amenities.map((amenity) => (
+          <HStack 
+            key={amenity.feature_id || amenity.featureId} 
+            p={2} 
+            borderWidth="1px" 
+            borderRadius="md"
+            justify="space-between"
+            bg="gray.50"
+          >
+            <HStack>
+              <Badge colorScheme="blue" p={1}>
+                {amenity.quantity}x
+              </Badge>
+              <Text fontWeight="medium">
+                {amenity.feature?.name || "Unknown Feature"}
+              </Text>
+            </HStack>
+            <Text color="gray.600" fontSize="sm">
+              {amenity.feature?.description || "No description"}
+            </Text>
+          </HStack>
+        ))}
+      </VStack>
+    );
   };
 
   if (loading) {
@@ -217,7 +355,7 @@ const RoomDetail = () => {
                 {getRoomTypeLabel(room.classification)}
               </Badge>
               <Badge colorScheme="blue" fontSize="sm">
-                {room.rental_type === 'harian' ? 'Daily Rental' : 'Monthly Rental'}
+                {getStringValue(room.rental_type) === 'harian' ? 'Daily Rental' : 'Monthly Rental'}
               </Badge>
             </HStack>
           </Box>
@@ -248,7 +386,7 @@ const RoomDetail = () => {
                 <Stat>
                   <StatLabel fontSize="sm">Room Rate</StatLabel>
                   <StatNumber fontSize="xl">{formatCurrency(room.rate)}</StatNumber>
-                  <StatHelpText>Per {room.rental_type === 'bulanan' ? 'month' : 'day'}</StatHelpText>
+                  <StatHelpText>Per {getStringValue(room.rental_type) === 'bulanan' ? 'month' : 'day'}</StatHelpText>
                 </Stat>
                 
                 <Stat>
@@ -413,15 +551,26 @@ const RoomDetail = () => {
                 <CardBody>
                   <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                     <Box>
-                      <Image 
-                        src={`https://source.unsplash.com/featured/?${room.classification},dormitory,room`} 
-                        alt={room.name}
+                      <Flex 
+                        direction="column"
+                        justifyContent="center" 
+                        alignItems="center"
+                        bg={tabHeaderBg}
                         borderRadius="md"
                         height="300px"
                         width="100%"
-                        objectFit="cover"
                         mb={4}
-                      />
+                      >
+                        <Icon 
+                          as={FiHome} 
+                          boxSize="80px" 
+                          color={iconColor} 
+                          opacity={0.8} 
+                          p={4}
+                        />
+                        <Text fontWeight="bold" mt={2}>{room.name}</Text>
+                        <Text color="gray.500">{getRoomTypeLabel(room.classification)}</Text>
+                      </Flex>
                       
                       <VStack align="start" spacing={3}>
                         <Box>
@@ -454,13 +603,13 @@ const RoomDetail = () => {
                             </HStack>
                             
                             <HStack>
-                              <Icon as={FiDollarSign} color="brand.500" />
-                              <Text>Rate: {formatCurrency(room.rate)}/{room.rental_type === 'bulanan' ? 'month' : 'day'}</Text>
+                              <Box as="span" fontWeight="bold" mr={1}>Rp</Box>
+                              <Text>Rate: {formatCurrency(room.rate)}/{getStringValue(room.rental_type) === 'bulanan' ? 'month' : 'day'}</Text>
                             </HStack>
                             
                             <HStack>
                               <Icon as={FiBriefcase} color="brand.500" />
-                              <Text>Rental Type: {room.rental_type === 'bulanan' ? 'Monthly' : 'Daily'}</Text>
+                              <Text>Rental Type: {getStringValue(room.rental_type) === 'bulanan' ? 'Monthly' : 'Daily'}</Text>
                             </HStack>
                           </SimpleGrid>
                         </Box>
@@ -470,6 +619,29 @@ const RoomDetail = () => {
                         <Box width="100%">
                           <Heading size="xs" mb={2}>Description</Heading>
                           <Text whiteSpace="pre-wrap">{room.description || 'No detailed description available for this room.'}</Text>
+                        </Box>
+                        
+                        <Divider />
+                        
+                        {/* Room Amenities Section */}
+                        <Box width="100%">
+                          <Heading size="xs" mb={2}>Room Amenities</Heading>
+                          {room.amenities && room.amenities.length > 0 ? (
+                            <SimpleGrid columns={2} spacing={3}>
+                              {room.amenities.map((amenity) => (
+                                <HStack key={amenity.featureId || amenity.feature_id}>
+                                  <Badge colorScheme="blue" mr={2}>
+                                    {amenity.quantity}×
+                                  </Badge>
+                                  <Text>
+                                    {amenity.feature?.name || `Feature #${amenity.featureId || amenity.feature_id}`}
+                                  </Text>
+                                </HStack>
+                              ))}
+                            </SimpleGrid>
+                          ) : (
+                            <Text color="gray.500">No amenities listed for this room</Text>
+                          )}
                         </Box>
                         
                         <Divider />

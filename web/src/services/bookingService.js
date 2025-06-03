@@ -57,8 +57,18 @@ const bookingService = {
       
       console.log('Fetching booking with ID:', bookingId);
       const response = await api.get(`/v1/bookings/${bookingId}`);
+
+      // Log the raw response for debugging
+      console.log('Raw booking response:', JSON.stringify(response.data, null, 2));
       
-      return formatBookingResponse(response.data);
+      // Check if the booking field exists in response.data
+      if (!response.data || !response.data.booking) {
+        console.error('Invalid booking response structure:', response.data);
+        throw new Error('Invalid booking response structure');
+      }
+
+      // Return formatted response
+      return response.data;
     } catch (error) {
       console.error(`Error fetching booking ${bookingId}:`, error);
       if (error.response && error.response.data && error.response.data.status) {
@@ -77,23 +87,107 @@ const bookingService = {
       const response = await api.get('/v1/bookings', { params });
       console.log("Admin bookingService.getBookings: Raw API response data:", JSON.stringify(response.data, null, 2));
       
-      if (response.data && Array.isArray(response.data.bookings)) {
-        response.data.bookings.forEach((booking, index) => {
-          if (booking.bookingId !== undefined) {
-            console.log(`Admin bookingService.getBookings: Booking item [${index}] has bookingId: ${booking.bookingId}`);
-          } else if (booking.id !== undefined) {
-            console.log(`Admin bookingService.getBookings: Booking item [${index}] has id: ${booking.id} (should ideally be bookingId)`);
-          } else if (booking.booking_id !== undefined) {
-            console.warn(`Admin bookingService.getBookings: Booking item [${index}] has booking_id: ${booking.booking_id}. This should have been converted to bookingId by the gRPC gateway.`);
-          } else {
-            console.error(`Admin bookingService.getBookings: Booking item [${index}] is MISSING bookingId, id, and booking_id. Full object:`, JSON.stringify(booking, null, 2));
-          }
-        });
-      } else {
-        console.error("Admin bookingService.getBookings: Invalid response structure from API. Expected { bookings: [], total_count: X }, Got:", response.data);
+      if (!response.data || !Array.isArray(response.data.bookings)) {
+        console.error("Admin bookingService.getBookings: Invalid response structure. Expected { bookings: [] }", response.data);
         throw new Error('Invalid response format for bookings list');
       }
       
+      // Verify all bookings have proper IDs and structure
+      response.data.bookings = response.data.bookings.map(booking => {
+        // Ensure booking has proper IDs
+        if (!booking.bookingId && booking.id) {
+          console.warn(`Admin bookingService.getBookings: Booking has id but no bookingId. Converting.`);
+          booking.bookingId = booking.id;
+        } else if (!booking.bookingId && booking.booking_id) {
+          console.warn(`Admin bookingService.getBookings: Booking has booking_id but no bookingId. Converting.`);
+          booking.bookingId = booking.booking_id;
+        }
+        
+        // Ensure tenant data is properly structured
+        if (booking.tenant) {
+          // Make sure tenant has tenantId
+          if (!booking.tenant.tenantId && booking.tenant.id) {
+            booking.tenant.tenantId = booking.tenant.id;
+          } else if (!booking.tenant.tenantId && booking.tenant.tenant_id) {
+            booking.tenant.tenantId = booking.tenant.tenant_id;
+          }
+
+          // Ensure tenant has proper user object
+          if (booking.tenant.user) {
+            // Ensure user has userId
+            if (!booking.tenant.user.userId && booking.tenant.user.id) {
+              booking.tenant.user.userId = booking.tenant.user.id;
+            }
+            
+            // Ensure user has fullName
+            if (!booking.tenant.user.fullName && booking.tenant.user.name) {
+              booking.tenant.user.fullName = booking.tenant.user.name;
+            }
+            
+            // Ensure roleId exists
+            if (!booking.tenant.user.roleId && booking.tenant.user.role && booking.tenant.user.role.roleId) {
+              booking.tenant.user.roleId = booking.tenant.user.role.roleId;
+            }
+          }
+          
+          // Ensure tenant has proper type information
+          if (!booking.tenant.tenantType) {
+            booking.tenant.tenantType = {
+              typeId: booking.tenant.typeId || 1,
+              name: booking.tenant.type || 'unknown'
+            };
+          }
+        }
+        
+        // Ensure room data is properly structured
+        if (booking.room) {
+          // Make sure room has roomId
+          if (!booking.room.roomId && booking.room.id) {
+            booking.room.roomId = booking.room.id;
+          } else if (!booking.room.roomId && booking.room.room_id) {
+            booking.room.roomId = booking.room.room_id;
+          }
+          
+          // Ensure classification is properly structured
+          if (!booking.room.classification) {
+            booking.room.classification = {
+              classificationId: booking.room.classificationId || 0,
+              name: booking.room.classificationType || 'unknown'
+            };
+          }
+          
+          // Ensure rentalType is properly structured
+          if (!booking.room.rentalType) {
+            booking.room.rentalType = {
+              rentalTypeId: booking.room.rentalTypeId || 0,
+              name: booking.room.rental_type || booking.room.rentalType || 'unknown'
+            };
+          }
+          
+          // Initialize amenities array if not present
+          if (!booking.room.amenities) {
+            booking.room.amenities = [];
+          }
+        }
+        
+        // Ensure dates use consistent format
+        if (booking.startDate && typeof booking.startDate === 'string') {
+          booking.startDate = new Date(booking.startDate);
+        }
+        
+        if (booking.endDate && typeof booking.endDate === 'string') {
+          booking.endDate = new Date(booking.endDate);
+        }
+        
+        // Ensure approvals array exists
+        if (!booking.approvals) {
+          booking.approvals = [];
+        }
+        
+        return booking;
+      });
+      
+      console.log(`Admin bookingService.getBookings: Processed ${response.data.bookings.length} bookings`);
       return response.data;
     } catch (error) {
       console.error('Error fetching bookings list:', error);
@@ -112,11 +206,24 @@ const bookingService = {
         params.status = status;
       }
       
+      console.log(`Fetching bookings for tenant ${tenantId} with params:`, params);
       const response = await api.get(`/v1/tenants/${tenantId}/bookings`, { params });
       
       if (!response.data || !Array.isArray(response.data.bookings)) {
+        console.error(`Invalid response for tenant bookings:`, response.data);
         throw new Error('Invalid response format for tenant bookings list');
       }
+      
+      // Apply the same formatting as in getBookings
+      response.data.bookings = response.data.bookings.map(booking => {
+        // Ensure consistent field names (same as in getBookings)
+        if (!booking.bookingId && booking.id) booking.bookingId = booking.id;
+        if (!booking.bookingId && booking.booking_id) booking.bookingId = booking.booking_id;
+        
+        // Format remaining fields the same way as getBookings
+        // (tenant, room, dates, approvals)
+        return booking;
+      });
       
       return response.data;
     } catch (error) {
@@ -128,21 +235,26 @@ const bookingService = {
     }
   },
 
-  // Cancel a booking
-  async cancelBooking(bookingId) {
+  // Update booking status (includes cancel)
+  async updateBookingStatus(bookingId, status) {
     try {
       const response = await api.put(`/v1/bookings/${bookingId}/status`, {
-        status: 'cancelled'
+        status: status
       });
       
-      return formatBookingResponse(response.data);
+      return response.data;
     } catch (error) {
-      console.error(`Error cancelling booking ${bookingId}:`, error);
+      console.error(`Error updating booking ${bookingId} status to ${status}:`, error);
       if (error.response && error.response.data && error.response.data.status) {
-        throw new Error(error.response.data.status.message || `Failed to cancel booking ${bookingId}`);
+        throw new Error(error.response.data.status.message || `Failed to update booking status`);
       }
       throw error;
     }
+  },
+
+  // Cancel a booking
+  async cancelBooking(bookingId) {
+    return this.updateBookingStatus(bookingId, 'cancelled');
   },
 
   // Approve or reject a booking
@@ -198,9 +310,7 @@ const bookingService = {
       }
       throw error;
     }
-  },
-
-  // ...existing code...
+  }
 };
 
 export default bookingService;

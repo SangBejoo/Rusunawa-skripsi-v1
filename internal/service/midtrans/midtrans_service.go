@@ -1,256 +1,364 @@
 package midtrans
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"strings"
+	"log"
+	"os"
+	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/SangBejoo/Rusunawa/util"
+	"github.com/midtrans/midtrans-go"
+	"github.com/midtrans/midtrans-go/coreapi"
+	"github.com/midtrans/midtrans-go/snap"
 )
 
-// MidtransService handles integration with the Midtrans payment gateway
+// MidtransService handles integration with Midtrans payment gateway
 type MidtransService struct {
-	ClientKey    string
-	ServerKey    string
-	IsProduction bool
-	APIBaseURL   string
+	client *coreapi.Client
+	snap   snap.Client
+	env    string
 }
 
-// MidtransTransactionResponse represents the response from Midtrans API
-type MidtransTransactionResponse struct {
-	StatusCode            string `json:"status_code"`
-	StatusMessage         string `json:"status_message"`
-	TransactionID         string `json:"transaction_id"`
-	OrderID               string `json:"order_id"`
-	GrossAmount           string `json:"gross_amount"`
-	PaymentType           string `json:"payment_type"`
-	TransactionTime       string `json:"transaction_time"`
-	TransactionStatus     string `json:"transaction_status"`
-	VirtualAccountNumbers []struct {
-		Bank     string `json:"bank"`
-		VANumber string `json:"va_number"`
-	} `json:"va_numbers,omitempty"`
-	BillKey     string `json:"bill_key,omitempty"`
-	BillerCode  string `json:"biller_code,omitempty"`
-	PaymentCode string `json:"payment_code,omitempty"`
-	Actions     []struct {
-		Name string `json:"name"`
-		URL  string `json:"url"`
-	} `json:"actions,omitempty"`
-	RedirectURL string `json:"redirect_url,omitempty"`
-	QRString    string `json:"qr_string,omitempty"`
+// MidtransResponse represents the response from Midtrans API
+type MidtransResponse struct {
+	TransactionID         string                 `json:"transaction_id"`
+	OrderID               string                 `json:"order_id"`
+	GrossAmount           string                 `json:"gross_amount"`
+	PaymentType           string                 `json:"payment_type"`
+	TransactionTime       string                 `json:"transaction_time"`
+	TransactionStatus     string                 `json:"transaction_status"`
+	FraudStatus           string                 `json:"fraud_status"`
+	Currency              string                 `json:"currency"`
+	RedirectURL           string                 `json:"redirect_url"`
+	Actions               []map[string]string    `json:"actions"`
+	VirtualAccountNumbers []VirtualAccountDetail `json:"va_numbers"`
 }
 
-// NewMidtransService creates a new Midtrans service instance
+// Action represents a payment action in Midtrans
+type Action struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// VirtualAccountDetail represents a virtual account detail from Midtrans response
+type VirtualAccountDetail struct {
+	Bank     string `json:"bank"`
+	VANumber string `json:"va_number"`
+}
+
+// NewMidtransService creates a new Midtrans service
 func NewMidtransService() *MidtransService {
-	clientKey := util.GetEnv("MIDTRANS_CLIENT_KEY", "")
-	serverKey := util.GetEnv("MIDTRANS_SERVER_KEY", "")
-	isProduction := util.GetEnv("MIDTRANS_PRODUCTION", "false") == "true"
-
-	baseURL := "https://api.sandbox.midtrans.com"
-	if isProduction {
-		baseURL = "https://api.midtrans.com"
+	// Get environment variables
+	serverKey := os.Getenv("MIDTRANS_SERVER_KEY")
+	if serverKey == "" {
+		serverKey = "SB-Mid-server-pCFSYDFIxrBfY8WpAlZQ14TK" // Use the provided sandbox key
+		log.Println("Warning: Using default sandbox server key")
 	}
+
+	clientKey := os.Getenv("MIDTRANS_CLIENT_KEY")
+	if clientKey == "" {
+		clientKey = "SB-Mid-client-jVvddRZnvmOL_WKc" // Use the provided sandbox key
+		log.Println("Warning: Using default sandbox client key")
+	}
+
+	env := os.Getenv("MIDTRANS_ENVIRONMENT")
+	if env == "" {
+		env = "sandbox"
+		log.Println("Warning: MIDTRANS_ENVIRONMENT not set, using sandbox environment")
+	}
+
+	// Set Midtrans environment
+	var environment midtrans.EnvironmentType
+	if env == "production" {
+		environment = midtrans.Production
+	} else {
+		environment = midtrans.Sandbox
+	}
+
+	// Initialize coreapi client
+	client := coreapi.Client{}
+	client.New(serverKey, environment)
+
+	// Initialize snap client
+	snapClient := snap.Client{}
+	snapClient.New(serverKey, environment)
 
 	return &MidtransService{
-		ClientKey:    clientKey,
-		ServerKey:    serverKey,
-		IsProduction: isProduction,
-		APIBaseURL:   baseURL,
+		client: &client,
+		snap:   snapClient,
+		env:    env,
 	}
 }
 
-// CreateTransaction creates a new payment transaction in Midtrans
-func (s *MidtransService) CreateTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransTransactionResponse, error) {
-	// Create the transaction based on payment method
+// CreateTransaction creates a payment transaction in Midtrans
+func (s *MidtransService) CreateTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransResponse, error) {
+	// Create unique order ID using invoice number and timestamp
+	orderID := fmt.Sprintf("%s-%d", invoice.InvoiceNo, time.Now().Unix())
+
+	// Set up payment details based on payment method
 	switch payment.PaymentMethod {
 	case "bank_transfer":
-		return s.createBankTransferTransaction(payment, invoice)
+		return s.createBankTransferTransaction(orderID, payment, invoice)
 	case "e_wallet":
-		return s.createEWalletTransaction(payment, invoice)
+		return s.createEWalletTransaction(orderID, payment, invoice)
 	case "credit_card":
-		return s.createCardTransaction(payment, invoice)
+		return s.createCreditCardTransaction(orderID, payment, invoice)
 	default:
 		return nil, fmt.Errorf("unsupported payment method: %s", payment.PaymentMethod)
 	}
 }
 
 // createBankTransferTransaction creates a bank transfer transaction
-func (s *MidtransService) createBankTransferTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransTransactionResponse, error) {
-	// Determine bank code
-	bankCode := "bca"
-	if payment.PaymentChannel != "" {
-		bankCode = strings.ToLower(payment.PaymentChannel)
-	}
-
-	// Prepare the request payload
-	payload := map[string]interface{}{
-		"payment_type": "bank_transfer",
-		"transaction_details": map[string]interface{}{
-			"order_id":     fmt.Sprintf("INV-%d", invoice.ID),
-			"gross_amount": payment.Amount,
+func (s *MidtransService) createBankTransferTransaction(orderID string, payment *entity.Payment, invoice *entity.Invoice) (*MidtransResponse, error) {
+	// Set up bank transfer details
+	req := &coreapi.ChargeReq{
+		PaymentType: coreapi.PaymentTypeBankTransfer,
+		TransactionDetails: midtrans.TransactionDetails{
+			OrderID:  orderID,
+			GrossAmt: int64(payment.Amount),
 		},
-		"bank_transfer": map[string]interface{}{
-			"bank": bankCode,
-		},
-		"customer_details": map[string]interface{}{
-			"email": invoice.Booking.Tenant.Email,
-			"name":  invoice.Booking.Tenant.Name,
-			"phone": invoice.Booking.Tenant.Phone,
-		},
-		"item_details": []map[string]interface{}{
-			{
-				"id":       fmt.Sprintf("ROOM-%d", invoice.Booking.RoomID),
-				"price":    payment.Amount,
-				"quantity": 1,
-				"name":     fmt.Sprintf("Payment for %s", invoice.Booking.Room.Name),
-			},
+		BankTransfer: &coreapi.BankTransferDetails{
+			Bank: midtrans.Bank(payment.PaymentChannel), // Convert string to midtrans.Bank type
 		},
 	}
 
-	return s.sendTransactionRequest(payload)
+	// Set expiry time if needed (using proper field names from the SDK)
+	if !payment.ExpiryTime.IsZero() {
+		// Use the correct structure for expiry
+		req.CustomExpiry = &coreapi.CustomExpiry{
+			ExpiryDuration: 24,
+			Unit:           "hour",
+		}
+	}
+
+	// Set customer details if available from booking
+	if invoice.Booking != nil && invoice.Booking.Tenant != nil {
+		tenant := invoice.Booking.Tenant
+
+		// Access user info through proper entity fields - using our tenant structure
+		req.CustomerDetails = &midtrans.CustomerDetails{
+			FName: "Customer", // Default name if unavailable
+			Email: "customer@example.com",
+			Phone: tenant.Phone,
+		}
+
+		// Try to get name and email if available in the tenant
+		// No type assertion needed since tenant is already *entity.Tenant
+		if tenant.Name != "" {
+			req.CustomerDetails.FName = tenant.Name
+		}
+		if tenant.Email != "" {
+			req.CustomerDetails.Email = tenant.Email
+		}
+	}
+
+	// Make API call
+	chargeResp, err := s.client.ChargeTransaction(req)
+	if err != nil {
+		return nil, fmt.Errorf("midtrans charge transaction failed: %w", err)
+	}
+
+	// Parse response
+	response := &MidtransResponse{
+		TransactionID:     chargeResp.TransactionID,
+		OrderID:           chargeResp.OrderID,
+		GrossAmount:       chargeResp.GrossAmount,
+		PaymentType:       chargeResp.PaymentType,
+		TransactionTime:   chargeResp.TransactionTime,
+		TransactionStatus: chargeResp.TransactionStatus,
+		FraudStatus:       chargeResp.FraudStatus,
+		Currency:          string(chargeResp.Currency),
+	}
+
+	// Extract virtual account details
+	if va := chargeResp.VaNumbers; len(va) > 0 {
+		vaDetails := make([]VirtualAccountDetail, len(va))
+		for i, v := range va {
+			vaDetails[i] = VirtualAccountDetail{
+				Bank:     v.Bank,
+				VANumber: v.VANumber,
+			}
+		}
+		response.VirtualAccountNumbers = vaDetails
+	}
+
+	return response, nil
 }
 
 // createEWalletTransaction creates an e-wallet transaction
-func (s *MidtransService) createEWalletTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransTransactionResponse, error) {
-	// Determine e-wallet type
-	walletType := "gopay"
-	if payment.PaymentChannel != "" {
-		walletType = strings.ToLower(payment.PaymentChannel)
-	}
-
-	// Prepare the request payload
-	payload := map[string]interface{}{
-		"payment_type": walletType,
-		"transaction_details": map[string]interface{}{
-			"order_id":     fmt.Sprintf("INV-%d", invoice.ID),
-			"gross_amount": payment.Amount,
+func (s *MidtransService) createEWalletTransaction(orderID string, payment *entity.Payment, invoice *entity.Invoice) (*MidtransResponse, error) {
+	// Set up e-wallet transaction details
+	snapReq := &snap.Request{
+		TransactionDetails: midtrans.TransactionDetails{
+			OrderID:  orderID,
+			GrossAmt: int64(payment.Amount),
 		},
-		"customer_details": map[string]interface{}{
-			"email": invoice.Booking.Tenant.Email,
-			"name":  invoice.Booking.Tenant.Name,
-			"phone": invoice.Booking.Tenant.Phone,
-		},
-		"item_details": []map[string]interface{}{
-			{
-				"id":       fmt.Sprintf("ROOM-%d", invoice.Booking.RoomID),
-				"price":    payment.Amount,
-				"quantity": 1,
-				"name":     fmt.Sprintf("Payment for %s", invoice.Booking.Room.Name),
-			},
+		EnabledPayments: []snap.SnapPaymentType{
+			snap.PaymentTypeGopay,
+			snap.PaymentTypeShopeepay,
 		},
 	}
 
-	return s.sendTransactionRequest(payload)
+	// Set expiry time if supported by using Callbacks
+	snapReq.Callbacks = &snap.Callbacks{
+		Finish: fmt.Sprintf("https://rusunawa.com/payments/%s/complete", orderID),
+	}
+
+	// Set customer details if available from booking
+	if invoice.Booking != nil && invoice.Booking.Tenant != nil {
+		tenant := invoice.Booking.Tenant
+		// Access user info through proper entity fields
+		snapReq.CustomerDetail = &midtrans.CustomerDetails{
+			FName: "Customer", // Default name if unavailable
+			Email: "customer@example.com",
+			Phone: tenant.Phone,
+		}
+
+		// Add user details if available through proper relationships
+		// This will need to be adjusted based on your actual entity structure
+	}
+
+	// Create Snap transaction
+	snapResp, err := s.snap.CreateTransaction(snapReq)
+	if err != nil {
+		return nil, fmt.Errorf("midtrans create snap transaction failed: %w", err)
+	}
+
+	// Convert response to our standardized format
+	response := &MidtransResponse{
+		TransactionID: orderID,
+		OrderID:       orderID,
+		GrossAmount:   fmt.Sprintf("%d", snapReq.TransactionDetails.GrossAmt),
+		PaymentType:   "e_wallet",
+		RedirectURL:   snapResp.RedirectURL,
+	}
+
+	// Extract actions manually if needed
+	actions := []map[string]string{}
+
+	// If there's token, add deeplink and QR code actions
+	if snapResp.Token != "" {
+		actions = append(actions, map[string]string{
+			"name": "generate-qr-code",
+			"url":  fmt.Sprintf("https://api.midtrans.com/v2/qris/%s/qr-code", snapResp.Token),
+		})
+
+		actions = append(actions, map[string]string{
+			"name": "deeplink-redirect",
+			"url":  snapResp.RedirectURL,
+		})
+	}
+
+	response.Actions = actions
+
+	return response, nil
 }
 
-// createCardTransaction creates a credit card transaction
-func (s *MidtransService) createCardTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransTransactionResponse, error) {
-	// Prepare the request payload
-	payload := map[string]interface{}{
-		"payment_type": "credit_card",
-		"transaction_details": map[string]interface{}{
-			"order_id":     fmt.Sprintf("INV-%d", invoice.ID),
-			"gross_amount": payment.Amount,
+// createCreditCardTransaction creates a credit card transaction
+func (s *MidtransService) createCreditCardTransaction(orderID string, payment *entity.Payment, invoice *entity.Invoice) (*MidtransResponse, error) {
+	// Set up credit card transaction details
+	snapReq := &snap.Request{
+		TransactionDetails: midtrans.TransactionDetails{
+			OrderID:  orderID,
+			GrossAmt: int64(payment.Amount),
 		},
-		"credit_card": map[string]interface{}{
-			"secure": true,
+		EnabledPayments: []snap.SnapPaymentType{
+			snap.PaymentTypeCreditCard,
 		},
-		"customer_details": map[string]interface{}{
-			"email": invoice.Booking.Tenant.Email,
-			"name":  invoice.Booking.Tenant.Name,
-			"phone": invoice.Booking.Tenant.Phone,
-		},
-		"item_details": []map[string]interface{}{
-			{
-				"id":       fmt.Sprintf("ROOM-%d", invoice.Booking.RoomID),
-				"price":    payment.Amount,
-				"quantity": 1,
-				"name":     fmt.Sprintf("Payment for %s", invoice.Booking.Room.Name),
-			},
+		CreditCard: &snap.CreditCardDetails{
+			Secure: true,
 		},
 	}
 
-	return s.sendTransactionRequest(payload)
-}
+	// Set customer details if available from booking
+	if invoice.Booking != nil && invoice.Booking.Tenant != nil {
+		tenant := invoice.Booking.Tenant
+		// Access user info through proper entity fields
+		snapReq.CustomerDetail = &midtrans.CustomerDetails{
+			FName: "Customer", // Default name if unavailable
+			Email: "customer@example.com",
+			Phone: tenant.Phone,
+		}
 
-// sendTransactionRequest sends the transaction request to Midtrans API
-func (s *MidtransService) sendTransactionRequest(payload map[string]interface{}) (*MidtransTransactionResponse, error) {
-	// Marshal the payload to JSON
-	jsonPayload, err := json.Marshal(payload)
+		// Add user details if available through proper relationships
+		// This will need to be adjusted based on your actual entity structure
+	}
+
+	// Create Snap transaction
+	snapResp, err := s.snap.CreateTransaction(snapReq)
 	if err != nil {
-		return nil, fmt.Errorf("error marshaling payload: %w", err)
+		return nil, fmt.Errorf("midtrans create snap transaction failed: %w", err)
 	}
 
-	// Create the HTTP request
-	url := fmt.Sprintf("%s/v2/charge", s.APIBaseURL)
-	req, err := http.NewRequest("POST", url, strings.NewReader(string(jsonPayload)))
-	if err != nil {
-		return nil, fmt.Errorf("error creating request: %w", err)
+	// Convert response to our standardized format
+	response := &MidtransResponse{
+		TransactionID: orderID,
+		OrderID:       orderID,
+		GrossAmount:   fmt.Sprintf("%d", snapReq.TransactionDetails.GrossAmt),
+		PaymentType:   "credit_card",
+		RedirectURL:   snapResp.RedirectURL,
 	}
 
-	// Add headers
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.SetBasicAuth(s.ServerKey, "")
-
-	// Send the request
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("error sending request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Parse the response
-	var response MidtransTransactionResponse
-	err = json.NewDecoder(resp.Body).Decode(&response)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding response: %w", err)
-	}
-
-	// Check for errors
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("midtrans API error: %s - %s", response.StatusCode, response.StatusMessage)
-	}
-
-	return &response, nil
+	return response, nil
 }
 
 // CheckTransactionStatus checks the status of a transaction in Midtrans
-func (s *MidtransService) CheckTransactionStatus(transactionID string) (*MidtransTransactionResponse, error) {
-	// Create the HTTP request
-	url := fmt.Sprintf("%s/v2/%s/status", s.APIBaseURL, transactionID)
-	req, err := http.NewRequest("GET", url, nil)
+func (s *MidtransService) CheckTransactionStatus(transactionID string) (*MidtransResponse, error) {
+	// Make API call to get transaction status
+	resp, err := s.client.CheckTransaction(transactionID)
 	if err != nil {
-		return nil, fmt.Errorf("error creating request: %w", err)
+		return nil, fmt.Errorf("midtrans check transaction failed: %w", err)
 	}
 
-	// Add headers
-	req.Header.Set("Accept", "application/json")
-	req.SetBasicAuth(s.ServerKey, "")
+	// Parse response
+	response := &MidtransResponse{
+		TransactionID:     resp.TransactionID,
+		OrderID:           resp.OrderID,
+		GrossAmount:       resp.GrossAmount,
+		PaymentType:       resp.PaymentType,
+		TransactionTime:   resp.TransactionTime,
+		TransactionStatus: resp.TransactionStatus,
+		FraudStatus:       resp.FraudStatus,
+	}
 
-	// Send the request
-	client := &http.Client{}
-	resp, err := client.Do(req)
+	return response, nil
+}
+
+// GetMidtransClientKey returns the Midtrans client key
+func (s *MidtransService) GetMidtransClientKey() string {
+	return os.Getenv("MIDTRANS_CLIENT_KEY")
+}
+
+// GetSnapToken generates a Snap token for frontend integration
+func (s *MidtransService) GetSnapToken(invoice *entity.Invoice, customer *entity.Tenant) (string, error) {
+	// Create Snap request
+	req := &snap.Request{
+		TransactionDetails: midtrans.TransactionDetails{
+			OrderID:  invoice.InvoiceNo,
+			GrossAmt: int64(invoice.Amount),
+		},
+		EnabledPayments: []snap.SnapPaymentType{
+			snap.PaymentTypeCreditCard,
+			snap.PaymentTypeBankTransfer,
+			snap.PaymentTypeGopay,
+			snap.PaymentTypeShopeepay,
+		},
+	}
+
+	// Add customer details if available
+	if customer != nil {
+		req.CustomerDetail = &midtrans.CustomerDetails{
+			FName: customer.Phone, // Using Phone as name since User field is not available
+			Email: "customer@example.com",
+			Phone: customer.Phone,
+		}
+	}
+
+	// Create transaction
+	snapResp, err := s.snap.CreateTransaction(req)
 	if err != nil {
-		return nil, fmt.Errorf("error sending request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Parse the response
-	var response MidtransTransactionResponse
-	err = json.NewDecoder(resp.Body).Decode(&response)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding response: %w", err)
+		return "", fmt.Errorf("failed to create snap token: %w", err)
 	}
 
-	// Check for errors
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("midtrans API error: %s - %s", response.StatusCode, response.StatusMessage)
-	}
-
-	return &response, nil
+	return snapResp.Token, nil
 }

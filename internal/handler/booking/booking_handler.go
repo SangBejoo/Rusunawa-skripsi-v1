@@ -3,6 +3,7 @@ package booking // Make sure package name is 'booking' and not 'bookinghandler'
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -30,8 +31,11 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 	startDate := req.StartDate.AsTime()
 	endDate := req.EndDate.AsTime()
 
+	// Convert tenant_id from int32 to string
+	tenantID := fmt.Sprintf("%d", req.TenantId)
+
 	// Call usecase
-	booking, err := h.bookingUsecase.CreateBooking(ctx, req.TenantId, int(req.RoomId), startDate, endDate)
+	booking, err := h.bookingUsecase.CreateBooking(ctx, tenantID, int(req.RoomId), startDate, endDate)
 	if err != nil {
 		return &base.CreateBookingResponse{
 			Status: &base.MessageStatusResponse{
@@ -118,8 +122,11 @@ func (h *BookingHandler) GetBookings(ctx context.Context, req *base.GetBookingsR
 
 // GetTenantBookings implements the GetTenantBookings RPC method
 func (h *BookingHandler) GetTenantBookings(ctx context.Context, req *base.GetTenantBookingsRequest) (*base.GetBookingsResponse, error) {
+	// Convert tenant_id from int32 to string
+	tenantID := fmt.Sprintf("%d", req.TenantId)
+
 	// Call usecase
-	bookings, totalCount, err := h.bookingUsecase.GetTenantBookings(ctx, req.TenantId, req.Status, int(req.Page), int(req.Limit))
+	bookings, totalCount, err := h.bookingUsecase.GetTenantBookings(ctx, tenantID, req.Status, int(req.Page), int(req.Limit))
 	if err != nil {
 		return &base.GetBookingsResponse{
 			Status: &base.MessageStatusResponse{
@@ -188,18 +195,24 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 	approvalProto := &base.BookingApproval{
 		ApprovalId: int32(approval.ID),
 		BookingId:  int32(approval.BookingID),
-		ApproverId: int32(approval.ApproverID), // Ensure this is int32
+		ApproverId: int32(approval.ApproverID),
 		Approved:   approval.Approved,
 		Comments:   approval.Comments,
 		ActedAt:    timestamppb.New(approval.ActedAt),
 	}
 
 	if approval.Approver != nil {
+		// Convert approver ID to int32 if possible
+		var userId int32
+		if id, err := strconv.ParseInt(approval.Approver.ID, 10, 32); err == nil {
+			userId = int32(id)
+		}
+
 		approvalProto.Approver = &base.User{
-			Id:    approval.Approver.ID, // Assuming Approver.ID is string
-			Name:  approval.Approver.Name,
-			Email: approval.Approver.Email,
-			Role:  approval.Approver.Role,
+			UserId:   userId,                 // Changed from Id to UserId
+			FullName: approval.Approver.Name, // Changed from Name to FullName
+			Email:    approval.Approver.Email,
+			Role:     &base.Role{Name: approval.Approver.Role}, // Role is now a struct
 		}
 	}
 
@@ -223,43 +236,107 @@ func getApprovalMessage(approved bool) string {
 // Helper function to convert entity booking to proto booking
 func entityToProtoBooking(booking *entity.Booking) *base.Booking {
 	bookingProto := &base.Booking{
-		BookingId: int32(booking.ID),
-		TenantId:  booking.TenantID,
-		RoomId:    int32(booking.RoomID),
-		StartDate: timestamppb.New(booking.StartDate),
-		EndDate:   timestamppb.New(booking.EndDate),
-		Status:    booking.Status,
-		CreatedAt: timestamppb.New(booking.CreatedAt),
-		UpdatedAt: timestamppb.New(booking.UpdatedAt),
+		BookingId:   int32(booking.ID),
+		TenantId:    booking.TenantID,
+		RoomId:      int32(booking.RoomID),
+		StartDate:   timestamppb.New(booking.StartDate),
+		EndDate:     timestamppb.New(booking.EndDate),
+		TotalAmount: booking.TotalAmount,
+		Status:      booking.Status,
+		CreatedAt:   timestamppb.New(booking.CreatedAt),
+		UpdatedAt:   timestamppb.New(booking.UpdatedAt),
 	}
 
 	// Add room if available
 	if booking.Room != nil {
 		bookingProto.Room = &base.Room{
-			RoomId:         int32(booking.Room.ID),
-			Name:           booking.Room.Name,
-			Classification: booking.Room.Classification,
-			RentalType:     booking.Room.RentalType,
-			Rate:           booking.Room.Rate,
-			Capacity:       int32(booking.Room.Capacity),
-			Description:    booking.Room.Description,
-			CreatedAt:      timestamppb.New(booking.Room.CreatedAt),
-			UpdatedAt:      timestamppb.New(booking.Room.UpdatedAt),
+			RoomId:           int32(booking.Room.ID),
+			Name:             booking.Room.Name,
+			ClassificationId: int32(booking.Room.ClassificationID), // Fix: Add ClassificationId
+			RentalTypeId:     int32(booking.Room.RentalTypeID),     // Fix: Add RentalTypeId
+			RateId:           int32(booking.Room.RateID),           // Fix: Add RateId
+			Rate:             booking.Room.Rate,
+			Capacity:         int32(booking.Room.Capacity),
+			Description:      booking.Room.Description,
+			CreatedAt:        timestamppb.New(booking.Room.CreatedAt),
+			UpdatedAt:        timestamppb.New(booking.Room.UpdatedAt),
+			Classification: &base.RoomClassification{
+				ClassificationId: int32(booking.Room.ClassificationID), // Fix: Add ClassificationId
+				Name:             booking.Room.Classification,
+			},
+			RentalType: &base.RentalType{
+				RentalTypeId: int32(booking.Room.RentalTypeID), // Fix: Add RentalTypeId
+				Name:         booking.Room.RentalType,
+			},
+		}
+
+		// Add amenities if available
+		if booking.Room.Amenities != nil {
+			bookingProto.Room.Amenities = make([]*base.RoomAmenity, len(booking.Room.Amenities))
+			for i, amenity := range booking.Room.Amenities {
+				protoAmenity := &base.RoomAmenity{
+					RoomId:    int32(amenity.RoomID),
+					FeatureId: int32(amenity.FeatureID),
+					Quantity:  int32(amenity.Quantity),
+				}
+				if amenity.Feature != nil {
+					protoAmenity.Feature = &base.RoomFeature{
+						FeatureId:   int32(amenity.Feature.ID),
+						Name:        amenity.Feature.Name,
+						Description: amenity.Feature.Description,
+					}
+				}
+				bookingProto.Room.Amenities[i] = protoAmenity
+			}
 		}
 	}
 
 	// Add tenant if available
 	if booking.Tenant != nil {
+		// Convert tenant ID to int32
+		var tenantId int32
+		if id, err := strconv.ParseInt(booking.Tenant.ID, 10, 32); err == nil {
+			tenantId = int32(id)
+		}
+
+		// Convert user ID to int32
+		var userId int32
+		if id, err := strconv.ParseInt(booking.Tenant.UserID, 10, 32); err == nil {
+			userId = int32(id)
+		}
+
+		// Create User object with complete information
+		user := &base.User{
+			UserId:    userId,
+			RoleId:    int32(booking.Tenant.RoleID),
+			FullName:  booking.Tenant.Name,
+			Email:     booking.Tenant.Email,
+			CreatedAt: timestamppb.New(booking.Tenant.CreatedAt),
+			UpdatedAt: timestamppb.New(booking.Tenant.UpdatedAt),
+			Role: &base.Role{
+				RoleId: int32(booking.Tenant.RoleID),
+				Name:   booking.Tenant.RoleName,
+			},
+		}
+
 		bookingProto.Tenant = &base.Tenant{
-			Id:         booking.Tenant.ID,
-			Email:      booking.Tenant.Email,
-			Name:       booking.Tenant.Name,
-			TenantType: booking.Tenant.TenantType,
-			Gender:     booking.Tenant.Gender,
-			Phone:      booking.Tenant.Phone,
-			Address:    booking.Tenant.Address,
-			CreatedAt:  timestamppb.New(booking.Tenant.CreatedAt),
-			UpdatedAt:  timestamppb.New(booking.Tenant.UpdatedAt),
+			TenantId:         tenantId,
+			UserId:           userId,
+			TypeId:           int32(booking.Tenant.TypeID),
+			Gender:           booking.Tenant.Gender,
+			Phone:            booking.Tenant.Phone,
+			Address:          booking.Tenant.Address,
+			Nim:              booking.Tenant.NIM,
+			HomeLatitude:     booking.Tenant.HomeLatitude,
+			HomeLongitude:    booking.Tenant.HomeLongitude,
+			DistanceToCampus: booking.Tenant.DistanceToCampus,
+			CreatedAt:        timestamppb.New(booking.Tenant.CreatedAt),
+			UpdatedAt:        timestamppb.New(booking.Tenant.UpdatedAt),
+			User:             user,
+			TenantType: &base.TenantType{
+				TypeId: int32(booking.Tenant.TypeID),
+				Name:   booking.Tenant.TenantType,
+			},
 		}
 	}
 
@@ -267,21 +344,39 @@ func entityToProtoBooking(booking *entity.Booking) *base.Booking {
 	if booking.Approvals != nil {
 		bookingProto.Approvals = make([]*base.BookingApproval, 0, len(booking.Approvals))
 		for _, approval := range booking.Approvals {
+			// Make sure we have a valid ActedAt date
+			actedAt := approval.ActedAt
+			if actedAt.IsZero() {
+				actedAt = time.Now() // Use current time as fallback
+			}
+
 			approvalProto := &base.BookingApproval{
 				ApprovalId: int32(approval.ID),
 				BookingId:  int32(approval.BookingID),
-				ApproverId: int32(approval.ApproverID), // Ensure this is int32
+				ApproverId: int32(approval.ApproverID),
 				Approved:   approval.Approved,
 				Comments:   approval.Comments,
-				ActedAt:    timestamppb.New(approval.ActedAt),
+				ActedAt:    timestamppb.New(actedAt),
 			}
 
 			if approval.Approver != nil {
+				// Convert ID to int32 if possible
+				var userId int32
+				if id, err := strconv.ParseInt(approval.Approver.ID, 10, 32); err == nil {
+					userId = int32(id)
+				}
+
 				approvalProto.Approver = &base.User{
-					Id:    approval.Approver.ID, // Assuming Approver.ID is string
-					Name:  approval.Approver.Name,
-					Email: approval.Approver.Email,
-					Role:  approval.Approver.Role,
+					UserId:    userId,
+					FullName:  approval.Approver.Name,
+					Email:     approval.Approver.Email,
+					RoleId:    int32(approval.Approver.RoleID),
+					CreatedAt: timestamppb.New(time.Now()), // Use current time as fallback
+					UpdatedAt: timestamppb.New(time.Now()), // Use current time as fallback
+					Role: &base.Role{
+						RoleId: int32(approval.Approver.RoleID),
+						Name:   approval.Approver.Role,
+					},
 				}
 			}
 

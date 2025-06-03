@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -35,10 +36,16 @@ func (i *Issue) ToProto() *base.Issue {
 		return nil
 	}
 
+	// Convert ReportedBy from string to int32
+	var reportedBy int32
+	if id, err := strconv.ParseInt(i.ReportedBy, 10, 32); err == nil {
+		reportedBy = int32(id)
+	}
+
 	issue := &base.Issue{
 		IssueId:     int32(i.ID),
 		BookingId:   int32(i.BookingID),
-		ReportedBy:  i.ReportedBy,
+		ReportedBy:  reportedBy, // Now using the converted int32 value
 		Description: i.Description,
 		Status:      i.Status,
 		ReportedAt:  timestamppb.New(i.ReportedAt),

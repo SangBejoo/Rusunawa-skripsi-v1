@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Button,
@@ -17,7 +17,10 @@ import {
   Link as ChakraLink,
   useColorModeValue,
   Image,
-  Flex
+  Flex,
+  FormErrorMessage,
+  Checkbox,
+  useToast
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -29,40 +32,100 @@ const Login = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [validationErrors, setValidationErrors] = useState({});
   const { login } = useTenantAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   
   // Get redirect URL from location state or default to homepage
   const from = location.state?.from?.pathname || "/tenant";
   
+  // Check for stored email if user selected "remember me" previously
+  useEffect(() => {
+    const storedEmail = localStorage.getItem('rememberedEmail');
+    if (storedEmail) {
+      setEmail(storedEmail);
+      setRememberMe(true);
+    }
+  }, []);
+
+  const validateForm = () => {
+    const errors = {};
+    
+    if (!email.trim()) {
+      errors.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.email = 'Please enter a valid email address';
+    }
+    
+    if (!password) {
+      errors.password = 'Password is required';
+    }
+    
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+  
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    
+    if (!validateForm()) {
+      return;
+    }
+    
     setIsLoading(true);
 
+    // Save email if remember me is checked
+    if (rememberMe) {
+      localStorage.setItem('rememberedEmail', email);
+    } else {
+      localStorage.removeItem('rememberedEmail');
+    }
+
     try {
-      await login(email, password);
+      const tenant = await login(email, password);
+      
+      // Show welcome toast
+      toast({
+        title: `Welcome back, ${tenant.name}!`,
+        description: tenant.tenant_type === 'mahasiswa' ? 'Student account logged in successfully' : 'Account logged in successfully',
+        status: 'success',
+        duration: 4000,
+        isClosable: true,
+      });
+      
+      // Navigate to destination
       navigate(from, { replace: true });
     } catch (err) {
-      setError(err.message || 'Failed to login. Please check your credentials.');
+      console.error('Login error:', err);
+      setError(
+        err.message || 
+        'Failed to login. Please check your credentials.'
+      );
     } finally {
       setIsLoading(false);
     }
   };
+
+  const pageColorBg = useColorModeValue('gray.50', 'gray.800');
+  const boxBg = useColorModeValue('white', 'gray.700');
+  const inputBg = useColorModeValue('white', 'gray.700');
 
   return (
     <Flex
       minH={'100vh'}
       align={'center'}
       justify={'center'}
-      bg={useColorModeValue('gray.50', 'gray.800')}
+      bg={pageColorBg}
     >
       <Container maxW="lg" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
         <Box
           py="8"
           px={{ base: '4', sm: '10' }}
-          bg={useColorModeValue('white', 'gray.700')}
+          bg={boxBg}
           boxShadow={'lg'}
           borderRadius={'xl'}
         >
@@ -76,6 +139,14 @@ const Login = () => {
             
             <Heading as="h1" size="xl">Tenant Login</Heading>
             
+            {/* If there was a pending booking, show info message */}
+            {location.state?.pendingBooking && (
+              <Alert status="info" borderRadius="md">
+                <AlertIcon />
+                Please login to continue with your room booking.
+              </Alert>
+            )}
+            
             {error && (
               <Alert status="error" borderRadius="md">
                 <AlertIcon />
@@ -85,7 +156,7 @@ const Login = () => {
             
             <form onSubmit={handleSubmit} style={{ width: '100%' }}>
               <VStack spacing="5" align="flex-start">
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.email}>
                   <FormLabel htmlFor="email">Email</FormLabel>
                   <Input
                     id="email"
@@ -93,11 +164,12 @@ const Login = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="your.email@example.com"
-                    bg={useColorModeValue('white', 'gray.700')}
+                    bg={inputBg}
                   />
+                  <FormErrorMessage>{validationErrors.email}</FormErrorMessage>
                 </FormControl>
                 
-                <FormControl isRequired>
+                <FormControl isRequired isInvalid={!!validationErrors.password}>
                   <FormLabel htmlFor="password">Password</FormLabel>
                   <InputGroup>
                     <Input
@@ -105,7 +177,7 @@ const Login = () => {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      bg={useColorModeValue('white', 'gray.700')}
+                      bg={inputBg}
                     />
                     <InputRightElement>
                       <IconButton
@@ -116,13 +188,22 @@ const Login = () => {
                       />
                     </InputRightElement>
                   </InputGroup>
+                  <FormErrorMessage>{validationErrors.password}</FormErrorMessage>
                 </FormControl>
 
-                <Box alignSelf="flex-end">
+                <Flex width="100%" justify="space-between" align="center">
+                  <Checkbox 
+                    colorScheme="brand"
+                    isChecked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                  >
+                    Remember me
+                  </Checkbox>
+                  
                   <ChakraLink color="brand.500" as={Link} to="/tenant/forgot-password">
                     Forgot Password?
                   </ChakraLink>
-                </Box>
+                </Flex>
                 
                 <Button
                   type="submit"
@@ -131,6 +212,7 @@ const Login = () => {
                   fontSize="md"
                   isLoading={isLoading}
                   width="full"
+                  mt={2}
                 >
                   Sign in
                 </Button>

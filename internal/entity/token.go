@@ -19,5 +19,8 @@ type TenantTokenClaim struct {
 	TenantID   string `json:"tenant_id"`
 	Email      string `json:"email"`
 	Name       string `json:"name"`
+	Gender     string `json:"gender"`
 	TenantType string `json:"tenant_type"`
 }
+
+// LoginCredentials represents login credentials for users

@@ -16,6 +16,21 @@ const calculateRate = (classification, rental_type) => {
   return 0;
 };
 
+// Map classification strings to classification_id values
+const classificationToId = {
+  'perempuan': 1,
+  'laki_laki': 2,
+  'non_mahasiswa': 3,
+  'ruang_rapat': 4,
+  'VIP': 5
+};
+
+// Map rental type strings to rental_type_id values
+const rentalTypeToId = {
+  'harian': 1, 
+  'bulanan': 2
+};
+
 const roomService = {
   // Get all rooms (paginated)
   async getRooms(page = 1, limit = 10, classification = '', rentalType = '') {
@@ -84,7 +99,26 @@ const roomService = {
         throw new Error('Meeting rooms are only available for daily rental');
       }
       
-      const response = await api.post('/v1/rooms', roomData);
+      // Format amenities correctly for the API
+      const formattedAmenities = Array.isArray(roomData.amenities) 
+        ? roomData.amenities.map(amenity => ({
+            feature_id: Number(amenity.feature_id),
+            quantity: Number(amenity.quantity) || 1
+          })) 
+        : [];
+      
+      // Convert string values to IDs for API request
+      const apiRequestData = {
+        ...roomData,
+        classification_id: classificationToId[roomData.classification] || 0,
+        rental_type_id: rentalTypeToId[roomData.rental_type] || 0,
+        // Use the properly formatted amenities
+        amenities: formattedAmenities
+      };
+
+      console.log('Creating room with data:', apiRequestData);
+      
+      const response = await api.post('/v1/rooms', apiRequestData);
       return response.data;
     } catch (error) {
       console.error('Error creating room:', error);
@@ -106,7 +140,26 @@ const roomService = {
         throw new Error('Meeting rooms are only available for daily rental');
       }
       
-      const response = await api.put(`/v1/rooms/${roomId}`, roomData);
+      // Format amenities correctly for the API
+      const formattedAmenities = Array.isArray(roomData.amenities) 
+        ? roomData.amenities.map(amenity => ({
+            feature_id: Number(amenity.feature_id),
+            quantity: Number(amenity.quantity) || 1
+          })) 
+        : [];
+      
+      // Convert string values to IDs for API request
+      const apiRequestData = {
+        ...roomData,
+        classification_id: classificationToId[roomData.classification] || 0,
+        rental_type_id: rentalTypeToId[roomData.rental_type] || 0,
+        // Use the properly formatted amenities
+        amenities: formattedAmenities
+      };
+      
+      console.log(`Updating room ${roomId} with data:`, apiRequestData);
+      
+      const response = await api.put(`/v1/rooms/${roomId}`, apiRequestData);
       return response.data;
     } catch (error) {
       console.error(`Error updating room ${roomId}:`, error);
@@ -298,6 +351,61 @@ const roomService = {
         totalBookings: 8,
         averageStay: 31
       };
+    }
+  },
+
+  // Get available features for room amenities
+  async getAvailableFeatures() {
+    try {
+      const response = await api.get('/room-features');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching available features:', error);
+      throw error;
+    }
+  },
+
+  // Get amenities for a specific room
+  async getRoomAmenities(roomId) {
+    try {
+      const response = await api.get(`/rooms/${roomId}/amenities`);
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching amenities for room ${roomId}:`, error);
+      throw error;
+    }
+  },
+
+  // Add amenities to a room
+  async addRoomAmenities(roomId, amenities) {
+    try {
+      const response = await api.post(`/rooms/${roomId}/amenities`, { amenities });
+      return response.data;
+    } catch (error) {
+      console.error(`Error adding amenities to room ${roomId}:`, error);
+      throw error;
+    }
+  },
+
+  // Update a room amenity's quantity
+  async updateRoomAmenity(roomId, featureId, quantity) {
+    try {
+      const response = await api.put(`/rooms/${roomId}/amenities/${featureId}`, { quantity });
+      return response.data;
+    } catch (error) {
+      console.error(`Error updating amenity for room ${roomId}:`, error);
+      throw error;
+    }
+  },
+
+  // Remove an amenity from a room
+  async removeRoomAmenity(roomId, featureId) {
+    try {
+      const response = await api.delete(`/rooms/${roomId}/amenities/${featureId}`);
+      return response.data;
+    } catch (error) {
+      console.error(`Error removing amenity from room ${roomId}:`, error);
+      throw error;
     }
   }
 };

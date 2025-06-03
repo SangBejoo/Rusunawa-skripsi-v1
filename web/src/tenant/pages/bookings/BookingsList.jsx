@@ -36,6 +36,7 @@ import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import { formatDate, formatCurrency, getStatusColor } from '../../../utils/formatters';
 import { isValidBookingId, getBookingDetailUrl } from '../../../utils/bookingUtils';
+import { getStringValue, getClassificationString, getRentalTypeString } from '../../../utils/stringUtils';
 
 const BookingsList = () => {
   const [bookings, setBookings] = useState([]);
@@ -103,13 +104,14 @@ const BookingsList = () => {
       });
     }
   };
-  
-  // Get room image based on classification
+    // Get room image based on classification
   const getRoomImage = (classification) => {
-    switch(classification) {
+    const classType = getClassificationString(classification);
+    
+    switch(classType.toLowerCase()) {
       case 'perempuan': return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
       case 'laki_laki': return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
-      case 'VIP': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
+      case 'vip': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
       case 'ruang_rapat': return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';
       default: return 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?ixlib=rb-4.0.3';
     }
@@ -173,18 +175,17 @@ const BookingsList = () => {
                 overflow='hidden'
                 variant='outline'
                 boxShadow="sm"
-              >
-                <Image
+              >                <Image
                   objectFit='cover'
                   maxW={{ base: '100%', sm: '200px' }}
                   src={getRoomImage(booking.room?.classification)}
-                  alt={booking.room?.name}
+                  alt={getStringValue(booking.room?.name)}
                 />
 
                 <Stack w="full">
                   <CardHeader pb={0}>
                     <Flex justifyContent="space-between" alignItems="center">
-                      <Heading size='md'>{booking.room.name}</Heading>
+                      <Heading size='md'>{getStringValue(booking.room.name)}</Heading>
                       <Badge colorScheme={getStatusColor(booking.status)}>
                         {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
                       </Badge>
@@ -199,10 +200,9 @@ const BookingsList = () => {
                           {formatDate(booking.start_date)} to {' '}
                           {formatDate(booking.end_date)}
                         </Text>
-                      </HStack>
-                      <HStack>
+                      </HStack>                      <HStack>
                         <FaMoneyBillWave />
-                        <Text>{formatCurrency(booking.room.rate)} {booking.room.rental_type === 'harian' ? 'per day' : 'per month'}</Text>
+                        <Text>{formatCurrency(booking.room.rate)} {getRentalTypeString(booking.room.rental_type) === 'harian' ? 'per day' : 'per month'}</Text>
                       </HStack>
                     </VStack>
                   </CardBody>
