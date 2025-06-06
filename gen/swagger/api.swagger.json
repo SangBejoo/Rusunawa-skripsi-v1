@@ -30,9 +30,6 @@
       "name": "BookingService"
     },
     {
-      "name": "PaymentService"
-    },
-    {
       "name": "IssueService"
     },
     {
@@ -40,6 +37,9 @@
     },
     {
       "name": "AnalyticsService"
+    },
+    {
+      "name": "PaymentService"
     }
   ],
   "consumes": [
@@ -4067,9 +4067,14 @@
           "type": "integer",
           "format": "int32"
         },
-        "paymentMethod": {
+        "methodId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "1=midtrans, 2=manual_upload (references payment_methods.method_id)"
+        },
+        "paymentChannel": {
           "type": "string",
-          "title": "bank_transfer, e_wallet, credit_card"
+          "description": "Optional: specific channel like BCA, Mandiri, etc."
         }
       },
       "title": "New payment request/response messages"
@@ -4982,9 +4987,35 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "receiptId": {
+          "type": "string",
+          "title": "ID for uploaded receipt"
+        },
+        "receiptFileType": {
+          "type": "string",
+          "title": "MIME type of receipt file"
+        },
+        "provider": {
+          "type": "string",
+          "title": "Payment provider name"
+        },
+        "paymentDate": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Actual payment date (may differ from paid_at)"
+        },
+        "metadata": {
+          "type": "string",
+          "title": "JSON string for additional payment data"
+        },
+        "methodId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Reference to payment_methods.method_id (1=midtrans, 2=manual_upload)"
         }
       },
-      "title": "Payment entity"
+      "title": "Payment entity\nPayment message with receipt fields"
     },
     "basePaymentCallbackRequest": {
       "type": "object",

@@ -70,12 +70,20 @@ const TenantDocumentsPanel = ({ tenantId }) => {
   
   const cardBg = useColorModeValue('white', 'gray.700');
     useEffect(() => {
+    // Check if tenantId is valid before making API call
+    if (!tenantId) {
+      console.error('TenantDocumentsPanel: Invalid tenant ID', tenantId);
+      setError('Cannot load documents: Invalid tenant ID');
+      setLoading(false);
+      return;
+    }
     fetchDocuments();
   }, [tenantId, page, limit, documentTypeFilter]);
   
   const fetchDocuments = async () => {
     try {
       setLoading(true);
+      console.log('Fetching documents for tenant ID:', tenantId);
       const response = await documentService.getTenantDocuments(tenantId, page, limit, documentTypeFilter);
       setDocuments(response.documents || []);
       setTotalCount(response.total_count || response.documents?.length || 0);

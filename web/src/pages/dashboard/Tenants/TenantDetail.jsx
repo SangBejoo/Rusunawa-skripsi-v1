@@ -55,6 +55,7 @@ const TenantDetail = () => {
   const [tenant, setTenant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [tenantId, setTenantId] = useState(null); // New state to store parsed tenant ID
   
   useEffect(() => {
     // Validate ID before making the API call
@@ -64,6 +65,8 @@ const TenantDetail = () => {
       return;
     }
     
+    // Store the parsed ID
+    setTenantId(parseInt(id));
     fetchTenant();
   }, [id]);
   
@@ -71,14 +74,17 @@ const TenantDetail = () => {
     try {
       setLoading(true);
       // Convert string ID to integer before passing to service
-      const tenantId = parseInt(id);
-      const response = await tenantService.getTenant(tenantId);
+      const parsedId = parseInt(id);
+      console.log('Fetching tenant with ID:', parsedId);
+      
+      const response = await tenantService.getTenant(parsedId);
       
       if (!response || !response.tenant) {
         setError('Tenant not found');
         return;
       }
       
+      console.log('Tenant data received:', response.tenant);
       setTenant(response.tenant);
       setError(null);
     } catch (error) {
@@ -167,19 +173,22 @@ const TenantDetail = () => {
                 </GridItem>
                 
                 <GridItem>
-                  <TenantCurrentRoomPanel tenantId={tenant.id} />
+                  {/* Use tenantId state which is guaranteed to be a valid number */}
+                  <TenantCurrentRoomPanel tenantId={tenantId} />
                 </GridItem>
               </Grid>
             </TabPanel>
             
             {/* Documents Tab */}
             <TabPanel px={0}>
-              <TenantDocumentsPanel tenantId={tenant.id} />
+              {/* Use tenantId state which is guaranteed to be a valid number */}
+              <TenantDocumentsPanel tenantId={tenantId} />
             </TabPanel>
             
             {/* Bookings Tab */}
             <TabPanel px={0}>
-              <TenantBookingsPanel tenantId={tenant.id} />
+              {/* Use tenantId state which is guaranteed to be a valid number */}
+              <TenantBookingsPanel tenantId={tenantId} />
             </TabPanel>
           </TabPanels>
         </Tabs>

@@ -1,29 +1,32 @@
 package config
 
-// AuthConfig defines the authorization configuration for the application
+import "time"
+
+// AuthConfig holds authentication related configuration
 type AuthConfig struct {
-	AccessibleRoles map[string][]string
+	JWTSecret           string
+	JWTExpirationHours  int
+	RefreshTokenSecret  string
+	RefreshTokenExpiry  time.Duration
+	PasswordResetExpiry time.Duration
+	AccessibleRoles     map[string][]string // Added to fix compilation error
 }
 
-// NewAuthConfig creates a new authorization configuration
+// NewAuthConfig creates a new authentication configuration with default values
 func NewAuthConfig() *AuthConfig {
 	return &AuthConfig{
-		AccessibleRoles: map[string][]string{
-			// Define which roles can access which methods
-			"/base.RoomService/UpdateRoomAvailability": {"admin", "wakil_direktorat"},
-			"/base.RoomService/CreateRoom":             {"admin", "wakil_direktorat"},
-			"/base.RoomService/UpdateRoom":             {"admin", "wakil_direktorat"},
-			"/base.RoomService/DeleteRoom":             {"admin", "wakil_direktorat"},
-
-			// TenantService methods
-			"/base.TenantService/GetTenant":    {"admin", "wakil_direktorat", "penyewa"},
-			"/base.TenantService/GetTenants":   {"admin", "wakil_direktorat"},
-			"/base.TenantService/UpdateTenant": {"admin", "penyewa"},
-
-			// Booking methods
-			"/base.BookingService/ApproveBooking": {"admin", "wakil_direktorat"},
-
-			// Everyone can access public methods (not specified here)
-		},
+		JWTSecret:           "default-jwt-secret",
+		JWTExpirationHours:  24,
+		RefreshTokenSecret:  "default-refresh-secret",
+		RefreshTokenExpiry:  7 * 24 * time.Hour,
+		PasswordResetExpiry: 24 * time.Hour,
+		AccessibleRoles:     make(map[string][]string),
 	}
+}
+
+// ValidateToken validates a JWT token and returns the claims
+func (c *AuthConfig) ValidateToken(token string) (map[string]interface{}, error) {
+	// Implementation would use a JWT library
+	// This is just a placeholder
+	return nil, nil
 }

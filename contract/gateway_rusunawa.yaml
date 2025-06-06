@@ -124,6 +124,24 @@ http:
     - selector: base.TenantDocumentService.VerifyDocumentStatus
       get: /v1/documents/{document_id}/verify
       
+    # New document admin approval endpoints
+    - selector: base.TenantDocumentService.GetPendingDocuments
+      get: /v1/documents/pending
+      
+    - selector: base.TenantDocumentService.GetDocumentsByStatus
+      get: /v1/documents/by-status/{status}
+      
+    - selector: base.TenantDocumentService.BatchApproveDocuments
+      post: /v1/documents/batch-approve
+      body: "*"
+      
+    # New document image endpoints for web rendering
+    - selector: base.TenantDocumentService.GetDocumentImage
+      get: /v1/documents/{document_id}/image
+      
+    - selector: base.TenantDocumentService.GetDocumentThumbnail
+      get: /v1/documents/{document_id}/thumbnail
+    
     # Notification endpoints
     - selector: base.NotificationService.CreateNotification
       post: /v1/notifications
@@ -233,38 +251,38 @@ http:
       post: /v1/invoices/{invoice_id}/receipt
       body: "*"
 
-    # Payment endpoints
-    - selector: base.PaymentService.CreatePayment
-      post: /v1/payments
-      body: "*"
+    # Payment endpoints - Remove selectors for RPCs not in proto
+    # - selector: base.PaymentService.CreatePayment  # Removed
+    #   post: /v1/payments
+    #   body: "*"
+    # 
+    # - selector: base.PaymentService.GetPayment # Removed
+    #   get: /v1/payments/{payment_id}
+    # 
+    # - selector: base.PaymentService.GetPaymentByInvoice # Removed
+    #   get: /v1/invoices/{invoice_id}/payment
+    # 
+    # - selector: base.PaymentService.UpdatePaymentStatus # Removed
+    #   put: /v1/payments/{payment_id}/status
+    #   body: "*"
     
-    - selector: base.PaymentService.GetPayment
-      get: /v1/payments/{payment_id}
-    
-    - selector: base.PaymentService.GetPaymentByInvoice
-      get: /v1/invoices/{invoice_id}/payment
-    
-    - selector: base.PaymentService.UpdatePaymentStatus
-      put: /v1/payments/{payment_id}/status
-      body: "*"
-    
-    - selector: base.PaymentService.HandlePaymentCallback
+    - selector: base.PaymentService.HandlePaymentCallback # Kept - RPC added to proto
       post: /v1/payments/callback
       body: "*"
     
-    - selector: base.PaymentService.GetTenantPayments
-      get: /v1/tenants/{tenant_id}/payments
+    # - selector: base.PaymentService.GetTenantPayments # Removed
+    #   get: /v1/tenants/{tenant_id}/payments
+    # 
+    # - selector: base.PaymentService.UploadManualPaymentReceipt # Removed
+    #   post: /v1/payments/{payment_id}/receipt
+    #   body: "*"
     
-    - selector: base.PaymentService.UploadManualPaymentReceipt
-      post: /v1/payments/{payment_id}/receipt
-      body: "*"
-    
-    - selector: base.PaymentService.ApproveManualPayment
+    - selector: base.PaymentService.ApproveManualPayment # Kept - This is the first instance.
       post: /v1/payments/{payment_id}/approve
       body: "*"
-    
-    - selector: base.PaymentService.CheckMidtransPaymentStatus
-      get: /v1/payments/{payment_id}/check-status
+      
+    # - selector: base.PaymentService.CheckMidtransPaymentStatus # Removed
+    #   get: /v1/payments/{payment_id}/check-status
     
     # Issue reporting endpoints
     - selector: base.IssueService.ReportIssue
@@ -331,3 +349,26 @@ http:
       
     - selector: base.AnalyticsService.GetDashboardSummary
       get: /v1/analytics/dashboard-summary
+
+    # New payment link endpoints
+    - selector: base.PaymentService.GetPaymentLinkByRoom
+      get: /v1/rooms/{room_id}/payment-link
+      
+    - selector: base.PaymentService.GenerateInvoiceWithPaymentLink
+      post: /v1/bookings/{booking_id}/generate-invoice
+      body: "*"
+      
+    - selector: base.PaymentService.GetPaymentMethods
+      get: /v1/payment-methods
+      
+    - selector: base.PaymentService.RejectManualPayment
+      post: /v1/payments/{payment_id}/reject
+      body: "*"
+
+    # Payment receipt image endpoints
+    - selector: base.PaymentService.GetPaymentReceiptImage
+      get: /v1/payments/{payment_id}/receipt-image
+    
+    - selector: base.PaymentService.GeneratePaymentReceiptThumbnail
+      post: /v1/payments/{payment_id}/thumbnail
+      body: "*"

@@ -55,19 +55,34 @@ ALTER TABLE tenants ADD CONSTRAINT check_student_nim CHECK (
 -- DOCUMENT MANAGEMENT
 CREATE TABLE document_types (
     doc_type_id SERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL        -- identity_card, surat_persetujuan, dll.
+    name TEXT UNIQUE NOT NULL CHECK (name IN ('ktp', 'surat_perjanjian'))
 );
+
+-- Only allow these two types
+INSERT INTO document_types (name) VALUES
+    ('ktp'),
+    ('surat_perjanjian')
+ON CONFLICT (name) DO NOTHING;
 
 CREATE TABLE tenant_documents (
     doc_id SERIAL PRIMARY KEY,
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id) ON DELETE CASCADE,
     doc_type_id INTEGER NOT NULL REFERENCES document_types(doc_type_id),
-    file_url TEXT NOT NULL,
+    file_url TEXT,
     file_name TEXT,
     file_type TEXT,
-    status TEXT DEFAULT 'pending',    -- pending, approved, rejected
+    content BYTEA,
+    is_image BOOLEAN DEFAULT false,
+    image_width INTEGER,
+    image_height INTEGER,
+    thumbnail_url TEXT,
+    status TEXT DEFAULT 'pending',
     notes TEXT,
+    approved_by INTEGER REFERENCES users(user_id),
+    approved_at TIMESTAMPTZ,
     uploaded_at TIMESTAMPTZ DEFAULT now(),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(tenant_id, doc_type_id)
 );
 
@@ -174,7 +189,8 @@ CREATE TABLE invoices (
     status invoice_status DEFAULT 'pending',
     receipt_url TEXT,
     paid_at TIMESTAMPTZ,
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    payment_link_url TEXT             -- Tambahkan kolom payment_link_url pada invoices (untuk Midtrans Payment Link)
 );
 
 -- PAYMENT TRACKING
@@ -197,7 +213,13 @@ CREATE TABLE payments (
     paid_at TIMESTAMPTZ,             -- Added column for when payment was confirmed/processed
     metadata JSONB,                  -- Flexible field for additional payment data
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    receipt_url TEXT,                -- Tambahkan kolom receipt_url pada payments (untuk akses bukti pembayaran manual)
+    receipt_file_type TEXT,            -- Tambahkan kolom receipt_file_type pada payments (untuk tipe file bukti pembayaran)
+    receipt_image BYTEA,
+    image_width INTEGER,
+    image_height INTEGER,
+    thumbnail BYTEA
 );
 
 CREATE INDEX idx_payments_invoice_id ON payments(invoice_id);
@@ -340,10 +362,8 @@ INSERT INTO room_features (name, description) VALUES
 
 -- Insert document types
 INSERT INTO document_types (name) VALUES
-    ('identity_card'),
-    ('surat_persetujuan'),
-    ('bukti_pembayaran'),
-    ('formulir_pendaftaran')
+    ('ktp'),
+    ('surat_perjanjian')
 ON CONFLICT (name) DO NOTHING;
 
 -- Create initial admin user with password "admin123"
@@ -436,3 +456,111 @@ END $$;
 
 -- Add comment for documentation
 COMMENT ON COLUMN invoices.paid_at IS 'When the payment was confirmed, uses minimum date (0001-01-01) if not paid';
+
+-- Add columns for better receipt handling in payments table
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_id TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_file_type TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- Add a new table to store pre-generated payment links for each room type and rental type
+CREATE TABLE IF NOT EXISTS payment_links (
+    link_id SERIAL PRIMARY KEY,
+    classification_id INTEGER NOT NULL REFERENCES room_classifications(classification_id),
+    rental_type_id INTEGER NOT NULL REFERENCES rental_types(rental_type_id),
+    order_id TEXT NOT NULL,
+    payment_link_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    is_active BOOLEAN DEFAULT true,
+    UNIQUE(classification_id, rental_type_id, is_active)
+);
+
+-- Insert the pre-generated payment links
+INSERT INTO payment_links 
+(classification_id, rental_type_id, order_id, payment_link_id, url) VALUES
+-- Female students (perempuan)
+((SELECT classification_id FROM room_classifications WHERE name = 'perempuan'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
+ 'ORD-KMH-202506', 'INV-KMH-202506', 'https://app.midtrans.com/payment-links/INV-KMH-202506'),
+ 
+((SELECT classification_id FROM room_classifications WHERE name = 'perempuan'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
+ 'ORD-KMH-202505', 'INV-KMH-202505', 'https://app.midtrans.com/payment-links/INV-KMH-202505'),
+ 
+-- Male students (laki_laki)
+((SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
+ 'ORD-KMH-202502', 'INV-KMH-202502', 'https://app.midtrans.com/payment-links/INV-KMH-202502'),
+ 
+((SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
+ 'ORD-KMH-202503', 'INV-KMH-202503', 'https://app.midtrans.com/payment-links/INV-KMH-202503'),
+ 
+-- VIP (non mahasiswa)
+((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
+ 'ORD-KMNH-202502', 'INV-KMNH-202502', 'https://app.midtrans.com/payment-links/INV-KMNH-202502'),
+ 
+((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
+ 'ORD-KMNH-202501', 'INV-KMNH-202501', 'https://app.midtrans.com/payment-links/INV-KMNH-202501'),
+ 
+-- Meeting room (ruang_rapat)
+((SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'), 
+ (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
+ 'ORD-RR-20250715', 'INV-RR-20250715', 'https://app.midtrans.com/payment-links/INV-RR-20250715')
+ON CONFLICT (classification_id, rental_type_id, is_active) DO 
+UPDATE SET 
+    order_id = EXCLUDED.order_id,
+    payment_link_id = EXCLUDED.payment_link_id,
+    url = EXCLUDED.url,
+    updated_at = now();
+
+-- Add a new payment status for manual payments waiting for approval
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'payment_status' AND 
+        'waiting_approval' = ANY (enum_range(NULL::payment_status)::text[])) THEN
+        ALTER TYPE payment_status ADD VALUE 'waiting_approval' AFTER 'pending';
+    END IF;
+END$$;
+
+-- Ensure midtrans_payment_id is available in invoices table for tracking
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'invoices' 
+        AND column_name = 'midtrans_payment_id'
+    ) THEN
+        ALTER TABLE invoices ADD COLUMN midtrans_payment_id TEXT DEFAULT '';
+    END IF;
+END $$;
+
+-- Tambahkan kolom payment_link_url pada invoices (untuk Midtrans Payment Link)
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_link_url TEXT;
+
+-- Tambahkan kolom receipt_url pada payments (untuk akses bukti pembayaran manual)
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_url TEXT;
+
+-- Tambahkan kolom receipt_file_type pada payments (untuk tipe file bukti pembayaran)
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_file_type TEXT;
+
+-- Tambahkan kolom payment_method dan payment_channel jika belum ada
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel TEXT;
+
+-- Tambahkan kolom provider untuk menandai 'midtrans' atau 'manual'
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider TEXT;
+
+-- Add column to store receipt image binary data directly in the payments table
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_image BYTEA;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS image_width INTEGER;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS image_height INTEGER;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS thumbnail BYTEA;
+
+-- Add comment for documentation
+COMMENT ON COLUMN payments.receipt_image IS 'Binary data for receipt image stored directly in database';
+COMMENT ON COLUMN payments.thumbnail IS 'Binary data for receipt thumbnail image';

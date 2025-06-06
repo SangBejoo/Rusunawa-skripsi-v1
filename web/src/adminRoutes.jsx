@@ -24,6 +24,11 @@ import BookingDetail from './pages/dashboard/Bookings/BookingDetail';
 import InvoicesList from './pages/dashboard/Invoices/index';
 import InvoiceDetail from './pages/dashboard/Invoices/InvoiceDetail';
 
+// Payment Management Pages
+import PaymentsList from './pages/dashboard/Payments/index';
+import PaymentDetail from './pages/dashboard/Payments/PaymentDetail';
+import PaymentReports from './pages/dashboard/Payments/PaymentReports';
+
 // Issue Management Pages
 import IssuesList from './pages/dashboard/Issues/IssuesList';
 import IssueDetail from './pages/dashboard/Issues/IssueDetail';
@@ -64,11 +69,17 @@ const AdminRoutes = () => {
         <Route path="rooms/:id" element={<RoomDetail />} />
         
         {/* Booking Management */}
-        <Route path="/bookings" element={<BookingsList />} />
-        <Route path="/bookings/:id" element={<BookingDetail />} />
-          {/* Invoice Management */}
-        <Route path="/invoices" element={<InvoicesList />} />
-        <Route path="/invoices/:id" element={<InvoiceDetail />} />
+        <Route path="bookings" element={<BookingsList />} />
+        <Route path="bookings/:id" element={<BookingDetail />} />
+        
+        {/* Invoice Management */}
+        <Route path="invoices" element={<InvoicesList />} />
+        <Route path="invoices/:id" element={<InvoiceDetail />} />
+        
+        {/* Payment Management - New Routes */}
+        <Route path="payments" element={<PaymentsList />} />
+        <Route path="payments/reports" element={<PaymentReports />} />
+        <Route path="payments/:id" element={<PaymentDetail />} />
         
         {/* Tenant Management */}
         <Route path="/tenants/*" element={<Tenants />} />

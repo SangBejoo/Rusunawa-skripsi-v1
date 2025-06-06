@@ -793,3 +793,29 @@ func (r *RoomRepository) ValidateRoomGenderMatch(ctx context.Context, roomID int
 
 	return errors.New("room gender classification does not match tenant gender")
 }
+
+// GetClassificationName returns the name of a room classification by its ID
+func (r *RoomRepository) GetClassificationName(ctx context.Context, classificationID int) (string, error) {
+	var name string
+	query := "SELECT name FROM room_classifications WHERE classification_id = $1"
+
+	err := r.db.QueryRowContext(ctx, query, classificationID).Scan(&name)
+	if err != nil {
+		return "", fmt.Errorf("failed to get classification name: %w", err)
+	}
+
+	return name, nil
+}
+
+// GetRentalTypeName returns the name of a rental type by its ID
+func (r *RoomRepository) GetRentalTypeName(ctx context.Context, rentalTypeID int) (string, error) {
+	var name string
+	query := "SELECT name FROM rental_types WHERE rental_type_id = $1"
+
+	err := r.db.QueryRowContext(ctx, query, rentalTypeID).Scan(&name)
+	if err != nil {
+		return "", fmt.Errorf("failed to get rental type name: %w", err)
+	}
+
+	return name, nil
+}

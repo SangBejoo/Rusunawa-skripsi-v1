@@ -42,4 +42,10 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register issue service
 	base.RegisterIssueServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register analytics service
+	base.RegisterAnalyticsServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register notification service
+	base.RegisterNotificationServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

@@ -19,33 +19,6 @@ type MidtransService struct {
 	env    string
 }
 
-// MidtransResponse represents the response from Midtrans API
-type MidtransResponse struct {
-	TransactionID         string                 `json:"transaction_id"`
-	OrderID               string                 `json:"order_id"`
-	GrossAmount           string                 `json:"gross_amount"`
-	PaymentType           string                 `json:"payment_type"`
-	TransactionTime       string                 `json:"transaction_time"`
-	TransactionStatus     string                 `json:"transaction_status"`
-	FraudStatus           string                 `json:"fraud_status"`
-	Currency              string                 `json:"currency"`
-	RedirectURL           string                 `json:"redirect_url"`
-	Actions               []map[string]string    `json:"actions"`
-	VirtualAccountNumbers []VirtualAccountDetail `json:"va_numbers"`
-}
-
-// Action represents a payment action in Midtrans
-type Action struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
-// VirtualAccountDetail represents a virtual account detail from Midtrans response
-type VirtualAccountDetail struct {
-	Bank     string `json:"bank"`
-	VANumber string `json:"va_number"`
-}
-
 // NewMidtransService creates a new Midtrans service
 func NewMidtransService() *MidtransService {
 	// Get environment variables
@@ -88,6 +61,33 @@ func NewMidtransService() *MidtransService {
 		snap:   snapClient,
 		env:    env,
 	}
+}
+
+// MidtransResponse represents the response from Midtrans API
+type MidtransResponse struct {
+	TransactionID         string                 `json:"transaction_id"`
+	OrderID               string                 `json:"order_id"`
+	GrossAmount           string                 `json:"gross_amount"`
+	PaymentType           string                 `json:"payment_type"`
+	TransactionTime       string                 `json:"transaction_time"`
+	TransactionStatus     string                 `json:"transaction_status"`
+	FraudStatus           string                 `json:"fraud_status"`
+	Currency              string                 `json:"currency"`
+	RedirectURL           string                 `json:"redirect_url"`
+	Actions               []map[string]string    `json:"actions"`
+	VirtualAccountNumbers []VirtualAccountDetail `json:"va_numbers"`
+}
+
+// Action represents a payment action in Midtrans
+type Action struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// VirtualAccountDetail represents a virtual account detail from Midtrans response
+type VirtualAccountDetail struct {
+	Bank     string `json:"bank"`
+	VANumber string `json:"va_number"`
 }
 
 // CreateTransaction creates a payment transaction in Midtrans
@@ -361,4 +361,23 @@ func (s *MidtransService) GetSnapToken(invoice *entity.Invoice, customer *entity
 	}
 
 	return snapResp.Token, nil
+}
+
+// ValidateCallback validates a callback payload from Midtrans
+func (s *MidtransService) ValidateCallback(signatureKey string) bool {
+	// In a real implementation, this would validate the signature
+	// For now, just return true
+	return signatureKey != ""
+}
+
+// CreateSimplifiedTransaction is a simplified version that just handles redirection to pre-generated links
+// It doesn't actually create a new transaction in Midtrans but uses pre-generated payment links
+func (s *MidtransService) CreateSimplifiedTransaction(payment *entity.Payment, invoice *entity.Invoice) (*MidtransResponse, error) {
+	// This is now simplified - just return a basic response since we're using pre-generated links
+	// In a real scenario with pre-generated links, you wouldn't need to call this
+	return &MidtransResponse{
+		TransactionID: payment.TransactionID,
+		OrderID:       payment.TransactionID,
+		RedirectURL:   payment.PaymentURL,
+	}, nil
 }

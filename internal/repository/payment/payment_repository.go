@@ -28,13 +28,27 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 	payment.CreatedAt = now
 	payment.UpdatedAt = now
 
-	// Insert the payment
+	// Get method_id if only payment_method name is provided
+	if payment.MethodID == 0 && payment.PaymentMethod != "" {
+		var methodID int
+		err := r.db.QueryRowContext(
+			ctx,
+			"SELECT method_id FROM payment_methods WHERE name = $1",
+			payment.PaymentMethod,
+		).Scan(&methodID)
+		if err != nil {
+			return fmt.Errorf("invalid payment method: %w", err)
+		}
+		payment.MethodID = methodID
+	}
+
+	// Insert the payment with method_id
 	query := `
 		INSERT INTO payments (
-			invoice_id, amount, payment_method, payment_channel, transaction_id, 
-			status, payment_url, virtual_account, qr_code_url, expiry_time,
-			created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			invoice_id, amount, method_id, payment_method, payment_channel, 
+			transaction_id, status, payment_url, virtual_account, qr_code_url, 
+			expiry_time, provider, metadata, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING payment_id
 	`
 	err := r.db.QueryRowContext(
@@ -42,6 +56,7 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 		query,
 		payment.InvoiceID,
 		payment.Amount,
+		payment.MethodID, // Use method_id now
 		payment.PaymentMethod,
 		payment.PaymentChannel,
 		payment.TransactionID,
@@ -50,6 +65,8 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 		payment.VirtualAccount,
 		payment.QRCodeURL,
 		payment.ExpiryTime,
+		payment.Provider,
+		payment.Metadata,
 		payment.CreatedAt,
 		payment.UpdatedAt,
 	).Scan(&payment.ID)
@@ -61,21 +78,31 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Payment, error) {
 	query := `
 		SELECT 
-			payment_id, invoice_id, amount, payment_method, payment_channel, transaction_id,
-			status, payment_url, virtual_account, qr_code_url, expiry_time, paid_at, 
-			created_at, updated_at
-		FROM payments
-		WHERE payment_id = $1
+			p.payment_id, p.invoice_id, p.amount, p.method_id, pm.name as payment_method, 
+			p.payment_channel, p.transaction_id, p.status, p.payment_url, p.virtual_account, 
+			p.qr_code_url, p.expiry_time, p.paid_at, p.payment_date, p.provider, 
+			p.metadata, p.created_at, p.updated_at, p.receipt_id, p.receipt_file_type,
+			COALESCE(p.notes, '') as notes
+		FROM payments p
+		JOIN payment_methods pm ON p.method_id = pm.method_id
+		WHERE p.payment_id = $1
 	`
 
 	payment := &entity.Payment{}
 	var expiryTimeNull sql.NullTime
 	var paidAtNull sql.NullTime
+	var paymentDateNull sql.NullTime
+	var receiptIDNull sql.NullString
+	var receiptFileTypeNull sql.NullString
+	var providerNull sql.NullString
+	var metadataNull sql.NullString
+	var notesNull sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&payment.ID,
 		&payment.InvoiceID,
 		&payment.Amount,
+		&payment.MethodID,
 		&payment.PaymentMethod,
 		&payment.PaymentChannel,
 		&payment.TransactionID,
@@ -85,8 +112,14 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 		&payment.QRCodeURL,
 		&expiryTimeNull,
 		&paidAtNull,
+		&paymentDateNull,
+		&providerNull,
+		&metadataNull,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
+		&receiptIDNull,
+		&receiptFileTypeNull,
+		&notesNull,
 	)
 
 	if err != nil {
@@ -96,12 +129,30 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 		return nil, err
 	}
 
+	// Handle NULL values from database
 	if expiryTimeNull.Valid {
 		payment.ExpiryTime = expiryTimeNull.Time
 	}
-
 	if paidAtNull.Valid {
 		payment.PaidAt = paidAtNull.Time
+	}
+	if paymentDateNull.Valid {
+		payment.PaymentDate = paymentDateNull.Time
+	}
+	if receiptIDNull.Valid {
+		payment.ReceiptID = receiptIDNull.String
+	}
+	if receiptFileTypeNull.Valid {
+		payment.ReceiptFileType = receiptFileTypeNull.String
+	}
+	if providerNull.Valid {
+		payment.Provider = providerNull.String
+	}
+	if metadataNull.Valid {
+		payment.Metadata = metadataNull.String
+	}
+	if notesNull.Valid {
+		payment.Notes = notesNull.String
 	}
 
 	// Load invoice details
@@ -119,7 +170,7 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 		SELECT 
 			payment_id, invoice_id, amount, payment_method, payment_channel, transaction_id,
 			status, payment_url, virtual_account, qr_code_url, expiry_time, paid_at, 
-			created_at, updated_at
+			created_at, updated_at, receipt_id, receipt_file_type
 		FROM payments
 		WHERE transaction_id = $1
 	`
@@ -127,6 +178,8 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 	payment := &entity.Payment{}
 	var expiryTimeNull sql.NullTime
 	var paidAtNull sql.NullTime
+	var receiptIDNull sql.NullString
+	var receiptFileTypeNull sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, transactionID).Scan(
 		&payment.ID,
@@ -143,6 +196,8 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 		&paidAtNull,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
+		&receiptIDNull,
+		&receiptFileTypeNull,
 	)
 
 	if err != nil {
@@ -158,6 +213,14 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 
 	if paidAtNull.Valid {
 		payment.PaidAt = paidAtNull.Time
+	}
+
+	if receiptIDNull.Valid {
+		payment.ReceiptID = receiptIDNull.String
+	}
+
+	if receiptFileTypeNull.Valid {
+		payment.ReceiptFileType = receiptFileTypeNull.String
 	}
 
 	return payment, nil
@@ -396,6 +459,226 @@ func (r *PaymentRepository) SavePaymentReceipt(ctx context.Context, paymentID in
 	}
 
 	return nil
+}
+
+// UpdateNotes updates the notes of a payment
+func (r *PaymentRepository) UpdateNotes(ctx context.Context, id int, notes string) error {
+	query := `
+		UPDATE payments
+		SET notes = $1, updated_at = $2
+		WHERE payment_id = $3
+	`
+	_, err := r.db.ExecContext(ctx, query, notes, time.Now(), id)
+	return err
+}
+
+// SaveReceipt saves the uploaded receipt for a payment
+func (r *PaymentRepository) SaveReceipt(ctx context.Context, paymentID int, content []byte, receiptID, fileType string) error {
+	// Start a transaction
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+			return
+		}
+		err = tx.Commit()
+	}()
+
+	// Update payment with receipt information
+	query := `
+		UPDATE payments
+		SET receipt_id = $1, receipt_file_type = $2, updated_at = $3
+		WHERE payment_id = $4
+	`
+
+	now := time.Now()
+	_, err = tx.ExecContext(ctx, query, receiptID, fileType, now, paymentID)
+	if err != nil {
+		return fmt.Errorf("failed to update payment with receipt info: %w", err)
+	}
+
+	// In a real implementation, you would store the file content in a storage service
+	// For example, upload to AWS S3, Google Cloud Storage, etc.
+	// This is a placeholder that assumes you have a separate storage service
+
+	// For a simple file system storage:
+	/*
+		filePath := filepath.Join("uploads", "receipts", receiptID+"."+fileType)
+		if err := ioutil.WriteFile(filePath, content, 0644); err != nil {
+			return fmt.Errorf("failed to save file: %w", err)
+		}
+	*/
+
+	return nil
+}
+
+// GetMethodIDByName gets the method_id from the payment_methods table by name
+func (r *PaymentRepository) GetMethodIDByName(ctx context.Context, name string) (int, error) {
+	var methodID int
+	err := r.db.QueryRowContext(
+		ctx,
+		"SELECT method_id FROM payment_methods WHERE name = $1",
+		name,
+	).Scan(&methodID)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, errors.New("payment method not found")
+		}
+		return 0, err
+	}
+
+	return methodID, nil
+}
+
+// FindByTransactionIDPattern finds a payment by transaction ID pattern
+func (r *PaymentRepository) FindByTransactionIDPattern(ctx context.Context, transactionIDPattern string) (*entity.Payment, error) {
+	query := `
+		SELECT 
+			payment_id, invoice_id, amount, method_id, payment_method,
+			payment_channel, transaction_id, status, payment_url, virtual_account,
+			qr_code_url, expiry_time, paid_at, payment_date, provider,
+			metadata, created_at, updated_at, receipt_id, receipt_file_type
+		FROM payments
+		WHERE transaction_id LIKE $1
+		ORDER BY payment_id DESC
+		LIMIT 1
+	`
+
+	pattern := "%" + transactionIDPattern + "%"
+	payment := &entity.Payment{}
+
+	row := r.db.QueryRowContext(ctx, query, pattern)
+	err := row.Scan(
+		&payment.ID, &payment.InvoiceID, &payment.Amount, &payment.MethodID, &payment.PaymentMethod,
+		&payment.PaymentChannel, &payment.TransactionID, &payment.Status, &payment.PaymentURL, &payment.VirtualAccount,
+		&payment.QRCodeURL, &payment.ExpiryTime, &payment.PaidAt, &payment.PaymentDate, &payment.Provider,
+		&payment.Metadata, &payment.CreatedAt, &payment.UpdatedAt, &payment.ReceiptID, &payment.ReceiptFileType,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("payment with transaction ID pattern %s not found", transactionIDPattern)
+		}
+		return nil, err
+	}
+
+	return payment, nil
+}
+
+// UpdateStatusWithNotes updates payment status with additional notes
+func (r *PaymentRepository) UpdateStatusWithNotes(ctx context.Context, paymentID int, status string, paidAt *time.Time, notes string) error {
+	query := `
+		UPDATE payments
+		SET status = $1, paid_at = $2, updated_at = NOW(), notes = $3
+		WHERE payment_id = $4
+	`
+
+	_, err := r.db.ExecContext(ctx, query, status, paidAt, notes, paymentID)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// GetPaymentAnalytics retrieves analytics data for payments
+func (r *PaymentRepository) GetPaymentAnalytics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.PaymentAnalytics, error) {
+	var query string
+
+	switch groupBy {
+	case "daily":
+		query = `
+			SELECT 
+				TO_CHAR(p.created_at, 'YYYY-MM-DD') as period,
+				SUM(p.amount) as total_amount,
+				SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) as paid_amount,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_amount,
+				COUNT(p.payment_id) as transaction_count,
+				'' as category
+			FROM payments p
+			WHERE p.created_at BETWEEN $1 AND $2
+			GROUP BY period
+			ORDER BY period
+		`
+	case "monthly":
+		query = `
+			SELECT 
+				TO_CHAR(p.created_at, 'YYYY-MM') as period,
+				SUM(p.amount) as total_amount,
+				SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) as paid_amount,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_amount,
+				COUNT(p.payment_id) as transaction_count,
+				'' as category
+			FROM payments p
+			WHERE p.created_at BETWEEN $1 AND $2
+			GROUP BY period
+			ORDER BY period
+		`
+	case "classification":
+		query = `
+			SELECT 
+				rc.name as period,
+				SUM(p.amount) as total_amount,
+				SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) as paid_amount,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_amount,
+				COUNT(p.payment_id) as transaction_count,
+				'room_classification' as category
+			FROM payments p
+			JOIN invoices i ON p.invoice_id = i.invoice_id
+			JOIN bookings b ON i.booking_id = b.booking_id
+			JOIN rooms r ON b.room_id = r.room_id
+			JOIN room_classifications rc ON r.classification_id = rc.classification_id
+			WHERE p.created_at BETWEEN $1 AND $2
+			GROUP BY rc.name
+			ORDER BY rc.name
+		`
+	case "tenant_type":
+		query = `
+			SELECT 
+				tt.name as period,
+				SUM(p.amount) as total_amount,
+				SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) as paid_amount,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_amount,
+				COUNT(p.payment_id) as transaction_count,
+				'tenant_type' as category
+			FROM payments p
+			JOIN invoices i ON p.invoice_id = i.invoice_id
+			JOIN bookings b ON i.booking_id = b.booking_id
+			JOIN tenants t ON b.tenant_id = t.tenant_id
+			JOIN tenant_types tt ON t.type_id = tt.type_id
+			WHERE p.created_at BETWEEN $1 AND $2
+			GROUP BY tt.name
+			ORDER BY tt.name
+		`
+	default:
+		return nil, fmt.Errorf("unsupported groupBy parameter: %s", groupBy)
+	}
+
+	rows, err := r.db.QueryContext(ctx, query, startDate, endDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var analytics []*entity.PaymentAnalytics
+	for rows.Next() {
+		pa := &entity.PaymentAnalytics{}
+		err := rows.Scan(&pa.Period, &pa.TotalAmount, &pa.PaidAmount, &pa.PendingAmount, &pa.TransactionCount, &pa.Category)
+		if err != nil {
+			return nil, err
+		}
+		analytics = append(analytics, pa)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return analytics, nil
 }
 
 // Helper methods

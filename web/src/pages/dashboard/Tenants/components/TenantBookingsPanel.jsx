@@ -46,6 +46,13 @@ const TenantBookingsPanel = ({ tenantId }) => {
   // Status filter based on tab index
   const statusFilters = ['', 'pending', 'approved', 'completed', 'cancelled'];
     useEffect(() => {
+    // Check if tenantId is valid before making API call
+    if (!tenantId) {
+      console.error('TenantBookingsPanel: Invalid tenant ID', tenantId);
+      setError('Cannot load bookings: Invalid tenant ID');
+      setLoading(false);
+      return;
+    }
     fetchBookings();
   }, [tenantId, tabIndex, page, limit]);
   
@@ -53,6 +60,7 @@ const TenantBookingsPanel = ({ tenantId }) => {
     try {
       setLoading(true);
       const status = statusFilters[tabIndex];
+      console.log('Fetching bookings for tenant ID:', tenantId, 'with status:', status);
       const response = await tenantService.getTenantBookings(tenantId, page, limit, status);
       setBookings(response.bookings || []);
       setTotalCount(response.total_count || response.bookings?.length || 0);

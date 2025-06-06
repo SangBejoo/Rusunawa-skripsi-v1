@@ -33,14 +33,21 @@ const TenantCurrentRoomPanel = ({ tenantId }) => {
   const cardBg = useColorModeValue('white', 'gray.700');
   
   useEffect(() => {
+    // Check if tenantId is valid before making API call
+    if (!tenantId) {
+      console.error('TenantCurrentRoomPanel: Invalid tenant ID', tenantId);
+      setLoading(false);
+      // We'll just set currentRoom to null which will show "not currently occupying" message
+      setCurrentRoom(null);
+      return;
+    }
     fetchCurrentRoom();
   }, [tenantId]);
   
   const fetchCurrentRoom = async () => {
     try {
       setLoading(true);
-      // You might need to create this endpoint in your API
-      // For now, we'll use a placeholder approach
+      console.log('Fetching current room for tenant ID:', tenantId);
       const response = await api.get(`/v1/tenants/${tenantId}/current-room`);
       setCurrentRoom(response.data.room);
       setError(null);

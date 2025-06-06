@@ -1,3 +1,6 @@
+// ===================================================================
+// Header
+// ===================================================================
 syntax = "proto3";
 
 option go_package = "github.com/SangBejoo/Rusunawa/gen/proto/base";
@@ -6,11 +9,24 @@ package base;
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 
+// ===================================================================
+// Common Messages
+// ===================================================================
+message MessageStatusResponse {
+    string message = 1;
+    string status = 2;
+}
+
+// ===================================================================
+// Base Service
+// ===================================================================
 service Base {
     rpc HealthCheck(google.protobuf.Empty) returns (MessageStatusResponse){};
 }
 
-// Authentication Service - focused only on auth operations
+// ===================================================================
+// Authentication Service (Admin/User)
+// ===================================================================
 service Auth {
     rpc Login(LoginRequest) returns (LoginResponse){};
     rpc Register(RegisterRequest) returns (RegisterResponse){};
@@ -19,323 +35,7 @@ service Auth {
     rpc VerifyToken(VerifyTokenRequest) returns (VerifyTokenResponse){};
 }
 
-// User management service - focused only on CRUD operations
-service UserService {
-    rpc CreateUser(CreateUserRequest) returns (CreateUserResponse){};
-    rpc GetUser(GetUserRequest) returns (GetUserResponse){};
-    rpc GetUsers(GetUsersRequest) returns (GetUsersResponse){};
-    rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse){};
-    rpc DeleteUser(DeleteUserRequest) returns (MessageStatusResponse){};
-}
-
-// Tenant Authentication Service
-service TenantAuth {
-    rpc TenantLogin(TenantLoginRequest) returns (TenantLoginResponse){};
-    rpc TenantRegister(TenantRegisterRequest) returns (TenantRegisterResponse){};
-    rpc TenantForgotPassword(TenantForgotPasswordRequest) returns (MessageStatusResponse){};
-    rpc TenantResetPassword(TenantResetPasswordRequest) returns (MessageStatusResponse){};
-    rpc TenantVerifyToken(TenantVerifyTokenRequest) returns (TenantVerifyTokenResponse){};
-}
-
-// Tenant management service
-service TenantService {
-    rpc GetTenant(GetTenantRequest) returns (GetTenantResponse){};
-    rpc GetTenants(GetTenantsRequest) returns (GetTenantsResponse){};
-    rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse){};
-    rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
-    rpc UpdateTenantNIM(UpdateTenantNIMRequest) returns (UpdateTenantResponse){};
-    rpc UpdateTenantLocation(UpdateTenantLocationRequest) returns (UpdateTenantResponse){};
-    rpc AddToWaitingList(AddToWaitingListRequest) returns (WaitingListResponse){};
-    rpc GetWaitingListStatus(GetWaitingListStatusRequest) returns (WaitingListResponse){};
-    rpc RemoveFromWaitingList(RemoveFromWaitingListRequest) returns (MessageStatusResponse){};
-    rpc GetWaitingList(GetWaitingListRequest) returns (GetWaitingListResponse){};
-    
-    // Add endpoint to recalculate distance to campus
-    rpc RecalculateDistanceToCampus(RecalculateDistanceRequest) returns (UpdateTenantResponse){};
-    
-    // Add endpoint to filter tenants by type
-    rpc GetTenantsByType(GetTenantsByTypeRequest) returns (GetTenantsResponse){};
-    
-    // Validate student tenant information
-    rpc ValidateStudentInfo(ValidateStudentInfoRequest) returns (ValidateStudentInfoResponse){};
-}
-
-// Document management service for tenants
-service TenantDocumentService {
-    // Upload approval document
-    rpc UploadApprovalDocument(UploadDocumentRequest) returns (UploadDocumentResponse){};
-    
-    // Get tenant's uploaded documents
-    rpc GetTenantDocuments(GetTenantDocumentsRequest) returns (GetTenantDocumentsResponse){};
-    
-    // Get specific document details
-    rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse){};
-    
-    // Update existing document
-    rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse){};
-    
-    // Delete tenant document
-    rpc DeleteDocument(DeleteDocumentRequest) returns (MessageStatusResponse){};
-    
-    // Admin approve/reject document
-    rpc ReviewDocument(ReviewDocumentRequest) returns (ReviewDocumentResponse){};
-    
-    // Sign policy agreement
-    rpc SignPolicyAgreement(SignPolicyRequest) returns (SignPolicyResponse){};
-    
-    // Verify document status
-    rpc VerifyDocumentStatus(VerifyDocumentRequest) returns (VerifyDocumentResponse){};
-}
-
-// Room management service
-service RoomService {
-    rpc GetRoom(GetRoomRequest) returns (GetRoomResponse){};
-    rpc GetRooms(GetRoomsRequest) returns (GetRoomsResponse){};
-    rpc GetRoomsByGender(GetRoomsByGenderRequest) returns (GetRoomsResponse){}; 
-    rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse){};
-    rpc UpdateRoom(UpdateRoomRequest) returns (UpdateRoomResponse){};
-    rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
-    rpc GetRoomAvailability(GetRoomAvailabilityRequest) returns (GetRoomAvailabilityResponse){};
-    rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
-    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
-    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
-    
-    // New amenity-related endpoints
-    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};
-    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
-    rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
-    rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
-    rpc GetAvailableFeatures(GetAvailableFeaturesRequest) returns (GetAvailableFeaturesResponse){};
-}
-
-// Booking management service
-service BookingService {
-    rpc CreateBooking(CreateBookingRequest) returns (CreateBookingResponse){};
-    rpc GetBooking(GetBookingRequest) returns (GetBookingResponse){};
-    rpc GetBookings(GetBookingsRequest) returns (GetBookingsResponse){};
-    rpc GetTenantBookings(GetTenantBookingsRequest) returns (GetBookingsResponse){};
-    rpc UpdateBookingStatus(UpdateBookingStatusRequest) returns (UpdateBookingStatusResponse){};
-    rpc ApproveBooking(ApproveBookingRequest) returns (ApproveBookingResponse){};
-}
-
-// Invoice and payment service
-service PaymentService {
-    rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse){};
-    rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse){};
-    rpc GetPaymentByInvoice(GetPaymentByInvoiceRequest) returns (GetPaymentResponse){};
-    rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (UpdatePaymentStatusResponse){};
-    rpc HandlePaymentCallback(PaymentCallbackRequest) returns (PaymentCallbackResponse){};
-    rpc GetTenantPayments(GetTenantPaymentsRequest) returns (GetPaymentsResponse){};
-    rpc UploadManualPaymentReceipt(UploadManualPaymentReceiptRequest) returns (UploadManualPaymentReceiptResponse){};
-    rpc ApproveManualPayment(ApproveManualPaymentRequest) returns (ApproveManualPaymentResponse){};
-    rpc CheckMidtransPaymentStatus(CheckMidtransPaymentStatusRequest) returns (CheckMidtransPaymentStatusResponse){};
-    
-    // Existing invoice methods
-    rpc CreateInvoice(CreateInvoiceRequest) returns (CreateInvoiceResponse){};
-    rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse){};
-    rpc GetInvoices(GetInvoicesRequest) returns (GetInvoicesResponse){};
-    rpc GetTenantInvoices(GetTenantInvoicesRequest) returns (GetInvoicesResponse){};
-    rpc UpdateInvoiceStatus(UpdateInvoiceStatusRequest) returns (UpdateInvoiceStatusResponse){};
-    rpc UploadPaymentReceipt(UploadPaymentReceiptRequest) returns (UploadPaymentReceiptResponse){};
-}
-
-// Issue reporting service
-service IssueService {
-    rpc ReportIssue(ReportIssueRequest) returns (ReportIssueResponse){};
-    rpc GetIssue(GetIssueRequest) returns (GetIssueResponse){};
-    rpc GetIssues(GetIssuesRequest) returns (GetIssuesResponse){};
-    rpc UpdateIssueStatus(UpdateIssueStatusRequest) returns (UpdateIssueStatusResponse){};
-}
-
-// Notification service
-service NotificationService {
-    rpc CreateNotification(CreateNotificationRequest) returns (CreateNotificationResponse){};
-    rpc GetNotifications(GetNotificationsRequest) returns (GetNotificationsResponse){};
-    rpc GetUserNotifications(GetUserNotificationsRequest) returns (GetNotificationsResponse){};
-    rpc MarkNotificationAsRead(MarkNotificationAsReadRequest) returns (MarkNotificationAsReadResponse){};
-    rpc MarkAllNotificationsAsRead(MarkAllNotificationsAsReadRequest) returns (MessageStatusResponse){};
-    rpc DeleteNotification(DeleteNotificationRequest) returns (MessageStatusResponse){};
-}
-
-// Analytics service for business intelligence and forecasting
-service AnalyticsService {
-    // Revenue analytics
-    rpc GetRevenueAnalytics(RevenueAnalyticsRequest) returns (RevenueAnalyticsResponse){};
-    
-    // Occupancy rate analytics
-    rpc GetOccupancyAnalytics(OccupancyAnalyticsRequest) returns (OccupancyAnalyticsResponse){};
-    
-    // Booking trends analytics
-    rpc GetBookingTrendsAnalytics(BookingTrendsRequest) returns (BookingTrendsResponse){};
-    
-    // Revenue forecasting
-    rpc GetRevenueForecasting(RevenueForecastingRequest) returns (RevenueForecastingResponse){};
-    
-    // Popular room analytics
-    rpc GetPopularRoomsAnalytics(PopularRoomsRequest) returns (PopularRoomsResponse){};
-    
-    // Tenant demographics analytics
-    rpc GetTenantDemographics(TenantDemographicsRequest) returns (TenantDemographicsResponse){};
-    
-    // Dashboard summary
-    rpc GetDashboardSummary(DashboardSummaryRequest) returns (DashboardSummaryResponse){};
-}
-
-message MessageStatusResponse {
-    string message = 1;
-    string status = 2;
-}
-
-message CreateUserRequest {
-  string email = 1;
-  string password = 2;
-  string name = 3;
-  string role = 4;
-}
-
-message CreateUserResponse {
-  User user = 1;
-  MessageStatusResponse status = 2;
-}
-
-// Core database entity messages
-message Role {
-    int32 role_id = 1;
-    string name = 2;
-}
-
-message User {
-    int32 user_id = 1;                  // Match SERIAL type in DB
-    int32 role_id = 2;                  // Match INTEGER type in DB
-    string full_name = 3;               // Match TEXT type in DB
-    string email = 4;                   // Match TEXT type in DB
-    string password_hash = 5;           // Match TEXT type in DB
-    google.protobuf.Timestamp created_at = 6;
-    google.protobuf.Timestamp updated_at = 7;
-    Role role = 8;                      // Added for convenience (not in DB schema)
-}
-
-message TenantType {
-    int32 type_id = 1;
-    string name = 2;                    // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-}
-
-message Tenant {
-    int32 tenant_id = 1;                // Match SERIAL type in DB
-    int32 user_id = 2;                  // Match INTEGER type in DB
-    int32 type_id = 3;                  // Match INTEGER type in DB
-    string gender = 4;                  // Match CHAR(1) type in DB
-    string phone = 5;                   // Match TEXT type in DB
-    string address = 6;                 // Match TEXT type in DB
-    string nim = 7;                     // Match TEXT type in DB
-    double home_latitude = 8;           // Match NUMERIC(10,7) type in DB
-    double home_longitude = 9;          // Match NUMERIC(10,7) type in DB
-    double distance_to_campus = 10;     // Match NUMERIC(10,2) type in DB
-    google.protobuf.Timestamp created_at = 11;
-    google.protobuf.Timestamp updated_at = 12;
-    User user = 13;                     // Added for convenience (not in DB schema)
-    TenantType tenant_type = 14;        // Added for convenience (not in DB schema)
-}
-
-message DocumentType {
-    int32 doc_type_id = 1;
-    string name = 2;
-}
-
-// Consolidated Document message - fixed duplicate definition
-message Document {
-    int32 doc_id = 1;                   // Match SERIAL type in DB
-    int32 tenant_id = 2;                // Match INTEGER type in DB
-    int32 doc_type_id = 3;              // Match INTEGER type in DB
-    string file_url = 4;                // Match TEXT type in DB - URL to access the stored image/document
-    string file_name = 5;               // Match TEXT type in DB - Original filename
-    string file_type = 6;               // Match TEXT type in DB - MIME type (e.g., "image/jpeg", "image/png")
-    string status = 7;                  // Match TEXT type in DB - pending, approved, rejected
-    string notes = 8;                   // Match TEXT type in DB - Admin feedback or comments
-    google.protobuf.Timestamp uploaded_at = 9;
-    DocumentType document_type = 10;    // Added for convenience
-    bytes content = 11;                 // Binary data for the image (used in requests, not stored in DB)
-    string document_url = 12;           // URL alias for file_url
-    google.protobuf.Timestamp created_at = 13; // Alias for uploaded_at
-    google.protobuf.Timestamp updated_at = 14;
-    string approved_by = 15;            // ID of approver
-    google.protobuf.Timestamp approved_at = 16;
-    User approver = 17;                 // Approver details
-    bool is_image = 18;                 // Flag to indicate if document is an image
-    int32 image_width = 19;             // Width of the image in pixels (if applicable)
-    int32 image_height = 20;            // Height of the image in pixels (if applicable)
-    string thumbnail_url = 21;          // URL to a smaller version of the image (if applicable)
-}
-
-// Updated UploadDocumentRequest to better handle image uploads
-message UploadDocumentRequest {
-    int32 tenant_id = 1;                // Changed from string to int32 to match DB schema
-    int32 doc_type_id = 2;              // Changed to use the ID directly
-    string document_type = 3;           // For backwards compatibility
-    string file_name = 4;
-    string file_type = 5;               // MIME type (e.g., "image/jpeg", "image/png")
-    bytes content = 6;                  // Binary data for the image
-    string description = 7;             // Optional description or notes
-    bool is_image = 8;                  // Flag to indicate upload is an image
-}
-
-// Room classification message
-message RoomClassification {
-    int32 classification_id = 1;
-    string name = 2;                    // perempuan, laki_laki, VIP, ruang_rapat
-}
-
-message RentalType {
-    int32 rental_type_id = 1;
-    string name = 2;                    // harian, bulanan
-}
-
-message RoomRate {
-    int32 rate_id = 1;
-    int32 classification_id = 2;
-    int32 rental_type_id = 3;
-    double rate = 4;                    // Match NUMERIC(12,2) type in DB
-    RoomClassification classification = 5; // Added for convenience (not in DB schema)
-    RentalType rental_type = 6;         // Added for convenience (not in DB schema)
-}
-
-message Room {
-    int32 room_id = 1;
-    string name = 2;
-    int32 classification_id = 3;
-    int32 rental_type_id = 4;
-    int32 rate_id = 5;                  // Can be null in DB
-    double rate = 6;                    // Match NUMERIC(12,2) type in DB
-    int32 capacity = 7;
-    string description = 8;
-    google.protobuf.Timestamp created_at = 9;
-    google.protobuf.Timestamp updated_at = 10;
-    RoomClassification classification = 11; // Added for convenience (not in DB schema)
-    RentalType rental_type = 12;        // Added for convenience (not in DB schema)
-    repeated RoomAmenity amenities = 13; // Added for convenience (not in DB schema)
-}
-
-message RoomFeature {
-    int32 feature_id = 1;
-    string name = 2;
-    string description = 3;
-}
-
-message RoomAmenity {
-    int32 room_id = 1;
-    int32 feature_id = 2;
-    int32 quantity = 3;
-    RoomFeature feature = 4;            // Added for convenience (not in DB schema)
-}
-
-message RoomAvailability {
-    int32 availability_id = 1;
-    int32 room_id = 2;
-    google.protobuf.Timestamp date = 3; // Match DATE type in DB
-    bool is_available = 4;
-}
-
-// Authentication messages
+// Auth Service Messages
 message LoginRequest {
     string email = 1;
     string password = 2;
@@ -351,7 +51,7 @@ message RegisterRequest {
     string email = 1;
     string password = 2;
     string name = 3;
-    string role = 4; // Added role field
+    string role = 4;
 }
 
 message RegisterResponse {
@@ -374,8 +74,58 @@ message VerifyTokenRequest {
 
 message VerifyTokenResponse {
     bool valid = 1;
-    User user = 2; // Only returned if token is valid
+    User user = 2; 
     MessageStatusResponse status = 3;
+}
+
+// ===================================================================
+// Tenant Authentication Service
+// ===================================================================
+service TenantAuth {
+    rpc TenantLogin(TenantLoginRequest) returns (TenantLoginResponse){};
+    rpc TenantRegister(TenantRegisterRequest) returns (TenantRegisterResponse){};
+    rpc TenantForgotPassword(TenantForgotPasswordRequest) returns (MessageStatusResponse){};
+    rpc TenantResetPassword(TenantResetPasswordRequest) returns (MessageStatusResponse){};
+    rpc TenantVerifyToken(TenantVerifyTokenRequest) returns (TenantVerifyTokenResponse){};
+}
+
+// Tenant Auth Service Messages
+message TenantLoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message TenantLoginResponse {
+    string token = 1;
+    Tenant tenant = 2;
+    MessageStatusResponse status = 3;
+}
+
+message TenantRegisterRequest {
+    string email = 1;
+    string password = 2;
+    string name = 3;
+    string gender = 5; 
+    string phone = 7;
+    string address = 8;
+    double home_latitude = 9;
+    double home_longitude = 10;
+    string nim = 11;  
+    int32 type_id = 12;
+}
+
+message TenantRegisterResponse {
+    Tenant tenant = 1;
+    MessageStatusResponse status = 2;
+}
+
+message TenantForgotPasswordRequest {
+    string email = 1;
+}
+
+message TenantResetPasswordRequest {
+    string token = 1;
+    string new_password = 2;
 }
 
 message TenantVerifyTokenRequest {
@@ -384,11 +134,34 @@ message TenantVerifyTokenRequest {
 
 message TenantVerifyTokenResponse {
     bool valid = 1;
-    Tenant tenant = 2; // Only returned if token is valid
+    Tenant tenant = 2; 
     MessageStatusResponse status = 3;
 }
 
-// CRUD operation messages - keep existing
+// ===================================================================
+// User Management Service
+// ===================================================================
+service UserService {
+    rpc CreateUser(CreateUserRequest) returns (CreateUserResponse){};
+    rpc GetUser(GetUserRequest) returns (GetUserResponse){};
+    rpc GetUsers(GetUsersRequest) returns (GetUsersResponse){};
+    rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse){};
+    rpc DeleteUser(DeleteUserRequest) returns (MessageStatusResponse){};
+}
+
+// User Service Messages
+message CreateUserRequest {
+  string email = 1;
+  string password = 2;
+  string name = 3;
+  string role = 4;
+}
+
+message CreateUserResponse {
+  User user = 1;
+  MessageStatusResponse status = 2;
+}
+
 message GetUserRequest {
     string user_id = 1;
 }
@@ -410,11 +183,11 @@ message GetUsersResponse {
 }
 
 message UpdateUserRequest {
-    string user_id = 1;
+    int32 user_id = 1;
     string name = 2;
     string email = 3;
-    string password = 4; // Optional, only if changing password
-    string role = 5; // Added role field
+    string password = 4; 
+    string role = 5;
 }
 
 message UpdateUserResponse {
@@ -423,11 +196,31 @@ message UpdateUserResponse {
 }
 
 message DeleteUserRequest {
-    string user_id = 1;
+    int32 user_id = 1;
 }
 
+// ===================================================================
+// Tenant Management Service
+// ===================================================================
+service TenantService {
+    rpc GetTenant(GetTenantRequest) returns (GetTenantResponse){};
+    rpc GetTenants(GetTenantsRequest) returns (GetTenantsResponse){};
+    rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse){};
+    rpc DeleteTenant(DeleteTenantRequest) returns (MessageStatusResponse){};
+    rpc UpdateTenantNIM(UpdateTenantNIMRequest) returns (UpdateTenantResponse){};
+    rpc UpdateTenantLocation(UpdateTenantLocationRequest) returns (UpdateTenantResponse){};
+    rpc AddToWaitingList(AddToWaitingListRequest) returns (WaitingListResponse){};
+    rpc GetWaitingListStatus(GetWaitingListStatusRequest) returns (WaitingListResponse){};
+    rpc RemoveFromWaitingList(RemoveFromWaitingListRequest) returns (MessageStatusResponse){};
+    rpc GetWaitingList(GetWaitingListRequest) returns (GetWaitingListResponse){};
+    rpc RecalculateDistanceToCampus(RecalculateDistanceRequest) returns (UpdateTenantResponse){};
+    rpc GetTenantsByType(GetTenantsByTypeRequest) returns (GetTenantsResponse){};
+    rpc ValidateStudentInfo(ValidateStudentInfoRequest) returns (ValidateStudentInfoResponse){};
+}
+
+// Tenant Service Messages
 message GetTenantRequest {
-    int32 tenant_id = 1;              // Changed from string to int32
+    int32 tenant_id = 1;
 }
 
 message GetTenantResponse {
@@ -447,13 +240,13 @@ message GetTenantsResponse {
 }
 
 message UpdateTenantRequest {
-    int32 tenant_id = 1;              // Changed from string to int32
-    string full_name = 2;             // Match the exact column name in users table
+    int32 tenant_id = 1;
+    string full_name = 2;
     string email = 3;
-    string password = 4;              // Optional, only if changing password
+    string password = 4;
     string phone = 5;
     string address = 6;
-    int32 type_id = 7;                // Match INTEGER type in DB
+    int32 type_id = 7;
     string gender = 8;
 }
 
@@ -463,35 +256,115 @@ message UpdateTenantResponse {
 }
 
 message DeleteTenantRequest {
-    int32 tenant_id = 1;              // Changed from string to int32
+    int32 tenant_id = 1;
 }
 
 message UpdateTenantNIMRequest {
-    int32 tenant_id = 1;              // Changed from string to int32
+    int32 tenant_id = 1;
     string nim = 2;
 }
 
-// Define PolicyAgreement before it's used
-message PolicyAgreement {
-    string id = 1;
-    string tenant_id = 2;
-    string policy_id = 3;
-    string policy_name = 4;
-    string policy_version = 5;
-    bool signed = 6;
-    google.protobuf.Timestamp signed_at = 7;
-    google.protobuf.Timestamp expires_at = 8; // Optional expiration date
+message UpdateTenantLocationRequest {
+    int32 tenant_id = 1;
+    double home_latitude = 2;
+    double home_longitude = 3;
 }
 
-// Document related messages - keep existing
+message AddToWaitingListRequest {
+    int32 tenant_id = 1;
+    string notes = 2;
+}
+
+message GetWaitingListStatusRequest {
+    int32 tenant_id = 1;
+}
+
+message WaitingListResponse { 
+    WaitingListEntry waiting_entry = 1;
+    MessageStatusResponse status = 2;
+}
+
+message RemoveFromWaitingListRequest {
+    int32 waiting_id = 1;
+    string reason = 2;
+}
+
+message GetWaitingListRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    string status = 3;
+}
+
+message GetWaitingListResponse {
+    repeated WaitingListEntry waiting_list = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message RecalculateDistanceRequest {
+    int32 tenant_id = 1;
+}
+
+message GetTenantsByTypeRequest {
+    string tenant_type = 1;
+    int32 page = 2;
+    int32 limit = 3;
+}
+
+message ValidateStudentInfoRequest {
+    int32 tenant_id = 1;
+    string nim = 2; 
+    string school_name = 3;
+}
+
+message ValidateStudentInfoResponse {
+    bool is_valid = 1;
+    string error_message = 2;
+    MessageStatusResponse status = 3;
+}
+
+// ===================================================================
+// Document Management Service (for Tenants)
+// ===================================================================
+service TenantDocumentService {
+    rpc UploadApprovalDocument(UploadDocumentRequest) returns (UploadDocumentResponse){};
+    rpc GetTenantDocuments(GetTenantDocumentsRequest) returns (GetTenantDocumentsResponse){};
+    rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse){};
+    rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse){};
+    rpc DeleteDocument(DeleteDocumentRequest) returns (MessageStatusResponse){};
+    rpc ReviewDocument(ReviewDocumentRequest) returns (ReviewDocumentResponse){};
+    rpc SignPolicyAgreement(SignPolicyRequest) returns (SignPolicyResponse){};
+    rpc VerifyDocumentStatus(VerifyDocumentRequest) returns (VerifyDocumentResponse){};
+
+    // Admin document approval endpoints
+    rpc GetPendingDocuments(GetPendingDocumentsRequest) returns (GetDocumentsResponse){};
+    rpc GetDocumentsByStatus(GetDocumentsByStatusRequest) returns (GetDocumentsResponse){};
+    rpc BatchApproveDocuments(BatchApproveDocumentsRequest) returns (MessageStatusResponse){};
+    
+    // Document image rendering endpoints
+    rpc GetDocumentImage(GetDocumentImageRequest) returns (DocumentImageResponse){};
+    rpc GetDocumentThumbnail(GetDocumentThumbnailRequest) returns (DocumentImageResponse){};
+}
+
+// Document Service Messages
+message UploadDocumentRequest {
+    int32 tenant_id = 1;
+    int32 doc_type_id = 2;
+    string file_name = 4;
+    string file_type = 5;
+    bytes content = 6;
+    string description = 7;
+    bool is_image = 8;
+}
+
 message UploadDocumentResponse {
     Document document = 1;
     MessageStatusResponse status = 2;
 }
 
 message GetTenantDocumentsRequest {
-    string tenant_id = 1;
-    string document_type = 2; // Optional filter by document type
+    int32 tenant_id = 1;
+    string document_type = 2;
     int32 page = 3;
     int32 limit = 4;
 }
@@ -502,8 +375,49 @@ message GetTenantDocumentsResponse {
     MessageStatusResponse status = 3;
 }
 
+message GetDocumentRequest {
+    int32 document_id = 1;
+}
+
+message GetDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateDocumentRequest {
+    int32 document_id = 1;
+    int32 tenant_id = 2;
+    int32 doc_type_id = 3; // Changed from DocumentTypeEnum
+    string file_name = 4;
+    bytes content = 5;
+    string description = 6;
+}
+
+message UpdateDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteDocumentRequest {
+    int32 document_id = 1;
+    int32 tenant_id = 2;
+}
+
+message ReviewDocumentRequest {
+    int32 document_id = 1;
+    int32 reviewer_id = 2;
+    bool approved = 3;
+    string notes = 4;
+    google.protobuf.Timestamp reviewed_at = 5;
+}
+
+message ReviewDocumentResponse {
+    Document document = 1;
+    MessageStatusResponse status = 2;
+}
+
 message SignPolicyRequest {
-    string tenant_id = 1;
+    int32 tenant_id = 1;
     string policy_id = 2;
     string policy_version = 3;
     bool agreed = 4;
@@ -515,9 +429,8 @@ message SignPolicyResponse {
     MessageStatusResponse status = 2;
 }
 
-// Add missing VerifyDocumentRequest and VerifyDocumentResponse
 message VerifyDocumentRequest {
-    string document_id = 1; 
+    int32 document_id = 1;
 }
 
 message VerifyDocumentResponse {
@@ -525,7 +438,67 @@ message VerifyDocumentResponse {
     MessageStatusResponse status = 2;
 }
 
-// Room service messages - updated to remove rusun_id
+message GetPendingDocumentsRequest {
+    int32 page = 1;
+    int32 limit = 2;
+}
+
+message GetDocumentsByStatusRequest {
+    string status = 1;
+    int32 page = 2;
+    int32 limit = 3;
+}
+
+message BatchApproveDocumentsRequest {
+    repeated int32 document_ids = 1;
+    int32 reviewer_id = 2;
+    bool approved = 3;
+    string notes = 4;
+}
+
+message GetDocumentsResponse {
+    repeated Document documents = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetDocumentImageRequest {
+    int32 document_id = 1;
+}
+
+message GetDocumentThumbnailRequest {
+    int32 document_id = 1;
+    int32 size = 2;  // Optional desired size for thumbnail
+}
+
+message DocumentImageResponse {
+    bytes content = 1;
+    string file_type = 2;
+    MessageStatusResponse status = 3;
+}
+
+// ===================================================================
+// Room Management Service
+// ===================================================================
+service RoomService {
+    rpc GetRoom(GetRoomRequest) returns (GetRoomResponse){};
+    rpc GetRooms(GetRoomsRequest) returns (GetRoomsResponse){};
+    rpc GetRoomsByGender(GetRoomsByGenderRequest) returns (GetRoomsResponse){};
+    rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse){};
+    rpc UpdateRoom(UpdateRoomRequest) returns (UpdateRoomResponse){};
+    rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
+    rpc GetRoomAvailability(GetRoomAvailabilityRequest) returns (GetRoomAvailabilityResponse){};
+    rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
+    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
+    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
+    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};
+    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
+    rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
+    rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
+    rpc GetAvailableFeatures(GetAvailableFeaturesRequest) returns (GetAvailableFeaturesResponse){};
+}
+
+// Room Service Messages
 message GetRoomRequest {
     int32 room_id = 1;
 }
@@ -536,8 +509,8 @@ message GetRoomResponse {
 }
 
 message GetRoomsRequest {
-    string classification = 1; // Optional filter by classification
-    string rental_type = 2; // Optional filter by rental type
+    string classification = 1;
+    string rental_type = 2;
     int32 page = 3;
     int32 limit = 4;
 }
@@ -548,14 +521,21 @@ message GetRoomsResponse {
     MessageStatusResponse status = 3;
 }
 
+message GetRoomsByGenderRequest {
+    string gender = 1;
+    string classification = 2;
+    string rental_type = 3;
+    int32 page = 4;
+    int32 limit = 5;
+}
+
 message CreateRoomRequest {
     string name = 1;
-    int32 classification_id = 2;      // Changed to int32 to match database
-    int32 rental_type_id = 3;         // Changed to int32 to match database
+    int32 classification_id = 2;
+    int32 rental_type_id = 3;
     int32 capacity = 4;
     string description = 5;
-    // rate_id and rate are set automatically based on classification and rental type
-    repeated RoomAmenityInput amenities = 6;  // Add amenities here
+    repeated RoomAmenityInput amenities = 6; 
 }
 
 message CreateRoomResponse {
@@ -566,12 +546,11 @@ message CreateRoomResponse {
 message UpdateRoomRequest {
     int32 room_id = 1;
     string name = 2;
-    int32 classification_id = 3;      // Changed to int32
-    int32 rental_type_id = 4;         // Changed to int32
+    int32 classification_id = 3;
+    int32 rental_type_id = 4;
     int32 capacity = 5;
     string description = 6;
-    // rate_id and rate are updated automatically based on classification and rental type
-    repeated RoomAmenityInput amenities = 7;  // Add amenities here
+    repeated RoomAmenityInput amenities = 7;
 }
 
 message UpdateRoomResponse {
@@ -605,28 +584,85 @@ message UpdateRoomAvailabilityResponse {
     MessageStatusResponse status = 2;
 }
 
-// Booking related messages
-message Booking {
-    int32 booking_id = 1;
-    string tenant_id = 2;
-    int32 room_id = 3;
-    google.protobuf.Timestamp start_date = 4;
-    google.protobuf.Timestamp end_date = 5;
-    double total_amount = 6; // Total booking amount calculated at booking time
-    string status = 7; // pending, approved, rejected, cancelled, completed
-    google.protobuf.Timestamp created_at = 8;
-    google.protobuf.Timestamp updated_at = 9;
-    Room room = 10;                      // Added for convenience (not in DB schema)
-    repeated BookingApproval approvals = 11; // Include approval details
-    Tenant tenant = 12;                 // Add tenant details field
+message GetRoomsByStudentTypeRequest {
+    string tenant_type = 1;
+    string rental_type = 2;
+    int32 page = 3;
+    int32 limit = 4;
 }
 
-// Booking service messages
+message GetRoomRatesRequest {
+    int32 classification_id = 1; 
+    int32 rental_type_id = 2;
+}
+
+message GetRoomRatesResponse {
+    repeated RoomRate rates = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetRoomAmenitiesRequest {
+    int32 room_id = 1;
+}
+
+message GetRoomAmenitiesResponse {
+    repeated RoomAmenity amenities = 1;
+    MessageStatusResponse status = 2;
+}
+
+message AddRoomAmenitiesRequest {
+    int32 room_id = 1;
+    repeated RoomAmenityInput amenities = 2;
+}
+
+message AddRoomAmenitiesResponse {
+    Room room = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateRoomAmenityRequest {
+    int32 room_id = 1;
+    int32 feature_id = 2;
+    int32 quantity = 3;
+}
+
+message UpdateRoomAmenityResponse {
+    RoomAmenity amenity = 1;
+    MessageStatusResponse status = 2;
+}
+
+message RemoveRoomAmenityRequest {
+    int32 room_id = 1;
+    int32 feature_id = 2;
+}
+
+message GetAvailableFeaturesRequest {
+    google.protobuf.Empty empty = 1;
+}
+
+message GetAvailableFeaturesResponse {
+    repeated RoomFeature features = 1;
+    MessageStatusResponse status = 2;
+}
+
+// ===================================================================
+// Booking Management Service
+// ===================================================================
+service BookingService {
+    rpc CreateBooking(CreateBookingRequest) returns (CreateBookingResponse){};
+    rpc GetBooking(GetBookingRequest) returns (GetBookingResponse){};
+    rpc GetBookings(GetBookingsRequest) returns (GetBookingsResponse){};
+    rpc GetTenantBookings(GetTenantBookingsRequest) returns (GetBookingsResponse){};
+    rpc UpdateBookingStatus(UpdateBookingStatusRequest) returns (UpdateBookingStatusResponse){};
+    rpc ApproveBooking(ApproveBookingRequest) returns (ApproveBookingResponse){};
+}
+
+// Booking Service Messages
 message CreateBookingRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
+    int32 tenant_id = 1;
     int32 room_id = 2;
-    google.protobuf.Timestamp start_date = 3;
-    google.protobuf.Timestamp end_date = 4;
+    google.protobuf.Timestamp check_in_date = 3;  // Renamed from start_date
+    google.protobuf.Timestamp check_out_date = 4; // Renamed from end_date
 }
 
 message CreateBookingResponse {
@@ -644,8 +680,8 @@ message GetBookingResponse {
 }
 
 message GetBookingsRequest {
-    string status = 1; // Optional filter by status
-    google.protobuf.Timestamp start_date = 2; // Optional filter by date range
+    string status = 1;
+    google.protobuf.Timestamp start_date = 2;
     google.protobuf.Timestamp end_date = 3;
     int32 page = 4;
     int32 limit = 5;
@@ -658,15 +694,15 @@ message GetBookingsResponse {
 }
 
 message GetTenantBookingsRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-    string status = 2; // Optional filter by status
+    int32 tenant_id = 1;
+    string status = 2;
     int32 page = 3;
     int32 limit = 4;
 }
 
 message UpdateBookingStatusRequest {
     int32 booking_id = 1;
-    string status = 2; // pending, approved, rejected, cancelled, completed
+    string status = 2;
 }
 
 message UpdateBookingStatusResponse {
@@ -676,7 +712,7 @@ message UpdateBookingStatusResponse {
 
 message ApproveBookingRequest {
     int32 booking_id = 1;
-    int32 approver_id = 2; // Changed from string to int32
+    int32 approver_id = 2;
     bool approved = 3;
     string comments = 4;
 }
@@ -686,108 +722,25 @@ message ApproveBookingResponse {
     MessageStatusResponse status = 2;
 }
 
-// Payment service messages
-message CreateInvoiceRequest {
-    int32 booking_id = 1;
-    string payment_method = 2;
-    string invoice_no = 3;
-    google.protobuf.Timestamp due_date = 4;
-    double amount = 5;
+// ===================================================================
+// Issue Reporting Service
+// ===================================================================
+service IssueService {
+    rpc ReportIssue(ReportIssueRequest) returns (ReportIssueResponse){};
+    rpc GetIssue(GetIssueRequest) returns (GetIssueResponse){};
+    rpc GetIssues(GetIssuesRequest) returns (GetIssuesResponse){};
+    rpc UpdateIssueStatus(UpdateIssueStatusRequest) returns (UpdateIssueStatusResponse){};
+    rpc GetIssueImage(GetIssueImageRequest) returns (IssueImageResponse); // New RPC
 }
 
-message CreateInvoiceResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetInvoiceRequest {
-    int32 invoice_id = 1;
-}
-
-message GetInvoiceResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetInvoicesRequest {
-    string status = 1; // Optional filter by status
-    int32 page = 2;
-    int32 limit = 3;
-}
-
-message GetInvoicesResponse {
-    repeated Invoice invoices = 1;
-    int32 total_count = 2;
-    MessageStatusResponse status = 3;
-}
-
-message GetTenantInvoicesRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-    string status = 2; // Optional filter by status
-    int32 page = 3;
-    int32 limit = 4;
-}
-
-message UpdateInvoiceStatusRequest {
-    int32 invoice_id = 1;
-    string status = 2;
-    string midtrans_payment_id = 3; // Optional for online payments
-    google.protobuf.Timestamp paid_at = 4; // Optional paid timestamp
-}
-
-message UpdateInvoiceStatusResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UploadPaymentReceiptRequest {
-    int32 invoice_id = 1;
-    bytes receipt_image = 2;
-    string file_type = 3;
-}
-
-message UploadPaymentReceiptResponse {
-    string receipt_url = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UploadManualPaymentReceiptRequest {
-    int32 payment_id = 1;
-    bytes receipt_image = 2;
-    string file_type = 3;
-}
-
-message UploadManualPaymentReceiptResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message ApproveManualPaymentRequest {
-    int32 payment_id = 1;
-    string admin_id = 2;
-    bool approved = 3;
-    string notes = 4; // Optional notes about the approval
-}
-
-message ApproveManualPaymentResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message CheckMidtransPaymentStatusRequest {
-    int32 payment_id = 1;
-}
-
-message CheckMidtransPaymentStatusResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-// Issue service messages
+// Issue Service Messages
 message ReportIssueRequest {
     int32 booking_id = 1;
-    string reported_by = 2;
+    int32 reported_by_user_id = 2; 
     string description = 3;
+    string file_name = 4; // Added for image upload
+    string file_type = 5; // Added for image upload
+    bytes content = 6;   // Added for image upload
 }
 
 message ReportIssueResponse {
@@ -805,7 +758,7 @@ message GetIssueResponse {
 }
 
 message GetIssuesRequest {
-    string status = 1; // Optional filter by status
+    string status = 1;
     int32 page = 2;
     int32 limit = 3;
 }
@@ -819,7 +772,7 @@ message GetIssuesResponse {
 message UpdateIssueStatusRequest {
     int32 issue_id = 1;
     string status = 2;
-    google.protobuf.Timestamp resolved_at = 3; // Optional for resolved status
+    google.protobuf.Timestamp resolved_at = 3;
 }
 
 message UpdateIssueStatusResponse {
@@ -827,152 +780,30 @@ message UpdateIssueStatusResponse {
     MessageStatusResponse status = 2;
 }
 
-// New and updated document messages
-message GetDocumentRequest {
-    string document_id = 1;
+// New messages for GetIssueImage
+message GetIssueImageRequest {
+    int32 issue_id = 1;
 }
 
-message GetDocumentResponse {
-    Document document = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UpdateDocumentRequest {
-    string document_id = 1;
-    string tenant_id = 2;
-    string document_type = 3; // Optional, to change document type
-    string file_name = 4;     // Optional, to rename
-    bytes content = 5;        // Optional, new content
-    string description = 6;   // Optional description
-}
-
-message UpdateDocumentResponse {
-    Document document = 1;
-    MessageStatusResponse status = 2;
-}
-
-message DeleteDocumentRequest {
-    string document_id = 1;
-    string tenant_id = 2;     // For verification
-}
-
-message ReviewDocumentRequest {
-    string document_id = 1;
-    string reviewer_id = 2;   // Admin ID
-    bool approved = 3;
-    string notes = 4;         // Review comments/feedback
-    google.protobuf.Timestamp reviewed_at = 5;
-}
-
-message ReviewDocumentResponse {
-    Document document = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetRoomsByGenderRequest {
-    string gender = 1;           // 'L' or 'P'
-    string classification = 2;   // Optional filter by classification
-    string rental_type = 3;      // Optional filter by rental type
-    int32 page = 4;
-    int32 limit = 5;
-}
-
-// Payment entity
-message Payment {
-    int32 payment_id = 1;
-    int32 invoice_id = 2;
-    double amount = 3;
-    string payment_method = 4;
-    string payment_channel = 5; // e.g., BCA, Mandiri, DANA, etc.
-    string transaction_id = 6;  // ID from payment gateway
-    string status = 7;
-    string payment_url = 8;     // URL for payment gateway redirect
-    string virtual_account = 9; // For bank transfers
-    string qr_code_url = 10;    // For QR-based payments
-    google.protobuf.Timestamp expiry_time = 11;
-    google.protobuf.Timestamp paid_at = 12;
-    google.protobuf.Timestamp created_at = 13;
-    google.protobuf.Timestamp updated_at = 14;
-}
-
-// New payment request/response messages
-message CreatePaymentRequest {
-    int32 invoice_id = 1;
-    string payment_method = 2; // bank_transfer, e_wallet, credit_card
-}
-
-message CreatePaymentResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetPaymentRequest {
-    int32 payment_id = 1;
-}
-
-message GetPaymentByInvoiceRequest {
-    int32 invoice_id = 1;
-}
-
-message GetPaymentResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UpdatePaymentStatusRequest {
-    int32 payment_id = 1;
-    string status = 2;
-}
-
-message UpdatePaymentStatusResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message PaymentCallbackRequest {
-    string transaction_id = 1;
-    string status = 2;
-    double amount = 3;
-}
-
-message PaymentCallbackResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetTenantPaymentsRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-    string status = 2; // Optional filter by status
-    int32 page = 3;
-    int32 limit = 4;
-}
-
-message GetPaymentsResponse {
-    repeated Payment payments = 1;
-    int32 total_count = 2;
+message IssueImageResponse {
+    bytes image_content = 1;
+    string file_type = 2;
     MessageStatusResponse status = 3;
 }
 
-// Notification related messages
-message NotificationType {
-    int32 type_id = 1;
-    string name = 2;
-    string template = 3;
-    string channel = 4;
+// ===================================================================
+// Notification Service
+// ===================================================================
+service NotificationService {
+    rpc CreateNotification(CreateNotificationRequest) returns (CreateNotificationResponse){};
+    rpc GetNotifications(GetNotificationsRequest) returns (GetNotificationsResponse){};
+    rpc GetUserNotifications(GetUserNotificationsRequest) returns (GetNotificationsResponse){};
+    rpc MarkNotificationAsRead(MarkNotificationAsReadRequest) returns (MarkNotificationAsReadResponse){};
+    rpc MarkAllNotificationsAsRead(MarkAllNotificationsAsReadRequest) returns (MessageStatusResponse){};
+    rpc DeleteNotification(DeleteNotificationRequest) returns (MessageStatusResponse){};
 }
 
-message Notification {
-    int32 notification_id = 1;
-    int32 user_id = 2;
-    int32 type_id = 3;
-    string content = 4;
-    bool is_read = 5;
-    google.protobuf.Timestamp created_at = 6;
-    google.protobuf.Timestamp read_at = 7;
-    NotificationType notification_type = 8; // Include the type details
-    User user = 9; // Include user details
-}
-
+// Notification Service Messages
 message CreateNotificationRequest {
     int32 user_id = 1;
     int32 type_id = 2;
@@ -1019,179 +850,56 @@ message DeleteNotificationRequest {
     int32 notification_id = 1;
 }
 
-// Waiting list related messages
-message WaitingListEntry {
-    int32 waiting_id = 1;
-    int32 tenant_id = 2;
-    int32 rank = 3;
-    string status = 4; // waiting, allocated, expired, cancelled
-    string notes = 5;
-    google.protobuf.Timestamp requested_at = 6;
-    google.protobuf.Timestamp resolved_at = 7;
-    Tenant tenant = 8; // Include tenant details
+// ===================================================================
+// Analytics Service
+// ===================================================================
+service AnalyticsService {
+    rpc GetRevenueAnalytics(RevenueAnalyticsRequest) returns (RevenueAnalyticsResponse){};
+    rpc GetOccupancyAnalytics(OccupancyAnalyticsRequest) returns (OccupancyAnalyticsResponse){};
+    rpc GetBookingTrendsAnalytics(BookingTrendsRequest) returns (BookingTrendsResponse){};
+    rpc GetRevenueForecasting(RevenueForecastingRequest) returns (RevenueForecastingResponse){};
+    rpc GetPopularRoomsAnalytics(PopularRoomsRequest) returns (PopularRoomsResponse){};
+    rpc GetTenantDemographics(TenantDemographicsRequest) returns (TenantDemographicsResponse){};
+    rpc GetDashboardSummary(DashboardSummaryRequest) returns (DashboardSummaryResponse){};
 }
 
-message AddToWaitingListRequest {
-    int32 tenant_id = 1;
-    string notes = 2;
-}
-
-message GetWaitingListStatusRequest {
-    int32 tenant_id = 1;
-}
-
-message WaitingListResponse {
-    WaitingListEntry waiting_entry = 1;
-    MessageStatusResponse status = 2;
-}
-
-message RemoveFromWaitingListRequest {
-    int32 waiting_id = 1;
-    string reason = 2;
-}
-
-message GetWaitingListRequest {
-    int32 page = 1;
-    int32 limit = 2;
-    string status = 3; // Optional filter by status
-}
-
-message GetWaitingListResponse {
-    repeated WaitingListEntry waiting_list = 1;
-    int32 total_count = 2;
-    MessageStatusResponse status = 3;
-}
-
-// Request to recalculate distance to campus
-message RecalculateDistanceRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-}
-
-// Add missing UpdateTenantLocationRequest definition
-message UpdateTenantLocationRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-    double home_latitude = 2;
-    double home_longitude = 3;
-}
-
-// Add missing GetTenantsByTypeRequest definition
-message GetTenantsByTypeRequest {
-    string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-    int32 page = 2;
-    int32 limit = 3;
-}
-
-// Request to validate student information
-message ValidateStudentInfoRequest {
-    int32 tenant_id = 1;  // Changed from string to int32 for consistency
-    string nim = 2; // Student ID number (required for students)
-    string school_name = 3; // Optional additional validation
-}
-
-message ValidateStudentInfoResponse {
-    bool is_valid = 1;
-    string error_message = 2; // Contains validation errors if any
-    MessageStatusResponse status = 3;
-}
-
-// Update TenantRegisterRequest to include validation comments
-message TenantRegisterRequest {
-    string email = 1;
-    string password = 2;
-    string name = 3;    string tenant_type = 4; // mahasiswa, non_mahasiswa
-    string gender = 5; // 'L' or 'P'
-    string phone = 7;
-    string address = 8;
-    double home_latitude = 9;
-    double home_longitude = 10;
-    string nim = 11;  // Required if tenant_type is mahasiswa
-    int32 type_id = 12;               // Optional: can be set server-side based on tenant_type
-}
-
-// Add tenant filtering by classification
-message GetRoomsByStudentTypeRequest {
-    string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-    string rental_type = 2; // Optional filter by rental type
-    int32 page = 3;
-    int32 limit = 4;
-}
-
-// Add missing BookingApproval message definition
-message BookingApproval {
-    int32 approval_id = 1;
-    int32 booking_id = 2;
-    int32 approver_id = 3;
-    bool approved = 4;
-    string comments = 5;
-    google.protobuf.Timestamp acted_at = 6;
-    User approver = 7;  // Include approver details
-}
-
-// Add missing Invoice message definition
-message Invoice {
-    int32 invoice_id = 1;
-    int32 booking_id = 2;
-    string payment_method = 3;
-    string invoice_no = 4;
-    google.protobuf.Timestamp issued_at = 5;
-    google.protobuf.Timestamp due_date = 6;
-    double amount = 7;
-    string status = 8;  // pending, paid, failed, refunded
-    string midtrans_payment_id = 9;
-    string receipt_url = 10;
-    google.protobuf.Timestamp paid_at = 11;
-    google.protobuf.Timestamp updated_at = 12;
-}
-
-// Add missing Issue message definition
-message Issue {
-    int32 issue_id = 1;
-    int32 booking_id = 2;
-    int32 reported_by = 3;  // Changed from string to int32
-    string description = 4;
-    string status = 5;  // open, in_progress, resolved, closed
-    google.protobuf.Timestamp reported_at = 6;
-    google.protobuf.Timestamp resolved_at = 7;
-    User reporter = 8;  // Include reporter details
-}
-
-// Analytics message definitions
+// Analytics Service Messages
 message RevenueAnalyticsRequest {
     google.protobuf.Timestamp start_date = 1;
     google.protobuf.Timestamp end_date = 2;
-    string group_by = 3; // monthly, weekly, daily, classification, tenant_type
-    bool include_unpaid = 4; // include pending payments
+    string group_by = 3;
+    bool include_unpaid = 4;
 }
 
 message RevenueData {
-    string period = 1; // Date or category label
+    string period = 1;
     double total_revenue = 2;
     double paid_revenue = 3;
     double pending_revenue = 4;
     int32 transaction_count = 5;
-    string category = 6; // Additional grouping (room type, tenant type)
+    string category = 6;
 }
 
 message RevenueAnalyticsResponse {
     repeated RevenueData revenue_data = 1;
     double total_revenue = 2;
     double average_revenue = 3;
-    double growth_rate = 4; // compared to previous period
+    double growth_rate = 4;
     MessageStatusResponse status = 5;
 }
 
 message OccupancyAnalyticsRequest {
     google.protobuf.Timestamp start_date = 1;
     google.protobuf.Timestamp end_date = 2;
-    string group_by = 3; // monthly, weekly, daily, classification
+    string group_by = 3;
 }
 
 message OccupancyData {
-    string period = 1; // Date or category label
-    double occupancy_rate = 2; // percentage
+    string period = 1;
+    double occupancy_rate = 2;
     int32 total_rooms = 3;
     int32 occupied_rooms = 4;
-    string category = 5; // Additional grouping (room type)
+    string category = 5;
 }
 
 message OccupancyAnalyticsResponse {
@@ -1203,16 +911,16 @@ message OccupancyAnalyticsResponse {
 message BookingTrendsRequest {
     google.protobuf.Timestamp start_date = 1;
     google.protobuf.Timestamp end_date = 2;
-    string group_by = 3; // monthly, weekly, daily, tenant_type
+    string group_by = 3;
 }
 
 message BookingTrendData {
-    string period = 1; // Date or category label
+    string period = 1;
     int32 new_bookings = 2;
     int32 completed_bookings = 3;
     int32 cancelled_bookings = 4;
-    double average_stay_duration = 5; // in days
-    string category = 6; // Additional grouping
+    double average_stay_duration = 5;
+    string category = 6;
 }
 
 message BookingTrendsResponse {
@@ -1223,28 +931,28 @@ message BookingTrendsResponse {
 }
 
 message RevenueForecastingRequest {
-    int32 forecast_months = 1; // How many months ahead to forecast
-    google.protobuf.Timestamp start_from = 2; // Start forecasting from this date
+    int32 forecast_months = 1;
+    google.protobuf.Timestamp start_from = 2;
 }
 
 message ForecastData {
-    string period = 1; // Month/year
+    string period = 1;
     double forecasted_revenue = 2;
-    double confidence_low = 3; // Lower bound of confidence interval
-    double confidence_high = 4; // Upper bound of confidence interval
+    double confidence_low = 3;
+    double confidence_high = 4;
 }
 
 message RevenueForecastingResponse {
     repeated ForecastData forecast = 1;
-    string model_type = 2; // What forecasting model was used
-    double accuracy_score = 3; // Model accuracy metric
+    string model_type = 2;
+    double accuracy_score = 3;
     MessageStatusResponse status = 4;
 }
 
 message PopularRoomsRequest {
     google.protobuf.Timestamp start_date = 1;
     google.protobuf.Timestamp end_date = 2;
-    int32 limit = 3; // Number of top rooms to return
+    int32 limit = 3;
 }
 
 message RoomPopularityData {
@@ -1267,8 +975,8 @@ message TenantDemographicsRequest {
 }
 
 message DemographicData {
-    string category = 1; // Gender, tenant_type
-    string label = 2; // Category value (male, female, student, etc)
+    string category = 1;
+    string label = 2;
     int32 count = 3;
     double percentage = 4;
 }
@@ -1280,7 +988,7 @@ message TenantDemographicsResponse {
 }
 
 message DashboardSummaryRequest {
-    string time_range = 1; // today, this_week, this_month, this_year
+    string time_range = 1;
 }
 
 message DashboardSummaryResponse {
@@ -1289,113 +997,479 @@ message DashboardSummaryResponse {
     int32 active_tenants = 3;
     double occupancy_rate = 4;
     int32 pending_approvals = 5;
-    double revenue_change = 6; // Percent change from previous period
-    double occupancy_change = 7; // Percent change from previous period
-    int32 bookings_change = 8; // Percent change from previous period
+    double revenue_change = 6;
+    double occupancy_change = 7;
+    int32 bookings_change = 8;
     MessageStatusResponse status = 9;
 }
 
-// Tenant Authentication messages
-message TenantLoginRequest {
-    string email = 1;
-    string password = 2;
+// ===================================================================
+// Payment & Invoice Messages 
+// (Note: These messages were not part of a specific service in the original proto)
+// ===================================================================
+
+service PaymentService {
+    // Existing invoice methods
+    rpc CreateInvoice(CreateInvoiceRequest) returns (CreateInvoiceResponse){};
+    rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse){};
+    rpc GetInvoices(GetInvoicesRequest) returns (GetInvoicesResponse){};
+    rpc GetTenantInvoices(GetTenantInvoicesRequest) returns (GetInvoicesResponse){};
+    rpc UpdateInvoiceStatus(UpdateInvoiceStatusRequest) returns (UpdateInvoiceStatusResponse){};
+    rpc UploadPaymentReceipt(UploadPaymentReceiptRequest) returns (UploadPaymentReceiptResponse){};
+    
+    // New methods for Midtrans payment links
+    rpc GetPaymentLinkByRoom(GetPaymentLinkByRoomRequest) returns (GetPaymentLinkResponse){};
+    rpc GenerateInvoiceWithPaymentLink(GenerateInvoiceWithPaymentLinkRequest) returns (GenerateInvoiceWithPaymentLinkResponse){};
+    rpc ApproveManualPayment(ApproveManualPaymentRequest) returns (ApproveManualPaymentResponse){};
+    rpc RejectManualPayment(RejectManualPaymentRequest) returns (RejectManualPaymentResponse){};
+    
+    // Get available payment methods
+    rpc GetPaymentMethods(GetPaymentMethodsRequest) returns (GetPaymentMethodsResponse){};
+    
+    // Image handling endpoints
+    rpc GetPaymentReceiptImage(GetPaymentReceiptRequest) returns (PaymentReceiptImageResponse){};
+    rpc GeneratePaymentReceiptThumbnail(GenerateReceiptThumbnailRequest) returns (ReceiptThumbnailResponse){};
+
+    // Midtrans callback handler
+    rpc HandlePaymentCallback(PaymentCallbackRequest) returns (MessageStatusResponse){};
 }
 
-message TenantLoginResponse {
-    string token = 1;
-    Tenant tenant = 2;
-    MessageStatusResponse status = 3;
+// Payment Service Messages
+message CreateInvoiceRequest {
+    int32 booking_id = 1;
+    string payment_method = 2;
+    google.protobuf.Timestamp due_date = 3;
+    double amount = 4;
 }
 
-// TenantRegisterRequest is already defined, ensure TenantRegisterResponse is present
-message TenantRegisterResponse {
-    Tenant tenant = 1;
+message CreateInvoiceResponse {
+    Invoice invoice = 1;
     MessageStatusResponse status = 2;
 }
 
-message TenantForgotPasswordRequest {
-    string email = 1;
+message GetInvoiceRequest {
+    int32 invoice_id = 1;
 }
 
-message TenantResetPasswordRequest {
-    string token = 1;
-    string new_password = 2;
+message GetInvoiceResponse {
+    Invoice invoice = 1;
+    MessageStatusResponse status = 2;
 }
 
-// REMOVE THE DUPLICATE RoomAvailability that was here (around line 1362 based on error):
-// message RoomAvailability {
-//     int32 availability_id = 1;
-//     int32 room_id = 2;
-//     google.protobuf.Timestamp date = 3;
-//     bool is_available = 4;
-// }
-
-// REMOVE THE DUPLICATE GetRoomsByStudentTypeRequest that was here (around line 1370 based on error):
-// message GetRoomsByStudentTypeRequest {
-//     string tenant_type = 1; // mahasiswa_putri, mahasiswa_putra, non_mahasiswa
-//     string rental_type = 2; // Optional filter by rental type
-//     int32 page = 3;
-//     int32 limit = 4;
-// }
-
-message GetRoomRatesRequest {
+message GetInvoicesRequest {
     int32 page = 1;
     int32 limit = 2;
-    // Optional filters can be added here, e.g., by classification_id or rental_type_id
-    // int32 classification_id = 3;
-    // int32 rental_type_id = 4;
+    string status = 3; // e.g., "paid", "pending", "overdue"
 }
 
-message GetRoomRatesResponse {
-    repeated RoomRate room_rates = 1;
+message GetInvoicesResponse {
+    repeated Invoice invoices = 1;
     int32 total_count = 2;
     MessageStatusResponse status = 3;
 }
 
-// New message definitions for Room Amenities
-message GetRoomAmenitiesRequest {
-    int32 room_id = 1;
+message GetTenantInvoicesRequest {
+    int32 tenant_id = 1;
+    int32 page = 2;
+    int32 limit = 3;
+    string status = 4;
 }
 
-message GetRoomAmenitiesResponse {
-    repeated RoomAmenity amenities = 1;
+message UpdateInvoiceStatusRequest {
+    int32 invoice_id = 1;
+    string status = 2; // e.g., "paid", "cancelled"
+    string midtrans_payment_id = 3;
+    google.protobuf.Timestamp paid_at = 4;
+}
+
+message UpdateInvoiceStatusResponse {
+    Invoice invoice = 1;
     MessageStatusResponse status = 2;
 }
 
-message AddRoomAmenitiesRequest {
-    int32 room_id = 1;
-    repeated RoomAmenityInput amenities = 2;
+message UploadPaymentReceiptRequest {
+    int32 invoice_id = 1;
+    string file_name = 2;
+    string file_type = 3;
+    bytes content = 4;
+    string uploaded_by_id = 5; // User ID of the uploader
+    string notes = 6;          // Added for payment notes
 }
 
-message RoomAmenityInput {
+message UploadPaymentReceiptResponse {
+    Payment payment = 1; // Changed from Invoice to Payment
+    MessageStatusResponse status = 2;
+}
+
+message ApproveManualPaymentRequest {
+    int32 payment_id = 1; // ID for the payment to be approved, typically linked to an invoice.
+    int32 user_id = 2;
+    string notes = 3;
+}
+
+message ApproveManualPaymentResponse {
+    Invoice invoice = 1; // Or a specific Payment message
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentReceiptRequest {
+    int32 payment_id = 1; // Changed from invoice_id to payment_id
+}
+
+message PaymentReceiptImageResponse {
+    bytes image_content = 1;
+    string file_type = 2; // e.g., "image/jpeg", "image/png"
+    MessageStatusResponse status = 3;
+}
+
+message GenerateReceiptThumbnailRequest {
+    int32 payment_id = 1; // Changed from invoice_id to payment_id
+    int32 width = 2;
+    int32 height = 3;
+}
+
+message ReceiptThumbnailResponse {
+    bytes thumbnail_content = 1;
+    string file_type = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetPaymentLinkByRoomRequest {
+    int32 room_id = 1;
+}
+
+message GetPaymentLinkResponse {
+    PaymentLink payment_link = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GenerateInvoiceWithPaymentLinkRequest {
+    int32 booking_id = 1;
+    int32 method_id = 2;
+}
+
+message GenerateInvoiceWithPaymentLinkResponse {
+    Invoice invoice = 1;
+    PaymentLink payment_link = 2;
+    MessageStatusResponse status = 3;
+}
+
+message RejectManualPaymentRequest {
+    int32 payment_id = 1;
+    int32 user_id = 2;
+    string reason = 3;
+}
+
+message RejectManualPaymentResponse {
+    Payment payment = 1; 
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentMethodsRequest {
+    google.protobuf.Empty empty = 1;
+}
+
+message GetPaymentMethodsResponse {
+    repeated PaymentMethod methods = 1;
+    MessageStatusResponse status = 2;
+}
+
+message PaymentCallbackRequest {
+    string transaction_status = 1;
+    string order_id = 2;
+    string payment_type = 3;
+    string fraud_status = 4;
+    string status_code = 5;
+    string gross_amount = 6;
+    // You can add more fields from the Midtrans callback payload as needed
+    // For simplicity, you might also choose to receive the raw JSON string
+    // string raw_payload = 7; 
+}
+
+// ===================================================================
+// Core Entity Messages
+// ===================================================================
+message User {
+    int32 user_id = 1;
+    int32 role_id = 2;
+    string full_name = 3;
+    string email = 4;
+    string password_hash = 5;
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp updated_at = 7;
+    Role role = 8;
+}
+
+message Tenant {
+    int32 tenant_id = 1;
+    int32 user_id = 2;
+    int32 type_id = 3;
+    string gender = 4;
+    string phone = 5;
+    string address = 6;
+    string nim = 7;
+    double home_latitude = 8;
+    double home_longitude = 9;
+    double distance_to_campus = 10;
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+    User user = 13;
+    TenantType tenant_type = 14;
+}
+
+message Document {
+    int32 doc_id = 1;
+    int32 tenant_id = 2;
+    int32 doc_type_id = 3;
+    string file_url = 4;
+    string file_name = 5;
+    string file_type = 6;
+    string status = 7;
+    string notes = 8;
+    google.protobuf.Timestamp uploaded_at = 9;
+    DocumentType document_type = 10;
+    bytes content = 11;
+    google.protobuf.Timestamp created_at = 13;
+    google.protobuf.Timestamp updated_at = 14;
+    int32 approved_by_user_id = 15; // Changed from string approved_by
+    google.protobuf.Timestamp approved_at = 16;
+    User approver = 17;
+    bool is_image = 18;
+    int32 image_width = 19;
+    int32 image_height = 20;
+    string thumbnail_url = 21;
+}
+
+message Room {
+    int32 room_id = 1;
+    string name = 2;
+    int32 classification_id = 3;
+    int32 rental_type_id = 4;
+    int32 rate_id = 5;
+    double rate = 6;
+    int32 capacity = 7;
+    string description = 8;
+    google.protobuf.Timestamp created_at = 9;
+    google.protobuf.Timestamp updated_at = 10;
+    RoomClassification classification = 11;
+    RentalType rental_type = 12;
+    repeated RoomAmenity amenities = 13;
+}
+
+message Booking {
+    int32 booking_id = 1;
+    int32 tenant_id = 2; // Changed from string
+    int32 room_id = 3;
+    google.protobuf.Timestamp check_in_date = 4;  // Renamed from start_date
+    google.protobuf.Timestamp check_out_date = 5; // Renamed from end_date
+    double total_amount = 6;
+    string status = 7;
+    google.protobuf.Timestamp created_at = 8;
+    google.protobuf.Timestamp updated_at = 9;
+    Room room = 10;
+    repeated BookingApproval approvals = 11;
+    Tenant tenant = 12;
+}
+
+message Issue {
+    int32 issue_id = 1;
+    int32 booking_id = 2;
+    int32 reported_by = 3; 
+    string description = 4;
+    string status = 5;
+    google.protobuf.Timestamp reported_at = 6;
+    google.protobuf.Timestamp resolved_at = 7;
+    User reporter = 8;
+    string image_file_url = 9;      // URL/path if stored externally
+    string image_file_type = 10;    // Mime type of the image
+    string image_thumbnail_url = 11;// URL/path for thumbnail
+    bool has_image_attachment = 12; // Flag if an image is attached
+}
+
+message Notification {
+    int32 notification_id = 1;
+    int32 user_id = 2;
+    int32 type_id = 3;
+    string content = 4;
+    bool is_read = 5;
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp read_at = 7;
+    NotificationType notification_type = 8;
+    User user = 9;
+}
+
+message Invoice {
+    int32 invoice_id = 1;
+    int32 booking_id = 2;
+    string payment_method = 3;
+    string invoice_no = 4;
+    google.protobuf.Timestamp issued_at = 5;
+    google.protobuf.Timestamp due_date = 6;
+    double amount = 7;
+    string status = 8;
+    string midtrans_payment_id = 9;
+    string receipt_url = 10;
+    google.protobuf.Timestamp paid_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+    string payment_link_url = 13;
+    int32 method_id = 14; // Added to map to invoices.method_id
+    int32 last_payment_id = 15; // Added to map to invoices.last_payment_id
+}
+
+message PaymentLink {
+    int32 link_id = 1;
+    int32 classification_id = 2;
+    int32 rental_type_id = 3;
+    string order_id = 4;
+    string payment_link_id = 5;
+    string url = 6;
+    google.protobuf.Timestamp created_at = 7;
+    google.protobuf.Timestamp updated_at = 8;
+    bool is_active = 9;
+}
+
+message Payment {
+    int32 payment_id = 1;
+    int32 invoice_id = 2;
+    double amount = 3;
+    string payment_method_type = 4; // e.g. "credit_card", "bank_transfer" from payments.payment_method
+    string payment_channel = 5;     // e.g. "bca", "gopay" from payments.payment_channel
+    string payment_url = 6;         // e.g. Midtrans redirect URL from payments.payment_url
+    string virtual_account = 7;
+    string qr_code_url = 8;
+    google.protobuf.Timestamp expiry_time = 9;
+    string provider = 10;           // e.g. "midtrans", "manual" from payments.provider
+    string transaction_id = 11;     // External transaction ID from payments.transaction_id
+    string status = 12;             // Payment status ENUM from payments.status
+    google.protobuf.Timestamp payment_date = 13; // When payment attempt was made
+    google.protobuf.Timestamp paid_at = 14;      // When payment was confirmed
+    string metadata = 15;           // JSONB as string
+    google.protobuf.Timestamp created_at = 16;
+    google.protobuf.Timestamp updated_at = 17;
+    string receipt_url = 18;
+    string receipt_file_type = 19;
+    bytes receipt_image = 20;
+    int32 image_width = 21;
+    int32 image_height = 22;
+    bytes thumbnail = 23;
+    string receipt_id = 24;         // from payments.receipt_id
+    string notes = 25;              // from payments.notes
+}
+
+// ===================================================================
+// Supporting Entity & Component Messages
+// ===================================================================
+message Role {
+    int32 role_id = 1;
+    string name = 2;
+}
+
+message TenantType {
+    int32 type_id = 1;
+    string name = 2;
+}
+
+message DocumentType {
+    int32 doc_type_id = 1;
+    DocumentTypeEnum type = 2;
+    string name = 3;
+}
+
+message PolicyAgreement {
+    string id = 1;
+    string tenant_id = 2;
+    string policy_id = 3;
+    string policy_name = 4;
+    string policy_version = 5;
+    bool signed = 6;
+    google.protobuf.Timestamp signed_at = 7;
+    google.protobuf.Timestamp expires_at = 8;
+}
+
+message RoomClassification {
+    int32 classification_id = 1;
+    string name = 2;
+}
+
+message RentalType {
+    int32 rental_type_id = 1;
+    string name = 2;
+}
+
+message RoomRate {
+    int32 rate_id = 1;
+    int32 classification_id = 2;
+    int32 rental_type_id = 3;
+    double rate = 4;
+    RoomClassification classification = 5;
+    RentalType rental_type = 6;
+}
+
+message RoomFeature {
     int32 feature_id = 1;
-    int32 quantity = 2;
+    string name = 2;
+    string description = 3;
 }
 
-message AddRoomAmenitiesResponse {
-    repeated RoomAmenity amenities = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UpdateRoomAmenityRequest {
+message RoomAmenity {
     int32 room_id = 1;
     int32 feature_id = 2;
     int32 quantity = 3;
+    RoomFeature feature = 4;
 }
 
-message UpdateRoomAmenityResponse {
-    RoomAmenity amenity = 1;
-    MessageStatusResponse status = 2;
+// Placeholder for RoomAmenityInput, used in CreateRoomRequest and UpdateRoomRequest.
+// Define its structure if it's different from RoomAmenity, e.g., for input-specific fields.
+message RoomAmenityInput {
+  int32 feature_id = 1;
+  int32 quantity = 2;
 }
 
-message RemoveRoomAmenityRequest {
-    int32 room_id = 1;
-    int32 feature_id = 2;
+message RoomAvailability {
+    int32 availability_id = 1;
+    int32 room_id = 2;
+    google.protobuf.Timestamp date = 3;
+    bool is_available = 4;
 }
 
-message GetAvailableFeaturesRequest {}
+message BookingApproval {
+    int32 approval_id = 1;
+    int32 booking_id = 2;
+    int32 approver_id = 3;
+    bool approved = 4;
+    string comments = 5;
+    google.protobuf.Timestamp acted_at = 6;
+    User approver = 7;
+}
 
-message GetAvailableFeaturesResponse {
-    repeated RoomFeature features = 1;
-    MessageStatusResponse status = 2;
+message NotificationType {
+    int32 type_id = 1;
+    string name = 2;
+    string template = 3;
+    string channel = 4;
+}
+
+message WaitingListEntry {
+    int32 waiting_id = 1;
+    int32 tenant_id = 2;
+    int32 rank = 3;
+    string status = 4;
+    string notes = 5;
+    google.protobuf.Timestamp requested_at = 6;
+    google.protobuf.Timestamp resolved_at = 7;
+    Tenant tenant = 8;
+}
+
+message PaymentMethod {
+    int32 method_id = 1;
+    string name = 2;
+}
+
+// ===================================================================
+// Enumerations
+// ===================================================================
+enum DocumentTypeEnum {
+    DOCUMENT_TYPE_UNSPECIFIED = 0;
+    KTP = 1;
+    SURAT_PERJANJIAN = 2;
 }

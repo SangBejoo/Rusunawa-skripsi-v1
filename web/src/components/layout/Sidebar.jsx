@@ -21,7 +21,8 @@ import {
   FiUser,
   FiDollarSign,
   FiBarChart2,
-  FiSettings
+  FiSettings,
+  FiCreditCard
 } from 'react-icons/fi';
 
 const NavItem = ({ icon, children, to, onClick }) => {
@@ -106,8 +107,11 @@ const Sidebar = ({ onLogout }) => {
         <NavItem icon={FiCalendar} to="/admin/bookings">
           Bookings
         </NavItem>
-        <NavItem icon={FiDollarSign} to="/admin/invoices">
+        <NavItem icon={FiFileText} to="/admin/invoices">
           Invoices
+        </NavItem>
+        <NavItem icon={FiCreditCard} to="/admin/payments">
+          Payments
         </NavItem>
         <NavItem icon={FiAlertCircle} to="/admin/issues">
           Issues

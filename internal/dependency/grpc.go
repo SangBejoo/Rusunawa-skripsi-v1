@@ -82,7 +82,12 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository) // Added tenantRepository
 	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository)
 	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
-	paymentUc := paymentUsecase.NewPaymentUsecase(paymentRepository, invoiceRepository)
+	paymentUc := paymentUsecase.NewPaymentUsecase(
+		paymentRepository,
+		invoiceRepository,
+		bookingRepository,
+		roomRepository,
+	)
 	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
 	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository)
 

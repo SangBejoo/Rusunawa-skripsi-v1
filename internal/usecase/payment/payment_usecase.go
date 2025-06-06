@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
+	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 	midtransService "github.com/SangBejoo/Rusunawa/internal/service/midtrans"
 )
 
@@ -15,6 +18,8 @@ import (
 type PaymentUsecase struct {
 	paymentRepo *paymentRepo.PaymentRepository
 	invoiceRepo *paymentRepo.InvoiceRepository
+	bookingRepo *bookingRepo.BookingRepository
+	roomRepo    *roomRepo.RoomRepository
 	midtrans    *midtransService.MidtransService
 }
 
@@ -22,10 +27,14 @@ type PaymentUsecase struct {
 func NewPaymentUsecase(
 	paymentRepo *paymentRepo.PaymentRepository,
 	invoiceRepo *paymentRepo.InvoiceRepository,
+	bookingRepo *bookingRepo.BookingRepository,
+	roomRepo *roomRepo.RoomRepository,
 ) *PaymentUsecase {
 	return &PaymentUsecase{
 		paymentRepo: paymentRepo,
 		invoiceRepo: invoiceRepo,
+		bookingRepo: bookingRepo,
+		roomRepo:    roomRepo,
 		midtrans:    midtransService.NewMidtransService(),
 	}
 }
@@ -49,61 +58,85 @@ func (u *PaymentUsecase) CreatePayment(ctx context.Context, invoiceID int, payme
 		return nil, errors.New("invoice already has a successful payment")
 	}
 
+	// Check if payment method is an integer (method_id) or string (method name)
+	var methodID int
+	methodName := paymentMethod
+
+	// If paymentMethod is a number, treat it as method_id
+	if id, err := strconv.Atoi(paymentMethod); err == nil {
+		methodID = id
+		// We need to get the method name for later use
+		if methodID == 1 {
+			methodName = "midtrans"
+		} else if methodID == 2 {
+			methodName = "manual_upload"
+		} else {
+			return nil, errors.New("invalid payment method ID")
+		}
+	} else {
+		// It's a string, get the method_id from the name
+		id, err := u.paymentRepo.GetMethodIDByName(ctx, paymentMethod)
+		if err != nil {
+			return nil, fmt.Errorf("invalid payment method: %w", err)
+		}
+		methodID = id
+	}
+
 	// Create payment record
 	payment := &entity.Payment{
 		InvoiceID:     invoiceID,
 		Amount:        invoice.Amount,
-		PaymentMethod: paymentMethod,
+		MethodID:      methodID,
+		PaymentMethod: methodName,
 		Status:        entity.PaymentStatusPending,
 		ExpiryTime:    time.Now().Add(24 * time.Hour), // 24 hour expiry by default
 	}
 
 	// Handle different payment methods
-	if paymentMethod == "manual" {
+	if methodName == "manual_upload" {
 		// For manual payments, simply create a pending payment that will be approved by admin
 		payment.TransactionID = fmt.Sprintf("MAN-%d-%d", invoiceID, time.Now().Unix())
 		payment.PaymentChannel = "Manual Transfer"
-	} else {
-		// For Midtrans payments, integrate with Midtrans API
-		// Set payment channel based on method if not specified
-		switch paymentMethod {
-		case "bank_transfer":
-			payment.PaymentChannel = "BCA" // Default bank
-		case "e_wallet":
-			payment.PaymentChannel = "GOPAY" // Default e-wallet
-		case "credit_card":
-			payment.PaymentChannel = "CREDIT_CARD"
-		default:
-			return nil, errors.New("unsupported payment method")
-		}
+		payment.Provider = "manual"
+	} else if methodName == "midtrans" {
+		// For Midtrans payments, use pre-generated payment links based on room classification and rental type
+		payment.Provider = "midtrans"
 
-		// Create transaction in Midtrans
-		midtransResp, err := u.midtrans.CreateTransaction(payment, invoice)
+		// Get booking info to determine room classification and rental type
+		booking, err := u.bookingRepo.GetByID(ctx, invoice.BookingID)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create payment in Midtrans: %w", err)
+			return nil, fmt.Errorf("failed to get booking information: %w", err)
 		}
 
-		// Update payment with Midtrans response
-		payment.TransactionID = midtransResp.TransactionID
-
-		// Add payment details based on method
-		switch paymentMethod {
-		case "bank_transfer":
-			if len(midtransResp.VirtualAccountNumbers) > 0 {
-				payment.VirtualAccount = midtransResp.VirtualAccountNumbers[0].VANumber
-			}
-		case "e_wallet":
-			// Extract QR Code or payment URL from actions
-			for _, action := range midtransResp.Actions {
-				if action["name"] == "generate-qr-code" {
-					payment.QRCodeURL = action["url"]
-				} else if action["name"] == "deeplink-redirect" {
-					payment.PaymentURL = action["url"]
-				}
-			}
-		case "credit_card":
-			payment.PaymentURL = midtransResp.RedirectURL
+		// Get room details to determine classification and rental type
+		room, err := u.roomRepo.GetByID(ctx, booking.RoomID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get room information: %w", err)
 		}
+
+		// Get classification and rental type names
+		classification, err := u.roomRepo.GetClassificationName(ctx, room.ClassificationID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get room classification: %w", err)
+		}
+
+		rentalType, err := u.roomRepo.GetRentalTypeName(ctx, room.RentalTypeID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get rental type: %w", err)
+		}
+
+		// Get pre-generated payment link
+		paymentLink, found := midtransService.GetPaymentLink(classification, rentalType)
+		if !found {
+			return nil, fmt.Errorf("no pre-generated payment link found for %s %s", classification, rentalType)
+		}
+
+		// Set payment details using the pre-generated link
+		payment.TransactionID = fmt.Sprintf("%s-%d", paymentLink.OrderID, invoiceID)
+		payment.PaymentURL = paymentLink.URL
+		payment.PaymentChannel = "midtrans_link"
+	} else {
+		return nil, errors.New("unsupported payment method")
 	}
 
 	// Save payment to database
@@ -213,8 +246,11 @@ func (u *PaymentUsecase) UpdatePaymentStatus(ctx context.Context, paymentID int,
 
 // HandlePaymentCallback processes payment callbacks from payment gateway
 func (u *PaymentUsecase) HandlePaymentCallback(ctx context.Context, transactionID string, status string, amount float64) (*entity.Payment, error) {
-	// Find payment by transaction ID
-	payment, err := u.paymentRepo.GetByTransactionID(ctx, transactionID)
+	// Extract the original payment ID from the transaction ID
+	// Format is "{ORDER_ID}-{INVOICE_ID}"
+
+	// Find payment by transaction ID pattern
+	payment, err := u.paymentRepo.FindByTransactionIDPattern(ctx, transactionID)
 	if err != nil {
 		return nil, fmt.Errorf("payment not found: %w", err)
 	}
@@ -341,70 +377,57 @@ func (u *PaymentUsecase) ApproveManualPayment(ctx context.Context, paymentID int
 	return updatedPayment, nil
 }
 
-// CheckMidtransPaymentStatus checks the status of a Midtrans payment
-func (u *PaymentUsecase) CheckMidtransPaymentStatus(ctx context.Context, paymentID int) (*entity.Payment, error) {
+// CheckPaymentStatus checks the status of a payment (either Midtrans or manual)
+func (u *PaymentUsecase) CheckPaymentStatus(ctx context.Context, paymentID int) (*entity.Payment, error) {
 	// Get payment to validate
 	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
 		return nil, fmt.Errorf("payment not found: %w", err)
 	}
 
-	// Check if payment is not manual
-	if payment.PaymentMethod == "manual" {
-		return nil, errors.New("cannot check Midtrans status for manual payments")
-	}
+	if payment.Provider == "midtrans" {
+		// For Midtrans payments, check with webhook if status has been updated
+		// This is now simplified since we're using payment links
+		// We rely on webhooks to update the status
 
-	// Check transaction status in Midtrans
-	midtransResp, err := u.midtrans.CheckTransactionStatus(payment.TransactionID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check transaction status: %w", err)
-	}
-
-	// Map Midtrans status to our status
-	var ourStatus string
-	var paidAt *time.Time
-
-	switch midtransResp.TransactionStatus {
-	case "capture", "settlement":
-		ourStatus = entity.PaymentStatusSuccess
-		now := time.Now()
-		paidAt = &now
-	case "pending":
-		ourStatus = entity.PaymentStatusPending
-	case "deny", "cancel", "failure":
-		ourStatus = entity.PaymentStatusFailed
-	case "expire":
-		ourStatus = entity.PaymentStatusExpired
-	case "refund":
-		ourStatus = entity.PaymentStatusRefunded
-	default:
-		return nil, errors.New("unknown status from Midtrans")
-	}
-
-	// Update payment status if changed
-	if payment.Status != ourStatus {
-		if err := u.paymentRepo.UpdateStatus(ctx, paymentID, ourStatus, paidAt); err != nil {
-			return nil, fmt.Errorf("failed to update payment status: %w", err)
-		}
-
-		// If payment is successful, update invoice status too
-		if ourStatus == entity.PaymentStatusSuccess {
-			transactionID := payment.TransactionID
-			var paidAtValue time.Time
-			if paidAt != nil {
-				paidAtValue = *paidAt
-			}
-			if err := u.invoiceRepo.UpdateStatus(ctx, payment.InvoiceID, entity.InvoiceStatusPaid, transactionID, paidAtValue); err != nil {
-				return nil, fmt.Errorf("failed to update invoice status: %w", err)
-			}
+		// If payment is still pending and past expiry time, mark as expired
+		if payment.Status == entity.PaymentStatusPending && time.Now().After(payment.ExpiryTime) {
+			return u.UpdatePaymentStatus(ctx, paymentID, entity.PaymentStatusExpired)
 		}
 	}
 
-	// Get updated payment
-	updatedPayment, err := u.paymentRepo.GetByID(ctx, paymentID)
+	// Return current payment status
+	return payment, nil
+}
+
+// For backward compatibility, rename the old function to CheckMidtransPaymentStatus
+// and have it call CheckPaymentStatus instead
+func (u *PaymentUsecase) CheckMidtransPaymentStatus(ctx context.Context, paymentID int) (*entity.Payment, error) {
+	return u.CheckPaymentStatus(ctx, paymentID)
+}
+
+// RejectManualPayment rejects a manual payment
+func (u *PaymentUsecase) RejectManualPayment(ctx context.Context, paymentID int, reason string) error {
+	// Get payment to validate
+	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get updated payment: %w", err)
+		return fmt.Errorf("payment not found: %w", err)
 	}
 
-	return updatedPayment, nil
+	// Check if payment is manual and waiting for approval
+	if payment.PaymentMethod != "manual_upload" || payment.Status != entity.PaymentStatusWaitingApproval {
+		return errors.New("only manual payments waiting for approval can be rejected")
+	}
+
+	// Update payment status and add rejection reason
+	if err := u.paymentRepo.UpdateStatusWithNotes(ctx, paymentID, entity.PaymentStatusFailed, nil, reason); err != nil {
+		return fmt.Errorf("failed to update payment status: %w", err)
+	}
+
+	return nil
+}
+
+// GeneratePaymentAnalytics generates analytics data for payments
+func (u *PaymentUsecase) GeneratePaymentAnalytics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.PaymentAnalytics, error) {
+	return u.paymentRepo.GetPaymentAnalytics(ctx, startDate, endDate, groupBy)
 }

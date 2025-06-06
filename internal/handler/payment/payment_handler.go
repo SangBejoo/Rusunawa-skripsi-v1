@@ -2,14 +2,24 @@ package payment
 
 import (
 	"context"
-	"strconv" // Add this import for int32 to string conversion
+	"strconv"
+	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+// RegisterHTTPHandlers registers the payment handler with a gRPC-Gateway mux
+func (h *PaymentHandler) RegisterHTTPHandlers(ctx context.Context, mux *runtime.ServeMux) error {
+	// Register payment service handlers
+	// This is a placeholder - actual implementation depends on your proto definition
+	// return base.RegisterPaymentServiceHandlerServer(ctx, mux, h)
+	return nil
+}
 
 // CreatePayment handles the creation of a new payment
 func (h *PaymentHandler) CreatePayment(ctx context.Context, req *base.CreatePaymentRequest) (*base.CreatePaymentResponse, error) {
@@ -20,15 +30,20 @@ func (h *PaymentHandler) CreatePayment(ctx context.Context, req *base.CreatePaym
 	if req.InvoiceId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "invoice ID is required")
 	}
-	if req.PaymentMethod == "" {
-		return nil, status.Error(codes.InvalidArgument, "payment method is required")
+
+	// Use the method_id for payment method
+	if req.MethodId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "method_id is required")
 	}
+
+	// Convert the method_id to string for the usecase
+	paymentMethod := strconv.Itoa(int(req.MethodId))
 
 	// Create the payment
 	payment, err := h.paymentUsecase.CreatePayment(
 		ctx,
 		int(req.InvoiceId),
-		req.PaymentMethod,
+		paymentMethod,
 	)
 
 	if err != nil {
@@ -284,6 +299,42 @@ func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.App
 	}, nil
 }
 
+// RejectManualPayment handles the rejection of a manual payment
+func (h *PaymentHandler) RejectManualPayment(ctx context.Context, req *base.RejectManualPaymentRequest) (*base.RejectManualPaymentResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.RejectManualPayment", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.PaymentId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	}
+	if req.AdminId == "" {
+		return nil, status.Error(codes.InvalidArgument, "admin ID is required")
+	}
+	if req.Reason == "" {
+		return nil, status.Error(codes.InvalidArgument, "rejection reason is required")
+	}
+
+	// Reject payment
+	err := h.paymentUsecase.RejectManualPayment(
+		ctx,
+		int(req.PaymentId),
+		req.Reason,
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to reject payment: %v", err)
+	}
+
+	return &base.RejectManualPaymentResponse{
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Payment rejected successfully",
+		},
+	}, nil
+}
+
 // CheckMidtransPaymentStatus checks the status of a Midtrans payment
 func (h *PaymentHandler) CheckMidtransPaymentStatus(ctx context.Context, req *base.CheckMidtransPaymentStatusRequest) (*base.CheckMidtransPaymentStatusResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.CheckMidtransPaymentStatus", "handler")
@@ -310,6 +361,106 @@ func (h *PaymentHandler) CheckMidtransPaymentStatus(ctx context.Context, req *ba
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Payment status checked successfully",
+		},
+	}, nil
+}
+
+// CheckPaymentStatus checks the status of any payment (Midtrans or manual)
+func (h *PaymentHandler) CheckPaymentStatus(ctx context.Context, req *base.CheckMidtransPaymentStatusRequest) (*base.CheckMidtransPaymentStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CheckPaymentStatus", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.PaymentId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	}
+
+	// Check payment status
+	payment, err := h.paymentUsecase.CheckPaymentStatus(
+		ctx,
+		int(req.PaymentId),
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to check payment status: %v", err)
+	}
+
+	return &base.CheckMidtransPaymentStatusResponse{
+		Payment: payment.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Payment status checked successfully",
+		},
+	}, nil
+}
+
+// GetRevenueAnalytics returns payment analytics data for the dashboard
+func (h *PaymentHandler) GetRevenueAnalytics(ctx context.Context, req *base.RevenueAnalyticsRequest) (*base.RevenueAnalyticsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRevenueAnalytics", "handler")
+	defer span.End()
+
+	// Set default grouping if not provided
+	groupBy := req.GroupBy
+	if groupBy == "" {
+		groupBy = "monthly"
+	}
+
+	// Set default dates if not provided
+	startDate := time.Now().AddDate(0, -6, 0) // Default to 6 months ago
+	endDate := time.Now()
+
+	if req.StartDate != nil {
+		startDate = req.StartDate.AsTime()
+	}
+
+	if req.EndDate != nil {
+		endDate = req.EndDate.AsTime()
+	}
+
+	// Get analytics data
+	analytics, err := h.paymentUsecase.GeneratePaymentAnalytics(
+		ctx,
+		startDate,
+		endDate,
+		groupBy,
+	)
+
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to generate revenue analytics: %v", err)
+	}
+
+	// Calculate totals and averages
+	var totalRevenue float64
+	for _, data := range analytics {
+		totalRevenue += data.PaidAmount
+	}
+
+	var averageRevenue float64
+	if len(analytics) > 0 {
+		averageRevenue = totalRevenue / float64(len(analytics))
+	}
+
+	// Calculate growth rate (comparing to previous period)
+	var growthRate float64
+	if len(analytics) >= 2 {
+		currentPeriodRevenue := analytics[len(analytics)-1].PaidAmount
+		previousPeriodRevenue := analytics[len(analytics)-2].PaidAmount
+
+		if previousPeriodRevenue > 0 {
+			growthRate = (currentPeriodRevenue - previousPeriodRevenue) / previousPeriodRevenue * 100
+		}
+	}
+
+	return &base.RevenueAnalyticsResponse{
+		RevenueData:    entity.PaymentAnalyticsList(analytics).ToProto(),
+		TotalRevenue:   totalRevenue,
+		AverageRevenue: averageRevenue,
+		GrowthRate:     growthRate,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Revenue analytics retrieved successfully",
 		},
 	}, nil
 }

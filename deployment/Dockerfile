@@ -17,6 +17,6 @@ RUN go build -o main .
 
 # Expose both gRPC and REST ports
 EXPOSE 50051
-EXPOSE 8001
+EXPOSE 8002
 
 CMD ["./main"]

@@ -61,18 +61,66 @@ export const formatDate = (timestamp, fallback = 'N/A') => {
 };
 
 /**
- * Format currency value to IDR format
- * @param {number} amount - Amount to format
+ * Format a number as IDR currency
+ * @param {number} amount - The amount to format
  * @returns {string} Formatted currency string
  */
 export const formatCurrency = (amount) => {
-  if (amount === undefined || amount === null) return 'Rp 0';
+  if (amount === undefined || amount === null) return 'N/A';
   
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
-    minimumFractionDigits: 0
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
   }).format(amount);
+};
+
+/**
+ * Format a date string to a readable format
+ * @param {string|Date} date - Date to format
+ * @param {Object} options - Intl.DateTimeFormat options
+ * @returns {string} Formatted date string
+ */
+export const formatDateString = (date, options = {}) => {
+  if (!date) return 'N/A';
+  
+  const defaultOptions = {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  };
+  
+  const mergedOptions = { ...defaultOptions, ...options };
+  
+  try {
+    return new Date(date).toLocaleDateString('id-ID', mergedOptions);
+  } catch (e) {
+    console.error('Error formatting date:', e);
+    return 'Invalid Date';
+  }
+};
+
+/**
+ * Format a date with time
+ * @param {string|Date} date - Date to format
+ * @returns {string} Formatted datetime string
+ */
+export const formatDateTime = (date) => {
+  if (!date) return 'N/A';
+  
+  try {
+    return new Date(date).toLocaleString('id-ID', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (e) {
+    console.error('Error formatting datetime:', e);
+    return 'Invalid Date';
+  }
 };
 
 /**
