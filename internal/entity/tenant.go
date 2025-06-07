@@ -2,7 +2,6 @@ package entity
 
 import (
 	"fmt"
-	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -11,22 +10,25 @@ import (
 
 // Tenant represents a tenant entity in the system
 type Tenant struct {
-	ID               string    `db:"id" json:"id"`
-	UserID           string    `db:"user_id" json:"user_id"`
-	TypeID           int       `db:"type_id" json:"type_id"`
-	Email            string    `db:"email" json:"email"`
-	Name             string    `db:"name" json:"name"`
-	TenantType       string    `db:"tenant_type" json:"tenant_type"` // mahasiswa, non_mahasiswa
-	Gender           string    `db:"gender" json:"gender"`           // 'L' or 'P'
-	Phone            string    `db:"phone" json:"phone"`
-	Address          string    `db:"address" json:"address"`
-	HomeLatitude     float64   `db:"home_latitude" json:"home_latitude"`
-	HomeLongitude    float64   `db:"home_longitude" json:"home_longitude"`
-	DistanceToCampus float64   `db:"distance_to_campus" json:"distance_to_campus"`
-	NIM              string    `db:"nim" json:"nim"`    // Student ID number
-	Password         string    `db:"password" json:"-"` // Hashed password, not returned in API responses
-	CreatedAt        time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt        time.Time `db:"updated_at" json:"updated_at"`
+	ID                int       `db:"tenant_id" json:"id"`
+	UserID            int       `db:"user_id" json:"user_id"`
+	TypeID            int       `db:"type_id" json:"type_id"`
+	Email             string    `db:"email" json:"email"`             // From users table
+	Name              string    `db:"name" json:"name"`               // From users table (full_name)
+	TenantType        string    `db:"tenant_type" json:"tenant_type"` // mahasiswa, non_mahasiswa
+	Gender            string    `db:"gender" json:"gender"`           // 'L' or 'P'
+	Phone             string    `db:"phone" json:"phone"`
+	Address           string    `db:"address" json:"address"`
+	HomeLatitude      float64   `db:"home_latitude" json:"home_latitude"`
+	HomeLongitude     float64   `db:"home_longitude" json:"home_longitude"`
+	DistanceToCampus  float64   `db:"distance_to_campus" json:"distance_to_campus"`
+	NIM               string    `db:"nim" json:"nim"`                 // Student ID number
+	Password          string    `db:"password" json:"-"`              // Hashed password, not returned in API responses
+	IsVerified        bool      `db:"is_verified" json:"is_verified"` // Whether the email is verified
+	VerificationToken string    `db:"verification_token" json:"-"`    // Email verification token
+	TokenExpiresAt    time.Time `db:"token_expires_at" json:"-"`      // When the verification token expires
+	CreatedAt         time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt         time.Time `db:"updated_at" json:"updated_at"`
 
 	// User-related fields (added)
 	RoleID        int       `db:"role_id" json:"role_id"`
@@ -43,24 +45,15 @@ func (t *Tenant) ToProto() *base.Tenant {
 	}
 
 	// Debug logging
-	fmt.Printf("Converting tenant to proto - ID: %s, Name: %s, Type: %s, RoleID: %d, RoleName: %s\n",
+	fmt.Printf("Converting tenant to proto - ID: %d, Name: %s, Type: %s, RoleID: %d, RoleName: %s\n",
 		t.ID, t.Name, t.TenantType, t.RoleID, t.RoleName)
 
-	// Convert string IDs to int32 if possible
-	var tenantId, userId int32
-	if id, err := strconv.ParseInt(t.ID, 10, 32); err == nil {
-		tenantId = int32(id)
-	} else {
-		fmt.Printf("Error parsing tenant ID '%s': %v\n", t.ID, err)
-	}
-	if id, err := strconv.ParseInt(t.UserID, 10, 32); err == nil {
-		userId = int32(id)
-	} else {
-		fmt.Printf("Error parsing user ID '%s': %v\n", t.UserID, err)
-	}
+	// No need to convert IDs since they're already integers
+	tenantId := int32(t.ID)
+	userId := int32(t.UserID)
 
 	// Simplified tenant type mapping
-	var typeId int32 = int32(t.TypeID)
+	typeId := int32(t.TypeID)
 	if typeId == 0 {
 		switch t.TenantType {
 		case "mahasiswa":
@@ -127,7 +120,7 @@ func (t *Tenant) ToProto() *base.Tenant {
 		User: user,
 	}
 
-	fmt.Printf("Successfully converted tenant ID %s to proto with tenant_id %d\n", t.ID, tenantId)
+	fmt.Printf("Successfully converted tenant ID %d to proto with tenant_id %d\n", t.ID, tenantId)
 	return protoTenant
 }
 
@@ -137,9 +130,10 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 		return
 	}
 
-	// Convert int32 IDs to string
-	t.ID = strconv.Itoa(int(proto.TenantId))
-	t.UserID = strconv.Itoa(int(proto.UserId))
+	// Convert proto fields directly to Go struct fields
+	t.ID = int(proto.TenantId)
+	t.UserID = int(proto.UserId)
+	t.TypeID = int(proto.TypeId)
 
 	// Simplified tenant type mapping
 	if proto.TenantType != nil && proto.TenantType.Name != "" {
@@ -160,6 +154,19 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	if proto.User != nil {
 		t.Email = proto.User.Email
 		t.Name = proto.User.FullName
+		t.RoleID = int(proto.User.RoleId)
+
+		if proto.User.Role != nil {
+			t.RoleName = proto.User.Role.Name
+		}
+
+		if proto.User.CreatedAt != nil {
+			t.UserCreatedAt = proto.User.CreatedAt.AsTime()
+		}
+
+		if proto.User.UpdatedAt != nil {
+			t.UserUpdatedAt = proto.User.UpdatedAt.AsTime()
+		}
 	}
 
 	t.Gender = proto.Gender
@@ -192,12 +199,12 @@ func (tl TenantList) ToProto() []*base.Tenant {
 
 	tenants := make([]*base.Tenant, 0, len(tl))
 	for i, tenant := range tl {
-		fmt.Printf("Converting tenant %d: %s - %s\n", i, tenant.ID, tenant.Name)
+		fmt.Printf("Converting tenant %d: %d - %s\n", i, tenant.ID, tenant.Name)
 		protoTenant := tenant.ToProto()
 		if protoTenant != nil {
 			tenants = append(tenants, protoTenant)
 		} else {
-			fmt.Printf("WARNING: tenant.ToProto() returned nil for tenant %d: %s\n", i, tenant.ID)
+			fmt.Printf("WARNING: tenant.ToProto() returned nil for tenant %d: %d\n", i, tenant.ID)
 		}
 	}
 
@@ -233,7 +240,7 @@ type TenantResetPasswordData struct {
 
 // TenantPasswordReset represents a password reset request for a tenant
 type TenantPasswordReset struct {
-	TenantID  string
+	TenantID  int
 	Token     string
 	ExpiresAt time.Time
 	Used      bool

@@ -2,7 +2,6 @@ package penyewa
 
 import (
 	"context"
-	"strconv"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -16,8 +15,8 @@ func (h *tenantHandler) GetTenant(ctx context.Context, req *base.GetTenantReques
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenant", "handler")
 	defer span.End()
 
-	// Convert int32 tenant ID to string
-	tenantID := strconv.Itoa(int(req.TenantId))
+	// Use int tenant ID directly
+	tenantID := int(req.TenantId)
 	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
@@ -60,6 +59,7 @@ func (h *tenantHandler) GetTenants(ctx context.Context, req *base.GetTenantsRequ
 func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenantRequest) (*base.UpdateTenantResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenant", "handler")
 	defer span.End()
+
 	// Get tenant type name from type_id
 	var tenantType string
 	switch req.TypeId {
@@ -69,18 +69,18 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 		tenantType = "non_mahasiswa"
 	}
 
-	// Convert int32 tenant ID to string
-	tenantID := strconv.Itoa(int(req.TenantId))
+	// Use int tenant ID directly
+	tenantID := int(req.TenantId)
 	tenant, err := h.tenantUsecase.UpdateTenant(ctx,
 		tenantID,
-		req.FullName, // Changed from req.Name to req.FullName
+		req.FullName,
 		req.Email,
 		req.Password,
 		req.Phone,
 		req.Address,
-		tenantType, // Using derived tenantType from req.TypeId
+		tenantType,
 		req.Gender,
-		"", // Empty string for removed nim parameter
+		int(req.TypeId), // Added the missing int argument
 	)
 
 	if err != nil {
@@ -102,8 +102,8 @@ func (h *tenantHandler) DeleteTenant(ctx context.Context, req *base.DeleteTenant
 	span, ctx := apm.StartSpan(ctx, "handler.DeleteTenant", "handler")
 	defer span.End()
 
-	// Convert int32 tenant ID to string
-	tenantID := strconv.Itoa(int(req.TenantId))
+	// Use int tenant ID directly
+	tenantID := int(req.TenantId)
 	err := h.tenantUsecase.DeleteTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
@@ -121,22 +121,13 @@ func (h *tenantHandler) UpdateTenantLocation(ctx context.Context, req *base.Upda
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenantLocation", "handler")
 	defer span.End()
 
-	// Convert tenant ID from int32 to string (req.TenantId is already an int32)
-	tenantID := strconv.Itoa(int(req.TenantId))
-
-	// First get the tenant to ensure it exists
-	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
-	}
-
-	// Now use the actual database tenant ID (from the retrieved tenant)
-	tenant, err = h.tenantUsecase.UpdateTenantLocation(
+	// Use int tenant ID directly
+	tenantID := int(req.TenantId)
+	tenant, err := h.tenantUsecase.UpdateTenantLocation(
 		ctx,
-		tenant.ID,         // Use the actual database ID that was retrieved
-		req.HomeLatitude,  // Changed from req.Latitude
-		req.HomeLongitude, // Changed from req.Longitude
+		tenantID,
+		req.HomeLatitude,
+		req.HomeLongitude,
 	)
 
 	if err != nil {
@@ -158,17 +149,9 @@ func (h *tenantHandler) UpdateTenantNIM(ctx context.Context, req *base.UpdateTen
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateTenantNIM", "handler")
 	defer span.End()
 
-	// Get the tenant first to ensure it exists and get the correct ID
-	// Convert int32 tenant ID to string
-	tenantID := strconv.Itoa(int(req.TenantId))
-	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
-	}
-
-	// Use the actual tenant ID from the database
-	tenant, err = h.tenantUsecase.UpdateTenantNIM(ctx, tenant.ID, req.Nim)
+	// Use int tenant ID directly
+	tenantID := int(req.TenantId)
+	tenant, err := h.tenantUsecase.UpdateTenantNIM(ctx, tenantID, req.Nim)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to update tenant NIM: %v", err)

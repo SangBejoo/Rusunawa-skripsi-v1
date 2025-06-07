@@ -56,7 +56,7 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 		query,
 		payment.InvoiceID,
 		payment.Amount,
-		payment.MethodID, // Use method_id now
+		payment.MethodID,
 		payment.PaymentMethod,
 		payment.PaymentChannel,
 		payment.TransactionID,
@@ -69,7 +69,7 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 		payment.Metadata,
 		payment.CreatedAt,
 		payment.UpdatedAt,
-	).Scan(&payment.ID)
+	).Scan(&payment.PaymentID)
 
 	return err
 }
@@ -99,7 +99,7 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 	var notesNull sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&payment.ID,
+		&payment.PaymentID,
 		&payment.InvoiceID,
 		&payment.Amount,
 		&payment.MethodID,
@@ -182,7 +182,7 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 	var receiptFileTypeNull sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, transactionID).Scan(
-		&payment.ID,
+		&payment.PaymentID,
 		&payment.InvoiceID,
 		&payment.Amount,
 		&payment.PaymentMethod,
@@ -244,7 +244,7 @@ func (r *PaymentRepository) GetByInvoiceID(ctx context.Context, invoiceID int) (
 	var paidAtNull sql.NullTime
 
 	err := r.db.QueryRowContext(ctx, query, invoiceID).Scan(
-		&payment.ID,
+		&payment.PaymentID,
 		&payment.InvoiceID,
 		&payment.Amount,
 		&payment.PaymentMethod,
@@ -314,7 +314,7 @@ func (r *PaymentRepository) UpdateStatus(ctx context.Context, id int, status str
 }
 
 // GetByTenantID retrieves payments by tenant ID
-func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, status string, page, limit int) ([]*entity.Payment, int, error) {
+func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, status string, page, limit int) ([]*entity.Payment, int, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -354,9 +354,10 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, 
 	// Get payments with pagination
 	query := `
 		SELECT 
-			p.payment_id, p.invoice_id, p.amount, p.payment_method, p.payment_channel, p.transaction_id,
+			p.payment_id, p.invoice_id, p.amount, p.method_id, p.payment_method, p.payment_channel, p.transaction_id,
 			p.status, p.payment_url, p.virtual_account, p.qr_code_url, p.expiry_time, p.paid_at, 
-			p.created_at, p.updated_at
+			p.created_at, p.updated_at, p.receipt_id, p.receipt_file_type, p.provider,
+			p.notes
 	` + baseQuery + filterQuery + `
 		ORDER BY p.created_at DESC 
 		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
@@ -374,11 +375,16 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, 
 		payment := &entity.Payment{}
 		var expiryTimeNull sql.NullTime
 		var paidAtNull sql.NullTime
+		var receiptIDNull sql.NullString
+		var receiptFileTypeNull sql.NullString
+		var providerNull sql.NullString
+		var notesNull sql.NullString
 
 		err := rows.Scan(
-			&payment.ID,
+			&payment.PaymentID,
 			&payment.InvoiceID,
 			&payment.Amount,
+			&payment.MethodID,
 			&payment.PaymentMethod,
 			&payment.PaymentChannel,
 			&payment.TransactionID,
@@ -390,6 +396,10 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			&paidAtNull,
 			&payment.CreatedAt,
 			&payment.UpdatedAt,
+			&receiptIDNull,
+			&receiptFileTypeNull,
+			&providerNull,
+			&notesNull,
 		)
 		if err != nil {
 			return nil, 0, err
@@ -398,9 +408,20 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID string, 
 		if expiryTimeNull.Valid {
 			payment.ExpiryTime = expiryTimeNull.Time
 		}
-
 		if paidAtNull.Valid {
 			payment.PaidAt = paidAtNull.Time
+		}
+		if receiptIDNull.Valid {
+			payment.ReceiptID = receiptIDNull.String
+		}
+		if receiptFileTypeNull.Valid {
+			payment.ReceiptFileType = receiptFileTypeNull.String
+		}
+		if providerNull.Valid {
+			payment.Provider = providerNull.String
+		}
+		if notesNull.Valid {
+			payment.Notes = notesNull.String
 		}
 
 		payments = append(payments, payment)
@@ -553,7 +574,7 @@ func (r *PaymentRepository) FindByTransactionIDPattern(ctx context.Context, tran
 
 	row := r.db.QueryRowContext(ctx, query, pattern)
 	err := row.Scan(
-		&payment.ID, &payment.InvoiceID, &payment.Amount, &payment.MethodID, &payment.PaymentMethod,
+		&payment.PaymentID, &payment.InvoiceID, &payment.Amount, &payment.MethodID, &payment.PaymentMethod,
 		&payment.PaymentChannel, &payment.TransactionID, &payment.Status, &payment.PaymentURL, &payment.VirtualAccount,
 		&payment.QRCodeURL, &payment.ExpiryTime, &payment.PaidAt, &payment.PaymentDate, &payment.Provider,
 		&payment.Metadata, &payment.CreatedAt, &payment.UpdatedAt, &payment.ReceiptID, &payment.ReceiptFileType,
@@ -681,6 +702,44 @@ func (r *PaymentRepository) GetPaymentAnalytics(ctx context.Context, startDate, 
 	return analytics, nil
 }
 
+// GetReceiptImage retrieves the receipt image for a payment
+func (r *PaymentRepository) GetReceiptImage(ctx context.Context, paymentID int) ([]byte, string, error) {
+	query := `
+		SELECT receipt_image, receipt_file_type 
+		FROM payments 
+		WHERE payment_id = $1
+	`
+
+	var receiptImage []byte
+	var fileType string
+
+	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(&receiptImage, &fileType)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to get receipt image: %w", err)
+	}
+
+	return receiptImage, fileType, nil
+}
+
+// GetReceiptThumbnail retrieves the receipt thumbnail for a payment
+func (r *PaymentRepository) GetReceiptThumbnail(ctx context.Context, paymentID int) ([]byte, string, error) {
+	query := `
+		SELECT thumbnail, receipt_file_type 
+		FROM payments 
+		WHERE payment_id = $1
+	`
+
+	var thumbnail []byte
+	var fileType string
+
+	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(&thumbnail, &fileType)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to get receipt thumbnail: %w", err)
+	}
+
+	return thumbnail, fileType, nil
+}
+
 // Helper methods
 func (r *PaymentRepository) getInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error) {
 	query := `
@@ -692,7 +751,7 @@ func (r *PaymentRepository) getInvoiceByID(ctx context.Context, id int) (*entity
 	invoice := &entity.Invoice{}
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&invoice.ID,
+		&invoice.InvoiceID,
 		&invoice.BookingID,
 		&invoice.PaymentMethod,
 		&invoice.InvoiceNo,

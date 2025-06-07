@@ -11,11 +11,23 @@ import (
 type AppConfig struct {
 	Server     ServerConfig
 	Database   DatabaseConfig
-	Auth       AuthConfig // Using the AuthConfig from auth_config.go
+	Auth       AuthConfig  // Using the AuthConfig from auth_config.go
+	Email      EmailConfig // Email configuration
 	Midtrans   MidtransConfig
 	Storage    StorageConfig
 	Log        LogConfig
 	Monitoring MonitoringConfig
+}
+
+// EmailConfig holds email service configuration
+type EmailConfig struct {
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SenderName   string
+	SenderEmail  string
+	BaseURL      string // Base URL for verification links
 }
 
 // ServerConfig holds server-related configuration
@@ -119,6 +131,15 @@ func NewAppConfig() *AppConfig {
 			APMEnabled: false,
 			APMEnv:     "development",
 		},
+		Email: EmailConfig{
+			SMTPHost:     "smtp.example.com",
+			SMTPPort:     587,
+			SMTPUsername: "user@example.com",
+			SMTPPassword: "password",
+			SenderName:   "Example App",
+			SenderEmail:  "noreply@example.com",
+			BaseURL:      "http://localhost:8080",
+		},
 	}
 }
 
@@ -148,25 +169,53 @@ func (c *AppConfig) LoadFromEnv() {
 	}
 
 	// Database config
-	if dbHost := os.Getenv("DB_HOST"); dbHost != "" {
-		c.Database.Host = dbHost
+	if driver := os.Getenv("DB_DRIVER"); driver != "" {
+		c.Database.Driver = driver
 	}
-	if dbPort := os.Getenv("DB_PORT"); dbPort != "" {
-		if portNum, err := strconv.Atoi(dbPort); err == nil {
+	if host := os.Getenv("DB_HOST"); host != "" {
+		c.Database.Host = host
+	}
+	if port := os.Getenv("DB_PORT"); port != "" {
+		if portNum, err := strconv.Atoi(port); err == nil {
 			c.Database.Port = portNum
 		}
 	}
-	if dbUser := os.Getenv("DB_USER"); dbUser != "" {
-		c.Database.Username = dbUser
+	if username := os.Getenv("DB_USERNAME"); username != "" {
+		c.Database.Username = username
 	}
-	if dbPass := os.Getenv("DB_PASSWORD"); dbPass != "" {
-		c.Database.Password = dbPass
+	if password := os.Getenv("DB_PASSWORD"); password != "" {
+		c.Database.Password = password
 	}
 	if dbName := os.Getenv("DB_NAME"); dbName != "" {
 		c.Database.Database = dbName
 	}
 	if sslMode := os.Getenv("DB_SSL_MODE"); sslMode != "" {
 		c.Database.SSLMode = sslMode
+	}
+
+	// Email config
+	if host := os.Getenv("SMTP_HOST"); host != "" {
+		c.Email.SMTPHost = host
+	}
+	if port := os.Getenv("SMTP_PORT"); port != "" {
+		if portNum, err := strconv.Atoi(port); err == nil {
+			c.Email.SMTPPort = portNum
+		}
+	}
+	if username := os.Getenv("SMTP_USERNAME"); username != "" {
+		c.Email.SMTPUsername = username
+	}
+	if password := os.Getenv("SMTP_PASSWORD"); password != "" {
+		c.Email.SMTPPassword = password
+	}
+	if senderName := os.Getenv("EMAIL_SENDER_NAME"); senderName != "" {
+		c.Email.SenderName = senderName
+	}
+	if senderEmail := os.Getenv("EMAIL_SENDER_ADDRESS"); senderEmail != "" {
+		c.Email.SenderEmail = senderEmail
+	}
+	if baseURL := os.Getenv("APP_BASE_URL"); baseURL != "" {
+		c.Email.BaseURL = baseURL
 	}
 
 	// Auth config

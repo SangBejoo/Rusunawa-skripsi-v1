@@ -7,7 +7,7 @@ import (
 // TokenClaim represents the claims in a JWT token for users
 type TokenClaim struct {
 	jwt.StandardClaims
-	UserID string `json:"user_id"`
+	UserID int    `json:"user_id"` // Changed from string to int
 	Email  string `json:"email"`
 	Role   string `json:"role"`
 	Name   string `json:"name"`
@@ -16,7 +16,7 @@ type TokenClaim struct {
 // TenantTokenClaim represents the claims in a JWT token for tenants
 type TenantTokenClaim struct {
 	jwt.StandardClaims
-	TenantID   string `json:"tenant_id"`
+	TenantID   int    `json:"tenant_id"` // Changed from string to int
 	Email      string `json:"email"`
 	Name       string `json:"name"`
 	Gender     string `json:"gender"`

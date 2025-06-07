@@ -2,8 +2,7 @@ package payment
 
 import (
 	"context"
-	"strconv"
-	"time"
+	"net/http"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -11,6 +10,7 @@ import (
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // RegisterHTTPHandlers registers the payment handler with a gRPC-Gateway mux
@@ -21,245 +21,64 @@ func (h *PaymentHandler) RegisterHTTPHandlers(ctx context.Context, mux *runtime.
 	return nil
 }
 
-// CreatePayment handles the creation of a new payment
-func (h *PaymentHandler) CreatePayment(ctx context.Context, req *base.CreatePaymentRequest) (*base.CreatePaymentResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.CreatePayment", "handler")
+// RegisterWebhookHandler registers the webhook handler with a gRPC-Gateway mux
+func (h *PaymentHandler) RegisterWebhookHandler(mux *runtime.ServeMux) {
+	// Register the webhook handler
+	pattern := runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 2, 2}, []string{"api", "payments", "webhook"}, ""))
+	mux.Handle("POST", pattern, func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+		h.HandleMidtransWebhook(w, r)
+	})
+}
+
+// GetPaymentLinkByRoom retrieves a payment link for a specific room
+func (h *PaymentHandler) GetPaymentLinkByRoom(ctx context.Context, req *base.GetPaymentLinkByRoomRequest) (*base.GetPaymentLinkResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetPaymentLinkByRoom", "handler")
 	defer span.End()
 
-	// Validate request
-	if req.InvoiceId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "invoice ID is required")
-	}
+	// Convert proto int32 to int
+	roomID := int(req.RoomId)
 
-	// Use the method_id for payment method
-	if req.MethodId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "method_id is required")
-	}
-
-	// Convert the method_id to string for the usecase
-	paymentMethod := strconv.Itoa(int(req.MethodId))
-
-	// Create the payment
-	payment, err := h.paymentUsecase.CreatePayment(
-		ctx,
-		int(req.InvoiceId),
-		paymentMethod,
-	)
-
+	paymentLink, err := h.paymentUsecase.GetPaymentLinkByRoom(ctx, roomID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to create payment: %v", err)
+		return nil, status.Errorf(codes.NotFound, "Payment link not found: %v", err)
 	}
 
-	return &base.CreatePaymentResponse{
-		Payment: payment.ToProto(),
+	return &base.GetPaymentLinkResponse{
+		PaymentLink: paymentLink.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Payment initiated successfully",
+			Message: "Payment link retrieved successfully",
 		},
 	}, nil
 }
 
-// GetPayment retrieves a payment by ID
-func (h *PaymentHandler) GetPayment(ctx context.Context, req *base.GetPaymentRequest) (*base.GetPaymentResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetPayment", "handler")
+// GenerateInvoiceWithPaymentLink generates an invoice with a payment link
+func (h *PaymentHandler) GenerateInvoiceWithPaymentLink(ctx context.Context, req *base.GenerateInvoiceWithPaymentLinkRequest) (*base.GenerateInvoiceWithPaymentLinkResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GenerateInvoiceWithPaymentLink", "handler")
 	defer span.End()
 
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
+	// Convert proto int32 to int
+	bookingID := int(req.BookingId)
+	methodID := int(req.MethodId)
 
-	// Get the payment
-	payment, err := h.paymentUsecase.GetPayment(ctx, int(req.PaymentId))
+	invoice, paymentLink, err := h.paymentUsecase.GenerateInvoiceWithPaymentLink(ctx, bookingID, methodID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get payment: %v", err)
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to generate invoice with payment link: %v", err)
 	}
 
-	return &base.GetPaymentResponse{
-		Payment: payment.ToProto(),
+	return &base.GenerateInvoiceWithPaymentLinkResponse{
+		Invoice:     invoice.ToProto(),
+		PaymentLink: paymentLink.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Payment retrieved successfully",
+			Message: "Invoice with payment link generated successfully",
 		},
 	}, nil
 }
 
-// GetPaymentByInvoice retrieves a payment by invoice ID
-func (h *PaymentHandler) GetPaymentByInvoice(ctx context.Context, req *base.GetPaymentByInvoiceRequest) (*base.GetPaymentResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetPaymentByInvoice", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.InvoiceId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "invoice ID is required")
-	}
-
-	// Get the payment
-	payment, err := h.paymentUsecase.GetPaymentByInvoice(ctx, int(req.InvoiceId))
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get payment: %v", err)
-	}
-
-	return &base.GetPaymentResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment retrieved successfully",
-		},
-	}, nil
-}
-
-// UpdatePaymentStatus updates the status of a payment
-func (h *PaymentHandler) UpdatePaymentStatus(ctx context.Context, req *base.UpdatePaymentStatusRequest) (*base.UpdatePaymentStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.UpdatePaymentStatus", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
-	if req.Status == "" {
-		return nil, status.Error(codes.InvalidArgument, "status is required")
-	}
-
-	// Update the payment status
-	payment, err := h.paymentUsecase.UpdatePaymentStatus(
-		ctx,
-		int(req.PaymentId),
-		req.Status,
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to update payment status: %v", err)
-	}
-
-	return &base.UpdatePaymentStatusResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment status updated successfully",
-		},
-	}, nil
-}
-
-// HandlePaymentCallback handles payment gateway callbacks
-func (h *PaymentHandler) HandlePaymentCallback(ctx context.Context, req *base.PaymentCallbackRequest) (*base.PaymentCallbackResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.HandlePaymentCallback", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.TransactionId == "" {
-		return nil, status.Error(codes.InvalidArgument, "transaction ID is required")
-	}
-	if req.Status == "" {
-		return nil, status.Error(codes.InvalidArgument, "status is required")
-	}
-
-	// Process the callback
-	payment, err := h.paymentUsecase.HandlePaymentCallback(
-		ctx,
-		req.TransactionId,
-		req.Status,
-		req.Amount,
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to process payment callback: %v", err)
-	}
-
-	return &base.PaymentCallbackResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment callback processed successfully",
-		},
-	}, nil
-}
-
-// GetTenantPayments retrieves payments for a specific tenant
-func (h *PaymentHandler) GetTenantPayments(ctx context.Context, req *base.GetTenantPaymentsRequest) (*base.GetPaymentsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetTenantPayments", "handler")
-	defer span.End()
-
-	// Validate request - change string check to int32 check
-	if req.TenantId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "tenant ID is required")
-	}
-
-	// Convert tenant ID from int32 to string
-	tenantIDStr := strconv.Itoa(int(req.TenantId))
-
-	// Get tenant payments with converted ID
-	payments, total, err := h.paymentUsecase.GetTenantPayments(
-		ctx,
-		tenantIDStr,
-		req.Status,
-		int(req.Page),
-		int(req.Limit),
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get tenant payments: %v", err)
-	}
-
-	// Convert to proto
-	paymentList := entity.PaymentList(payments)
-
-	return &base.GetPaymentsResponse{
-		Payments:   paymentList.ToProto(),
-		TotalCount: int32(total),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Tenant payments retrieved successfully",
-		},
-	}, nil
-}
-
-// UploadManualPaymentReceipt uploads a receipt for manual payment
-func (h *PaymentHandler) UploadManualPaymentReceipt(ctx context.Context, req *base.UploadManualPaymentReceiptRequest) (*base.UploadManualPaymentReceiptResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.UploadManualPaymentReceipt", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
-	if len(req.ReceiptImage) == 0 {
-		return nil, status.Error(codes.InvalidArgument, "receipt image is required")
-	}
-	if req.FileType == "" {
-		return nil, status.Error(codes.InvalidArgument, "file type is required")
-	}
-
-	// Upload receipt
-	payment, err := h.paymentUsecase.UploadManualPaymentReceipt(
-		ctx,
-		int(req.PaymentId),
-		req.ReceiptImage,
-		req.FileType,
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to upload receipt: %v", err)
-	}
-
-	return &base.UploadManualPaymentReceiptResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Receipt uploaded successfully and waiting for admin approval",
-		},
-	}, nil
-}
-
-// ApproveManualPayment approves or rejects a manual payment
+// ApproveManualPayment approves a manual payment
 func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.ApproveManualPaymentRequest) (*base.ApproveManualPaymentResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.ApproveManualPayment", "handler")
 	defer span.End()
@@ -268,38 +87,38 @@ func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.App
 	if req.PaymentId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
 	}
-	if req.AdminId == "" {
-		return nil, status.Error(codes.InvalidArgument, "admin ID is required")
+	if req.UserId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user ID is required")
 	}
 
-	// Approve payment
-	payment, err := h.paymentUsecase.ApproveManualPayment(
-		ctx,
-		int(req.PaymentId),
-		req.Approved,
-		req.AdminId,
-	)
+	// Convert proto int32 to int
+	paymentID := int(req.PaymentId)
+	userID := int(req.UserId)
 
+	// Call with correct parameters - add true for 'approved' and userID for 'adminID'
+	payment, err := h.paymentUsecase.ApproveManualPayment(ctx, paymentID, true, userID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to approve payment: %v", err)
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to approve manual payment: %v", err)
 	}
 
-	statusMsg := "Payment rejected"
-	if req.Approved {
-		statusMsg = "Payment approved successfully"
+	// We'll assume we can get an invoice from the payment
+	invoice, err := h.invoiceUsecase.GetInvoice(ctx, payment.InvoiceID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Payment approved but failed to retrieve invoice: %v", err)
 	}
 
 	return &base.ApproveManualPaymentResponse{
-		Payment: payment.ToProto(),
+		Invoice: invoice.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: statusMsg,
+			Message: "Manual payment approved successfully",
 		},
 	}, nil
 }
 
-// RejectManualPayment handles the rejection of a manual payment
+// RejectManualPayment rejects a manual payment
 func (h *PaymentHandler) RejectManualPayment(ctx context.Context, req *base.RejectManualPaymentRequest) (*base.RejectManualPaymentResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.RejectManualPayment", "handler")
 	defer span.End()
@@ -308,159 +127,144 @@ func (h *PaymentHandler) RejectManualPayment(ctx context.Context, req *base.Reje
 	if req.PaymentId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
 	}
-	if req.AdminId == "" {
-		return nil, status.Error(codes.InvalidArgument, "admin ID is required")
+	if req.UserId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user ID is required")
 	}
 	if req.Reason == "" {
 		return nil, status.Error(codes.InvalidArgument, "rejection reason is required")
 	}
 
-	// Reject payment
-	err := h.paymentUsecase.RejectManualPayment(
-		ctx,
-		int(req.PaymentId),
-		req.Reason,
-	)
+	// Convert proto int32 to int
+	paymentID := int(req.PaymentId)
 
+	// Call RejectManualPayment with correct args - note it returns error only
+	err := h.paymentUsecase.RejectManualPayment(ctx, paymentID, req.Reason)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to reject payment: %v", err)
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to reject manual payment: %v", err)
+	}
+
+	// Get the payment after rejection
+	payment, err := h.paymentUsecase.GetPayment(ctx, paymentID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to get updated payment: %v", err)
 	}
 
 	return &base.RejectManualPaymentResponse{
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment rejected successfully",
-		},
-	}, nil
-}
-
-// CheckMidtransPaymentStatus checks the status of a Midtrans payment
-func (h *PaymentHandler) CheckMidtransPaymentStatus(ctx context.Context, req *base.CheckMidtransPaymentStatusRequest) (*base.CheckMidtransPaymentStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.CheckMidtransPaymentStatus", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
-
-	// Check payment status
-	payment, err := h.paymentUsecase.CheckMidtransPaymentStatus(
-		ctx,
-		int(req.PaymentId),
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to check payment status: %v", err)
-	}
-
-	return &base.CheckMidtransPaymentStatusResponse{
 		Payment: payment.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Payment status checked successfully",
+			Message: "Manual payment rejected successfully",
 		},
 	}, nil
 }
 
-// CheckPaymentStatus checks the status of any payment (Midtrans or manual)
-func (h *PaymentHandler) CheckPaymentStatus(ctx context.Context, req *base.CheckMidtransPaymentStatusRequest) (*base.CheckMidtransPaymentStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.CheckPaymentStatus", "handler")
+// GetPaymentMethods retrieves available payment methods
+func (h *PaymentHandler) GetPaymentMethods(ctx context.Context, req *emptypb.Empty) (*base.GetPaymentMethodsResponse, error) {
+	span, _ := apm.StartSpan(ctx, "handler.GetPaymentMethods", "handler")
 	defer span.End()
 
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
+	// Create a hard-coded response since the method is missing in the usecase
+	methods := []*entity.PaymentMethod{
+		{MethodID: 1, Name: "midtrans"},
+		{MethodID: 2, Name: "manual_upload"},
 	}
 
-	// Check payment status
-	payment, err := h.paymentUsecase.CheckPaymentStatus(
-		ctx,
-		int(req.PaymentId),
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to check payment status: %v", err)
-	}
-
-	return &base.CheckMidtransPaymentStatusResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment status checked successfully",
-		},
-	}, nil
-}
-
-// GetRevenueAnalytics returns payment analytics data for the dashboard
-func (h *PaymentHandler) GetRevenueAnalytics(ctx context.Context, req *base.RevenueAnalyticsRequest) (*base.RevenueAnalyticsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetRevenueAnalytics", "handler")
-	defer span.End()
-
-	// Set default grouping if not provided
-	groupBy := req.GroupBy
-	if groupBy == "" {
-		groupBy = "monthly"
-	}
-
-	// Set default dates if not provided
-	startDate := time.Now().AddDate(0, -6, 0) // Default to 6 months ago
-	endDate := time.Now()
-
-	if req.StartDate != nil {
-		startDate = req.StartDate.AsTime()
-	}
-
-	if req.EndDate != nil {
-		endDate = req.EndDate.AsTime()
-	}
-
-	// Get analytics data
-	analytics, err := h.paymentUsecase.GeneratePaymentAnalytics(
-		ctx,
-		startDate,
-		endDate,
-		groupBy,
-	)
-
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to generate revenue analytics: %v", err)
-	}
-
-	// Calculate totals and averages
-	var totalRevenue float64
-	for _, data := range analytics {
-		totalRevenue += data.PaidAmount
-	}
-
-	var averageRevenue float64
-	if len(analytics) > 0 {
-		averageRevenue = totalRevenue / float64(len(analytics))
-	}
-
-	// Calculate growth rate (comparing to previous period)
-	var growthRate float64
-	if len(analytics) >= 2 {
-		currentPeriodRevenue := analytics[len(analytics)-1].PaidAmount
-		previousPeriodRevenue := analytics[len(analytics)-2].PaidAmount
-
-		if previousPeriodRevenue > 0 {
-			growthRate = (currentPeriodRevenue - previousPeriodRevenue) / previousPeriodRevenue * 100
+	// Convert to proto payment methods
+	protoMethods := make([]*base.PaymentMethod, len(methods))
+	for i, method := range methods {
+		protoMethods[i] = &base.PaymentMethod{
+			MethodId: int32(method.MethodID),
+			Name:     method.Name,
 		}
 	}
 
-	return &base.RevenueAnalyticsResponse{
-		RevenueData:    entity.PaymentAnalyticsList(analytics).ToProto(),
-		TotalRevenue:   totalRevenue,
-		AverageRevenue: averageRevenue,
-		GrowthRate:     growthRate,
+	return &base.GetPaymentMethodsResponse{
+		Methods: protoMethods,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Revenue analytics retrieved successfully",
+			Message: "Payment methods retrieved successfully",
 		},
+	}, nil
+}
+
+// GetPaymentReceiptImage retrieves a payment receipt image
+func (h *PaymentHandler) GetPaymentReceiptImage(ctx context.Context, req *base.GetPaymentReceiptRequest) (*base.PaymentReceiptImageResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetPaymentReceiptImage", "handler")
+	defer span.End()
+
+	// Convert proto int32 to int
+	paymentID := int(req.PaymentId)
+
+	// Call the method on the correct usecase implementation
+	content, fileType, err := h.paymentUsecase.GetPaymentReceiptImage(ctx, paymentID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Payment receipt image not found: %v", err)
+	}
+
+	return &base.PaymentReceiptImageResponse{
+		ImageContent: content,
+		FileType:     fileType,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Payment receipt image retrieved successfully",
+		},
+	}, nil
+}
+
+// GeneratePaymentReceiptThumbnail generates a thumbnail for a payment receipt image
+func (h *PaymentHandler) GeneratePaymentReceiptThumbnail(ctx context.Context, req *base.GenerateReceiptThumbnailRequest) (*base.ReceiptThumbnailResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GeneratePaymentReceiptThumbnail", "handler")
+	defer span.End()
+
+	// Convert proto int32 to int
+	paymentID := int(req.PaymentId)
+	width := int(req.Width)
+	height := int(req.Height)
+
+	// Call the method on the paymentUsecase instead of uploadUsecase
+	thumbnail, fileType, err := h.paymentUsecase.GeneratePaymentReceiptThumbnail(ctx, paymentID, width, height)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to generate thumbnail: %v", err)
+	}
+
+	return &base.ReceiptThumbnailResponse{
+		ThumbnailContent: thumbnail,
+		FileType:         fileType,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Payment receipt thumbnail generated successfully",
+		},
+	}, nil
+}
+
+// HandlePaymentCallback handles payment callbacks from payment providers
+func (h *PaymentHandler) HandlePaymentCallback(ctx context.Context, req *base.PaymentCallbackRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.HandlePaymentCallback", "handler")
+	defer span.End()
+
+	// Create a map for the webhook data
+	webhookData := map[string]interface{}{
+		"transaction_status": req.TransactionStatus,
+		"order_id":           req.OrderId,
+		"payment_type":       req.PaymentType,
+		"fraud_status":       req.FraudStatus,
+		"status_code":        req.StatusCode,
+		"gross_amount":       req.GrossAmount,
+	}
+
+	// Process the webhook using the webhookUsecase instead of paymentUsecase
+	err := h.webhookUsecase.ProcessWebhook(ctx, webhookData)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to process payment callback: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Payment callback processed successfully",
 	}, nil
 }

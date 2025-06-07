@@ -11,6 +11,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// contextKey is a custom type for context keys to avoid collisions
+type contextKey string
+
 // AuthInterceptor is a server interceptor for authentication and authorization
 type AuthInterceptor struct {
 	jwtManager      *jwt.JWTManager
@@ -43,11 +46,15 @@ func (interceptor *AuthInterceptor) Unary() grpc.UnaryServerInterceptor {
 		if err != nil {
 			return nil, err
 		}
-
-		// Add tenant info to context for use in handlers
-		ctx = context.WithValue(ctx, "tenant_id", claims.TenantID)
-		ctx = context.WithValue(ctx, "tenant_type", claims.TenantType)
-		ctx = context.WithValue(ctx, "gender", claims.Gender)
+		// Add claims to context for use in handlers
+		// TenantID is already an int in the claims
+		ctx = context.WithValue(ctx, contextKey("tenant_id"), claims.TenantID)
+		// ctx = context.WithValue(ctx, contextKey("user_id"), claims.UserID) // Removed: UserID does not exist in TenantClaims
+		ctx = context.WithValue(ctx, contextKey("email"), claims.Email)
+		ctx = context.WithValue(ctx, contextKey("name"), claims.Name)
+		ctx = context.WithValue(ctx, contextKey("tenant_type"), claims.TenantType)
+		ctx = context.WithValue(ctx, contextKey("gender"), claims.Gender)
+		// Removed duplicate context.WithValue using string keys to avoid SA1029
 
 		// For methods that require specific tenant types
 		if err := interceptor.checkTenantTypeAccess(info.FullMethod, claims.TenantType); err != nil {
@@ -100,5 +107,6 @@ func isAuthMethod(method string) bool {
 		strings.HasSuffix(method, "/TenantRegister") ||
 		strings.HasSuffix(method, "/TenantForgotPassword") ||
 		strings.HasSuffix(method, "/TenantResetPassword") ||
-		strings.HasSuffix(method, "/TenantVerifyToken")
+		strings.HasSuffix(method, "/TenantVerifyToken") ||
+		strings.HasSuffix(method, "/HealthCheck")
 }

@@ -2,31 +2,44 @@ package usecase
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log"
+	"strconv"
 	"time"
 
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
+	repository "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
+	"github.com/SangBejoo/Rusunawa/internal/util/email"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type TenantAuthUsecase struct {
-	tenantRepo     *tenantRepo.TenantRepository
-	tenantAuthRepo *tenantRepo.TenantAuthRepository
-	jwtManager     *jwt.JWTManager
+	tenantRepo            *repository.TenantRepository
+	tenantAuthRepo        *repository.TenantAuthRepository
+	emailVerificationRepo *repository.EmailVerificationRepository
+	jwtManager            *jwt.JWTManager
+	emailService          *email.EmailService
+	appConfig             *config.AppConfig
 }
 
 func NewTenantAuthUsecase(
-	tenantRepo *tenantRepo.TenantRepository,
-	tenantAuthRepo *tenantRepo.TenantAuthRepository,
+	tenantRepo *repository.TenantRepository,
+	tenantAuthRepo *repository.TenantAuthRepository,
+	emailVerificationRepo *repository.EmailVerificationRepository,
 	jwtManager *jwt.JWTManager,
+	emailService *email.EmailService,
+	appConfig *config.AppConfig,
 ) *TenantAuthUsecase {
 	return &TenantAuthUsecase{
-		tenantRepo:     tenantRepo,
-		tenantAuthRepo: tenantAuthRepo,
-		jwtManager:     jwtManager,
+		tenantRepo:            tenantRepo,
+		tenantAuthRepo:        tenantAuthRepo,
+		emailVerificationRepo: emailVerificationRepo,
+		jwtManager:            jwtManager,
+		emailService:          emailService,
+		appConfig:             appConfig,
 	}
 }
 
@@ -36,6 +49,18 @@ func (u *TenantAuthUsecase) TenantLogin(ctx context.Context, email, password str
 		Email:    email,
 		Password: password,
 	}
+
+	// Get the tenant first to check verification status
+	tenant, err := u.tenantRepo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, "", errors.New("invalid email or password")
+	}
+
+	// Check if the tenant's email is verified
+	if !tenant.IsVerified {
+		return nil, "", errors.New("email not verified, please check your email for verification link")
+	}
+
 	return u.Login(ctx, credentials)
 }
 
@@ -58,7 +83,7 @@ func (u *TenantAuthUsecase) Login(ctx context.Context, credentials *entity.Tenan
 	}
 
 	// Log success
-	log.Printf("Tenant login successful: %s (%s)", tenant.Email, tenant.ID)
+	log.Printf("Tenant login successful: %s (ID: %d)", tenant.Email, tenant.ID)
 
 	return tenant, token, nil
 }
@@ -92,10 +117,20 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 		return nil, err
 	}
 
+	// Map tenant type to TypeID
+	var typeID int
+	if data.TenantType == "mahasiswa" {
+		typeID = 1 // Based on schema/proto definition
+	} else {
+		typeID = 2 // non_mahasiswa
+	}
+
+	// Create tenant object with IsVerified set to false
 	tenant := &entity.Tenant{
 		Email:         data.Email,
 		Name:          data.Name,
 		TenantType:    data.TenantType,
+		TypeID:        typeID,
 		Gender:        data.Gender,
 		Phone:         data.Phone,
 		Address:       data.Address,
@@ -103,10 +138,30 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 		HomeLatitude:  data.HomeLatitude,
 		HomeLongitude: data.HomeLongitude,
 		NIM:           data.NIM,
+		IsVerified:    false, // Set to false until email is verified
 	}
 
 	if err := u.tenantRepo.Create(ctx, tenant); err != nil {
 		return nil, err
+	}
+
+	// Create an email verification token
+	verification, err := u.emailVerificationRepo.CreateVerification(ctx, tenant.ID, tenant.Email)
+	if err != nil {
+		log.Printf("Error creating verification token: %v", err)
+		// Continue with registration even if verification creation fails
+	} else {
+		// Send verification email
+		err = u.emailService.SendVerificationEmail(
+			tenant.Email,
+			tenant.Name,
+			verification.Token,
+			u.appConfig.Email.BaseURL,
+		)
+		if err != nil {
+			log.Printf("Error sending verification email: %v", err)
+			// Continue with registration even if email sending fails
+		}
 	}
 
 	// Fetch the complete tenant record to ensure all fields are populated
@@ -118,7 +173,7 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 	}
 
 	// Log successful registration
-	log.Printf("Tenant registered successfully: %s (%s)", completeData.Email, completeData.ID)
+	log.Printf("Tenant registered successfully: %s (ID: %d)", completeData.Email, completeData.ID)
 
 	return completeData, nil
 }
@@ -131,14 +186,21 @@ func (u *TenantAuthUsecase) TenantForgotPassword(ctx context.Context, email stri
 		return nil
 	}
 
-	_, err = u.tenantAuthRepo.CreatePasswordReset(ctx, tenant.ID)
+	reset, err := u.tenantAuthRepo.CreatePasswordReset(ctx, tenant.ID)
 	if err != nil {
 		return err
 	}
 
-	// Here you would typically send an email with the reset link
-	// This is just a placeholder - implement your email sending logic
-	// sendResetEmail(tenant.Email, reset.Token)
+	// Send password reset email
+	err = u.emailService.SendPasswordResetEmail(
+		tenant.Email,
+		tenant.Name,
+		reset.Token,
+		u.appConfig.Email.BaseURL,
+	)
+	if err != nil {
+		log.Printf("Error sending password reset email: %v", err)
+	}
 
 	return nil
 }
@@ -210,11 +272,30 @@ func (u *TenantAuthUsecase) VerifyToken(ctx context.Context, tokenString string)
 	if err != nil {
 		return nil, err
 	}
-
-	tenant, err := u.tenantRepo.GetByID(ctx, claims.TenantID)
+	// Convert TenantID from string to int
+	tenantID, err := strconv.Atoi(claims.TenantID)
+	if err != nil {
+		return nil, errors.New("invalid tenant ID in token")
+	}
+	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 
 	return tenant, nil
+}
+
+// GetDB returns the database connection from the tenant repository
+func (u *TenantAuthUsecase) GetDB() *sql.DB {
+	return u.tenantRepo.GetDB()
+}
+
+// GetTenantRepository returns the tenant repository
+func (u *TenantAuthUsecase) GetTenantRepository() *repository.TenantRepository {
+	return u.tenantRepo
+}
+
+// GetAppConfig returns the application configuration
+func (u *TenantAuthUsecase) GetAppConfig() *config.AppConfig {
+	return u.appConfig
 }

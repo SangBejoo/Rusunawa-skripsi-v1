@@ -46,7 +46,7 @@ func (m *JWTManager) GenerateToken(user *entity.User) (string, error) {
 	expiresAt := time.Now().Add(m.tokenDuration)
 
 	claims := &Claims{
-		UserID: user.ID,
+		UserID: fmt.Sprintf("%d", user.ID),
 		Email:  user.Email,
 		Role:   user.Role,
 		Name:   user.Name,
@@ -65,7 +65,7 @@ func (m *JWTManager) GenerateTenantToken(tenant *entity.Tenant) (string, error) 
 
 	// Create fuller set of claims with all necessary tenant information
 	claims := &TenantClaims{
-		TenantID:   tenant.ID,
+		TenantID:   fmt.Sprintf("%d", tenant.ID),
 		Email:      tenant.Email,
 		Name:       tenant.Name,
 		Gender:     tenant.Gender,
@@ -142,7 +142,7 @@ func ConvertEntityClaimToJWTClaim(entityClaim *entity.TenantTokenClaim) *TenantC
 	// Extract expiration time from StandardClaims (which is int64)
 	// and set it directly in the new StandardClaims
 	return &TenantClaims{
-		TenantID:   entityClaim.TenantID,
+		TenantID:   fmt.Sprintf("%d", entityClaim.TenantID),
 		Email:      entityClaim.Email,
 		Name:       entityClaim.Name,
 		Gender:     entityClaim.Gender,

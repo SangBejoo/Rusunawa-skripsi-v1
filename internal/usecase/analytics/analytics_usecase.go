@@ -14,6 +14,7 @@ type AnalyticsUsecase struct {
 	analyticsRepo *analyticsRepo.AnalyticsRepository
 }
 
+// NewAnalyticsUsecase creates a new analytics usecase
 func NewAnalyticsUsecase(analyticsRepo *analyticsRepo.AnalyticsRepository) *AnalyticsUsecase {
 	return &AnalyticsUsecase{
 		analyticsRepo: analyticsRepo,

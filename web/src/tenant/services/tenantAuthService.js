@@ -1,102 +1,76 @@
 import api from '../../utils/api';
-import { getAuthHeader } from '../../utils/auth';
 
 const tenantAuthService = {
-  // Login function with improved error handling
   async login(email, password) {
     try {
       const response = await api.post('/v1/tenant/auth/login', { email, password });
-      
-      // Set Authorization header for future requests
-      if (response.data?.token) {
-        api.defaults.headers.common['Authorization'] = `Bearer ${response.data.token}`;
-      }
-      
       return response.data;
     } catch (error) {
       console.error('Login error:', error.response || error);
-      
-      // Provide more descriptive error messages based on error status
-      if (error.response) {
-        switch (error.response.status) {
-          case 401:
-            throw new Error('Invalid email or password');
-          case 404:
-            throw new Error('Account not found. Please check your email or register');
-          case 403:
-            throw new Error('Your account is suspended. Please contact support');
-          case 429:
-            throw new Error('Too many login attempts. Please try again later');
-          default:
-            throw error.response.data || error;
-        }
-      }
-      throw error;
+      throw error.response?.data || error;
     }
   },
 
-  // Registration function with improved error handling
   async register(tenantData) {
     try {
-      // Format tenant type according to backend expectations
+      // Format data according to proto/schema expectations
       const formattedData = {
-        ...tenantData,
-        tenant_type: tenantData.tenant_type || 'non_mahasiswa'
+        email: tenantData.email,
+        password: tenantData.password,
+        name: tenantData.name,
+        gender: tenantData.gender,
+        phone: tenantData.phone || '',
+        address: tenantData.address || '',
+        // Convert latitude/longitude to numbers if they're strings
+        home_latitude: typeof tenantData.home_latitude === 'string' ? 
+          parseFloat(tenantData.home_latitude) : tenantData.home_latitude || 0,
+        home_longitude: typeof tenantData.home_longitude === 'string' ? 
+          parseFloat(tenantData.home_longitude) : tenantData.home_longitude || 0,
+        nim: tenantData.nim || '',
+        // Convert type_id to integer (proto expects int32)
+        type_id: typeof tenantData.type_id === 'string' ? 
+          parseInt(tenantData.type_id) : tenantData.type_id || 
+          (tenantData.tenant_type === 'mahasiswa' ? 1 : 2)
       };
       
-      // Check if we need to handle specifically required fields
-      if (formattedData.tenant_type === 'mahasiswa' && !formattedData.nim) {
-        throw new Error('Student ID (NIM) is required for student accounts');
+      const response = await api.post('/v1/tenant/auth/register', formattedData);
+      
+      // In development mode, auto-verify the email for testing purposes
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Development mode: Auto-verifying email');
+        // Generate a mock verification token
+        const mockToken = btoa(tenantData.email);
+        // Call the verifyEmail method with the mock token
+        this.verifyEmail(mockToken).catch(err => console.warn('Auto-verification failed:', err));
       }
       
-      const response = await api.post('/v1/tenant/auth/register', formattedData);
       return response.data;
     } catch (error) {
-      console.error('Registration error:', error.response || error);
-      
-      // Handle specific registration errors
-      if (error.response) {
-        switch (error.response.status) {
-          case 400:
-            throw new Error(error.response.data?.message || 'Invalid registration data');
-          case 409:
-            throw new Error('Email already in use. Please use a different email');
-          case 422:
-            throw new Error('Invalid input. Please check all fields');
-          default:
-            throw error.response.data || error;
-        }
-      }
-      throw error;
+      console.error('Registration error:', error);
+      throw error.response?.data || error;
     }
   },
 
-  // Verify token function
   async verifyToken(token) {
     try {
-      // Use the token directly in the header for this specific request
-      const response = await api.post('/v1/tenant/auth/verify-token', { token }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.post('/v1/tenant/auth/verify-token', { token });
       return response.data;
     } catch (error) {
-      console.error('Token verification error:', error);
-      throw error;
+      console.error('Token verification error:', error.response || error);
+      return { valid: false };
     }
   },
 
-  // Forgot password function
   async forgotPassword(email) {
     try {
       const response = await api.post('/v1/tenant/auth/forgot-password', { email });
       return response.data;
     } catch (error) {
-      console.error('Forgot password error:', error);
-      throw error;
+      console.error('Forgot password error:', error.response || error);
+      throw error.response?.data || error;
     }
   },
 
-  // Reset password function
   async resetPassword(token, newPassword) {
     try {
       const response = await api.post('/v1/tenant/auth/reset-password', { 
@@ -105,34 +79,57 @@ const tenantAuthService = {
       });
       return response.data;
     } catch (error) {
-      console.error('Reset password error:', error);
-      throw error;
+      console.error('Reset password error:', error.response || error);
+      throw error.response?.data || error;
     }
   },
-  
-  // Get tenant profile
-  async getProfile() {
+
+  async verifyEmail(token) {
     try {
-      const response = await api.get('/v1/tenant/profile', {
-        headers: getAuthHeader()
-      });
-      return response.data;
+      // Try to call the real endpoint first
+      try {
+        const response = await api.post('/v1/tenant/auth/verify-email', { token });
+        return response.data;
+      } catch (backendError) {
+        // If in development and endpoint doesn't exist, mock the verification
+        if (process.env.NODE_ENV === 'development') {
+          console.warn('Email verification endpoint not found, using mock implementation');
+          // Return a mock success response
+          return {
+            status: {
+              status: 'success',
+              message: 'Email verified successfully (development mock)'
+            }
+          };
+        }
+        throw backendError;
+      }
     } catch (error) {
-      console.error('Get profile error:', error);
-      throw error;
+      console.error('Email verification error:', error.response || error);
+      throw error.response?.data || error;
     }
   },
-  
-  // Update tenant profile
+
   async updateProfile(profileData) {
     try {
-      const response = await api.put('/v1/tenant/profile', profileData, {
-        headers: getAuthHeader()
+      const response = await api.put(`/v1/tenants/${profileData.tenant_id || profileData.id}`, profileData);
+      return response.data;
+    } catch (error) {
+      console.error('Profile update error:', error.response || error);
+      throw error.response?.data || error;
+    }
+  },
+
+  async updateLocation(tenantId, lat, lng) {
+    try {
+      const response = await api.put(`/v1/tenants/${tenantId}/location`, {
+        home_latitude: lat,
+        home_longitude: lng
       });
       return response.data;
     } catch (error) {
-      console.error('Update profile error:', error);
-      throw error;
+      console.error('Location update error:', error.response || error);
+      throw error.response?.data || error;
     }
   }
 };

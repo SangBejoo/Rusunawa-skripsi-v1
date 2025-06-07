@@ -459,7 +459,6 @@ COMMENT ON COLUMN invoices.paid_at IS 'When the payment was confirmed, uses mini
 
 -- Add columns for better receipt handling in payments table
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_id TEXT;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_file_type TEXT;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS notes TEXT;
 
 -- Add a new table to store pre-generated payment links for each room type and rental type
@@ -539,28 +538,34 @@ BEGIN
     END IF;
 END $$;
 
--- Tambahkan kolom payment_link_url pada invoices (untuk Midtrans Payment Link)
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_link_url TEXT;
-
--- Tambahkan kolom receipt_url pada payments (untuk akses bukti pembayaran manual)
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_url TEXT;
-
--- Tambahkan kolom receipt_file_type pada payments (untuk tipe file bukti pembayaran)
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_file_type TEXT;
-
--- Tambahkan kolom payment_method dan payment_channel jika belum ada
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel TEXT;
-
--- Tambahkan kolom provider untuk menandai 'midtrans' atau 'manual'
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider TEXT;
-
--- Add column to store receipt image binary data directly in the payments table
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_image BYTEA;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS image_width INTEGER;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS image_height INTEGER;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS thumbnail BYTEA;
+-- REMOVE ALL DUPLICATE ALTER TABLE STATEMENTS BELOW THIS LINE
+-- These columns are already defined earlier in the script
 
 -- Add comment for documentation
 COMMENT ON COLUMN payments.receipt_image IS 'Binary data for receipt image stored directly in database';
 COMMENT ON COLUMN payments.thumbnail IS 'Binary data for receipt thumbnail image';
+
+
+--- Add email verification fields to tenants table
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT FALSE;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS verification_token VARCHAR(255);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS token_expires_at TIMESTAMP WITH TIME ZONE;
+
+-- Create tenant_email_verifications table
+CREATE TABLE IF NOT EXISTS tenant_email_verifications (
+    id SERIAL PRIMARY KEY,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    is_verified BOOLEAN DEFAULT FALSE,
+    verified_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    
+    CONSTRAINT unique_active_token UNIQUE (token, is_verified)
+);
+
+-- Create indexes
+CREATE INDEX IF NOT EXISTS idx_email_verifications_tenant_id ON tenant_email_verifications(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_email ON tenant_email_verifications(email);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_token ON tenant_email_verifications(token);

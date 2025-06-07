@@ -1,0 +1,95 @@
+package room
+
+import (
+	"context"
+
+	base "github.com/SangBejoo/Rusunawa/gen/proto"
+)
+
+// RoomServiceAdapter wraps a Handler and implements the RoomService gRPC interface
+type RoomServiceAdapter struct {
+	base.UnimplementedRoomServiceServer
+	handler Handler
+}
+
+// NewRoomServiceAdapter creates a new adapter for room handlers
+func NewRoomServiceAdapter(handler Handler) *RoomServiceAdapter {
+	return &RoomServiceAdapter{
+		handler: handler,
+	}
+}
+
+// GetRoom delegates to the handler
+func (a *RoomServiceAdapter) GetRoom(ctx context.Context, req *base.GetRoomRequest) (*base.GetRoomResponse, error) {
+	return a.handler.GetRoom(ctx, req)
+}
+
+// GetRooms delegates to the handler
+func (a *RoomServiceAdapter) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (*base.GetRoomsResponse, error) {
+	return a.handler.GetRooms(ctx, req)
+}
+
+// GetRoomsByGender delegates to the handler
+func (a *RoomServiceAdapter) GetRoomsByGender(ctx context.Context, req *base.GetRoomsByGenderRequest) (*base.GetRoomsResponse, error) {
+	return a.handler.GetRoomsByGender(ctx, req)
+}
+
+// CreateRoom delegates to the handler
+func (a *RoomServiceAdapter) CreateRoom(ctx context.Context, req *base.CreateRoomRequest) (*base.CreateRoomResponse, error) {
+	return a.handler.CreateRoom(ctx, req)
+}
+
+// UpdateRoom delegates to the handler
+func (a *RoomServiceAdapter) UpdateRoom(ctx context.Context, req *base.UpdateRoomRequest) (*base.UpdateRoomResponse, error) {
+	return a.handler.UpdateRoom(ctx, req)
+}
+
+// DeleteRoom delegates to the handler
+func (a *RoomServiceAdapter) DeleteRoom(ctx context.Context, req *base.DeleteRoomRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.DeleteRoom(ctx, req)
+}
+
+// GetRoomAvailability delegates to the handler
+func (a *RoomServiceAdapter) GetRoomAvailability(ctx context.Context, req *base.GetRoomAvailabilityRequest) (*base.GetRoomAvailabilityResponse, error) {
+	return a.handler.GetRoomAvailability(ctx, req)
+}
+
+// UpdateRoomAvailability delegates to the handler
+func (a *RoomServiceAdapter) UpdateRoomAvailability(ctx context.Context, req *base.UpdateRoomAvailabilityRequest) (*base.UpdateRoomAvailabilityResponse, error) {
+	return a.handler.UpdateRoomAvailability(ctx, req)
+}
+
+// GetRoomsByStudentType delegates to the handler
+func (a *RoomServiceAdapter) GetRoomsByStudentType(ctx context.Context, req *base.GetRoomsByStudentTypeRequest) (*base.GetRoomsResponse, error) {
+	return a.handler.GetRoomsByStudentType(ctx, req)
+}
+
+// GetRoomRates delegates to the handler
+func (a *RoomServiceAdapter) GetRoomRates(ctx context.Context, req *base.GetRoomRatesRequest) (*base.GetRoomRatesResponse, error) {
+	return a.handler.GetRoomRates(ctx, req)
+}
+
+// GetRoomAmenities delegates to the handler
+func (a *RoomServiceAdapter) GetRoomAmenities(ctx context.Context, req *base.GetRoomAmenitiesRequest) (*base.GetRoomAmenitiesResponse, error) {
+	return a.handler.GetRoomAmenities(ctx, req)
+}
+
+// AddRoomAmenities delegates to the handler
+func (a *RoomServiceAdapter) AddRoomAmenities(ctx context.Context, req *base.AddRoomAmenitiesRequest) (*base.AddRoomAmenitiesResponse, error) {
+	return a.handler.AddRoomAmenities(ctx, req)
+}
+
+// UpdateRoomAmenity delegates to the handler
+func (a *RoomServiceAdapter) UpdateRoomAmenity(ctx context.Context, req *base.UpdateRoomAmenityRequest) (*base.UpdateRoomAmenityResponse, error) {
+	return a.handler.UpdateRoomAmenity(ctx, req)
+}
+
+// RemoveRoomAmenity delegates to the handler
+func (a *RoomServiceAdapter) RemoveRoomAmenity(ctx context.Context, req *base.RemoveRoomAmenityRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.RemoveRoomAmenity(ctx, req)
+}
+
+// GetAvailableFeatures delegates to the handler
+func (a *RoomServiceAdapter) GetAvailableFeatures(ctx context.Context, req *base.GetAvailableFeaturesRequest) (*base.GetAvailableFeaturesResponse, error) {
+	return a.handler.GetAvailableFeatures(ctx, req)
+}

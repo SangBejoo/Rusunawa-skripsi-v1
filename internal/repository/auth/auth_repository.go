@@ -23,7 +23,7 @@ func NewAuthRepository(db *sql.DB) *AuthRepository {
 }
 
 // CreatePasswordReset creates a password reset token for a user
-func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID string) (*entity.PasswordReset, error) {
+func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID int) (*entity.PasswordReset, error) {
 	token := uuid.New().String()
 	expiresAt := time.Now().Add(24 * time.Hour) // Token expires in 24 hours
 

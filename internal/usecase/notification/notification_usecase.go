@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	notificationRepo "github.com/SangBejoo/Rusunawa/internal/repository/notification"
@@ -30,7 +29,7 @@ func NewNotificationUsecase(
 // CreateNotification creates a new notification
 func (u *NotificationUsecase) CreateNotification(ctx context.Context, userID int, typeID int, content string) (*entity.Notification, error) {
 	// Verify the user exists
-	_, err := u.userRepo.GetByID(ctx, strconv.Itoa(userID))
+	_, err := u.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, errors.New("user not found")
 	}
@@ -73,7 +72,7 @@ func (u *NotificationUsecase) GetNotifications(ctx context.Context, page, limit 
 // GetUserNotifications retrieves notifications for a specific user
 func (u *NotificationUsecase) GetUserNotifications(ctx context.Context, userID int, includeRead bool, page, limit int) ([]*entity.Notification, int, error) {
 	// Verify the user exists
-	_, err := u.userRepo.GetByID(ctx, strconv.Itoa(userID))
+	_, err := u.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, 0, errors.New("user not found")
 	}
@@ -94,7 +93,7 @@ func (u *NotificationUsecase) MarkNotificationAsRead(ctx context.Context, id int
 // MarkAllNotificationsAsRead marks all notifications for a user as read
 func (u *NotificationUsecase) MarkAllNotificationsAsRead(ctx context.Context, userID int) error {
 	// Verify the user exists
-	_, err := u.userRepo.GetByID(ctx, strconv.Itoa(userID))
+	_, err := u.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return errors.New("user not found")
 	}

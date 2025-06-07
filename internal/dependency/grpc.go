@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	analyticsHandler "github.com/SangBejoo/Rusunawa/internal/handler/analytics"
 	authHandler "github.com/SangBejoo/Rusunawa/internal/handler/auth"
 	baseHandler "github.com/SangBejoo/Rusunawa/internal/handler/base"
@@ -19,7 +20,6 @@ import (
 	tenantHandler "github.com/SangBejoo/Rusunawa/internal/handler/penyewa"
 	roomHandler "github.com/SangBejoo/Rusunawa/internal/handler/room"
 	userHandler "github.com/SangBejoo/Rusunawa/internal/handler/user"
-
 	analyticsRepo "github.com/SangBejoo/Rusunawa/internal/repository/analytics"
 	authRepo "github.com/SangBejoo/Rusunawa/internal/repository/auth"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
@@ -30,7 +30,6 @@ import (
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
-
 	analyticsUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	authUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/auth"
 	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
@@ -41,6 +40,7 @@ import (
 	tenantUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/penyewa"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 	userUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/user"
+	"github.com/SangBejoo/Rusunawa/internal/util/email"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 )
 
@@ -65,22 +65,54 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	// Initialize JWT manager
 	jwtSecret := util.GetEnv("JWT_SECRET", "default-super-secret-key")
 	jwtDuration := util.GetEnv("JWT_DURATION_HOURS", 24)
-	jwtManager := jwt.NewJWTManager(jwtSecret, time.Duration(jwtDuration)*time.Hour)
-
-	// Initialize usecases
+	jwtManager := jwt.NewJWTManager(jwtSecret, time.Duration(jwtDuration)*time.Hour) // Initialize usecases
 	authUc := authUsecase.NewAuthUsecase(userRepository, authRepository, jwtManager)
 	userUc := userUsecase.NewUserUsecase(userRepository)
 	tenantUc := tenantUsecase.NewTenantUsecase(tenantRepository)
-	tenantAuthUc := tenantUsecase.NewTenantAuthUsecase(tenantRepository, tenantAuthRepository, jwtManager)
+	// Create email verification repository
+	emailVerificationRepository := tenantRepo.NewEmailVerificationRepository(repo.DB)
+
+	// Create email service config
+	appConfig := config.NewAppConfig()
+	appConfig.LoadFromEnv()
+
+	// Create email service
+	emailService := email.NewEmailService(email.Config{
+		SMTPHost:     appConfig.Email.SMTPHost,
+		SMTPPort:     appConfig.Email.SMTPPort,
+		SMTPUsername: appConfig.Email.SMTPUsername,
+		SMTPPassword: appConfig.Email.SMTPPassword,
+		SenderName:   appConfig.Email.SenderName,
+		SenderEmail:  appConfig.Email.SenderEmail,
+	})
+
+	// Create tenant email verification usecase
+	tenantEmailVerificationUc := tenantUsecase.NewTenantEmailVerificationUsecase(
+		tenantRepository,
+		emailVerificationRepository,
+		emailService,
+		appConfig,
+	)
+
+	tenantAuthUc := tenantUsecase.NewTenantAuthUsecase(
+		tenantRepository,
+		tenantAuthRepository,
+		emailVerificationRepository,
+		jwtManager,
+		emailService,
+		appConfig,
+	)
+
 	documentUc := documentUsecase.NewDocumentUsecase(
 		documentRepository,
 		policyRepository,
-		tenantRepository,
-		userRepository,
+		*tenantRepository, // Dereference to pass as value
+		*userRepository,   // Dereference to pass as value
 	)
 	roomUc := roomUsecase.NewRoomUsecase(roomRepository, roomAvailabilityRepository)
-	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository) // Added tenantRepository
-	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository)
+	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository)
+	// Use the correct function name for creating the invoice usecase.
+	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository, roomRepository, tenantRepository)
 	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
 	paymentUc := paymentUsecase.NewPaymentUsecase(
 		paymentRepository,
@@ -88,31 +120,46 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		bookingRepository,
 		roomRepository,
 	)
-	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
-	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository)
 
-	// Initialize handlers
+	webhookUc := paymentUsecase.NewWebhookUsecase(
+		&paymentRepo.WebhookPaymentAdapter{Repository: paymentRepository},
+		&paymentRepo.WebhookInvoiceAdapter{Repository: invoiceRepository},
+	)
+	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
+	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository) // Initialize handlers
 	baseServer := baseHandler.NewBaseHandler()
 	authServer := authHandler.NewAuthHandler(authUc)
-	userServer := userHandler.NewUserHandler(userUc)
-	tenantServer := tenantHandler.NewTenantHandler(tenantUc)
-	tenantAuthServer := tenantHandler.NewTenantAuthHandler(tenantAuthUc)
+	userServer := userHandler.NewUserHandler(*userUc)
+	tenantServer := tenantHandler.NewTenantHandler(*tenantUc)
+
+	// Use both tenant auth and email verification usecases
+	tenantAuthServer := tenantHandler.NewTenantAuthHandler(*tenantAuthUc, tenantEmailVerificationUc)
+
 	documentServer := documentHandler.NewDocumentHandler(documentUc)
-	roomServer := roomHandler.NewRoomHandler(roomUc)
+	roomServer := roomHandler.NewRoomHandler(*roomUc)
 	bookingServer := booking.NewBookingHandler(bookingUc)
-	paymentServer := paymentHandler.NewPaymentHandler(invoiceUc, paymentUc)
+	paymentServer := paymentHandler.NewPaymentHandler(
+		*paymentUc,
+		invoiceUc,
+		*paymentUc,
+		*webhookUc,
+	)
 	issueServer := issueHandler.NewIssueHandler(issueUc)
 	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
 	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)
 
+	// Create adapters for handlers that need the embedded unimplemented servers
+	userServiceAdapter := userHandler.NewUserServiceAdapter(userServer)
+	roomServiceAdapter := roomHandler.NewRoomServiceAdapter(roomServer)
+
 	// Register services
 	base.RegisterBaseServer(server, baseServer)
 	base.RegisterAuthServer(server, authServer)
-	base.RegisterUserServiceServer(server, userServer)
+	base.RegisterUserServiceServer(server, userServiceAdapter)
 	base.RegisterTenantAuthServer(server, tenantAuthServer)
 	base.RegisterTenantServiceServer(server, tenantServer)
 	base.RegisterTenantDocumentServiceServer(server, documentServer)
-	base.RegisterRoomServiceServer(server, roomServer)
+	base.RegisterRoomServiceServer(server, roomServiceAdapter)
 	base.RegisterBookingServiceServer(server, bookingServer)
 	base.RegisterPaymentServiceServer(server, paymentServer)
 	base.RegisterIssueServiceServer(server, issueServer)

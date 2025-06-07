@@ -26,6 +26,20 @@ func (rd *RevenueData) ToProto() *base.RevenueData {
 	}
 }
 
+// FromProto populates RevenueData from proto message
+func (rd *RevenueData) FromProto(proto *base.RevenueData) {
+	if proto == nil {
+		return
+	}
+
+	rd.Period = proto.Period
+	rd.TotalRevenue = proto.TotalRevenue
+	rd.PaidRevenue = proto.PaidRevenue
+	rd.PendingRevenue = proto.PendingRevenue
+	rd.TransactionCount = int(proto.TransactionCount)
+	rd.Category = proto.Category
+}
+
 // OccupancyData represents occupancy analytics data
 type OccupancyData struct {
 	Period        string  `json:"period"`
@@ -44,6 +58,19 @@ func (od *OccupancyData) ToProto() *base.OccupancyData {
 		OccupiedRooms: int32(od.OccupiedRooms),
 		Category:      od.Category,
 	}
+}
+
+// FromProto populates OccupancyData from proto message
+func (od *OccupancyData) FromProto(proto *base.OccupancyData) {
+	if proto == nil {
+		return
+	}
+
+	od.Period = proto.Period
+	od.OccupancyRate = proto.OccupancyRate
+	od.TotalRooms = int(proto.TotalRooms)
+	od.OccupiedRooms = int(proto.OccupiedRooms)
+	od.Category = proto.Category
 }
 
 // BookingTrendData represents booking trend analytics data
@@ -68,6 +95,20 @@ func (btd *BookingTrendData) ToProto() *base.BookingTrendData {
 	}
 }
 
+// FromProto populates BookingTrendData from proto message
+func (btd *BookingTrendData) FromProto(proto *base.BookingTrendData) {
+	if proto == nil {
+		return
+	}
+
+	btd.Period = proto.Period
+	btd.NewBookings = int(proto.NewBookings)
+	btd.CompletedBookings = int(proto.CompletedBookings)
+	btd.CancelledBookings = int(proto.CancelledBookings)
+	btd.AverageStayDuration = proto.AverageStayDuration
+	btd.Category = proto.Category
+}
+
 // ForecastData represents revenue forecasting data
 type ForecastData struct {
 	Period            string  `json:"period"`
@@ -84,6 +125,18 @@ func (fd *ForecastData) ToProto() *base.ForecastData {
 		ConfidenceLow:     fd.ConfidenceLow,
 		ConfidenceHigh:    fd.ConfidenceHigh,
 	}
+}
+
+// FromProto populates ForecastData from proto message
+func (fd *ForecastData) FromProto(proto *base.ForecastData) {
+	if proto == nil {
+		return
+	}
+
+	fd.Period = proto.Period
+	fd.ForecastedRevenue = proto.ForecastedRevenue
+	fd.ConfidenceLow = proto.ConfidenceLow
+	fd.ConfidenceHigh = proto.ConfidenceHigh
 }
 
 // RoomPopularityData represents popular room analytics
@@ -108,6 +161,20 @@ func (rpd *RoomPopularityData) ToProto() *base.RoomPopularityData {
 	}
 }
 
+// FromProto populates RoomPopularityData from proto message
+func (rpd *RoomPopularityData) FromProto(proto *base.RoomPopularityData) {
+	if proto == nil {
+		return
+	}
+
+	rpd.RoomID = int(proto.RoomId)
+	rpd.RoomName = proto.RoomName
+	rpd.Classification = proto.Classification
+	rpd.BookingCount = int(proto.BookingCount)
+	rpd.OccupancyRate = proto.OccupancyRate
+	rpd.Revenue = proto.Revenue
+}
+
 // DemographicData represents tenant demographic information
 type DemographicData struct {
 	Category   string  `json:"category"` // Gender, tenant_type
@@ -124,6 +191,18 @@ func (dd *DemographicData) ToProto() *base.DemographicData {
 		Count:      int32(dd.Count),
 		Percentage: dd.Percentage,
 	}
+}
+
+// FromProto populates DemographicData from proto message
+func (dd *DemographicData) FromProto(proto *base.DemographicData) {
+	if proto == nil {
+		return
+	}
+
+	dd.Category = proto.Category
+	dd.Label = proto.Label
+	dd.Count = int(proto.Count)
+	dd.Percentage = proto.Percentage
 }
 
 // DashboardSummary represents the dashboard summary data
@@ -154,4 +233,20 @@ func (ds *DashboardSummary) ToProto() *base.DashboardSummaryResponse {
 			Message: "Dashboard summary retrieved successfully",
 		},
 	}
+}
+
+// FromProto populates DashboardSummary from proto message
+func (ds *DashboardSummary) FromProto(proto *base.DashboardSummaryResponse) {
+	if proto == nil {
+		return
+	}
+
+	ds.TotalRevenue = proto.TotalRevenue
+	ds.TotalBookings = int(proto.TotalBookings)
+	ds.ActiveTenants = int(proto.ActiveTenants)
+	ds.OccupancyRate = proto.OccupancyRate
+	ds.PendingApprovals = int(proto.PendingApprovals)
+	ds.RevenueChange = proto.RevenueChange
+	ds.OccupancyChange = proto.OccupancyChange
+	ds.BookingsChange = int(proto.BookingsChange)
 }

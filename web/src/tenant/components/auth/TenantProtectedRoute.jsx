@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Box, Spinner } from '@chakra-ui/react';
+import { Box, Spinner, Text } from '@chakra-ui/react';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 
 const TenantProtectedRoute = ({ children }) => {
@@ -9,8 +9,9 @@ const TenantProtectedRoute = ({ children }) => {
   
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" height="100vh">
+      <Box display="flex" justifyContent="center" alignItems="center" height="100vh" flexDirection="column">
         <Spinner size="xl" color="brand.500" />
+        <Text mt={4}>Loading authentication...</Text>
       </Box>
     );
   }

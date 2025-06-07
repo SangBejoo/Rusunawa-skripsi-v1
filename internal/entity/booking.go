@@ -1,119 +1,224 @@
 package entity
 
 import (
-	"strconv"
 	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Booking represents a room booking
+// BookingStatus represents the possible booking statuses as defined in the booking_status enum
+type BookingStatus string
+
+// Define booking statuses
+const (
+	BookingStatusPending   BookingStatus = "pending"
+	BookingStatusApproved  BookingStatus = "approved"
+	BookingStatusRejected  BookingStatus = "rejected"
+	BookingStatusCancelled BookingStatus = "cancelled"
+	BookingStatusCompleted BookingStatus = "completed"
+)
+
+// Booking represents a booking from the bookings table
 type Booking struct {
-	ID          int                `db:"booking_id"`
-	TenantID    string             `db:"tenant_id"`
-	RoomID      int                `db:"room_id"`
-	StartDate   time.Time          `db:"start_date"`
-	EndDate     time.Time          `db:"end_date"`
-	TotalAmount float64            `db:"total_amount"` // Added TotalAmount field
-	Status      string             `db:"status"`
-	CreatedAt   time.Time          `db:"created_at"`
-	UpdatedAt   time.Time          `db:"updated_at"`
-	Room        *Room              `db:"-"`
-	Tenant      *Tenant            `db:"-"`
-	Invoice     *Invoice           `db:"-"`
-	Approvals   []*BookingApproval `db:"-"` // Change from Approval to BookingApproval
-}
-
-// ToProto converts the entity to a protobuf message
-func (b *Booking) ToProto() *base.Booking {
-	proto := &base.Booking{
-		BookingId:   int32(b.ID),
-		TenantId:    b.TenantID,
-		RoomId:      int32(b.RoomID),
-		TotalAmount: b.TotalAmount, // Added TotalAmount to proto mapping
-		Status:      b.Status,
-		CreatedAt:   timestamppb.New(b.CreatedAt),
-		UpdatedAt:   timestamppb.New(b.UpdatedAt),
-	}
-
-	// Handle dates properly
-	if !b.StartDate.IsZero() {
-		proto.StartDate = timestamppb.New(b.StartDate)
-	}
-
-	if !b.EndDate.IsZero() {
-		proto.EndDate = timestamppb.New(b.EndDate)
-	}
-
-	// Add related data if available
-	if b.Room != nil {
-		proto.Room = b.Room.ToProto()
-	}
-
-	if b.Tenant != nil {
-		proto.Tenant = b.Tenant.ToProto()
-	}
-
-	// Add approvals
-	if len(b.Approvals) > 0 {
-		proto.Approvals = make([]*base.BookingApproval, len(b.Approvals))
-		for i, approval := range b.Approvals {
-			proto.Approvals[i] = approval.ToProto()
-		}
-	}
-
-	return proto
-}
-
-// BookingApproval represents an approval or rejection of a booking
-type BookingApproval struct {
-	ID         int       `json:"approval_id"`
-	BookingID  int       `json:"booking_id"`
-	ApproverID int       `json:"approver_id"` // Changed from string to int
-	Approved   bool      `json:"approved"`
-	Comments   string    `json:"comments"`
-	ActedAt    time.Time `json:"acted_at"`
+	BookingID   int           `db:"booking_id"`
+	TenantID    int           `db:"tenant_id"`
+	RoomID      int           `db:"room_id"`
+	CheckIn     time.Time     `db:"check_in"`
+	CheckOut    time.Time     `db:"check_out"`
+	TotalAmount float64       `db:"total_amount"`
+	Status      BookingStatus `db:"status"`
+	CreatedAt   time.Time     `db:"created_at"`
+	UpdatedAt   time.Time     `db:"updated_at"`
 
 	// Relations
-	Approver *User `json:"approver,omitempty"`
+	Tenant    *Tenant            `db:"-"`
+	Room      *Room              `db:"-"`
+	Approvals []*BookingApproval `db:"-"`
+	Invoices  []*Invoice         `db:"-"`
 }
 
-// ToProto converts BookingApproval entity to proto message
-func (a *BookingApproval) ToProto() *base.BookingApproval {
-	proto := &base.BookingApproval{
-		ApprovalId: int32(a.ID),
-		BookingId:  int32(a.BookingID),
-		ApproverId: int32(a.ApproverID),
-		Approved:   a.Approved,
-		Comments:   a.Comments,
-		ActedAt:    timestamppb.New(a.ActedAt),
+// ToProto converts a Booking entity to a Booking proto message
+func (b *Booking) ToProto() *base.Booking {
+	if b == nil {
+		return nil
 	}
 
-	if a.Approver != nil {
-		// Convert the user ID to int32 if needed
-		var userId int32
-		if id, err := strconv.ParseInt(a.Approver.ID, 10, 32); err == nil {
-			userId = int32(id)
-		}
+	protoBooking := &base.Booking{
+		BookingId:    int32(b.BookingID),
+		TenantId:     int32(b.TenantID),
+		RoomId:       int32(b.RoomID),
+		CheckInDate:  timestamppb.New(b.CheckIn),
+		CheckOutDate: timestamppb.New(b.CheckOut),
+		TotalAmount:  b.TotalAmount,
+		Status:       string(b.Status),
+		CreatedAt:    timestamppb.New(b.CreatedAt),
+		UpdatedAt:    timestamppb.New(b.UpdatedAt),
+	}
 
-		proto.Approver = &base.User{
-			UserId:   userId,          // Changed from Id to UserId
-			FullName: a.Approver.Name, // Changed from Name to FullName
-			Email:    a.Approver.Email,
-			Role:     &base.Role{Name: a.Approver.Role}, // Role is now a struct with name field
+	// Add room if available
+	if b.Room != nil {
+		protoBooking.Room = b.Room.ToProto()
+	}
+
+	// Add tenant if available
+	if b.Tenant != nil {
+		protoBooking.Tenant = b.Tenant.ToProto()
+	}
+
+	// Add approvals if available
+	if len(b.Approvals) > 0 {
+		protoBooking.Approvals = make([]*base.BookingApproval, len(b.Approvals))
+		for i, approval := range b.Approvals {
+			protoBooking.Approvals[i] = approval.ToProto()
 		}
 	}
 
-	return proto
+	return protoBooking
 }
 
-// BookingStatus constants
-const (
-	BookingStatusPending   = "pending"
-	BookingStatusApproved  = "approved"
-	BookingStatusRejected  = "rejected"
-	BookingStatusCancelled = "cancelled"
-	BookingStatusCompleted = "completed"
-)
+// FromProto populates a Booking entity from a Booking proto message
+func (b *Booking) FromProto(proto *base.Booking) {
+	if proto == nil {
+		return
+	}
+
+	b.BookingID = int(proto.BookingId)
+	b.TenantID = int(proto.TenantId)
+	b.RoomID = int(proto.RoomId)
+
+	if proto.CheckInDate != nil {
+		b.CheckIn = proto.CheckInDate.AsTime()
+	}
+
+	if proto.CheckOutDate != nil {
+		b.CheckOut = proto.CheckOutDate.AsTime()
+	}
+
+	b.TotalAmount = proto.TotalAmount
+	b.Status = BookingStatus(proto.Status)
+
+	if proto.CreatedAt != nil {
+		b.CreatedAt = proto.CreatedAt.AsTime()
+	}
+
+	if proto.UpdatedAt != nil {
+		b.UpdatedAt = proto.UpdatedAt.AsTime()
+	}
+
+	// Handle nested objects if needed
+	// Tenant, Room, and Approvals are typically loaded from DB, not from proto
+}
+
+// BookingList represents a list of bookings
+type BookingList []*Booking
+
+// ToProto converts a BookingList to a slice of proto Booking messages
+func (bl BookingList) ToProto() []*base.Booking {
+	if bl == nil {
+		return nil
+	}
+
+	bookings := make([]*base.Booking, 0, len(bl))
+	for _, booking := range bl {
+		if protoBooking := booking.ToProto(); protoBooking != nil {
+			bookings = append(bookings, protoBooking)
+		}
+	}
+
+	return bookings
+}
+
+// BookingApproval represents a booking approval from the booking_approvals table
+type BookingApproval struct {
+	ApprovalID int       `db:"approval_id"`
+	BookingID  int       `db:"booking_id"`
+	ApproverID int       `db:"approver_id"`
+	Approved   bool      `db:"approved"`
+	Comments   string    `db:"comments"`
+	ActedAt    time.Time `db:"acted_at"`
+
+	// Relations
+	Booking  *Booking `db:"-"`
+	Approver *User    `db:"-"`
+}
+
+// ToProto converts a BookingApproval entity to a BookingApproval proto message
+func (ba *BookingApproval) ToProto() *base.BookingApproval {
+	if ba == nil {
+		return nil
+	}
+
+	protoApproval := &base.BookingApproval{
+		ApprovalId: int32(ba.ApprovalID),
+		BookingId:  int32(ba.BookingID),
+		ApproverId: int32(ba.ApproverID),
+		Approved:   ba.Approved,
+		Comments:   ba.Comments,
+		ActedAt:    timestamppb.New(ba.ActedAt),
+	}
+
+	// Add approver information if available
+	if ba.Approver != nil {
+		protoApproval.Approver = ba.Approver.ToProto()
+	}
+
+	return protoApproval
+}
+
+// FromProto populates a BookingApproval entity from a BookingApproval proto message
+func (ba *BookingApproval) FromProto(proto *base.BookingApproval) {
+	if proto == nil {
+		return
+	}
+
+	ba.ApprovalID = int(proto.ApprovalId)
+	ba.BookingID = int(proto.BookingId)
+	ba.ApproverID = int(proto.ApproverId)
+	ba.Approved = proto.Approved
+	ba.Comments = proto.Comments
+
+	if proto.ActedAt != nil {
+		ba.ActedAt = proto.ActedAt.AsTime()
+	}
+
+	// Approver usually loaded from DB, not from proto
+}
+
+// RoomAvailability represents room availability for a specific date
+type RoomAvailability struct {
+	AvailabilityID int       `db:"availability_id"`
+	RoomID         int       `db:"room_id"`
+	Date           time.Time `db:"date"`
+	IsAvailable    bool      `db:"is_available"`
+}
+
+// ToProto converts a RoomAvailability entity to a RoomAvailability proto message
+func (ra *RoomAvailability) ToProto() *base.RoomAvailability {
+	if ra == nil {
+		return nil
+	}
+
+	return &base.RoomAvailability{
+		AvailabilityId: int32(ra.AvailabilityID),
+		RoomId:         int32(ra.RoomID),
+		Date:           timestamppb.New(ra.Date),
+		IsAvailable:    ra.IsAvailable,
+	}
+}
+
+// FromProto populates a RoomAvailability entity from a RoomAvailability proto message
+func (ra *RoomAvailability) FromProto(proto *base.RoomAvailability) {
+	if proto == nil {
+		return
+	}
+
+	ra.AvailabilityID = int(proto.AvailabilityId)
+	ra.RoomID = int(proto.RoomId)
+
+	if proto.Date != nil {
+		ra.Date = proto.Date.AsTime()
+	}
+
+	ra.IsAvailable = proto.IsAvailable
+}

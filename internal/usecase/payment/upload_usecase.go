@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"mime/multipart"
 	"path/filepath"
 	"strings"
@@ -13,22 +13,28 @@ import (
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
 
+// UploadUsecase defines methods for file upload operations related to payments
+type UploadUsecase interface {
+	// This interface has been refactored and its methods moved to PaymentUsecase
+	// It's kept for backward compatibility but could be merged into PaymentUsecase in future
+}
+
 // UploadPaymentReceipt handles the upload of payment receipts for manual payments
-func (u *PaymentUsecase) UploadPaymentReceipt(ctx context.Context, paymentID int, file *multipart.FileHeader) error {
+func (u *PaymentUsecase) UploadPaymentReceipt(ctx context.Context, paymentID int, file *multipart.FileHeader, uploadedByID int) (*entity.Payment, error) {
 	// Get the payment to verify it exists and check its status
 	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
-		return fmt.Errorf("payment not found: %w", err)
+		return nil, fmt.Errorf("payment not found: %w", err)
 	}
 
 	// Validate payment method is manual
 	if payment.PaymentMethod != "manual_upload" {
-		return errors.New("receipt upload only available for manual payments")
+		return nil, errors.New("receipt upload only available for manual payments")
 	}
 
 	// Validate payment status
-	if payment.Status != entity.PaymentStatusPending {
-		return errors.New("can only upload receipt for pending payments")
+	if payment.Status != string(entity.PaymentStatusPending) {
+		return nil, errors.New("can only upload receipt for pending payments")
 	}
 
 	// Validate file type
@@ -41,25 +47,25 @@ func (u *PaymentUsecase) UploadPaymentReceipt(ctx context.Context, paymentID int
 	}
 
 	if !allowedExtensions[fileExt] {
-		return errors.New("invalid file type, only JPG, PNG, and PDF are allowed")
+		return nil, errors.New("invalid file type, only JPG, PNG, and PDF are allowed")
 	}
 
 	// Validate file size (max 5MB)
 	if file.Size > 5*1024*1024 {
-		return errors.New("file too large, maximum size is 5MB")
+		return nil, errors.New("file too large, maximum size is 5MB")
 	}
 
 	// Open file
 	src, err := file.Open()
 	if err != nil {
-		return fmt.Errorf("failed to open file: %w", err)
+		return nil, fmt.Errorf("failed to open file: %w", err)
 	}
 	defer src.Close()
 
 	// Read file content
-	fileContent, err := ioutil.ReadAll(src)
+	fileContent, err := io.ReadAll(src)
 	if err != nil {
-		return fmt.Errorf("failed to read file: %w", err)
+		return nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
 	// Generate receipt ID
@@ -76,17 +82,23 @@ func (u *PaymentUsecase) UploadPaymentReceipt(ctx context.Context, paymentID int
 		fileType = "application/pdf"
 	}
 
-	// Save receipt to database
+	// Save receipt to database - use SavePaymentReceipt instead of SavePaymentReceiptWithUploader
 	err = u.paymentRepo.SavePaymentReceipt(ctx, paymentID, fileContent, receiptID, fileType)
 	if err != nil {
-		return fmt.Errorf("failed to save receipt: %w", err)
+		return nil, fmt.Errorf("failed to save receipt: %w", err)
 	}
 
 	// Update payment status to waiting for approval
-	err = u.paymentRepo.UpdateStatus(ctx, paymentID, entity.PaymentStatusWaitingApproval, nil)
+	err = u.paymentRepo.UpdateStatus(ctx, paymentID, "waiting_approval", nil)
 	if err != nil {
-		return fmt.Errorf("failed to update payment status: %w", err)
+		return nil, fmt.Errorf("failed to update payment status: %w", err)
 	}
 
-	return nil
+	// Return the updated payment
+	updatedPayment, err := u.paymentRepo.GetByID(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get updated payment: %w", err)
+	}
+
+	return updatedPayment, nil
 }

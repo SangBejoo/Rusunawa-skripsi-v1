@@ -26,7 +26,7 @@ func NewIssueRepository(db *sql.DB) *IssueRepository {
 func (r *IssueRepository) Create(ctx context.Context, issue *entity.Issue) error {
 	now := time.Now()
 	issue.ReportedAt = now
-	issue.Status = entity.IssueStatusOpen
+	issue.Status = string(entity.IssueStatusOpen)
 
 	query := `
 		INSERT INTO issues (booking_id, tenant_id, reported_by, description, status, reported_at)
@@ -43,7 +43,7 @@ func (r *IssueRepository) Create(ctx context.Context, issue *entity.Issue) error
 		issue.Description,
 		issue.Status,
 		issue.ReportedAt,
-	).Scan(&issue.ID)
+	).Scan(&issue.IssueID)
 
 	return err
 }
@@ -61,7 +61,7 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	var resolvedAtNull sql.NullTime
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&issue.ID,
+		&issue.IssueID,
 		&issue.BookingID,
 		&issue.TenantID,
 		&issue.ReportedBy,
@@ -79,7 +79,7 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	}
 
 	if resolvedAtNull.Valid {
-		issue.ResolvedAt = resolvedAtNull.Time
+		issue.ResolvedAt = &resolvedAtNull.Time
 	}
 
 	// Load reporter details
@@ -88,13 +88,13 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		issue.Reporter = reporter
 	}
 
-	// Load booking details
+	// Load booking details if booking ID is valid
 	booking, err := r.getBookingByID(ctx, issue.BookingID)
 	if err == nil {
 		issue.Booking = booking
 	}
 
-	// Load tenant details
+	// Load tenant details if tenant ID is valid
 	tenant, err := r.getTenantByID(ctx, issue.TenantID)
 	if err == nil {
 		issue.Tenant = tenant
@@ -161,7 +161,7 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 		var resolvedAtNull sql.NullTime
 
 		err := rows.Scan(
-			&issue.ID,
+			&issue.IssueID,
 			&issue.BookingID,
 			&issue.TenantID,
 			&issue.ReportedBy,
@@ -175,7 +175,13 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 		}
 
 		if resolvedAtNull.Valid {
-			issue.ResolvedAt = resolvedAtNull.Time
+			issue.ResolvedAt = &resolvedAtNull.Time
+		}
+
+		// Load reporter details
+		reporter, err := r.getUserByID(ctx, int(issue.ReportedBy))
+		if err == nil {
+			issue.Reporter = reporter
 		}
 
 		issues = append(issues, issue)
@@ -188,7 +194,7 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 	// Load related data for each issue
 	for _, issue := range issues {
 		// Load reporter details
-		reporter, err := r.getUserByID(ctx, issue.ReportedBy)
+		reporter, err := r.getUserByID(ctx, int(issue.ReportedBy))
 		if err == nil {
 			issue.Reporter = reporter
 		}
@@ -202,7 +208,10 @@ func (r *IssueRepository) UpdateStatus(ctx context.Context, id int, status strin
 	var query string
 	var args []interface{}
 
-	if status == entity.IssueStatusResolved || status == entity.IssueStatusClosed {
+	// Convert string status to the entity.IssueStatus type if needed
+	issueStatus := entity.IssueStatus(status)
+
+	if issueStatus == entity.IssueStatusResolved || issueStatus == entity.IssueStatusClosed {
 		if resolvedAt == nil {
 			now := time.Now()
 			resolvedAt = &now
@@ -263,7 +272,7 @@ func (r *IssueRepository) Delete(ctx context.Context, id int) error {
 
 // Helper methods to load related entities
 
-func (r *IssueRepository) getUserByID(ctx context.Context, id string) (*entity.User, error) {
+func (r *IssueRepository) getUserByID(ctx context.Context, id int) (*entity.User, error) {
 	query := `
 		SELECT u.user_id, r.name, u.full_name, u.email, u.created_at, u.updated_at
 		FROM users u
@@ -297,11 +306,11 @@ func (r *IssueRepository) getBookingByID(ctx context.Context, id int) (*entity.B
 
 	booking := &entity.Booking{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&booking.ID,
+		&booking.BookingID,
 		&booking.TenantID,
 		&booking.RoomID,
-		&booking.StartDate,
-		&booking.EndDate,
+		&booking.CheckIn,
+		&booking.CheckOut,
 		&booking.Status,
 		&booking.CreatedAt,
 		&booking.UpdatedAt,
@@ -314,7 +323,7 @@ func (r *IssueRepository) getBookingByID(ctx context.Context, id int) (*entity.B
 	return booking, nil
 }
 
-func (r *IssueRepository) getTenantByID(ctx context.Context, id string) (*entity.Tenant, error) {
+func (r *IssueRepository) getTenantByID(ctx context.Context, id int) (*entity.Tenant, error) {
 	query := `
 		SELECT t.tenant_id, t.user_id, u.email, u.full_name as name, tt.name as tenant_type, 
 			t.gender, t.phone, t.address, t.created_at, t.updated_at

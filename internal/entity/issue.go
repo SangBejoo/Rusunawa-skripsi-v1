@@ -1,33 +1,44 @@
 package entity
 
 import (
-	"strconv"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// IssueStatus represents the status of an issue
+type IssueStatus string
+
+// Define issue statuses
 const (
-	IssueStatusOpen       = "open"
-	IssueStatusInProgress = "in_progress"
-	IssueStatusResolved   = "resolved"
-	IssueStatusClosed     = "closed"
+	IssueStatusOpen       IssueStatus = "open"
+	IssueStatusInProgress IssueStatus = "in_progress"
+	IssueStatusResolved   IssueStatus = "resolved"
+	IssueStatusClosed     IssueStatus = "closed"
 )
 
-// Issue represents a reported issue or complaint
+// Issue represents a support issue or problem report
 type Issue struct {
-	ID          int       `db:"issue_id"`
-	BookingID   int       `db:"booking_id"`
-	TenantID    string    `db:"tenant_id"`
-	ReportedBy  string    `db:"reported_by"` // User ID of reporter
-	Description string    `db:"description"`
-	Status      string    `db:"status"`
-	ReportedAt  time.Time `db:"reported_at"`
-	ResolvedAt  time.Time `db:"resolved_at"`
-	Reporter    *User     // Populated from joins
-	Tenant      *Tenant   // Populated from joins
-	Booking     *Booking  // Populated from joins
+	IssueID     int        `db:"issue_id"`
+	BookingID   int        `db:"booking_id"`
+	TenantID    int        `db:"tenant_id"`
+	ReportedBy  int        `db:"reported_by"`
+	Description string     `db:"description"`
+	Status      string     `db:"status"`
+	ReportedAt  time.Time  `db:"reported_at"`
+	ResolvedAt  *time.Time `db:"resolved_at"`
+
+	// Added fields for image handling
+	ImageFileURL       string `db:"image_file_url"`
+	ImageFileType      string `db:"image_file_type"`
+	ImageThumbnailURL  string `db:"image_thumbnail_url"`
+	HasImageAttachment bool   `db:"has_image_attachment"`
+
+	// Relations
+	Reporter *User    `db:"-"`
+	Booking  *Booking `db:"-"`
+	Tenant   *Tenant  `db:"-"`
 }
 
 // ToProto converts an Issue entity to an Issue proto message
@@ -36,23 +47,23 @@ func (i *Issue) ToProto() *base.Issue {
 		return nil
 	}
 
-	// Convert ReportedBy from string to int32
-	var reportedBy int32
-	if id, err := strconv.ParseInt(i.ReportedBy, 10, 32); err == nil {
-		reportedBy = int32(id)
-	}
-
 	issue := &base.Issue{
-		IssueId:     int32(i.ID),
+		IssueId:     int32(i.IssueID),
 		BookingId:   int32(i.BookingID),
-		ReportedBy:  reportedBy, // Now using the converted int32 value
+		ReportedBy:  int32(i.ReportedBy),
 		Description: i.Description,
 		Status:      i.Status,
 		ReportedAt:  timestamppb.New(i.ReportedAt),
+
+		// Map image fields
+		ImageFileUrl:       i.ImageFileURL,
+		ImageFileType:      i.ImageFileType,
+		ImageThumbnailUrl:  i.ImageThumbnailURL,
+		HasImageAttachment: i.HasImageAttachment,
 	}
 
-	if !i.ResolvedAt.IsZero() {
-		issue.ResolvedAt = timestamppb.New(i.ResolvedAt)
+	if i.ResolvedAt != nil {
+		issue.ResolvedAt = timestamppb.New(*i.ResolvedAt)
 	}
 
 	if i.Reporter != nil {
@@ -62,19 +73,32 @@ func (i *Issue) ToProto() *base.Issue {
 	return issue
 }
 
-// IssueList represents a list of issues
-type IssueList []*Issue
-
-// ToProto converts an IssueList to a slice of proto Issue messages
-func (il IssueList) ToProto() []*base.Issue {
-	if il == nil {
-		return nil
+// FromProto populates an Issue entity from an Issue proto message
+func (i *Issue) FromProto(proto *base.Issue) {
+	if proto == nil {
+		return
 	}
 
-	issues := make([]*base.Issue, len(il))
-	for i, issue := range il {
-		issues[i] = issue.ToProto()
+	i.IssueID = int(proto.IssueId)
+	i.BookingID = int(proto.BookingId)
+	i.ReportedBy = int(proto.ReportedBy)
+	i.Description = proto.Description
+	i.Status = proto.Status
+
+	if proto.ReportedAt != nil {
+		i.ReportedAt = proto.ReportedAt.AsTime()
 	}
 
-	return issues
+	if proto.ResolvedAt != nil {
+		resolvedAt := proto.ResolvedAt.AsTime()
+		i.ResolvedAt = &resolvedAt
+	}
+
+	// Map image fields
+	i.ImageFileURL = proto.ImageFileUrl
+	i.ImageFileType = proto.ImageFileType
+	i.ImageThumbnailURL = proto.ImageThumbnailUrl
+	i.HasImageAttachment = proto.HasImageAttachment
+
+	// Nested objects are typically loaded from database
 }

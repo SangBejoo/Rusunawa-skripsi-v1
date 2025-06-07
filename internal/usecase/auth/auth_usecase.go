@@ -10,6 +10,7 @@ import (
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"golang.org/x/crypto/bcrypt"
+	"strconv"
 )
 
 // AuthUsecase handles authentication business logic
@@ -44,7 +45,7 @@ func (u *AuthUsecase) Login(ctx context.Context, credentials *entity.LoginCreden
 		return nil, "", errors.New("invalid email or password")
 	}
 
-	// Use the correct JWT method for users
+	// Generate JWT token
 	token, err := u.jwtManager.GenerateToken(user)
 	if err != nil {
 		return nil, "", err
@@ -111,6 +112,7 @@ func (u *AuthUsecase) ForgotPassword(ctx context.Context, email string) error {
 		return nil
 	}
 
+	// Create password reset token
 	_, err = u.authRepo.CreatePasswordReset(ctx, user.ID)
 	if err != nil {
 		return err
@@ -168,13 +170,17 @@ func (u *AuthUsecase) ResetPassword(ctx context.Context, data *entity.ResetPassw
 
 // VerifyToken verifies a token and returns the associated user
 func (u *AuthUsecase) VerifyToken(ctx context.Context, tokenString string) (*entity.User, error) {
-	// Use the correct JWT verification method for users
+	// Verify JWT token
 	claims, err := u.jwtManager.VerifyToken(tokenString)
 	if err != nil {
 		return nil, err
 	}
-
-	user, err := u.userRepo.GetByID(ctx, claims.UserID)
+	// Get user from database
+	userID, err := strconv.Atoi(claims.UserID)
+	if err != nil {
+		return nil, errors.New("invalid user ID in token")
+	}
+	user, err := u.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}

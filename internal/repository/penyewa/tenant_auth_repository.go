@@ -21,7 +21,7 @@ func NewTenantAuthRepository(db *sql.DB) *TenantAuthRepository {
 }
 
 // CreatePasswordReset stores a password reset token for a tenant
-func (r *TenantAuthRepository) CreatePasswordReset(ctx context.Context, tenantID string) (*entity.TenantPasswordReset, error) {
+func (r *TenantAuthRepository) CreatePasswordReset(ctx context.Context, tenantID int) (*entity.TenantPasswordReset, error) {
 	reset := &entity.TenantPasswordReset{
 		TenantID:  tenantID,
 		Token:     uuid.New().String(),

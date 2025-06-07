@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -42,13 +41,13 @@ func (r *BookingRepository) Create(ctx context.Context, booking *entity.Booking)
 		query,
 		booking.TenantID,
 		booking.RoomID,
-		booking.StartDate,
-		booking.EndDate,
-		booking.TotalAmount, // Pass TotalAmount directly
+		booking.CheckIn,
+		booking.CheckOut,
+		booking.TotalAmount,
 		booking.Status,
 		booking.CreatedAt,
 		booking.UpdatedAt,
-	).Scan(&booking.ID)
+	).Scan(&booking.BookingID)
 
 	return err
 }
@@ -65,11 +64,11 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 
 	booking := &entity.Booking{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&booking.ID,
+		&booking.BookingID,
 		&booking.TenantID,
 		&booking.RoomID,
-		&booking.StartDate,
-		&booking.EndDate,
+		&booking.CheckIn,
+		&booking.CheckOut,
 		&booking.TotalAmount,
 		&booking.Status,
 		&booking.CreatedAt,
@@ -80,8 +79,8 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	}
 
 	// Ensure the dates are in the proper format
-	booking.StartDate = booking.StartDate.UTC()
-	booking.EndDate = booking.EndDate.UTC()
+	booking.CheckIn = booking.CheckIn.UTC()
+	booking.CheckOut = booking.CheckOut.UTC()
 
 	// Load related room with all its details
 	roomQuery := `
@@ -225,7 +224,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		// Create a default tenant if no tenant found
 		tenant = &entity.Tenant{
 			ID:               booking.TenantID,
-			UserID:           "0",
+			UserID:           0, // Changed from "0" to integer 0
 			Name:             "Unknown User",
 			Email:            "unknown@example.com",
 			TypeID:           1,
@@ -244,7 +243,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		}
 	} else {
 		// Properly populate the tenant object
-		tenant.UserID = strconv.Itoa(userID)
+		tenant.UserID = userID // Direct integer assignment, not string conversion
 		tenant.TypeID = actualTypeId
 		tenant.Name = userName
 		tenant.TenantType = tenantTypeName
@@ -269,7 +268,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		WHERE ba.booking_id = $1
 		ORDER BY ba.acted_at DESC
 	`
-	approvalsRows, err := r.db.QueryContext(ctx, approvalsQuery, booking.ID)
+	approvalsRows, err := r.db.QueryContext(ctx, approvalsQuery, booking.BookingID) // Use BookingID instead of ID
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("error fetching booking approvals: %w", err)
 	}
@@ -284,7 +283,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 			var approverName, approverEmail, approverRole string
 			var approverID, approverRoleID int
 			err := approvalsRows.Scan(
-				&approval.ID,
+				&approval.ApprovalID, // Use ApprovalID instead of ID
 				&approval.BookingID,
 				&approval.ApproverID,
 				&approval.Approved,
@@ -299,7 +298,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 			if err != nil {
 				return nil, fmt.Errorf("error scanning booking approval: %w", err)
 			}
-			approver.ID = strconv.Itoa(approverID)
+			approver.ID = approverID // Direct integer assignment, not string conversion
 			approver.Name = approverName
 			approver.Email = approverEmail
 			approver.Role = approverRole
@@ -325,8 +324,8 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		LIMIT 1
 	`
 	invoice := &entity.Invoice{}
-	err = r.db.QueryRowContext(ctx, invoiceQuery, booking.ID).Scan(
-		&invoice.ID,
+	err = r.db.QueryRowContext(ctx, invoiceQuery, booking.BookingID).Scan( // Use BookingID instead of ID
+		&invoice.InvoiceID, // Use InvoiceID instead of ID
 		&invoice.BookingID,
 		&invoice.PaymentMethod,
 		&invoice.InvoiceNo,
@@ -344,9 +343,9 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 			return nil, fmt.Errorf("error fetching invoice data: %w", err)
 		}
 		// No invoice found, leave it as nil
-		booking.Invoice = nil
+		booking.Invoices = nil // Use Invoices instead of Invoice (slice)
 	} else {
-		booking.Invoice = invoice
+		booking.Invoices = []*entity.Invoice{invoice} // Add to invoice slice
 	}
 
 	return booking, nil
@@ -370,11 +369,11 @@ func (r *BookingRepository) GetAll(ctx context.Context) ([]*entity.Booking, erro
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.TotalAmount,
 			&booking.Status,
 			&booking.CreatedAt,
@@ -385,9 +384,9 @@ func (r *BookingRepository) GetAll(ctx context.Context) ([]*entity.Booking, erro
 		}
 
 		// Get complete booking with all details
-		completeBooking, err := r.GetByID(ctx, booking.ID)
+		completeBooking, err := r.GetByID(ctx, booking.BookingID)
 		if err != nil {
-			log.Printf("Error loading details for booking %d: %v", booking.ID, err)
+			log.Printf("Error loading details for booking %d: %v", booking.BookingID, err)
 			// Still add the basic booking without details if there's an error
 			bookings = append(bookings, booking)
 		} else {
@@ -472,11 +471,11 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.TotalAmount, // Added TotalAmount
 			&booking.Status,
 			&booking.CreatedAt,
@@ -487,14 +486,14 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		}
 
 		// Validate dates - this is crucial
-		if booking.StartDate.IsZero() {
-			booking.StartDate = time.Now() // Provide a default value for debugging
-			fmt.Printf("Warning: Booking %d has zero start_date\n", booking.ID)
+		if booking.CheckIn.IsZero() {
+			booking.CheckIn = time.Now() // Provide a default value for debugging
+			fmt.Printf("Warning: Booking %d has zero check_in\n", booking.BookingID)
 		}
 
-		if booking.EndDate.IsZero() {
-			booking.EndDate = time.Now().AddDate(0, 0, 1) // Provide a default value for debugging
-			fmt.Printf("Warning: Booking %d has zero end_date\n", booking.ID)
+		if booking.CheckOut.IsZero() {
+			booking.CheckOut = time.Now().AddDate(0, 0, 1) // Provide a default value for debugging
+			fmt.Printf("Warning: Booking %d has zero check_out\n", booking.BookingID)
 		}
 
 		bookings = append(bookings, booking)
@@ -642,7 +641,7 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			// Create a default tenant if no tenant found
 			tenant = &entity.Tenant{
 				ID:               booking.TenantID,
-				UserID:           "0",
+				UserID:           0,
 				Name:             "Unknown User",
 				Email:            "unknown@example.com",
 				TypeID:           1,
@@ -661,7 +660,7 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			}
 		} else {
 			// Properly populate the tenant object
-			tenant.UserID = strconv.Itoa(userID)
+			tenant.UserID = userID
 			tenant.TypeID = actualTypeId
 			tenant.Name = userName
 			tenant.TenantType = tenantTypeName
@@ -731,11 +730,11 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.TotalAmount, // Added TotalAmount
 			&booking.Status,
 			&booking.CreatedAt,
@@ -889,7 +888,7 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			// Create a default tenant if no tenant found
 			tenant = &entity.Tenant{
 				ID:               booking.TenantID,
-				UserID:           "0",
+				UserID:           0,
 				Name:             "Unknown User",
 				Email:            "unknown@example.com",
 				TypeID:           1,
@@ -908,7 +907,7 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			}
 		} else {
 			// Properly populate the tenant object
-			tenant.UserID = strconv.Itoa(userID)
+			tenant.UserID = userID
 			tenant.TypeID = actualTypeId
 			tenant.Name = userName
 			tenant.TenantType = tenantTypeName
@@ -978,11 +977,11 @@ func (r *BookingRepository) GetByRoomID(ctx context.Context, roomID int, status 
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.TotalAmount, // Added TotalAmount
 			&booking.Status,
 			&booking.CreatedAt,
@@ -1033,7 +1032,7 @@ func (r *BookingRepository) GetByRoomID(ctx context.Context, roomID int, status 
 			}
 			tenant = &entity.Tenant{
 				ID:         booking.TenantID,
-				UserID:     "0",
+				UserID:     0,
 				Name:       "Unknown User",
 				Email:      "unknown@example.com",
 				TypeID:     1,
@@ -1116,11 +1115,11 @@ func (r *BookingRepository) GetRoomBookings(ctx context.Context, roomID int) ([]
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.Status,
 			&booking.CreatedAt,
 			&booking.UpdatedAt,
@@ -1190,12 +1189,12 @@ func (r *BookingRepository) GetOverlappingBookings(ctx context.Context, roomID i
 	for rows.Next() {
 		booking := &entity.Booking{}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID, // Use BookingID instead of ID
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
-			&booking.TotalAmount, // Added TotalAmount
+			&booking.CheckIn,  // Use CheckIn instead of StartDate
+			&booking.CheckOut, // Use CheckOut instead of EndDate
+			&booking.TotalAmount,
 			&booking.Status,
 			&booking.CreatedAt,
 			&booking.UpdatedAt,
@@ -1239,11 +1238,11 @@ func (r *BookingRepository) GetCurrentAndUpcomingBookingsByTenant(ctx context.Co
 	for rows.Next() {
 		booking := &entity.Booking{Room: &entity.Room{}}
 		err := rows.Scan(
-			&booking.ID,
+			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
-			&booking.StartDate,
-			&booking.EndDate,
+			&booking.CheckIn,
+			&booking.CheckOut,
 			&booking.TotalAmount, // Added TotalAmount
 			&booking.Status,
 			&booking.CreatedAt,
@@ -1280,11 +1279,11 @@ func (r *BookingRepository) GetActiveBookingByTenantAndRoom(ctx context.Context,
 
 	booking := &entity.Booking{}
 	err := r.db.QueryRowContext(ctx, query, tenantID, roomID, time.Now()).Scan(
-		&booking.ID,
+		&booking.BookingID,
 		&booking.TenantID,
 		&booking.RoomID,
-		&booking.StartDate,
-		&booking.EndDate,
+		&booking.CheckIn,
+		&booking.CheckOut,
 		&booking.TotalAmount, // Added TotalAmount
 		&booking.Status,
 		&booking.CreatedAt,

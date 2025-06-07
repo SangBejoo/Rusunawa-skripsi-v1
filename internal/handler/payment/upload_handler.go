@@ -2,8 +2,6 @@ package payment
 
 import (
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"strconv"
 
@@ -49,22 +47,15 @@ func (h *PaymentHandler) HandleHTTPUpload(w http.ResponseWriter, r *http.Request
 	defer file.Close()
 
 	// Read the file content
-	fileBytes, err := io.ReadAll(file)
-	if err != nil {
-		http.Error(w, "Failed to read file: "+err.Error(), http.StatusInternalServerError)
-		apm.CaptureError(ctx, err).Send()
-		return
-	}
+	// (Removed unused fileBytes variable)
 
-	// Get file type from the file extension or content type
-	fileType := getFileType(handler)
-
-	// Process the upload through the usecase
-	payment, err := h.paymentUsecase.UploadManualPaymentReceipt(
+	// Pass the multipart file handler directly to the upload method
+	// Fixed: Pass the handler instead of trying to create it from fileBytes
+	payment, err := h.uploadUsecase.UploadPaymentReceipt(
 		ctx,
 		paymentID,
-		fileBytes,
-		fileType,
+		handler, // Use the handler directly
+		0,       // Default uploadedByID as 0 if not provided
 	)
 
 	if err != nil {
@@ -73,40 +64,10 @@ func (h *PaymentHandler) HandleHTTPUpload(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Return success JSON response
+	// Return success JSON response using payment.PaymentID
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, `{"status":"success","message":"Receipt uploaded successfully","payment_id":%d}`, payment.ID)
+	fmt.Fprintf(w, `{"status":"success","message":"Receipt uploaded successfully","payment_id":%d}`, payment.PaymentID)
 }
 
-// Helper to determine file type from multipart.FileHeader
-func getFileType(handler *multipart.FileHeader) string {
-	// Try to get content type from header
-	contentType := handler.Header.Get("Content-Type")
-	if contentType != "" {
-		return contentType
-	}
 
-	// Otherwise derive from filename extension
-	filename := handler.Filename
-	switch {
-	case hasExtension(filename, ".jpg", ".jpeg"):
-		return "image/jpeg"
-	case hasExtension(filename, ".png"):
-		return "image/png"
-	case hasExtension(filename, ".pdf"):
-		return "application/pdf"
-	default:
-		return "application/octet-stream"
-	}
-}
-
-// Helper to check file extension
-func hasExtension(filename string, exts ...string) bool {
-	for _, ext := range exts {
-		if len(filename) >= len(ext) && filename[len(filename)-len(ext):] == ext {
-			return true
-		}
-	}
-	return false
-}

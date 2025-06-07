@@ -8,14 +8,21 @@ import (
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"strconv"
 )
 
 // GetUser retrieves a user by ID
 func (h *userHandler) GetUser(ctx context.Context, req *base.GetUserRequest) (*base.GetUserResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetUser", "handler")
 	defer span.End()
+	// Convert string user_id from proto to int
+	userID, err := strconv.Atoi(req.UserId)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid user ID: %v", err)
+	}
 
-	user, err := h.userUsecase.GetUser(ctx, req.UserId)
+	user, err := h.userUsecase.GetUser(ctx, userID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "User not found: %v", err)
@@ -58,7 +65,10 @@ func (h *userHandler) UpdateUser(ctx context.Context, req *base.UpdateUserReques
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateUser", "handler")
 	defer span.End()
 
-	user, err := h.userUsecase.UpdateUser(ctx, req.UserId, req.Name, req.Email, req.Password)
+	// Use int type for user_id
+	userID := int(req.UserId)
+
+	user, err := h.userUsecase.UpdateUser(ctx, userID, req.Name, req.Email, req.Password, req.Role)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to update user: %v", err)
@@ -78,7 +88,8 @@ func (h *userHandler) DeleteUser(ctx context.Context, req *base.DeleteUserReques
 	span, ctx := apm.StartSpan(ctx, "handler.DeleteUser", "handler")
 	defer span.End()
 
-	err := h.userUsecase.DeleteUser(ctx, req.UserId)
+	// Convert to int instead of int64
+	err := h.userUsecase.DeleteUser(ctx, int(req.UserId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Failed to delete user: %v", err)

@@ -21,7 +21,7 @@ func NewUserUsecase(userRepo *userRepo.UserRepository) *UserUsecase {
 }
 
 // GetUser retrieves a user by ID
-func (u *UserUsecase) GetUser(ctx context.Context, id string) (*entity.User, error) {
+func (u *UserUsecase) GetUser(ctx context.Context, id int) (*entity.User, error) {
 	user, err := u.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("user not found")
@@ -35,7 +35,7 @@ func (u *UserUsecase) GetUsers(ctx context.Context, page, limit int) ([]*entity.
 }
 
 // UpdateUser updates user information
-func (u *UserUsecase) UpdateUser(ctx context.Context, id, name, email, password string) (*entity.User, error) {
+func (u *UserUsecase) UpdateUser(ctx context.Context, id int, name, email, password, role string) (*entity.User, error) {
 	// Check if user exists
 	existingUser, err := u.GetUser(ctx, id)
 	if err != nil {
@@ -56,6 +56,10 @@ func (u *UserUsecase) UpdateUser(ctx context.Context, id, name, email, password 
 		}
 		existingUser.Password = string(hashedPassword)
 	}
+	if role != "" {
+		// In a real implementation, you might want to verify the role exists
+		existingUser.Role = role
+	}
 
 	existingUser.UpdatedAt = time.Now()
 
@@ -69,7 +73,7 @@ func (u *UserUsecase) UpdateUser(ctx context.Context, id, name, email, password 
 }
 
 // DeleteUser removes a user
-func (u *UserUsecase) DeleteUser(ctx context.Context, id string) error {
+func (u *UserUsecase) DeleteUser(ctx context.Context, id int) error {
 	// Check if user exists first
 	_, err := u.GetUser(ctx, id)
 	if err != nil {

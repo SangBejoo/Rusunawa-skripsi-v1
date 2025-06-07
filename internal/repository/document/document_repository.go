@@ -1,199 +1,162 @@
-package repository
+package document
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
+	"fmt"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/google/uuid"
 )
 
-// DocumentRepository handles database operations for tenant documents
+var (
+	ErrDocumentNotFound     = errors.New("document not found")
+	ErrDocumentAlreadyExist = errors.New("document already exists")
+	ErrInvalidDocumentType  = errors.New("invalid document type")
+)
+
+// Repository defines the document repository interface
+type Repository interface {
+	// Document operations
+	CreateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error)
+	GetDocumentByID(ctx context.Context, docID int64) (*entity.Document, error)
+	GetDocumentsByTenantID(ctx context.Context, tenantID int64, docTypeID int64, page, limit int) ([]*entity.Document, int, error)
+	UpdateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error)
+	DeleteDocument(ctx context.Context, docID, tenantID int64) error
+	ReviewDocument(ctx context.Context, docID, reviewerID int64, approved bool, notes string) (*entity.Document, error)
+	GetPendingDocuments(ctx context.Context, page, limit int) ([]*entity.Document, int, error)
+	GetDocumentsByStatus(ctx context.Context, status string, page, limit int) ([]*entity.Document, int, error)
+	BatchApproveDocuments(ctx context.Context, docIDs []int64, reviewerID int64, approved bool, notes string) error
+}
+
+// DocumentRepository implements the Repository interface
 type DocumentRepository struct {
 	db *sql.DB
 }
 
 // NewDocumentRepository creates a new document repository
-func NewDocumentRepository(db *sql.DB) *DocumentRepository {
-	return &DocumentRepository{
-		db: db,
-	}
+func NewDocumentRepository(db *sql.DB) Repository {
+	return &DocumentRepository{db: db}
 }
 
-// Create inserts a new document into the database
-func (r *DocumentRepository) Create(ctx context.Context, doc *entity.Document) error {
-	if doc.ID == "" {
-		doc.ID = uuid.New().String()
-	}
-
-	now := time.Now()
-	doc.CreatedAt = now
-	doc.UpdatedAt = now
-	doc.Status = "pending" // Default status for new documents
-
+// CreateDocument creates a new document
+func (r *DocumentRepository) CreateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error) {
 	query := `
 		INSERT INTO tenant_documents (
-			document_id, tenant_id, file_name, file_type, document_type,
-			status, content, notes, created_at, updated_at
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			tenant_id, doc_type_id, file_url, file_name, file_type, content,
+			is_image, image_width, image_height, status, notes, uploaded_at
+		) VALUES (
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+		) RETURNING doc_id, created_at, updated_at
 	`
 
-	_, err := r.db.ExecContext(
-		ctx,
-		query,
-		doc.ID,
-		doc.TenantID,
-		doc.FileName,
-		doc.FileType,
-		doc.DocumentType,
-		doc.Status,
-		doc.Content,
-		doc.Notes,
-		doc.CreatedAt,
-		doc.UpdatedAt,
-	)
+	err := r.db.QueryRowContext(ctx, query,
+		document.TenantID, document.DocTypeID, document.FileURL, document.FileName,
+		document.FileType, document.Content, document.IsImage, document.ImageWidth,
+		document.ImageHeight, document.Status, document.Notes, document.UploadedAt,
+	).Scan(&document.DocID, &document.CreatedAt, &document.UpdatedAt)
 
-	return err
+	if err != nil {
+		return nil, err
+	}
+
+	return document, nil
 }
 
-// GetByID retrieves a document by ID
-func (r *DocumentRepository) GetByID(ctx context.Context, id string) (*entity.Document, error) {
+// GetDocumentByID gets a document by ID
+func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (*entity.Document, error) {
 	query := `
-		SELECT 
-			document_id, tenant_id, file_name, file_type, document_type,
-			status, content, notes, approved_by, approved_at,
-			created_at, updated_at
-		FROM tenant_documents
-		WHERE document_id = $1
+		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
+		       d.file_url, d.file_name, d.file_type,
+		       d.content, d.is_image, d.image_width,
+		       d.image_height, d.thumbnail_url, d.status,
+		       d.notes, d.approved_by, d.approved_at,
+		       d.uploaded_at, d.created_at, d.updated_at,
+		       u.id, u.full_name
+		FROM tenant_documents d
+		LEFT JOIN users u ON d.approved_by = u.id
+		WHERE d.doc_id = $1
 	`
 
-	doc := &entity.Document{}
-	var approvedByNull sql.NullString
-	var approvedAtNull sql.NullTime
-	var contentBytes []byte // Handle content as bytes
+	var document entity.Document
+	var approvedBy sql.NullInt64
+	var approvedAt sql.NullTime
+	var approverId sql.NullInt64
+	var approverName sql.NullString
 
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&doc.ID,
-		&doc.TenantID,
-		&doc.FileName,
-		&doc.FileType,
-		&doc.DocumentType,
-		&doc.Status,
-		&contentBytes,
-		&doc.Notes,
-		&approvedByNull,
-		&approvedAtNull,
-		&doc.CreatedAt,
-		&doc.UpdatedAt,
+	err := r.db.QueryRowContext(ctx, query, docID).Scan(
+		&document.DocID, &document.TenantID, &document.DocTypeID,
+		&document.FileURL, &document.FileName, &document.FileType,
+		&document.Content, &document.IsImage, &document.ImageWidth,
+		&document.ImageHeight, &document.ThumbnailURL, &document.Status,
+		&document.Notes, &approvedBy, &approvedAt,
+		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
+		&approverId, &approverName,
 	)
 
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("document not found")
+		if err == sql.ErrNoRows {
+			return nil, ErrDocumentNotFound
 		}
 		return nil, err
 	}
 
-	// Set content if it's not too large
-	doc.Content = contentBytes
+	document.ApprovedBy = approvedBy
+	document.ApprovedAt = approvedAt
 
-	if approvedByNull.Valid {
-		doc.ApprovedBy = approvedByNull.String
-	}
-
-	if approvedAtNull.Valid {
-		doc.ApprovedAt = approvedAtNull.Time
-	}
-
-	// If document has been approved, fetch approver details
-	if doc.Status == "approved" && doc.ApprovedBy != "" {
-		approver, err := r.getApprover(ctx, doc.ApprovedBy)
-		if err == nil {
-			doc.Approver = approver
+	if approvedBy.Valid && approverId.Valid && approverName.Valid {
+		// Create approver User with correct field names
+		document.Approver = &entity.User{
+			ID:   int(approverId.Int64),
+			Name: approverName.String,
 		}
 	}
 
-	return doc, nil
+	// Get document type
+	docType, err := r.GetDocumentType(ctx, document.DocTypeID)
+	if err == nil {
+		document.DocType = docType
+	}
+
+	return &document, nil
 }
 
-// getApprover fetches the user information for an approver
-func (r *DocumentRepository) getApprover(ctx context.Context, userID string) (*entity.User, error) {
-	query := `
-		SELECT u.user_id, r.name, u.full_name, u.email, u.created_at, u.updated_at
-		FROM users u
-		JOIN roles r ON u.role_id = r.role_id
-		WHERE u.user_id = $1
-	`
-
-	user := &entity.User{}
-	err := r.db.QueryRowContext(ctx, query, userID).Scan(
-		&user.ID,
-		&user.Role,
-		&user.Name,
-		&user.Email,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("approver not found")
-		}
-		return nil, err
-	}
-
-	return user, nil
-}
-
-// GetTenantDocuments retrieves documents for a specific tenant
-func (r *DocumentRepository) GetTenantDocuments(ctx context.Context, tenantID, documentType string, page, limit int) ([]*entity.Document, int, error) {
-	if page < 1 {
-		page = 1
-	}
-	if limit < 1 {
-		limit = 10
-	}
-
+// GetDocumentsByTenantID gets documents by tenant ID
+func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantID int64, docTypeID int64, page, limit int) ([]*entity.Document, int, error) {
 	offset := (page - 1) * limit
 
-	// Base query
-	baseQuery := `
-		FROM tenant_documents
-		WHERE tenant_id = $1
-	`
-
-	// Add filter by document type if provided
+	whereClause := "WHERE d.tenant_id = $1"
 	args := []interface{}{tenantID}
-	argIndex := 2
-	filterQuery := ""
+	paramIndex := 2
 
-	if documentType != "" {
-		filterQuery += " AND document_type = $" + string(rune('0'+argIndex))
-		args = append(args, documentType)
-		argIndex++
+	if docTypeID > 0 {
+		whereClause += fmt.Sprintf(" AND d.doc_type_id = $%d", paramIndex)
+		args = append(args, docTypeID)
+		paramIndex++
 	}
 
-	// Get total count
+	countQuery := `SELECT COUNT(*) FROM tenant_documents d ` + whereClause
+
 	var total int
-	countQuery := "SELECT COUNT(*) " + baseQuery + filterQuery
 	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	// Get documents with pagination - don't select content to avoid large payloads
 	query := `
-		SELECT 
-			document_id, tenant_id, file_name, file_type, document_type,
-			status, notes, approved_by, approved_at,
-			created_at, updated_at
-	` + baseQuery + filterQuery + `
-		ORDER BY created_at DESC 
-		LIMIT $` + string(rune('0'+argIndex)) + ` OFFSET $` + string(rune('0'+argIndex+1))
-
+		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
+		       d.file_url, d.file_name, d.file_type,
+		       d.content, d.is_image, d.image_width,
+		       d.image_height, d.thumbnail_url, d.status,
+		       d.notes, d.approved_by, d.approved_at,
+		       d.uploaded_at, d.created_at, d.updated_at,
+		       dt.name as doc_type_name
+		FROM tenant_documents d
+		LEFT JOIN document_types dt ON d.doc_type_id = dt.doc_type_id
+		` + whereClause + `
+		ORDER BY d.created_at DESC
+		LIMIT $` + fmt.Sprintf("%d", paramIndex) + ` OFFSET $` + fmt.Sprintf("%d", paramIndex+1) + `
+	`
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -202,159 +165,312 @@ func (r *DocumentRepository) GetTenantDocuments(ctx context.Context, tenantID, d
 	}
 	defer rows.Close()
 
-	var documents []*entity.Document
+	documents := []*entity.Document{}
 	for rows.Next() {
-		doc := &entity.Document{}
-		var approvedByNull sql.NullString
-		var approvedAtNull sql.NullTime
+		var doc entity.Document
+		var docTypeName string
+		var approvedBy sql.NullInt64
+		var approvedAt sql.NullTime
 
 		err := rows.Scan(
-			&doc.ID,
-			&doc.TenantID,
-			&doc.FileName,
-			&doc.FileType,
-			&doc.DocumentType,
-			&doc.Status,
-			&doc.Notes,
-			&approvedByNull,
-			&approvedAtNull,
-			&doc.CreatedAt,
-			&doc.UpdatedAt,
+			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
+			&doc.FileURL, &doc.FileName, &doc.FileType,
+			&doc.Content, &doc.IsImage, &doc.ImageWidth,
+			&doc.ImageHeight, &doc.ThumbnailURL, &doc.Status,
+			&doc.Notes, &approvedBy, &approvedAt,
+			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
+			&docTypeName,
 		)
 		if err != nil {
 			return nil, 0, err
 		}
 
-		if approvedByNull.Valid {
-			doc.ApprovedBy = approvedByNull.String
-		}
+		doc.ApprovedBy = approvedBy
+		doc.ApprovedAt = approvedAt
 
-		if approvedAtNull.Valid {
-			doc.ApprovedAt = approvedAtNull.Time
+		doc.DocType = &entity.DocumentType{
+			DocTypeID: doc.DocTypeID,
+			Name:      docTypeName,
 		}
-
-		documents = append(documents, doc)
+		documents = append(documents, &doc)
 	}
 
 	if err = rows.Err(); err != nil {
 		return nil, 0, err
 	}
 
-	// Fetch approver details for approved documents
-	for _, doc := range documents {
-		if doc.Status == "approved" && doc.ApprovedBy != "" {
-			approver, err := r.getApprover(ctx, doc.ApprovedBy)
-			if err == nil {
-				doc.Approver = approver
-			}
+	return documents, total, nil
+}
+
+// UpdateDocument updates a document
+func (r *DocumentRepository) UpdateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error) {
+	query := `
+		UPDATE tenant_documents SET
+			doc_type_id = $1,
+			file_name = $2,
+			file_type = $3,
+			content = $4,
+			notes = $5,
+			is_image = $6,
+			image_width = $7,
+			image_height = $8,
+			updated_at = NOW()
+		WHERE doc_id = $9 AND tenant_id = $10
+		RETURNING updated_at
+	`
+
+	err := r.db.QueryRowContext(ctx, query,
+		document.DocTypeID, document.FileName, document.FileType, document.Content,
+		document.Notes, document.IsImage, document.ImageWidth, document.ImageHeight,
+		document.DocID, document.TenantID,
+	).Scan(&document.UpdatedAt)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, ErrDocumentNotFound
 		}
+		return nil, err
+	}
+
+	return document, nil
+}
+
+// DeleteDocument deletes a document
+func (r *DocumentRepository) DeleteDocument(ctx context.Context, docID, tenantID int64) error {
+	query := `DELETE FROM tenant_documents WHERE doc_id = $1 AND tenant_id = $2`
+
+	result, err := r.db.ExecContext(ctx, query, docID, tenantID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return ErrDocumentNotFound
+	}
+
+	return nil
+}
+
+// ReviewDocument reviews a document (approve/reject)
+func (r *DocumentRepository) ReviewDocument(ctx context.Context, docID, reviewerID int64, approved bool, notes string) (*entity.Document, error) {
+	status := entity.DocumentStatusApproved
+	if !approved {
+		status = entity.DocumentStatusRejected
+	}
+
+	query := `
+		UPDATE tenant_documents SET
+			status = $1,
+			notes = $2,
+			approved_by = $3,
+			approved_at = NOW(),
+			updated_at = NOW()
+		WHERE doc_id = $4
+		RETURNING doc_id, tenant_id, doc_type_id, file_url, file_name, file_type,
+			content, is_image, image_width, image_height, thumbnail_url, status,
+			notes, approved_by, approved_at, uploaded_at, created_at, updated_at
+	`
+
+	var document entity.Document
+	var approvedBy sql.NullInt64
+	var approvedAt sql.NullTime
+
+	err := r.db.QueryRowContext(ctx, query, status, notes, reviewerID, docID).Scan(
+		&document.DocID, &document.TenantID, &document.DocTypeID,
+		&document.FileURL, &document.FileName, &document.FileType,
+		&document.Content, &document.IsImage, &document.ImageWidth,
+		&document.ImageHeight, &document.ThumbnailURL, &document.Status,
+		&document.Notes, &approvedBy, &approvedAt,
+		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, ErrDocumentNotFound
+		}
+		return nil, err
+	}
+
+	document.ApprovedBy = approvedBy
+	document.ApprovedAt = approvedAt
+
+	// Get document type
+	docType, err := r.GetDocumentType(ctx, document.DocTypeID)
+	if err == nil {
+		document.DocType = docType
+	}
+
+	return &document, nil
+}
+
+// GetPendingDocuments gets pending documents
+func (r *DocumentRepository) GetPendingDocuments(ctx context.Context, page, limit int) ([]*entity.Document, int, error) {
+	return r.GetDocumentsByStatus(ctx, string(entity.DocumentStatusPending), page, limit)
+}
+
+// GetDocumentsByStatus gets documents by status
+func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status string, page, limit int) ([]*entity.Document, int, error) {
+	offset := (page - 1) * limit
+
+	countQuery := `SELECT COUNT(*) FROM tenant_documents WHERE status = $1`
+
+	var total int
+	err := r.db.QueryRowContext(ctx, countQuery, status).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	query := `
+		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
+		       d.file_url, d.file_name, d.file_type,
+		       d.content, d.is_image, d.image_width,
+		       d.image_height, d.thumbnail_url, d.status,
+		       d.notes, d.approved_by, d.approved_at,
+		       d.uploaded_at, d.created_at, d.updated_at,
+		       dt.name as doc_type_name,
+		       t.tenant_id, t.user_id, u.full_name as tenant_name
+		FROM tenant_documents d
+		LEFT JOIN document_types dt ON d.doc_type_id = dt.doc_type_id
+		LEFT JOIN tenants t ON d.tenant_id = t.tenant_id
+		LEFT JOIN users u ON t.user_id = u.id
+		WHERE d.status = $1
+		ORDER BY d.created_at DESC
+		LIMIT $2 OFFSET $3
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, status, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	documents := []*entity.Document{}
+	for rows.Next() {
+		var doc entity.Document
+		var docTypeName string
+		var tenantID, userID int64
+		var tenantName string
+		var approvedBy sql.NullInt64
+		var approvedAt sql.NullTime
+
+		err := rows.Scan(
+			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
+			&doc.FileURL, &doc.FileName, &doc.FileType,
+			&doc.Content, &doc.IsImage, &doc.ImageWidth,
+			&doc.ImageHeight, &doc.ThumbnailURL, &doc.Status,
+			&doc.Notes, &approvedBy, &approvedAt,
+			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
+			&docTypeName, &tenantID, &userID, &tenantName,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		doc.ApprovedBy = approvedBy
+		doc.ApprovedAt = approvedAt
+
+		doc.DocType = &entity.DocumentType{
+			DocTypeID: doc.DocTypeID,
+			Name:      docTypeName,
+		}
+
+		// Create tenant with correct field structure
+		doc.Tenant = &entity.Tenant{
+			ID:     int(tenantID),
+			UserID: int(userID),
+			Name:   tenantName,
+		}
+
+		documents = append(documents, &doc)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	return documents, total, nil
 }
 
-// Update updates document information
-func (r *DocumentRepository) Update(ctx context.Context, doc *entity.Document) error {
-	doc.UpdatedAt = time.Now()
+// BatchApproveDocuments batch approves or rejects documents
+func (r *DocumentRepository) BatchApproveDocuments(ctx context.Context, docIDs []int64, reviewerID int64, approved bool, notes string) error {
+	status := entity.DocumentStatusApproved
+	if !approved {
+		status = entity.DocumentStatusRejected
+	}
 
-	query := `
-		UPDATE tenant_documents
-		SET 
-			file_name = $1,
-			file_type = $2,
-			document_type = $3,
-			content = $4,
-			notes = $5,
-			updated_at = $6
-		WHERE document_id = $7 AND tenant_id = $8
-	`
-
-	result, err := r.db.ExecContext(
-		ctx,
-		query,
-		doc.FileName,
-		doc.FileType,
-		doc.DocumentType,
-		doc.Content,
-		doc.Notes,
-		doc.UpdatedAt,
-		doc.ID,
-		doc.TenantID,
-	)
+	// Start a transaction
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+			return
+		}
+	}()
+
+	// For PostgreSQL, you need to convert the docIDs slice to a PostgreSQL array
+	// Since standard database/sql doesn't support arrays directly, we'll use string formatting
+	// This is a simplified approach and might need proper escaping in production
+
+	placeholders := ""
+	args := make([]interface{}, 0, len(docIDs))
+	for i, id := range docIDs {
+		if i > 0 {
+			placeholders += ","
+		}
+		placeholders += fmt.Sprintf("$%d", i+4)
+		args = append(args, id)
 	}
 
-	if rowsAffected == 0 {
-		return errors.New("document not found or tenant ID mismatch")
-	}
-
-	return nil
-}
-
-// Delete removes a document by ID
-func (r *DocumentRepository) Delete(ctx context.Context, id, tenantID string) error {
-	query := `DELETE FROM tenant_documents WHERE document_id = $1 AND tenant_id = $2`
-
-	result, err := r.db.ExecContext(ctx, query, id, tenantID)
-	if err != nil {
-		return err
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rowsAffected == 0 {
-		return errors.New("document not found or tenant ID mismatch")
-	}
-
-	return nil
-}
-
-// UpdateStatus updates the status of a document
-func (r *DocumentRepository) UpdateStatus(ctx context.Context, id string, status string, notes string, approverID string) error {
-	now := time.Now()
-
-	query := `
-		UPDATE tenant_documents
-		SET 
+	query := fmt.Sprintf(`
+		UPDATE tenant_documents SET
 			status = $1,
 			notes = $2,
 			approved_by = $3,
-			approved_at = $4,
-			updated_at = $5
-		WHERE document_id = $6
+			approved_at = NOW(),
+			updated_at = NOW()
+		WHERE doc_id IN (%s)
+	`, placeholders)
+
+	// Prepend status, notes, reviewerID to args
+	args = append([]interface{}{status, notes, reviewerID}, args...)
+
+	_, err = tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// GetDocumentType gets a document type by ID
+func (r *DocumentRepository) GetDocumentType(ctx context.Context, docTypeID int64) (*entity.DocumentType, error) {
+	query := `
+		SELECT doc_type_id, name
+		FROM document_types 
+		WHERE doc_type_id = $1
 	`
 
-	result, err := r.db.ExecContext(
-		ctx,
-		query,
-		status,
-		notes,
-		approverID,
-		now,
-		now,
-		id,
+	var docType entity.DocumentType
+	err := r.db.QueryRowContext(ctx, query, docTypeID).Scan(
+		&docType.DocTypeID,
+		&docType.Name,
 	)
+
 	if err != nil {
-		return err
+		if err == sql.ErrNoRows {
+			return nil, ErrInvalidDocumentType
+		}
+		return nil, err
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rowsAffected == 0 {
-		return errors.New("document not found")
-	}
-
-	return nil
+	return &docType, nil
 }

@@ -12,10 +12,10 @@
       "name": "Auth"
     },
     {
-      "name": "UserService"
+      "name": "TenantAuth"
     },
     {
-      "name": "TenantAuth"
+      "name": "UserService"
     },
     {
       "name": "TenantService"
@@ -51,7 +51,6 @@
   "paths": {
     "/v1/analytics/booking-trends": {
       "get": {
-        "summary": "Booking trends analytics",
         "operationId": "AnalyticsService_GetBookingTrendsAnalytics",
         "responses": {
           "200": {
@@ -84,7 +83,6 @@
           },
           {
             "name": "groupBy",
-            "description": "monthly, weekly, daily, tenant_type",
             "in": "query",
             "required": false,
             "type": "string"
@@ -97,7 +95,6 @@
     },
     "/v1/analytics/dashboard-summary": {
       "get": {
-        "summary": "Dashboard summary",
         "operationId": "AnalyticsService_GetDashboardSummary",
         "responses": {
           "200": {
@@ -116,7 +113,6 @@
         "parameters": [
           {
             "name": "timeRange",
-            "description": "today, this_week, this_month, this_year",
             "in": "query",
             "required": false,
             "type": "string"
@@ -129,7 +125,6 @@
     },
     "/v1/analytics/occupancy": {
       "get": {
-        "summary": "Occupancy rate analytics",
         "operationId": "AnalyticsService_GetOccupancyAnalytics",
         "responses": {
           "200": {
@@ -162,7 +157,6 @@
           },
           {
             "name": "groupBy",
-            "description": "monthly, weekly, daily, classification",
             "in": "query",
             "required": false,
             "type": "string"
@@ -175,7 +169,6 @@
     },
     "/v1/analytics/popular-rooms": {
       "get": {
-        "summary": "Popular room analytics",
         "operationId": "AnalyticsService_GetPopularRoomsAnalytics",
         "responses": {
           "200": {
@@ -208,7 +201,6 @@
           },
           {
             "name": "limit",
-            "description": "Number of top rooms to return",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -222,7 +214,6 @@
     },
     "/v1/analytics/revenue": {
       "get": {
-        "summary": "Revenue analytics",
         "operationId": "AnalyticsService_GetRevenueAnalytics",
         "responses": {
           "200": {
@@ -255,14 +246,12 @@
           },
           {
             "name": "groupBy",
-            "description": "monthly, weekly, daily, classification, tenant_type",
             "in": "query",
             "required": false,
             "type": "string"
           },
           {
             "name": "includeUnpaid",
-            "description": "include pending payments",
             "in": "query",
             "required": false,
             "type": "boolean"
@@ -275,7 +264,6 @@
     },
     "/v1/analytics/revenue-forecast": {
       "get": {
-        "summary": "Revenue forecasting",
         "operationId": "AnalyticsService_GetRevenueForecasting",
         "responses": {
           "200": {
@@ -294,7 +282,6 @@
         "parameters": [
           {
             "name": "forecastMonths",
-            "description": "How many months ahead to forecast",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -302,7 +289,6 @@
           },
           {
             "name": "startFrom",
-            "description": "Start forecasting from this date",
             "in": "query",
             "required": false,
             "type": "string",
@@ -316,7 +302,6 @@
     },
     "/v1/analytics/tenant-demographics": {
       "get": {
-        "summary": "Tenant demographics analytics",
         "operationId": "AnalyticsService_GetTenantDemographics",
         "responses": {
           "200": {
@@ -533,14 +518,12 @@
         "parameters": [
           {
             "name": "status",
-            "description": "Optional filter by status",
             "in": "query",
             "required": false,
             "type": "string"
           },
           {
             "name": "startDate",
-            "description": "Optional filter by date range",
             "in": "query",
             "required": false,
             "type": "string",
@@ -673,6 +656,45 @@
         ]
       }
     },
+    "/v1/bookings/{bookingId}/generate-invoice": {
+      "post": {
+        "operationId": "PaymentService_GenerateInvoiceWithPaymentLink",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGenerateInvoiceWithPaymentLinkResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PaymentServiceGenerateInvoiceWithPaymentLinkBody"
+            }
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
     "/v1/bookings/{bookingId}/status": {
       "put": {
         "operationId": "BookingService_UpdateBookingStatus",
@@ -712,9 +734,123 @@
         ]
       }
     },
+    "/v1/documents/batch-approve": {
+      "post": {
+        "operationId": "TenantDocumentService_BatchApproveDocuments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseBatchApproveDocumentsRequest"
+            }
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/by-status/{status}": {
+      "get": {
+        "operationId": "TenantDocumentService_GetDocumentsByStatus",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetDocumentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/pending": {
+      "get": {
+        "summary": "Admin document approval endpoints",
+        "operationId": "TenantDocumentService_GetPendingDocuments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetDocumentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
     "/v1/documents/{documentId}": {
       "get": {
-        "summary": "Get specific document details",
         "operationId": "TenantDocumentService_GetDocument",
         "responses": {
           "200": {
@@ -735,7 +871,8 @@
             "name": "documentId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -743,7 +880,6 @@
         ]
       },
       "delete": {
-        "summary": "Delete tenant document",
         "operationId": "TenantDocumentService_DeleteDocument",
         "responses": {
           "200": {
@@ -764,14 +900,15 @@
             "name": "documentId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "tenantId",
-            "description": "For verification",
             "in": "query",
             "required": false,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -779,7 +916,6 @@
         ]
       },
       "put": {
-        "summary": "Update existing document",
         "operationId": "TenantDocumentService_UpdateDocument",
         "responses": {
           "200": {
@@ -800,7 +936,8 @@
             "name": "documentId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "body",
@@ -816,9 +953,40 @@
         ]
       }
     },
+    "/v1/documents/{documentId}/image": {
+      "get": {
+        "summary": "Document image rendering endpoints",
+        "operationId": "TenantDocumentService_GetDocumentImage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
     "/v1/documents/{documentId}/review": {
       "post": {
-        "summary": "Admin approve/reject document",
         "operationId": "TenantDocumentService_ReviewDocument",
         "responses": {
           "200": {
@@ -839,7 +1007,8 @@
             "name": "documentId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "body",
@@ -855,9 +1024,47 @@
         ]
       }
     },
+    "/v1/documents/{documentId}/thumbnail": {
+      "get": {
+        "operationId": "TenantDocumentService_GetDocumentThumbnail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "size",
+            "description": "Optional desired size for thumbnail",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
     "/v1/documents/{documentId}/verify": {
       "get": {
-        "summary": "Verify document status",
         "operationId": "TenantDocumentService_VerifyDocumentStatus",
         "responses": {
           "200": {
@@ -878,7 +1085,8 @@
             "name": "documentId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -927,13 +1135,6 @@
         },
         "parameters": [
           {
-            "name": "status",
-            "description": "Optional filter by status",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -946,6 +1147,13 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "status",
+            "description": "e.g., \"paid\", \"pending\", \"overdue\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -992,37 +1200,6 @@
             "description": "A successful response.",
             "schema": {
               "$ref": "#/definitions/baseGetInvoiceResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "invoiceId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/invoices/{invoiceId}/payment": {
-      "get": {
-        "operationId": "PaymentService_GetPaymentByInvoice",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPaymentResponse"
             }
           },
           "default": {
@@ -1144,7 +1321,6 @@
         "parameters": [
           {
             "name": "status",
-            "description": "Optional filter by status",
             "in": "query",
             "required": false,
             "type": "string"
@@ -1407,14 +1583,15 @@
         ]
       }
     },
-    "/v1/payments": {
-      "post": {
-        "operationId": "PaymentService_CreatePayment",
+    "/v1/payment-methods": {
+      "get": {
+        "summary": "Get available payment methods",
+        "operationId": "PaymentService_GetPaymentMethods",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseCreatePaymentResponse"
+              "$ref": "#/definitions/baseGetPaymentMethodsResponse"
             }
           },
           "default": {
@@ -1424,16 +1601,6 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseCreatePaymentRequest"
-            }
-          }
-        ],
         "tags": [
           "PaymentService"
         ]
@@ -1441,12 +1608,13 @@
     },
     "/v1/payments/callback": {
       "post": {
+        "summary": "Midtrans callback handler",
         "operationId": "PaymentService_HandlePaymentCallback",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/basePaymentCallbackResponse"
+              "$ref": "#/definitions/baseMessageStatusResponse"
             }
           },
           "default": {
@@ -1464,37 +1632,6 @@
             "schema": {
               "$ref": "#/definitions/basePaymentCallbackRequest"
             }
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/payments/{paymentId}": {
-      "get": {
-        "operationId": "PaymentService_GetPayment",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPaymentResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
           }
         ],
         "tags": [
@@ -1522,6 +1659,7 @@
         "parameters": [
           {
             "name": "paymentId",
+            "description": "ID for the payment to be approved, typically linked to an invoice.",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -1541,14 +1679,15 @@
         ]
       }
     },
-    "/v1/payments/{paymentId}/check-status": {
+    "/v1/payments/{paymentId}/receipt-image": {
       "get": {
-        "operationId": "PaymentService_CheckMidtransPaymentStatus",
+        "summary": "Image handling endpoints",
+        "operationId": "PaymentService_GetPaymentReceiptImage",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseCheckMidtransPaymentStatusResponse"
+              "$ref": "#/definitions/basePaymentReceiptImageResponse"
             }
           },
           "default": {
@@ -1561,6 +1700,7 @@
         "parameters": [
           {
             "name": "paymentId",
+            "description": "Changed from invoice_id to payment_id",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -1572,14 +1712,14 @@
         ]
       }
     },
-    "/v1/payments/{paymentId}/receipt": {
+    "/v1/payments/{paymentId}/reject": {
       "post": {
-        "operationId": "PaymentService_UploadManualPaymentReceipt",
+        "operationId": "PaymentService_RejectManualPayment",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseUploadManualPaymentReceiptResponse"
+              "$ref": "#/definitions/baseRejectManualPaymentResponse"
             }
           },
           "default": {
@@ -1602,7 +1742,7 @@
             "in": "body",
             "required": true,
             "schema": {
-              "$ref": "#/definitions/PaymentServiceUploadManualPaymentReceiptBody"
+              "$ref": "#/definitions/PaymentServiceRejectManualPaymentBody"
             }
           }
         ],
@@ -1611,14 +1751,14 @@
         ]
       }
     },
-    "/v1/payments/{paymentId}/status": {
-      "put": {
-        "operationId": "PaymentService_UpdatePaymentStatus",
+    "/v1/payments/{paymentId}/thumbnail": {
+      "post": {
+        "operationId": "PaymentService_GeneratePaymentReceiptThumbnail",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseUpdatePaymentStatusResponse"
+              "$ref": "#/definitions/baseReceiptThumbnailResponse"
             }
           },
           "default": {
@@ -1631,6 +1771,7 @@
         "parameters": [
           {
             "name": "paymentId",
+            "description": "Changed from invoice_id to payment_id",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -1641,34 +1782,12 @@
             "in": "body",
             "required": true,
             "schema": {
-              "$ref": "#/definitions/PaymentServiceUpdatePaymentStatusBody"
+              "$ref": "#/definitions/PaymentServiceGeneratePaymentReceiptThumbnailBody"
             }
           }
         ],
         "tags": [
           "PaymentService"
-        ]
-      }
-    },
-    "/v1/room-features": {
-      "get": {
-        "operationId": "RoomService_GetAvailableFeatures",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetAvailableFeaturesResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "tags": [
-          "RoomService"
         ]
       }
     },
@@ -1691,15 +1810,14 @@
         },
         "parameters": [
           {
-            "name": "page",
+            "name": "classificationId",
             "in": "query",
             "required": false,
             "type": "integer",
             "format": "int32"
           },
           {
-            "name": "limit",
-            "description": "Optional filters can be added here, e.g., by classification_id or rental_type_id\n int32 classification_id = 3;\n int32 rental_type_id = 4;",
+            "name": "rentalTypeId",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -1731,14 +1849,12 @@
         "parameters": [
           {
             "name": "classification",
-            "description": "Optional filter by classification",
             "in": "query",
             "required": false,
             "type": "string"
           },
           {
             "name": "rentalType",
-            "description": "Optional filter by rental type",
             "in": "query",
             "required": false,
             "type": "string"
@@ -1813,21 +1929,18 @@
         "parameters": [
           {
             "name": "gender",
-            "description": "'L' or 'P'",
             "in": "path",
             "required": true,
             "type": "string"
           },
           {
             "name": "classification",
-            "description": "Optional filter by classification",
             "in": "query",
             "required": false,
             "type": "string"
           },
           {
             "name": "rentalType",
-            "description": "Optional filter by rental type",
             "in": "query",
             "required": false,
             "type": "string"
@@ -1872,14 +1985,12 @@
         "parameters": [
           {
             "name": "tenantType",
-            "description": "mahasiswa_putri, mahasiswa_putra, non_mahasiswa",
             "in": "path",
             "required": true,
             "type": "string"
           },
           {
             "name": "rentalType",
-            "description": "Optional filter by rental type",
             "in": "query",
             "required": false,
             "type": "string"
@@ -2003,7 +2114,6 @@
     },
     "/v1/rooms/{roomId}/amenities": {
       "get": {
-        "summary": "New amenity-related endpoints",
         "operationId": "RoomService_GetRoomAmenities",
         "responses": {
           "200": {
@@ -2234,6 +2344,38 @@
         ]
       }
     },
+    "/v1/rooms/{roomId}/payment-link": {
+      "get": {
+        "summary": "New methods for Midtrans payment links",
+        "operationId": "PaymentService_GetPaymentLinkByRoom",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetPaymentLinkResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
     "/v1/tenant/auth/forgot-password": {
       "post": {
         "operationId": "TenantAuth_TenantForgotPassword",
@@ -2330,6 +2472,38 @@
         ]
       }
     },
+    "/v1/tenant/auth/resend-verification": {
+      "post": {
+        "operationId": "TenantAuth_ResendVerificationEmail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseResendVerificationEmailRequest"
+            }
+          }
+        ],
+        "tags": [
+          "TenantAuth"
+        ]
+      }
+    },
     "/v1/tenant/auth/reset-password": {
       "post": {
         "operationId": "TenantAuth_TenantResetPassword",
@@ -2355,6 +2529,36 @@
             "schema": {
               "$ref": "#/definitions/baseTenantResetPasswordRequest"
             }
+          }
+        ],
+        "tags": [
+          "TenantAuth"
+        ]
+      }
+    },
+    "/v1/tenant/auth/verify-email": {
+      "get": {
+        "operationId": "TenantAuth_VerifyEmail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -2434,7 +2638,6 @@
     },
     "/v1/tenants/by-type/{tenantType}": {
       "get": {
-        "summary": "Add endpoint to filter tenants by type",
         "operationId": "TenantService_GetTenantsByType",
         "responses": {
           "200": {
@@ -2453,7 +2656,6 @@
         "parameters": [
           {
             "name": "tenantType",
-            "description": "mahasiswa_putri, mahasiswa_putra, non_mahasiswa",
             "in": "path",
             "required": true,
             "type": "string"
@@ -2498,7 +2700,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2528,7 +2729,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2558,7 +2758,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2598,7 +2797,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2606,7 +2804,6 @@
           },
           {
             "name": "status",
-            "description": "Optional filter by status",
             "in": "query",
             "required": false,
             "type": "string"
@@ -2633,7 +2830,6 @@
     },
     "/v1/tenants/{tenantId}/documents": {
       "get": {
-        "summary": "Get tenant's uploaded documents",
         "operationId": "TenantDocumentService_GetTenantDocuments",
         "responses": {
           "200": {
@@ -2654,11 +2850,11 @@
             "name": "tenantId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "documentType",
-            "description": "Optional filter by document type",
             "in": "query",
             "required": false,
             "type": "string"
@@ -2683,7 +2879,6 @@
         ]
       },
       "post": {
-        "summary": "Upload approval document",
         "operationId": "TenantDocumentService_UploadApprovalDocument",
         "responses": {
           "200": {
@@ -2702,7 +2897,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 to match DB schema",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2742,18 +2936,10 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
             "in": "path",
             "required": true,
             "type": "integer",
             "format": "int32"
-          },
-          {
-            "name": "status",
-            "description": "Optional filter by status",
-            "in": "query",
-            "required": false,
-            "type": "string"
           },
           {
             "name": "page",
@@ -2768,6 +2954,12 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -2795,7 +2987,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2835,7 +3026,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2855,62 +3045,8 @@
         ]
       }
     },
-    "/v1/tenants/{tenantId}/payments": {
-      "get": {
-        "operationId": "PaymentService_GetTenantPayments",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPaymentsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "status",
-            "description": "Optional filter by status",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
     "/v1/tenants/{tenantId}/policies/sign": {
       "post": {
-        "summary": "Sign policy agreement",
         "operationId": "TenantDocumentService_SignPolicyAgreement",
         "responses": {
           "200": {
@@ -2931,7 +3067,8 @@
             "name": "tenantId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "body",
@@ -2949,7 +3086,6 @@
     },
     "/v1/tenants/{tenantId}/recalculate-distance": {
       "post": {
-        "summary": "Add endpoint to recalculate distance to campus",
         "operationId": "TenantService_RecalculateDistanceToCampus",
         "responses": {
           "200": {
@@ -2968,7 +3104,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -2990,7 +3125,6 @@
     },
     "/v1/tenants/{tenantId}/validate-student": {
       "post": {
-        "summary": "Validate student tenant information",
         "operationId": "TenantService_ValidateStudentInfo",
         "responses": {
           "200": {
@@ -3009,7 +3143,6 @@
         "parameters": [
           {
             "name": "tenantId",
-            "description": "Changed from string to int32 for consistency",
             "in": "path",
             "required": true,
             "type": "integer",
@@ -3185,7 +3318,8 @@
             "name": "userId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -3213,7 +3347,8 @@
             "name": "userId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "integer",
+            "format": "int32"
           },
           {
             "name": "body",
@@ -3353,7 +3488,6 @@
           },
           {
             "name": "status",
-            "description": "Optional filter by status",
             "in": "query",
             "required": false,
             "type": "string"
@@ -3408,8 +3542,7 @@
       "properties": {
         "approverId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed from string to int32"
+          "format": "int32"
         },
         "approved": {
           "type": "boolean"
@@ -3423,8 +3556,7 @@
       "type": "object",
       "properties": {
         "status": {
-          "type": "string",
-          "title": "pending, approved, rejected, cancelled, completed"
+          "type": "string"
         }
       }
     },
@@ -3436,8 +3568,7 @@
         },
         "resolvedAt": {
           "type": "string",
-          "format": "date-time",
-          "title": "Optional for resolved status"
+          "format": "date-time"
         }
       }
     },
@@ -3450,15 +3581,46 @@
     "PaymentServiceApproveManualPaymentBody": {
       "type": "object",
       "properties": {
-        "adminId": {
-          "type": "string"
-        },
-        "approved": {
-          "type": "boolean"
+        "userId": {
+          "type": "integer",
+          "format": "int32"
         },
         "notes": {
-          "type": "string",
-          "title": "Optional notes about the approval"
+          "type": "string"
+        }
+      }
+    },
+    "PaymentServiceGenerateInvoiceWithPaymentLinkBody": {
+      "type": "object",
+      "properties": {
+        "methodId": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "PaymentServiceGeneratePaymentReceiptThumbnailBody": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "height": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "PaymentServiceRejectManualPaymentBody": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "reason": {
+          "type": "string"
         }
       }
     },
@@ -3466,48 +3628,38 @@
       "type": "object",
       "properties": {
         "status": {
-          "type": "string"
+          "type": "string",
+          "title": "e.g., \"paid\", \"cancelled\""
         },
         "midtransPaymentId": {
-          "type": "string",
-          "title": "Optional for online payments"
+          "type": "string"
         },
         "paidAt": {
           "type": "string",
-          "format": "date-time",
-          "title": "Optional paid timestamp"
-        }
-      }
-    },
-    "PaymentServiceUpdatePaymentStatusBody": {
-      "type": "object",
-      "properties": {
-        "status": {
-          "type": "string"
-        }
-      }
-    },
-    "PaymentServiceUploadManualPaymentReceiptBody": {
-      "type": "object",
-      "properties": {
-        "receiptImage": {
-          "type": "string",
-          "format": "byte"
-        },
-        "fileType": {
-          "type": "string"
+          "format": "date-time"
         }
       }
     },
     "PaymentServiceUploadPaymentReceiptBody": {
       "type": "object",
       "properties": {
-        "receiptImage": {
-          "type": "string",
-          "format": "byte"
+        "fileName": {
+          "type": "string"
         },
         "fileType": {
           "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "format": "byte"
+        },
+        "uploadedById": {
+          "type": "string",
+          "title": "User ID of the uploader"
+        },
+        "notes": {
+          "type": "string",
+          "title": "Added for payment notes"
         }
       }
     },
@@ -3552,13 +3704,11 @@
         },
         "classificationId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed to int32"
+          "format": "int32"
         },
         "rentalTypeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed to int32"
+          "format": "int32"
         },
         "capacity": {
           "type": "integer",
@@ -3572,9 +3722,7 @@
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
-          },
-          "description": "Add amenities here",
-          "title": "rate_id and rate are updated automatically based on classification and rental type"
+          }
         }
       }
     },
@@ -3582,15 +3730,14 @@
       "type": "object",
       "properties": {
         "reviewerId": {
-          "type": "string",
-          "title": "Admin ID"
+          "type": "integer",
+          "format": "int32"
         },
         "approved": {
           "type": "boolean"
         },
         "notes": {
-          "type": "string",
-          "title": "Review comments/feedback"
+          "type": "string"
         },
         "reviewedAt": {
           "type": "string",
@@ -3620,24 +3767,23 @@
       "type": "object",
       "properties": {
         "tenantId": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32"
         },
-        "documentType": {
-          "type": "string",
-          "title": "Optional, to change document type"
+        "docTypeId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Changed from DocumentTypeEnum"
         },
         "fileName": {
-          "type": "string",
-          "title": "Optional, to rename"
+          "type": "string"
         },
         "content": {
           "type": "string",
-          "format": "byte",
-          "title": "Optional, new content"
+          "format": "byte"
         },
         "description": {
-          "type": "string",
-          "title": "Optional description"
+          "type": "string"
         }
       }
     },
@@ -3646,35 +3792,26 @@
       "properties": {
         "docTypeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed to use the ID directly"
-        },
-        "documentType": {
-          "type": "string",
-          "title": "For backwards compatibility"
+          "format": "int32"
         },
         "fileName": {
           "type": "string"
         },
         "fileType": {
-          "type": "string",
-          "title": "MIME type (e.g., \"image/jpeg\", \"image/png\")"
+          "type": "string"
         },
         "content": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary data for the image"
+          "format": "byte"
         },
         "description": {
-          "type": "string",
-          "title": "Optional description or notes"
+          "type": "string"
         },
         "isImage": {
-          "type": "boolean",
-          "title": "Flag to indicate upload is an image"
+          "type": "boolean"
         }
       },
-      "title": "Updated UploadDocumentRequest to better handle image uploads"
+      "title": "Document Service Messages"
     },
     "TenantServiceAddToWaitingListBody": {
       "type": "object",
@@ -3685,22 +3822,19 @@
       }
     },
     "TenantServiceRecalculateDistanceToCampusBody": {
-      "type": "object",
-      "title": "Request to recalculate distance to campus"
+      "type": "object"
     },
     "TenantServiceUpdateTenantBody": {
       "type": "object",
       "properties": {
         "fullName": {
-          "type": "string",
-          "title": "Match the exact column name in users table"
+          "type": "string"
         },
         "email": {
           "type": "string"
         },
         "password": {
-          "type": "string",
-          "title": "Optional, only if changing password"
+          "type": "string"
         },
         "phone": {
           "type": "string"
@@ -3710,8 +3844,7 @@
         },
         "typeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "gender": {
           "type": "string"
@@ -3729,8 +3862,7 @@
           "type": "number",
           "format": "double"
         }
-      },
-      "title": "Add missing UpdateTenantLocationRequest definition"
+      }
     },
     "TenantServiceUpdateTenantNIMBody": {
       "type": "object",
@@ -3744,15 +3876,12 @@
       "type": "object",
       "properties": {
         "nim": {
-          "type": "string",
-          "title": "Student ID number (required for students)"
+          "type": "string"
         },
         "schoolName": {
-          "type": "string",
-          "title": "Optional additional validation"
+          "type": "string"
         }
-      },
-      "title": "Request to validate student information"
+      }
     },
     "UserServiceUpdateUserBody": {
       "type": "object",
@@ -3764,24 +3893,18 @@
           "type": "string"
         },
         "password": {
-          "type": "string",
-          "title": "Optional, only if changing password"
+          "type": "string"
         },
         "role": {
-          "type": "string",
-          "title": "Added role field"
+          "type": "string"
         }
       }
     },
     "baseAddRoomAmenitiesResponse": {
       "type": "object",
       "properties": {
-        "amenities": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseRoomAmenity"
-          }
+        "room": {
+          "$ref": "#/definitions/baseRoom"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -3802,11 +3925,34 @@
     "baseApproveManualPaymentResponse": {
       "type": "object",
       "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
+        "invoice": {
+          "$ref": "#/definitions/baseInvoice",
+          "title": "Or a specific Payment message"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseBatchApproveDocumentsRequest": {
+      "type": "object",
+      "properties": {
+        "documentIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "reviewerId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
         }
       }
     },
@@ -3818,28 +3964,30 @@
           "format": "int32"
         },
         "tenantId": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32",
+          "title": "Changed from string"
         },
         "roomId": {
           "type": "integer",
           "format": "int32"
         },
-        "startDate": {
+        "checkInDate": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renamed from start_date"
         },
-        "endDate": {
+        "checkOutDate": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renamed from end_date"
         },
         "totalAmount": {
           "type": "number",
-          "format": "double",
-          "title": "Total booking amount calculated at booking time"
+          "format": "double"
         },
         "status": {
-          "type": "string",
-          "title": "pending, approved, rejected, cancelled, completed"
+          "type": "string"
         },
         "createdAt": {
           "type": "string",
@@ -3850,23 +3998,19 @@
           "format": "date-time"
         },
         "room": {
-          "$ref": "#/definitions/baseRoom",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRoom"
         },
         "approvals": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseBookingApproval"
-          },
-          "title": "Include approval details"
+          }
         },
         "tenant": {
-          "$ref": "#/definitions/baseTenant",
-          "title": "Add tenant details field"
+          "$ref": "#/definitions/baseTenant"
         }
-      },
-      "title": "Booking related messages"
+      }
     },
     "baseBookingApproval": {
       "type": "object",
@@ -3894,18 +4038,15 @@
           "format": "date-time"
         },
         "approver": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Include approver details"
+          "$ref": "#/definitions/baseUser"
         }
-      },
-      "title": "Add missing BookingApproval message definition"
+      }
     },
     "baseBookingTrendData": {
       "type": "object",
       "properties": {
         "period": {
-          "type": "string",
-          "title": "Date or category label"
+          "type": "string"
         },
         "newBookings": {
           "type": "integer",
@@ -3921,12 +4062,10 @@
         },
         "averageStayDuration": {
           "type": "number",
-          "format": "double",
-          "title": "in days"
+          "format": "double"
         },
         "category": {
-          "type": "string",
-          "title": "Additional grouping"
+          "type": "string"
         }
       }
     },
@@ -3953,39 +4092,29 @@
         }
       }
     },
-    "baseCheckMidtransPaymentStatusResponse": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseCreateBookingRequest": {
       "type": "object",
       "properties": {
         "tenantId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed from string to int32 for consistency"
+          "format": "int32"
         },
         "roomId": {
           "type": "integer",
           "format": "int32"
         },
-        "startDate": {
+        "checkInDate": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renamed from start_date"
         },
-        "endDate": {
+        "checkOutDate": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renamed from end_date"
         }
       },
-      "title": "Booking service messages"
+      "title": "Booking Service Messages"
     },
     "baseCreateBookingResponse": {
       "type": "object",
@@ -4008,9 +4137,6 @@
         "paymentMethod": {
           "type": "string"
         },
-        "invoiceNo": {
-          "type": "string"
-        },
         "dueDate": {
           "type": "string",
           "format": "date-time"
@@ -4020,7 +4146,7 @@
           "format": "double"
         }
       },
-      "title": "Payment service messages"
+      "title": "Payment Service Messages"
     },
     "baseCreateInvoiceResponse": {
       "type": "object",
@@ -4047,43 +4173,14 @@
         "content": {
           "type": "string"
         }
-      }
+      },
+      "title": "Notification Service Messages"
     },
     "baseCreateNotificationResponse": {
       "type": "object",
       "properties": {
         "notification": {
           "$ref": "#/definitions/baseNotification"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseCreatePaymentRequest": {
-      "type": "object",
-      "properties": {
-        "invoiceId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "methodId": {
-          "type": "integer",
-          "format": "int32",
-          "title": "1=midtrans, 2=manual_upload (references payment_methods.method_id)"
-        },
-        "paymentChannel": {
-          "type": "string",
-          "description": "Optional: specific channel like BCA, Mandiri, etc."
-        }
-      },
-      "title": "New payment request/response messages"
-    },
-    "baseCreatePaymentResponse": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4098,13 +4195,11 @@
         },
         "classificationId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed to int32 to match database"
+          "format": "int32"
         },
         "rentalTypeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed to int32 to match database"
+          "format": "int32"
         },
         "capacity": {
           "type": "integer",
@@ -4118,9 +4213,7 @@
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
-          },
-          "description": "Add amenities here",
-          "title": "rate_id and rate are set automatically based on classification and rental type"
+          }
         }
       }
     },
@@ -4171,18 +4264,15 @@
         },
         "revenueChange": {
           "type": "number",
-          "format": "double",
-          "title": "Percent change from previous period"
+          "format": "double"
         },
         "occupancyChange": {
           "type": "number",
-          "format": "double",
-          "title": "Percent change from previous period"
+          "format": "double"
         },
         "bookingsChange": {
           "type": "integer",
-          "format": "int32",
-          "title": "Percent change from previous period"
+          "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4193,12 +4283,10 @@
       "type": "object",
       "properties": {
         "category": {
-          "type": "string",
-          "title": "Gender, tenant_type"
+          "type": "string"
         },
         "label": {
-          "type": "string",
-          "title": "Category value (male, female, student, etc)"
+          "type": "string"
         },
         "count": {
           "type": "integer",
@@ -4215,97 +4303,92 @@
       "properties": {
         "docId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match SERIAL type in DB"
+          "format": "int32"
         },
         "tenantId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "docTypeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "fileUrl": {
-          "type": "string",
-          "title": "Match TEXT type in DB - URL to access the stored image/document"
+          "type": "string"
         },
         "fileName": {
-          "type": "string",
-          "title": "Match TEXT type in DB - Original filename"
+          "type": "string"
         },
         "fileType": {
-          "type": "string",
-          "title": "Match TEXT type in DB - MIME type (e.g., \"image/jpeg\", \"image/png\")"
+          "type": "string"
         },
         "status": {
-          "type": "string",
-          "title": "Match TEXT type in DB - pending, approved, rejected"
+          "type": "string"
         },
         "notes": {
-          "type": "string",
-          "title": "Match TEXT type in DB - Admin feedback or comments"
+          "type": "string"
         },
         "uploadedAt": {
           "type": "string",
           "format": "date-time"
         },
         "documentType": {
-          "$ref": "#/definitions/baseDocumentType",
-          "title": "Added for convenience"
+          "$ref": "#/definitions/baseDocumentType"
         },
         "content": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary data for the image (used in requests, not stored in DB)"
-        },
-        "documentUrl": {
-          "type": "string",
-          "title": "URL alias for file_url"
+          "format": "byte"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "title": "Alias for uploaded_at"
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
         },
-        "approvedBy": {
-          "type": "string",
-          "title": "ID of approver"
+        "approvedByUserId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Changed from string approved_by"
         },
         "approvedAt": {
           "type": "string",
           "format": "date-time"
         },
         "approver": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Approver details"
+          "$ref": "#/definitions/baseUser"
         },
         "isImage": {
-          "type": "boolean",
-          "title": "Flag to indicate if document is an image"
+          "type": "boolean"
         },
         "imageWidth": {
           "type": "integer",
-          "format": "int32",
-          "title": "Width of the image in pixels (if applicable)"
+          "format": "int32"
         },
         "imageHeight": {
           "type": "integer",
-          "format": "int32",
-          "title": "Height of the image in pixels (if applicable)"
+          "format": "int32"
         },
         "thumbnailUrl": {
-          "type": "string",
-          "title": "URL to a smaller version of the image (if applicable)"
+          "type": "string"
         }
-      },
-      "title": "Consolidated Document message - fixed duplicate definition"
+      }
+    },
+    "baseDocumentImageResponse": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "format": "byte"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
     },
     "baseDocumentType": {
       "type": "object",
@@ -4314,17 +4397,29 @@
           "type": "integer",
           "format": "int32"
         },
+        "type": {
+          "$ref": "#/definitions/baseDocumentTypeEnum"
+        },
         "name": {
           "type": "string"
         }
       }
     },
+    "baseDocumentTypeEnum": {
+      "type": "string",
+      "enum": [
+        "DOCUMENT_TYPE_UNSPECIFIED",
+        "KTP",
+        "SURAT_PERJANJIAN"
+      ],
+      "default": "DOCUMENT_TYPE_UNSPECIFIED",
+      "title": "===================================================================\nEnumerations\n==================================================================="
+    },
     "baseForecastData": {
       "type": "object",
       "properties": {
         "period": {
-          "type": "string",
-          "title": "Month/year"
+          "type": "string"
         },
         "forecastedRevenue": {
           "type": "number",
@@ -4332,13 +4427,11 @@
         },
         "confidenceLow": {
           "type": "number",
-          "format": "double",
-          "title": "Lower bound of confidence interval"
+          "format": "double"
         },
         "confidenceHigh": {
           "type": "number",
-          "format": "double",
-          "title": "Upper bound of confidence interval"
+          "format": "double"
         }
       }
     },
@@ -4347,6 +4440,20 @@
       "properties": {
         "email": {
           "type": "string"
+        }
+      }
+    },
+    "baseGenerateInvoiceWithPaymentLinkResponse": {
+      "type": "object",
+      "properties": {
+        "invoice": {
+          "$ref": "#/definitions/baseInvoice"
+        },
+        "paymentLink": {
+          "$ref": "#/definitions/basePaymentLink"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -4400,6 +4507,25 @@
       "properties": {
         "document": {
           "$ref": "#/definitions/baseDocument"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetDocumentsResponse": {
+      "type": "object",
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseDocument"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4485,30 +4611,26 @@
         }
       }
     },
-    "baseGetPaymentResponse": {
+    "baseGetPaymentLinkResponse": {
       "type": "object",
       "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
+        "paymentLink": {
+          "$ref": "#/definitions/basePaymentLink"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
-    "baseGetPaymentsResponse": {
+    "baseGetPaymentMethodsResponse": {
       "type": "object",
       "properties": {
-        "payments": {
+        "methods": {
           "type": "array",
           "items": {
             "type": "object",
-            "$ref": "#/definitions/basePayment"
+            "$ref": "#/definitions/basePaymentMethod"
           }
-        },
-        "totalCount": {
-          "type": "integer",
-          "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4548,16 +4670,12 @@
     "baseGetRoomRatesResponse": {
       "type": "object",
       "properties": {
-        "roomRates": {
+        "rates": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomRate"
           }
-        },
-        "totalCount": {
-          "type": "integer",
-          "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4722,8 +4840,7 @@
           "format": "double"
         },
         "status": {
-          "type": "string",
-          "title": "pending, paid, failed, refunded"
+          "type": "string"
         },
         "midtransPaymentId": {
           "type": "string"
@@ -4738,9 +4855,21 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "paymentLinkUrl": {
+          "type": "string"
+        },
+        "methodId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Added to map to invoices.method_id"
+        },
+        "lastPaymentId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Added to map to invoices.last_payment_id"
         }
-      },
-      "title": "Add missing Invoice message definition"
+      }
     },
     "baseIssue": {
       "type": "object",
@@ -4755,15 +4884,13 @@
         },
         "reportedBy": {
           "type": "integer",
-          "format": "int32",
-          "title": "Changed from string to int32"
+          "format": "int32"
         },
         "description": {
           "type": "string"
         },
         "status": {
-          "type": "string",
-          "title": "open, in_progress, resolved, closed"
+          "type": "string"
         },
         "reportedAt": {
           "type": "string",
@@ -4774,11 +4901,40 @@
           "format": "date-time"
         },
         "reporter": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Include reporter details"
+          "$ref": "#/definitions/baseUser"
+        },
+        "imageFileUrl": {
+          "type": "string",
+          "title": "URL/path if stored externally"
+        },
+        "imageFileType": {
+          "type": "string",
+          "title": "Mime type of the image"
+        },
+        "imageThumbnailUrl": {
+          "type": "string",
+          "title": "URL/path for thumbnail"
+        },
+        "hasImageAttachment": {
+          "type": "boolean",
+          "title": "Flag if an image is attached"
         }
-      },
-      "title": "Add missing Issue message definition"
+      }
+    },
+    "baseIssueImageResponse": {
+      "type": "object",
+      "properties": {
+        "imageContent": {
+          "type": "string",
+          "format": "byte"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
     },
     "baseLoginRequest": {
       "type": "object",
@@ -4790,7 +4946,7 @@
           "type": "string"
         }
       },
-      "title": "Authentication messages"
+      "title": "Auth Service Messages"
     },
     "baseLoginResponse": {
       "type": "object",
@@ -4826,7 +4982,8 @@
         "status": {
           "type": "string"
         }
-      }
+      },
+      "title": "===================================================================\nCommon Messages\n==================================================================="
     },
     "baseNotification": {
       "type": "object",
@@ -4858,12 +5015,10 @@
           "format": "date-time"
         },
         "notificationType": {
-          "$ref": "#/definitions/baseNotificationType",
-          "title": "Include the type details"
+          "$ref": "#/definitions/baseNotificationType"
         },
         "user": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Include user details"
+          "$ref": "#/definitions/baseUser"
         }
       }
     },
@@ -4883,8 +5038,7 @@
         "channel": {
           "type": "string"
         }
-      },
-      "title": "Notification related messages"
+      }
     },
     "baseOccupancyAnalyticsResponse": {
       "type": "object",
@@ -4909,13 +5063,11 @@
       "type": "object",
       "properties": {
         "period": {
-          "type": "string",
-          "title": "Date or category label"
+          "type": "string"
         },
         "occupancyRate": {
           "type": "number",
-          "format": "double",
-          "title": "percentage"
+          "format": "double"
         },
         "totalRooms": {
           "type": "integer",
@@ -4926,8 +5078,7 @@
           "format": "int32"
         },
         "category": {
-          "type": "string",
-          "title": "Additional grouping (room type)"
+          "type": "string"
         }
       }
     },
@@ -4946,39 +5097,53 @@
           "type": "number",
           "format": "double"
         },
-        "paymentMethod": {
-          "type": "string"
+        "paymentMethodType": {
+          "type": "string",
+          "title": "e.g. \"credit_card\", \"bank_transfer\" from payments.payment_method"
         },
         "paymentChannel": {
           "type": "string",
-          "description": "e.g., BCA, Mandiri, DANA, etc."
-        },
-        "transactionId": {
-          "type": "string",
-          "title": "ID from payment gateway"
-        },
-        "status": {
-          "type": "string"
+          "title": "e.g. \"bca\", \"gopay\" from payments.payment_channel"
         },
         "paymentUrl": {
           "type": "string",
-          "title": "URL for payment gateway redirect"
+          "title": "e.g. Midtrans redirect URL from payments.payment_url"
         },
         "virtualAccount": {
-          "type": "string",
-          "title": "For bank transfers"
+          "type": "string"
         },
         "qrCodeUrl": {
-          "type": "string",
-          "title": "For QR-based payments"
+          "type": "string"
         },
         "expiryTime": {
           "type": "string",
           "format": "date-time"
         },
+        "provider": {
+          "type": "string",
+          "title": "e.g. \"midtrans\", \"manual\" from payments.provider"
+        },
+        "transactionId": {
+          "type": "string",
+          "title": "External transaction ID from payments.transaction_id"
+        },
+        "status": {
+          "type": "string",
+          "title": "Payment status ENUM from payments.status"
+        },
+        "paymentDate": {
+          "type": "string",
+          "format": "date-time",
+          "title": "When payment attempt was made"
+        },
         "paidAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "When payment was confirmed"
+        },
+        "metadata": {
+          "type": "string",
+          "title": "JSONB as string"
         },
         "createdAt": {
           "type": "string",
@@ -4988,55 +5153,121 @@
           "type": "string",
           "format": "date-time"
         },
-        "receiptId": {
-          "type": "string",
-          "title": "ID for uploaded receipt"
+        "receiptUrl": {
+          "type": "string"
         },
         "receiptFileType": {
-          "type": "string",
-          "title": "MIME type of receipt file"
+          "type": "string"
         },
-        "provider": {
+        "receiptImage": {
           "type": "string",
-          "title": "Payment provider name"
+          "format": "byte"
         },
-        "paymentDate": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Actual payment date (may differ from paid_at)"
-        },
-        "metadata": {
-          "type": "string",
-          "title": "JSON string for additional payment data"
-        },
-        "methodId": {
+        "imageWidth": {
           "type": "integer",
-          "format": "int32",
-          "title": "Reference to payment_methods.method_id (1=midtrans, 2=manual_upload)"
+          "format": "int32"
+        },
+        "imageHeight": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "thumbnail": {
+          "type": "string",
+          "format": "byte"
+        },
+        "receiptId": {
+          "type": "string",
+          "title": "from payments.receipt_id"
+        },
+        "notes": {
+          "type": "string",
+          "title": "from payments.notes"
         }
-      },
-      "title": "Payment entity\nPayment message with receipt fields"
+      }
     },
     "basePaymentCallbackRequest": {
       "type": "object",
       "properties": {
-        "transactionId": {
+        "transactionStatus": {
           "type": "string"
         },
-        "status": {
+        "orderId": {
           "type": "string"
         },
-        "amount": {
-          "type": "number",
-          "format": "double"
+        "paymentType": {
+          "type": "string"
+        },
+        "fraudStatus": {
+          "type": "string"
+        },
+        "statusCode": {
+          "type": "string"
+        },
+        "grossAmount": {
+          "type": "string",
+          "title": "You can add more fields from the Midtrans callback payload as needed\n For simplicity, you might also choose to receive the raw JSON string\n string raw_payload = 7;"
         }
       }
     },
-    "basePaymentCallbackResponse": {
+    "basePaymentLink": {
       "type": "object",
       "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
+        "linkId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "classificationId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "paymentLinkId": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      }
+    },
+    "basePaymentMethod": {
+      "type": "object",
+      "properties": {
+        "methodId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "basePaymentReceiptImageResponse": {
+      "type": "object",
+      "properties": {
+        "imageContent": {
+          "type": "string",
+          "format": "byte"
+        },
+        "fileType": {
+          "type": "string",
+          "title": "e.g., \"image/jpeg\", \"image/png\""
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5070,11 +5301,9 @@
         },
         "expiresAt": {
           "type": "string",
-          "format": "date-time",
-          "title": "Optional expiration date"
+          "format": "date-time"
         }
-      },
-      "title": "Define PolicyAgreement before it's used"
+      }
     },
     "basePopularRoomsResponse": {
       "type": "object",
@@ -5085,6 +5314,21 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomPopularityData"
           }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseReceiptThumbnailResponse": {
+      "type": "object",
+      "properties": {
+        "thumbnailContent": {
+          "type": "string",
+          "format": "byte"
+        },
+        "fileType": {
+          "type": "string"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5104,8 +5348,7 @@
           "type": "string"
         },
         "role": {
-          "type": "string",
-          "title": "Added role field"
+          "type": "string"
         }
       }
     },
@@ -5120,6 +5363,17 @@
         }
       }
     },
+    "baseRejectManualPaymentResponse": {
+      "type": "object",
+      "properties": {
+        "payment": {
+          "$ref": "#/definitions/basePayment"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseRentalType": {
       "type": "object",
       "properties": {
@@ -5128,8 +5382,7 @@
           "format": "int32"
         },
         "name": {
-          "type": "string",
-          "title": "harian, bulanan"
+          "type": "string"
         }
       }
     },
@@ -5140,14 +5393,28 @@
           "type": "integer",
           "format": "int32"
         },
-        "reportedBy": {
-          "type": "string"
+        "reportedByUserId": {
+          "type": "integer",
+          "format": "int32"
         },
         "description": {
           "type": "string"
+        },
+        "fileName": {
+          "type": "string",
+          "title": "Added for image upload"
+        },
+        "fileType": {
+          "type": "string",
+          "title": "Added for image upload"
+        },
+        "content": {
+          "type": "string",
+          "format": "byte",
+          "title": "Added for image upload"
         }
       },
-      "title": "Issue service messages"
+      "title": "Issue Service Messages"
     },
     "baseReportIssueResponse": {
       "type": "object",
@@ -5157,6 +5424,14 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseResendVerificationEmailRequest": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
         }
       }
     },
@@ -5191,8 +5466,7 @@
         },
         "growthRate": {
           "type": "number",
-          "format": "double",
-          "title": "compared to previous period"
+          "format": "double"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5203,8 +5477,7 @@
       "type": "object",
       "properties": {
         "period": {
-          "type": "string",
-          "title": "Date or category label"
+          "type": "string"
         },
         "totalRevenue": {
           "type": "number",
@@ -5223,8 +5496,7 @@
           "format": "int32"
         },
         "category": {
-          "type": "string",
-          "title": "Additional grouping (room type, tenant type)"
+          "type": "string"
         }
       }
     },
@@ -5239,13 +5511,11 @@
           }
         },
         "modelType": {
-          "type": "string",
-          "title": "What forecasting model was used"
+          "type": "string"
         },
         "accuracyScore": {
           "type": "number",
-          "format": "double",
-          "title": "Model accuracy metric"
+          "format": "double"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5274,7 +5544,7 @@
           "type": "string"
         }
       },
-      "title": "Core database entity messages"
+      "title": "===================================================================\nSupporting Entity \u0026 Component Messages\n==================================================================="
     },
     "baseRoom": {
       "type": "object",
@@ -5296,13 +5566,11 @@
         },
         "rateId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Can be null in DB"
+          "format": "int32"
         },
         "rate": {
           "type": "number",
-          "format": "double",
-          "title": "Match NUMERIC(12,2) type in DB"
+          "format": "double"
         },
         "capacity": {
           "type": "integer",
@@ -5320,20 +5588,17 @@
           "format": "date-time"
         },
         "classification": {
-          "$ref": "#/definitions/baseRoomClassification",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRoomClassification"
         },
         "rentalType": {
-          "$ref": "#/definitions/baseRentalType",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRentalType"
         },
         "amenities": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenity"
-          },
-          "title": "Added for convenience (not in DB schema)"
+          }
         }
       }
     },
@@ -5353,8 +5618,7 @@
           "format": "int32"
         },
         "feature": {
-          "$ref": "#/definitions/baseRoomFeature",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRoomFeature"
         }
       }
     },
@@ -5369,7 +5633,8 @@
           "type": "integer",
           "format": "int32"
         }
-      }
+      },
+      "description": "Placeholder for RoomAmenityInput, used in CreateRoomRequest and UpdateRoomRequest.\nDefine its structure if it's different from RoomAmenity, e.g., for input-specific fields."
     },
     "baseRoomAvailability": {
       "type": "object",
@@ -5384,8 +5649,7 @@
         },
         "date": {
           "type": "string",
-          "format": "date-time",
-          "title": "Match DATE type in DB"
+          "format": "date-time"
         },
         "isAvailable": {
           "type": "boolean"
@@ -5400,11 +5664,9 @@
           "format": "int32"
         },
         "name": {
-          "type": "string",
-          "title": "perempuan, laki_laki, VIP, ruang_rapat"
+          "type": "string"
         }
-      },
-      "title": "Room classification message"
+      }
     },
     "baseRoomFeature": {
       "type": "object",
@@ -5465,16 +5727,13 @@
         },
         "rate": {
           "type": "number",
-          "format": "double",
-          "title": "Match NUMERIC(12,2) type in DB"
+          "format": "double"
         },
         "classification": {
-          "$ref": "#/definitions/baseRoomClassification",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRoomClassification"
         },
         "rentalType": {
-          "$ref": "#/definitions/baseRentalType",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRentalType"
         }
       }
     },
@@ -5494,49 +5753,39 @@
       "properties": {
         "tenantId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match SERIAL type in DB"
+          "format": "int32"
         },
         "userId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "typeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "gender": {
-          "type": "string",
-          "title": "Match CHAR(1) type in DB"
+          "type": "string"
         },
         "phone": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "address": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "nim": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "homeLatitude": {
           "type": "number",
-          "format": "double",
-          "title": "Match NUMERIC(10,7) type in DB"
+          "format": "double"
         },
         "homeLongitude": {
           "type": "number",
-          "format": "double",
-          "title": "Match NUMERIC(10,7) type in DB"
+          "format": "double"
         },
         "distanceToCampus": {
           "type": "number",
-          "format": "double",
-          "title": "Match NUMERIC(10,2) type in DB"
+          "format": "double"
         },
         "createdAt": {
           "type": "string",
@@ -5547,12 +5796,10 @@
           "format": "date-time"
         },
         "user": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseUser"
         },
         "tenantType": {
-          "$ref": "#/definitions/baseTenantType",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseTenantType"
         }
       }
     },
@@ -5593,7 +5840,7 @@
           "type": "string"
         }
       },
-      "title": "Tenant Authentication messages"
+      "title": "Tenant Auth Service Messages"
     },
     "baseTenantLoginResponse": {
       "type": "object",
@@ -5621,13 +5868,8 @@
         "name": {
           "type": "string"
         },
-        "tenantType": {
-          "type": "string",
-          "title": "mahasiswa, non_mahasiswa"
-        },
         "gender": {
-          "type": "string",
-          "title": "'L' or 'P'"
+          "type": "string"
         },
         "phone": {
           "type": "string"
@@ -5644,16 +5886,13 @@
           "format": "double"
         },
         "nim": {
-          "type": "string",
-          "title": "Required if tenant_type is mahasiswa"
+          "type": "string"
         },
         "typeId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Optional: can be set server-side based on tenant_type"
+          "format": "int32"
         }
-      },
-      "title": "Update TenantRegisterRequest to include validation comments"
+      }
     },
     "baseTenantRegisterResponse": {
       "type": "object",
@@ -5664,8 +5903,7 @@
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
-      },
-      "title": "TenantRegisterRequest is already defined, ensure TenantRegisterResponse is present"
+      }
     },
     "baseTenantResetPasswordRequest": {
       "type": "object",
@@ -5686,8 +5924,7 @@
           "format": "int32"
         },
         "name": {
-          "type": "string",
-          "title": "mahasiswa_putri, mahasiswa_putra, non_mahasiswa"
+          "type": "string"
         }
       }
     },
@@ -5706,8 +5943,7 @@
           "type": "boolean"
         },
         "tenant": {
-          "$ref": "#/definitions/baseTenant",
-          "title": "Only returned if token is valid"
+          "$ref": "#/definitions/baseTenant"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5752,17 +5988,6 @@
       "properties": {
         "issue": {
           "$ref": "#/definitions/baseIssue"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseUpdatePaymentStatusResponse": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5833,25 +6058,14 @@
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
-      },
-      "title": "Document related messages - keep existing"
-    },
-    "baseUploadManualPaymentReceiptResponse": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
       }
     },
     "baseUploadPaymentReceiptResponse": {
       "type": "object",
       "properties": {
-        "receiptUrl": {
-          "type": "string"
+        "payment": {
+          "$ref": "#/definitions/basePayment",
+          "title": "Changed from Invoice to Payment"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5863,25 +6077,20 @@
       "properties": {
         "userId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match SERIAL type in DB"
+          "format": "int32"
         },
         "roleId": {
           "type": "integer",
-          "format": "int32",
-          "title": "Match INTEGER type in DB"
+          "format": "int32"
         },
         "fullName": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "email": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "passwordHash": {
-          "type": "string",
-          "title": "Match TEXT type in DB"
+          "type": "string"
         },
         "createdAt": {
           "type": "string",
@@ -5892,10 +6101,10 @@
           "format": "date-time"
         },
         "role": {
-          "$ref": "#/definitions/baseRole",
-          "title": "Added for convenience (not in DB schema)"
+          "$ref": "#/definitions/baseRole"
         }
-      }
+      },
+      "title": "===================================================================\nCore Entity Messages\n==================================================================="
     },
     "baseValidateStudentInfoResponse": {
       "type": "object",
@@ -5904,8 +6113,7 @@
           "type": "boolean"
         },
         "errorMessage": {
-          "type": "string",
-          "title": "Contains validation errors if any"
+          "type": "string"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5938,8 +6146,7 @@
           "type": "boolean"
         },
         "user": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Only returned if token is valid"
+          "$ref": "#/definitions/baseUser"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5962,8 +6169,7 @@
           "format": "int32"
         },
         "status": {
-          "type": "string",
-          "title": "waiting, allocated, expired, cancelled"
+          "type": "string"
         },
         "notes": {
           "type": "string"
@@ -5977,11 +6183,9 @@
           "format": "date-time"
         },
         "tenant": {
-          "$ref": "#/definitions/baseTenant",
-          "title": "Include tenant details"
+          "$ref": "#/definitions/baseTenant"
         }
-      },
-      "title": "Waiting list related messages"
+      }
     },
     "baseWaitingListResponse": {
       "type": "object",

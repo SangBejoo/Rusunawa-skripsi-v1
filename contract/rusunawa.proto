@@ -87,6 +87,8 @@ service TenantAuth {
     rpc TenantForgotPassword(TenantForgotPasswordRequest) returns (MessageStatusResponse){};
     rpc TenantResetPassword(TenantResetPasswordRequest) returns (MessageStatusResponse){};
     rpc TenantVerifyToken(TenantVerifyTokenRequest) returns (TenantVerifyTokenResponse){};
+    rpc VerifyEmail(VerifyEmailRequest) returns (MessageStatusResponse){};
+    rpc ResendVerificationEmail(ResendVerificationEmailRequest) returns (MessageStatusResponse){};
 }
 
 // Tenant Auth Service Messages
@@ -136,6 +138,14 @@ message TenantVerifyTokenResponse {
     bool valid = 1;
     Tenant tenant = 2; 
     MessageStatusResponse status = 3;
+}
+
+message VerifyEmailRequest {
+    string token = 1;
+}
+
+message ResendVerificationEmailRequest {
+    string email = 1;
 }
 
 // ===================================================================
@@ -1024,7 +1034,7 @@ service PaymentService {
     rpc RejectManualPayment(RejectManualPaymentRequest) returns (RejectManualPaymentResponse){};
     
     // Get available payment methods
-    rpc GetPaymentMethods(GetPaymentMethodsRequest) returns (GetPaymentMethodsResponse){};
+    rpc GetPaymentMethods(google.protobuf.Empty) returns (GetPaymentMethodsResponse){};
     
     // Image handling endpoints
     rpc GetPaymentReceiptImage(GetPaymentReceiptRequest) returns (PaymentReceiptImageResponse){};

@@ -40,7 +40,7 @@ func (r *RoomAvailabilityRepository) GetRoomAvailability(ctx context.Context, ro
 	for rows.Next() {
 		availability := &entity.RoomAvailability{}
 		err := rows.Scan(
-			&availability.ID,
+			&availability.AvailabilityID,
 			&availability.RoomID,
 			&availability.Date,
 			&availability.IsAvailable,
@@ -105,7 +105,7 @@ func (r *RoomAvailabilityRepository) UpdateRoomAvailability(ctx context.Context,
 		availability.Date,
 		availability.IsAvailable,
 	).Scan(
-		&availability.ID,
+		&availability.AvailabilityID,
 		&availability.RoomID,
 		&availability.Date,
 		&availability.IsAvailable,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -45,10 +46,10 @@ func (r *UserRepository) Create(ctx context.Context, user *entity.User) error {
 }
 
 // GetByID retrieves a user by ID
-func (r *UserRepository) GetByID(ctx context.Context, id string) (*entity.User, error) {
+func (r *UserRepository) GetByID(ctx context.Context, id int) (*entity.User, error) {
 	// Use user_id instead of id in the WHERE clause
 	query := `
-        SELECT u.user_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
+        SELECT u.user_id, u.role_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
         WHERE u.user_id = $1
@@ -57,6 +58,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*entity.User, 
 	user := &entity.User{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&user.ID,
+		&user.RoleID,
 		&user.Role,
 		&user.Name,
 		&user.Email,
@@ -67,7 +69,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*entity.User, 
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("user not found")
+			return nil, fmt.Errorf("user not found with id %d", id)
 		}
 		return nil, err
 	}
@@ -78,7 +80,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*entity.User, 
 // GetByEmail retrieves a user by email
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.User, error) {
 	query := `
-        SELECT u.user_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
+        SELECT u.user_id, u.role_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
         WHERE u.email = $1
@@ -87,6 +89,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	user := &entity.User{}
 	err := r.db.QueryRowContext(ctx, query, email).Scan(
 		&user.ID,
+		&user.RoleID,
 		&user.Role,
 		&user.Name,
 		&user.Email,
@@ -97,7 +100,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("user not found")
+			return nil, fmt.Errorf("user not found with email %s", email)
 		}
 		return nil, err
 	}
@@ -127,7 +130,7 @@ func (r *UserRepository) Update(ctx context.Context, user *entity.User) error {
 }
 
 // Delete removes a user
-func (r *UserRepository) Delete(ctx context.Context, id string) error {
+func (r *UserRepository) Delete(ctx context.Context, id int) error {
 	query := `DELETE FROM users WHERE user_id = $1`
 
 	_, err := r.db.ExecContext(ctx, query, id)
@@ -154,7 +157,7 @@ func (r *UserRepository) List(ctx context.Context, page, limit int) ([]*entity.U
 
 	// Get users with pagination
 	query := `
-        SELECT u.user_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
+        SELECT u.user_id, u.role_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
         ORDER BY u.created_at DESC
@@ -172,6 +175,7 @@ func (r *UserRepository) List(ctx context.Context, page, limit int) ([]*entity.U
 		user := &entity.User{}
 		err := rows.Scan(
 			&user.ID,
+			&user.RoleID,
 			&user.Role,
 			&user.Name,
 			&user.Email,

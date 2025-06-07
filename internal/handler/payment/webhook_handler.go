@@ -10,7 +10,6 @@ import (
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -66,21 +65,21 @@ func (h *PaymentHandler) HandleMidtransWebhook(w http.ResponseWriter, r *http.Re
 	}
 
 	// Check if payment exists by transaction ID without storing the unused variable
-	_, err = h.paymentUsecase.GetPaymentByTransactionID(ctx, notification.TransactionID)
+	_, err = h.webhookUsecase.GetPaymentByTransactionID(ctx, notification.OrderID)
 	if err != nil {
-		log.Printf("Payment not found for transaction ID %s: %v", notification.TransactionID, err)
+		log.Printf("Payment not found for transaction ID %s: %v", notification.OrderID, err)
 		http.Error(w, "Not Found", http.StatusNotFound)
 		return
 	}
 
 	// Update payment status
 	var paidAt *time.Time
-	if paymentStatus == entity.PaymentStatusSuccess {
+	if paymentStatus == string(entity.PaymentStatusSuccess) {
 		now := time.Now()
 		paidAt = &now
 	}
 
-	err = h.paymentUsecase.UpdatePaymentStatusByTransaction(ctx, notification.TransactionID, paymentStatus, paidAt)
+	err = h.webhookUsecase.UpdatePaymentStatusByTransaction(ctx, notification.OrderID, paymentStatus, paidAt)
 	if err != nil {
 		log.Printf("Failed to update payment status: %v", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -93,30 +92,19 @@ func (h *PaymentHandler) HandleMidtransWebhook(w http.ResponseWriter, r *http.Re
 	w.Write([]byte(`{"status": "ok"}`))
 }
 
-// RegisterWebhookHandler registers the webhook handler for Midtrans
-func (h *PaymentHandler) RegisterWebhookHandler(mux *runtime.ServeMux) {
-	// Register the webhook handler
-	pattern := runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 2, 2}, []string{"api", "payments", "webhook"}, ""))
-	mux.Handle("POST", pattern, func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
-		h.HandleMidtransWebhook(w, r)
-	})
-
-	log.Println("Midtrans webhook handler registered")
-}
-
 // mapMidtransStatusToPaymentStatus maps Midtrans transaction status to our payment status
 func mapMidtransStatusToPaymentStatus(midtransStatus string) string {
 	switch midtransStatus {
 	case "capture", "settlement":
-		return entity.PaymentStatusSuccess
+		return string(entity.PaymentStatusSuccess)
 	case "pending":
-		return entity.PaymentStatusPending
+		return string(entity.PaymentStatusPending)
 	case "deny", "cancel", "failure":
-		return entity.PaymentStatusFailed
+		return string(entity.PaymentStatusFailed)
 	case "expire":
-		return entity.PaymentStatusExpired
+		return "expired" // Use string literal instead of entity.PaymentStatusExpired
 	case "refund":
-		return entity.PaymentStatusRefunded
+		return string(entity.PaymentStatusRefunded)
 	default:
 		return ""
 	}
@@ -129,13 +117,14 @@ func (h *PaymentHandler) MidtransWebhook(ctx context.Context, req *base.PaymentC
 
 	// Process the webhook notification
 	notification := map[string]interface{}{
-		"transaction_id":     req.TransactionId,
-		"transaction_status": req.Status,
-		"gross_amount":       req.Amount,
+		"transaction_id":     req.OrderId,
+		"transaction_status": req.TransactionStatus,
+		"gross_amount":       req.GrossAmount,
 		// Add other fields as needed
 	}
 
-	err := h.paymentUsecase.ProcessMidtransWebhook(ctx, notification)
+	// Call ProcessWebhook which accepts a map instead of trying to use ProcessMidtransWebhook
+	err := h.webhookUsecase.ProcessWebhook(ctx, notification)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Failed to process webhook: %v", err)
@@ -173,7 +162,7 @@ func (h *PaymentHandler) HandleHTTPWebhook(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Process the webhook notification
-	err = h.paymentUsecase.ProcessMidtransWebhook(ctx, notification)
+	err = h.webhookUsecase.ProcessWebhook(ctx, notification)
 	if err != nil {
 		http.Error(w, "Failed to process webhook", http.StatusInternalServerError)
 		apm.CaptureError(ctx, err).Send()

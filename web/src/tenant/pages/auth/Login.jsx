@@ -34,7 +34,7 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
-  const { login } = useTenantAuth();
+  const { login, loading: authLoading } = useTenantAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -86,12 +86,14 @@ const Login = () => {
     }
 
     try {
-      const tenant = await login(email, password);
+      const response = await login(email, password);
       
-      // Show welcome toast
+      // Show welcome toast - handle case where tenant might be missing or name is undefined
+      const tenantName = response?.name || 'User';
+      
       toast({
-        title: `Welcome back, ${tenant.name}!`,
-        description: tenant.tenant_type === 'mahasiswa' ? 'Student account logged in successfully' : 'Account logged in successfully',
+        title: `Welcome back, ${tenantName}!`,
+        description: 'Login successful',
         status: 'success',
         duration: 4000,
         isClosable: true,
@@ -109,6 +111,9 @@ const Login = () => {
       setIsLoading(false);
     }
   };
+
+  // Use combined loading state from both component and auth context
+  const combinedLoading = isLoading || authLoading;
 
   const pageColorBg = useColorModeValue('gray.50', 'gray.800');
   const boxBg = useColorModeValue('white', 'gray.700');
@@ -134,7 +139,7 @@ const Login = () => {
               src="/logo.png" 
               alt="Rusunawa Logo"
               boxSize="80px"
-              fallbackSrc="https://via.placeholder.com/80?text=Rusunawa"
+              fallbackSrc="/fallback-logo.png" // Use local fallback image instead of external service
             />
             
             <Heading as="h1" size="xl">Tenant Login</Heading>
@@ -210,7 +215,8 @@ const Login = () => {
                   colorScheme="brand"
                   size="lg"
                   fontSize="md"
-                  isLoading={isLoading}
+                  isLoading={combinedLoading}
+                  loadingText="Signing in..."
                   width="full"
                   mt={2}
                 >

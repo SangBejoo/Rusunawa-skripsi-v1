@@ -1,106 +1,112 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box,
-  Button,
   Container,
-  Flex,
   Heading,
-  Text,
   VStack,
-  HStack,
-  Divider,
-  Card,
-  CardHeader,
-  CardBody,
-  CardFooter,
-  Input,
   FormControl,
   FormLabel,
-  FormHelperText,
+  Input,
+  Button,
+  Text,
   Alert,
   AlertIcon,
-  useToast,
-  Spinner,
+  Textarea,
   Image,
-  useDisclosure,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  useColorModeValue,
-  Icon,
+  Divider,
+  Flex,
+  Spinner,
+  useToast
 } from '@chakra-ui/react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  FaArrowLeft, FaMoneyBillWave, FaUpload, FaCheck, FaInfoCircle, FaClock, FaFilePdf
-} from 'react-icons/fa';
+import { FaUpload, FaArrowLeft } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
-import paymentService from '../../services/paymentService';
-import invoiceService from '../../../services/invoiceService';
+import { useTenantAuth } from '../../context/tenantAuthContext';
+import invoiceService from '../../services/invoiceService';
+import { formatCurrency } from '../../components/helpers/typeConverters';
 
 const ManualPayment = () => {
-  const { paymentId } = useParams();
-  const [payment, setPayment] = useState(null);
-  const [invoice, setInvoice] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [uploadLoading, setUploadLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [receiptFile, setReceiptFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
-  
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const { invoiceId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const { tenant } = useTenantAuth();
+  const fileInputRef = useRef(null);
   
-  const cardBgColor = useColorModeValue('white', 'gray.700');
-  const instructionsBgColor = useColorModeValue('gray.50', 'gray.700');
-
+  const [invoice, setInvoice] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [notes, setNotes] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  
   useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
+    const fetchInvoice = async () => {
       try {
-        // Fetch payment details
-        const paymentResponse = await paymentService.getPayment(paymentId);
-        setPayment(paymentResponse.payment);
+        setLoading(true);
         
-        if (paymentResponse.payment?.invoice_id) {
-          // Fetch invoice details
-          const invoiceResponse = await invoiceService.getInvoice(paymentResponse.payment.invoice_id);
-          setInvoice(invoiceResponse.invoice);
+        // Fetch invoice details
+        const response = await invoiceService.getInvoice(invoiceId);
+        if (!response.invoice) {
+          throw new Error('Invoice not found');
         }
-        
-      } catch (error) {
-        console.error('Error fetching payment data:', error);
-        setError('Failed to load payment information. Please try again later.');
+        setInvoice(response.invoice);
+        setError(null);
+      } catch (err) {
+        console.error('Error fetching invoice:', err);
+        setError(err.message || 'Failed to load invoice details');
       } finally {
         setLoading(false);
       }
-    }
+    };
     
-    fetchData();
-  }, [paymentId]);
+    fetchInvoice();
+  }, [invoiceId]);
   
   const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setReceiptFile(file);
-      
-      // Create preview URL
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviewUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    // Validate file type (only images)
+    const validTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+    if (!validTypes.includes(file.type)) {
+      toast({
+        title: 'Invalid file type',
+        description: 'Please upload a JPEG or PNG image',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
     }
+    
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: 'File too large',
+        description: 'Maximum file size is 5MB',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+    
+    setSelectedFile(file);
+    
+    // Create preview URL
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPreviewUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
   
   const handleUploadReceipt = async () => {
-    if (!receiptFile) {
+    if (!selectedFile) {
       toast({
-        title: 'No file selected',
+        title: 'File required',
+        description: 'Please select a payment receipt image to upload',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -108,74 +114,65 @@ const ManualPayment = () => {
       return;
     }
     
-    setUploadLoading(true);
     try {
-      await paymentService.uploadReceipt(
-        parseInt(paymentId),
-        receiptFile
+      setSubmitting(true);
+      
+      // Upload the receipt
+      const response = await invoiceService.uploadPaymentReceipt(
+        invoiceId,
+        selectedFile,
+        notes
       );
       
       toast({
-        title: 'Receipt uploaded successfully',
-        description: 'Your payment is being processed.',
+        title: 'Success',
+        description: 'Payment receipt uploaded successfully. It will be reviewed shortly.',
         status: 'success',
         duration: 5000,
         isClosable: true,
       });
       
-      onClose();
-      // Refresh payment data
-      const paymentResponse = await paymentService.getPayment(paymentId);
-      setPayment(paymentResponse.payment);
+      // Navigate to invoice details
+      navigate(`/tenant/invoices/${invoiceId}`);
       
-    } catch (error) {
-      console.error('Failed to upload receipt:', error);
+    } catch (err) {
+      console.error('Upload error:', err);
       toast({
-        title: 'Failed to upload receipt',
-        description: error.message || 'Please try again later',
+        title: 'Upload failed',
+        description: err.message || 'Failed to upload payment receipt',
         status: 'error',
         duration: 5000,
         isClosable: true,
       });
     } finally {
-      setUploadLoading(false);
+      setSubmitting(false);
     }
   };
-
-  // Format currency
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
-  };
-
+  
   if (loading) {
     return (
       <TenantLayout>
-        <Container maxW="container.lg" py={8}>
-          <Flex justify="center" align="center" minH="400px">
-            <Spinner size="xl" color="brand.500" />
-          </Flex>
+        <Container maxW="container.md" py={8} textAlign="center">
+          <Spinner size="xl" color="brand.500" />
+          <Text mt={4}>Loading invoice information...</Text>
         </Container>
       </TenantLayout>
     );
   }
-
-  if (error || !payment) {
+  
+  if (error) {
     return (
       <TenantLayout>
-        <Container maxW="container.lg" py={8}>
+        <Container maxW="container.md" py={8}>
           <Alert status="error" borderRadius="md">
             <AlertIcon />
-            {error || 'Payment information not found'}
+            {error}
           </Alert>
           <Button 
-            mt={4}
+            mt={4} 
+            onClick={() => navigate('/tenant/invoices')}
             colorScheme="brand"
             leftIcon={<FaArrowLeft />}
-            onClick={() => navigate('/tenant/invoices')}
           >
             Back to Invoices
           </Button>
@@ -183,363 +180,108 @@ const ManualPayment = () => {
       </TenantLayout>
     );
   }
-
+  
   return (
     <TenantLayout>
-      <Container maxW="container.lg" py={8}>
-        <Button
-          size="sm"
-          variant="outline"
-          leftIcon={<FaArrowLeft />}
-          onClick={() => navigate(`/tenant/invoices/${payment.invoice_id}`)}
+      <Container maxW="container.md" py={8}>
+        <Button 
+          leftIcon={<FaArrowLeft />} 
+          variant="outline" 
           mb={6}
+          onClick={() => navigate(`/tenant/invoices/${invoiceId}`)}
         >
           Back to Invoice
         </Button>
         
-        <Heading as="h1" size="xl" mb={2}>Manual Payment Instructions</Heading>
-        <Text mb={6} color="gray.500">Please follow these instructions to complete your payment</Text>
+        <Heading as="h1" size="xl" mb={6}>Upload Payment Receipt</Heading>
         
-        <Flex direction={{ base: 'column', md: 'row' }} gap={6}>
-          <Box flex="2">
-            <Card bg={cardBgColor} mb={6}>
-              <CardHeader pb={0}>
-                <Heading size="md">Bank Transfer Instructions</Heading>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={6} align="stretch">
-                  <Alert status="info" borderRadius="md">
-                    <AlertIcon />
-                    Make your payment to the following bank account by the due date to avoid booking cancellation.
-                  </Alert>
-                  
-                  <Box 
-                    bg={instructionsBgColor} 
-                    p={6} 
-                    borderRadius="md"
-                  >
-                    <VStack spacing={4} align="stretch">
-                      <HStack justify="space-between">
-                        <Text fontWeight="bold">Bank Name:</Text>
-                        <Text>Bank Central Asia (BCA)</Text>
-                      </HStack>
-                      
-                      <HStack justify="space-between">
-                        <Text fontWeight="bold">Account Number:</Text>
-                        <Text fontWeight="bold">1234-5678-9012</Text>
-                      </HStack>
-                      
-                      <HStack justify="space-between">
-                        <Text fontWeight="bold">Account Name:</Text>
-                        <Text>PT Rusunawa Sejahtera</Text>
-                      </HStack>
-                      
-                      <HStack justify="space-between">
-                        <Text fontWeight="bold">Amount:</Text>
-                        <Text fontWeight="bold" color="green.500">{formatCurrency(invoice?.amount || 0)}</Text>
-                      </HStack>
-                      
-                      <HStack justify="space-between">
-                        <Text fontWeight="bold">Payment Reference:</Text>
-                        <Text fontWeight="bold" color="red.500">INV-{invoice?.invoice_no}</Text>
-                      </HStack>
-                    </VStack>
-                  </Box>
-                  
-                  <Divider />
-                  
-                  <VStack spacing={4} align="stretch">
-                    <Heading size="sm">Payment Steps:</Heading>
-                    
-                    <HStack align="flex-start">
-                      <Flex 
-                        minW="2rem"
-                        h="2rem"
-                        borderRadius="full"
-                        bg="brand.500"
-                        color="white"
-                        justify="center"
-                        align="center"
-                      >
-                        1
-                      </Flex>
-                      <Text>Transfer the exact amount shown above to our bank account.</Text>
-                    </HStack>
-                    
-                    <HStack align="flex-start">
-                      <Flex 
-                        minW="2rem"
-                        h="2rem"
-                        borderRadius="full"
-                        bg="brand.500"
-                        color="white"
-                        justify="center"
-                        align="center"
-                      >
-                        2
-                      </Flex>
-                      <Text>Include the Payment Reference number in your transfer description.</Text>
-                    </HStack>
-                    
-                    <HStack align="flex-start">
-                      <Flex 
-                        minW="2rem"
-                        h="2rem"
-                        borderRadius="full"
-                        bg="brand.500"
-                        color="white"
-                        justify="center"
-                        align="center"
-                      >
-                        3
-                      </Flex>
-                      <Text>After making the payment, take a screenshot or photo of the payment receipt.</Text>
-                    </HStack>
-                    
-                    <HStack align="flex-start">
-                      <Flex 
-                        minW="2rem"
-                        h="2rem"
-                        borderRadius="full"
-                        bg="brand.500"
-                        color="white"
-                        justify="center"
-                        align="center"
-                      >
-                        4
-                      </Flex>
-                      <Text>Click the "Upload Payment Receipt" button and upload your payment evidence.</Text>
-                    </HStack>
-                    
-                    <HStack align="flex-start">
-                      <Flex 
-                        minW="2rem"
-                        h="2rem"
-                        borderRadius="full"
-                        bg="brand.500"
-                        color="white"
-                        justify="center"
-                        align="center"
-                      >
-                        5
-                      </Flex>
-                      <Text>Wait for our team to verify your payment (usually within 24 hours).</Text>
-                    </HStack>
-                  </VStack>
-                </VStack>
-              </CardBody>
-              <CardFooter>
-                {payment.status === 'pending' ? (
-                  <Button 
-                    colorScheme="brand" 
-                    leftIcon={<FaUpload />}
-                    onClick={onOpen}
-                    width="full"
-                  >
-                    Upload Payment Receipt
-                  </Button>
-                ) : payment.status === 'processing' ? (
-                  <Button 
-                    colorScheme="yellow" 
-                    leftIcon={<FaClock />}
-                    isDisabled
-                    width="full"
-                  >
-                    Payment Verification in Progress
-                  </Button>
-                ) : payment.status === 'completed' ? (
-                  <Button 
-                    colorScheme="green" 
-                    leftIcon={<FaCheck />}
-                    isDisabled
-                    width="full"
-                  >
-                    Payment Verified
-                  </Button>
-                ) : (
-                  <Button 
-                    colorScheme="red" 
-                    isDisabled
-                    width="full"
-                  >
-                    Payment {payment.status}
-                  </Button>
-                )}
-              </CardFooter>
-            </Card>
-            
-            {payment.receipt_url && (
-              <Card bg={cardBgColor}>
-                <CardHeader pb={0}>
-                  <Heading size="md">Uploaded Receipt</Heading>
-                </CardHeader>
-                <CardBody>
-                  <VStack spacing={4} align="stretch">
-                    <Box borderWidth="1px" borderRadius="md" overflow="hidden">
-                      <Image 
-                        src={payment.receipt_url}
-                        alt="Payment Receipt"
-                        fallback={
-                          <Flex 
-                            height="200px" 
-                            align="center" 
-                            justify="center"
-                            bg="gray.100"
-                            color="gray.500"
-                          >
-                            <Icon as={FaFilePdf} boxSize="40px" />
-                          </Flex>
-                        }
-                      />
-                    </Box>
-                    
-                    <Text fontSize="sm" color="gray.500" align="center">
-                      Receipt uploaded on {new Date(payment.receipt_uploaded_at).toLocaleString()}
-                    </Text>
-                  </VStack>
-                </CardBody>
-              </Card>
-            )}
-          </Box>
-          
-          <Box flex="1">
-            <Card bg={cardBgColor} position={{ base: 'static', md: 'sticky' }} top="100px">
-              <CardHeader pb={2}>
-                <Heading size="md">Payment Status</Heading>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={4} align="stretch">
-                  <Box>
-                    <HStack>
-                      <Icon as={FaInfoCircle} color="brand.500" />
-                      <Text fontWeight="bold">Payment Status</Text>
-                    </HStack>
-                    <HStack mt={2} bg={
-                      payment.status === 'pending' ? 'yellow.50' :
-                      payment.status === 'processing' ? 'blue.50' :
-                      payment.status === 'completed' ? 'green.50' :
-                      'red.50'
-                    } p={3} borderRadius="md">
-                      <Icon as={
-                        payment.status === 'pending' ? FaClock :
-                        payment.status === 'processing' ? FaClock :
-                        payment.status === 'completed' ? FaCheck :
-                        FaInfoCircle
-                      } color={
-                        payment.status === 'pending' ? 'yellow.500' :
-                        payment.status === 'processing' ? 'blue.500' :
-                        payment.status === 'completed' ? 'green.500' :
-                        'red.500'
-                      } />
-                      <Text color={
-                        payment.status === 'pending' ? 'yellow.500' :
-                        payment.status === 'processing' ? 'blue.500' :
-                        payment.status === 'completed' ? 'green.500' :
-                        'red.500'
-                      } fontWeight="medium" textTransform="capitalize">
-                        {payment.status}
-                      </Text>
-                    </HStack>
-                  </Box>
-                  
-                  <Divider />
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Invoice Number</Text>
-                    <Text fontWeight="medium">#{invoice?.invoice_no}</Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Amount Due</Text>
-                    <Text fontWeight="bold" fontSize="xl" color="green.500">
-                      {formatCurrency(invoice?.amount || 0)}
-                    </Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Due Date</Text>
-                    <Text>{new Date(invoice?.due_date).toLocaleDateString()}</Text>
-                  </Box>
-                  
-                  <Alert status="warning" borderRadius="md" size="sm">
-                    <AlertIcon />
-                    <Text fontSize="sm">
-                      Please complete your payment before the due date to avoid booking cancellation.
-                    </Text>
-                  </Alert>
-                </VStack>
-              </CardBody>
-              <CardFooter pt={0}>
-                <Button
-                  variant="outline"
-                  colorScheme="brand"
-                  width="full"
-                  onClick={() => navigate(`/tenant/invoices/${payment.invoice_id}`)}
-                >
-                  Back to Invoice
-                </Button>
-              </CardFooter>
-            </Card>
-          </Box>
-        </Flex>
-      </Container>
-      
-      {/* Upload Receipt Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Upload Payment Receipt</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <FormControl mb={4}>
+        <Box mb={6}>
+          <Alert status="info" borderRadius="md">
+            <AlertIcon />
+            <VStack align="start" spacing={1}>
+              <Text fontWeight="medium">Invoice #{invoice?.invoice_no}</Text>
+              <Text>Amount: {formatCurrency(invoice?.amount)}</Text>
+              <Text>Please upload a clear image of your payment receipt</Text>
+            </VStack>
+          </Alert>
+        </Box>
+        
+        <Flex direction={{ base: 'column', md: 'row' }} gap={8}>
+          {/* Upload Form */}
+          <VStack flex="1" align="stretch" spacing={6}>
+            <FormControl isRequired>
               <FormLabel>Payment Receipt</FormLabel>
               <Input
                 type="file"
-                accept="image/*,.pdf"
+                accept="image/*"
+                ref={fileInputRef}
                 onChange={handleFileChange}
-                py={1}
+                display="none"
               />
-              <FormHelperText>
-                Upload a screenshot or photo of your payment receipt.
-                Supported formats: JPEG, PNG, PDF (max 5MB)
-              </FormHelperText>
+              <Button
+                onClick={() => fileInputRef.current.click()}
+                leftIcon={<FaUpload />}
+                colorScheme="blue"
+                variant="outline"
+                width="full"
+                height="100px"
+                border="2px dashed"
+                borderColor="blue.200"
+              >
+                {selectedFile ? selectedFile.name : 'Click to upload receipt image'}
+              </Button>
             </FormControl>
             
-            {previewUrl && previewUrl.startsWith('data:image') && (
-              <Box mt={4} borderWidth="1px" borderRadius="md" overflow="hidden">
-                <Image
-                  src={previewUrl}
-                  alt="Receipt preview"
-                  maxH="200px"
-                  mx="auto"
-                />
-              </Box>
-            )}
+            <FormControl>
+              <FormLabel>Additional Notes</FormLabel>
+              <Textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add any notes about the payment here"
+                rows={4}
+              />
+            </FormControl>
             
-            <Alert status="info" mt={4} size="sm" borderRadius="md">
-              <AlertIcon />
-              <Text fontSize="sm">
-                Your payment will be verified by our team within 24 hours.
-              </Text>
-            </Alert>
-          </ModalBody>
-
-          <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
-              Cancel
-            </Button>
+            <Divider />
+            
             <Button 
               colorScheme="brand" 
+              size="lg"
+              isLoading={submitting}
               onClick={handleUploadReceipt}
-              isLoading={uploadLoading}
-              loadingText="Uploading..."
-              isDisabled={!receiptFile}
+              isDisabled={!selectedFile}
             >
-              Upload Receipt
+              Submit Payment Receipt
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </VStack>
+          
+          {/* Preview */}
+          <Box flex="1">
+            <Text fontWeight="medium" mb={2}>Receipt Preview</Text>
+            {previewUrl ? (
+              <Box 
+                borderWidth="1px"
+                borderRadius="md"
+                overflow="hidden"
+              >
+                <Image src={previewUrl} alt="Receipt preview" />
+              </Box>
+            ) : (
+              <Box 
+                borderWidth="1px"
+                borderRadius="md"
+                height="300px"
+                display="flex"
+                alignItems="center"
+                justifyContent="center"
+                color="gray.400"
+              >
+                <Text>No file selected</Text>
+              </Box>
+            )}
+          </Box>
+        </Flex>
+      </Container>
     </TenantLayout>
   );
 };

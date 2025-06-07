@@ -116,6 +116,128 @@ const paymentService = {
       console.error('Error fetching payment methods:', error);
       throw error;
     }
+  },
+
+  // Get invoice by ID
+  async getInvoice(invoiceId) {
+    try {
+      // Convert ID to number to match proto expectations
+      const numericInvoiceId = typeof invoiceId === 'string' ? parseInt(invoiceId) : invoiceId;
+      
+      const response = await api.get(`/v1/invoices/${numericInvoiceId}`);
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching invoice ${invoiceId}:`, error);
+      throw error;
+    }
+  },
+
+  // Get tenant's invoices
+  async getTenantInvoices(tenantId, status = null, page = 1, limit = 10) {
+    try {
+      // Convert ID to number to match proto expectations
+      const numericTenantId = typeof tenantId === 'string' ? parseInt(tenantId) : tenantId;
+      
+      const params = { page, limit };
+      if (status) {
+        params.status = status;
+      }
+      
+      const response = await api.get(`/v1/tenants/${numericTenantId}/invoices`, { params });
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching invoices for tenant ${tenantId}:`, error);
+      throw error;
+    }
+  },
+
+  // Generate invoice with payment link for a booking
+  async generateInvoiceWithPaymentLink(bookingId, methodId = 1) {
+    try {
+      // Convert IDs to numbers to match proto expectations
+      const numericBookingId = typeof bookingId === 'string' ? parseInt(bookingId) : bookingId;
+      const numericMethodId = typeof methodId === 'string' ? parseInt(methodId) : methodId;
+      
+      const response = await api.post(`/v1/bookings/${numericBookingId}/generate-invoice`, {
+        method_id: numericMethodId
+      });
+      return response.data;
+    } catch (error) {
+      console.error(`Error generating invoice for booking ${bookingId}:`, error);
+      throw error;
+    }
+  },
+
+  // Upload manual payment receipt
+  async uploadPaymentReceipt(invoiceId, file, notes = '') {
+    try {
+      // Convert ID to number to match proto expectations
+      const numericInvoiceId = typeof invoiceId === 'string' ? parseInt(invoiceId) : invoiceId;
+      
+      // Create form data for file upload
+      const formData = new FormData();
+      formData.append('invoice_id', numericInvoiceId);
+      formData.append('content', file);
+      formData.append('file_name', file.name);
+      formData.append('file_type', file.type);
+      formData.append('notes', notes);
+      
+      const response = await api.post(`/v1/invoices/${numericInvoiceId}/receipt`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      return response.data;
+    } catch (error) {
+      console.error(`Error uploading payment receipt for invoice ${invoiceId}:`, error);
+      throw error;
+    }
+  },
+
+  // Get payment receipt image
+  async getPaymentReceiptImage(paymentId) {
+    try {
+      // Convert ID to number to match proto expectations
+      const numericPaymentId = typeof paymentId === 'string' ? parseInt(paymentId) : paymentId;
+      
+      const response = await api.get(`/v1/payments/${numericPaymentId}/receipt-image`, {
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching receipt image for payment ${paymentId}:`, error);
+      throw error;
+    }
+  },
+
+  // Update invoice status
+  async updateInvoiceStatus(invoiceId, status, midtransPaymentId = null) {
+    try {
+      // Convert ID to number to match proto expectations
+      const numericInvoiceId = typeof invoiceId === 'string' ? parseInt(invoiceId) : invoiceId;
+      
+      const data = { status };
+      if (midtransPaymentId) {
+        data.midtrans_payment_id = midtransPaymentId;
+      }
+      
+      const response = await api.put(`/v1/invoices/${numericInvoiceId}/status`, data);
+      return response.data;
+    } catch (error) {
+      console.error(`Error updating invoice ${invoiceId} status:`, error);
+      throw error;
+    }
+  },
+
+  // Handle Midtrans payment callback (usually called by the server, not directly from client)
+  async handlePaymentCallback(callbackData) {
+    try {
+      const response = await api.post('/v1/payments/callback', callbackData);
+      return response.data;
+    } catch (error) {
+      console.error('Error handling payment callback:', error);
+      throw error;
+    }
   }
 };
 

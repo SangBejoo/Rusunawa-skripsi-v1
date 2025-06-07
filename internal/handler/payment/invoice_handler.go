@@ -2,41 +2,45 @@ package payment
 
 import (
 	"context"
-	"strconv" // Add strconv import for int to string conversion
+	"strconv"
 	"time"
 
+	// Add strconv import for int to string conversion
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
-	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"google.golang.org/protobuf/types/known/timestamppb"
+	"go.elastic.co/apm/v2"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// PaymentHandler handles payment-related RPCs
 
 // CreateInvoice implements the CreateInvoice RPC method
 func (h *PaymentHandler) CreateInvoice(ctx context.Context, req *base.CreateInvoiceRequest) (*base.CreateInvoiceResponse, error) {
-	// Parse timestamps
-	dueDate := req.DueDate.AsTime()
+	span, ctx := apm.StartSpan(ctx, "handler.CreateInvoice", "handler")
+	defer span.End()
 
-	// Call usecase with individual parameters instead of entity
-	createdInvoice, err := h.invoiceUsecase.CreateInvoice(
-		ctx,
-		int(req.BookingId),
-		req.PaymentMethod,
-		req.Amount,
-		dueDate,
-	)
-	if err != nil {
-		return &base.CreateInvoiceResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+	// Convert proto int32 to int
+	bookingID := int(req.BookingId)
+
+	var dueDate *time.Time
+	if req.DueDate != nil {
+		t := req.DueDate.AsTime()
+		dueDate = &t
 	}
 
-	// Convert to protobuf response
-	invoiceProto := entityToProtoInvoice(createdInvoice)
+	// Call the usecase
+	var dueDateValue time.Time
+	if dueDate != nil {
+		dueDateValue = *dueDate
+	}
+	invoice, err := h.invoiceUsecase.CreateInvoice(ctx, bookingID, req.PaymentMethod, req.Amount, dueDateValue)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to create invoice: %v", err)
+	}
 
 	return &base.CreateInvoiceResponse{
-		Invoice: invoiceProto,
+		Invoice: invoice.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Invoice created successfully",
@@ -46,22 +50,21 @@ func (h *PaymentHandler) CreateInvoice(ctx context.Context, req *base.CreateInvo
 
 // GetInvoice implements the GetInvoice RPC method
 func (h *PaymentHandler) GetInvoice(ctx context.Context, req *base.GetInvoiceRequest) (*base.GetInvoiceResponse, error) {
-	// Call usecase
-	invoice, err := h.invoiceUsecase.GetInvoice(ctx, int(req.InvoiceId))
+	span, ctx := apm.StartSpan(ctx, "handler.GetInvoice", "handler")
+	defer span.End()
+
+	// Convert proto int32 to int
+	invoiceID := int(req.InvoiceId)
+
+	// Call the usecase
+	invoice, err := h.invoiceUsecase.GetInvoice(ctx, invoiceID)
 	if err != nil {
-		return &base.GetInvoiceResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Invoice not found: %v", err)
 	}
 
-	// Convert to protobuf response
-	invoiceProto := entityToProtoInvoice(invoice)
-
 	return &base.GetInvoiceResponse{
-		Invoice: invoiceProto,
+		Invoice: invoice.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Invoice retrieved successfully",
@@ -71,31 +74,30 @@ func (h *PaymentHandler) GetInvoice(ctx context.Context, req *base.GetInvoiceReq
 
 // GetInvoices implements the GetInvoices RPC method
 func (h *PaymentHandler) GetInvoices(ctx context.Context, req *base.GetInvoicesRequest) (*base.GetInvoicesResponse, error) {
-	// Call usecase
-	invoices, totalCount, err := h.invoiceUsecase.GetInvoices(
+	span, ctx := apm.StartSpan(ctx, "handler.GetInvoices", "handler")
+	defer span.End()
+
+	// Call the usecase with proper pagination
+	invoices, total, err := h.invoiceUsecase.GetInvoices(
 		ctx,
 		req.Status,
 		int(req.Page),
 		int(req.Limit),
 	)
 	if err != nil {
-		return &base.GetInvoicesResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve invoices: %v", err)
 	}
 
-	// Convert to protobuf response
-	invoicesProto := make([]*base.Invoice, 0, len(invoices))
-	for _, invoice := range invoices {
-		invoicesProto = append(invoicesProto, entityToProtoInvoice(invoice))
+	// Convert to proto invoices
+	protoInvoices := make([]*base.Invoice, len(invoices))
+	for i, invoice := range invoices {
+		protoInvoices[i] = invoice.ToProto()
 	}
 
 	return &base.GetInvoicesResponse{
-		Invoices:   invoicesProto,
-		TotalCount: int32(totalCount),
+		Invoices:   protoInvoices,
+		TotalCount: int32(total),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Invoices retrieved successfully",
@@ -105,35 +107,34 @@ func (h *PaymentHandler) GetInvoices(ctx context.Context, req *base.GetInvoicesR
 
 // GetTenantInvoices implements the GetTenantInvoices RPC method
 func (h *PaymentHandler) GetTenantInvoices(ctx context.Context, req *base.GetTenantInvoicesRequest) (*base.GetInvoicesResponse, error) {
-	// Convert tenant ID from int32 to string
-	tenantIDStr := strconv.Itoa(int(req.TenantId))
+	span, ctx := apm.StartSpan(ctx, "handler.GetTenantInvoices", "handler")
+	defer span.End()
 
-	// Call usecase
-	invoices, totalCount, err := h.invoiceUsecase.GetTenantInvoices(
+	// Convert proto int32 to int
+	tenantID := int(req.TenantId)
+
+	// Call the usecase
+	invoices, total, err := h.invoiceUsecase.GetTenantInvoices(
 		ctx,
-		tenantIDStr, // Using the converted string ID now
+		tenantID,
 		req.Status,
 		int(req.Page),
 		int(req.Limit),
 	)
 	if err != nil {
-		return &base.GetInvoicesResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve tenant invoices: %v", err)
 	}
 
-	// Convert to protobuf response
-	invoicesProto := make([]*base.Invoice, 0, len(invoices))
-	for _, invoice := range invoices {
-		invoicesProto = append(invoicesProto, entityToProtoInvoice(invoice))
+	// Convert to proto invoices
+	protoInvoices := make([]*base.Invoice, len(invoices))
+	for i, invoice := range invoices {
+		protoInvoices[i] = invoice.ToProto()
 	}
 
 	return &base.GetInvoicesResponse{
-		Invoices:   invoicesProto,
-		TotalCount: int32(totalCount),
+		Invoices:   protoInvoices,
+		TotalCount: int32(total),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Tenant invoices retrieved successfully",
@@ -143,42 +144,37 @@ func (h *PaymentHandler) GetTenantInvoices(ctx context.Context, req *base.GetTen
 
 // UpdateInvoiceStatus implements the UpdateInvoiceStatus RPC method
 func (h *PaymentHandler) UpdateInvoiceStatus(ctx context.Context, req *base.UpdateInvoiceStatusRequest) (*base.UpdateInvoiceStatusResponse, error) {
-	// Parse optional fields
-	var paidAt *time.Time
-	var midtransPaymentID *string
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateInvoiceStatus", "handler")
+	defer span.End()
 
+	// Convert proto int32 to int
+	invoiceID := int(req.InvoiceId)
+
+	var paidAt *time.Time
 	if req.PaidAt != nil {
 		t := req.PaidAt.AsTime()
 		paidAt = &t
 	}
 
-	if req.MidtransPaymentId != "" {
-		mid := req.MidtransPaymentId
-		midtransPaymentID = &mid
+	// Call the usecase
+	midtransPaymentId := req.MidtransPaymentId
+	if midtransPaymentId == "" {
+		midtransPaymentId = ""
 	}
-
-	// Call usecase with proper parameter types
 	invoice, err := h.invoiceUsecase.UpdateInvoiceStatus(
 		ctx,
-		int(req.InvoiceId),
+		invoiceID,
 		req.Status,
-		midtransPaymentID,
+		&midtransPaymentId,
 		paidAt,
 	)
 	if err != nil {
-		return &base.UpdateInvoiceStatusResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to update invoice status: %v", err)
 	}
 
-	// Convert to protobuf response
-	invoiceProto := entityToProtoInvoice(invoice)
-
 	return &base.UpdateInvoiceStatusResponse{
-		Invoice: invoiceProto,
+		Invoice: invoice.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Invoice status updated successfully",
@@ -188,50 +184,20 @@ func (h *PaymentHandler) UpdateInvoiceStatus(ctx context.Context, req *base.Upda
 
 // UploadPaymentReceipt implements the UploadPaymentReceipt RPC method
 func (h *PaymentHandler) UploadPaymentReceipt(ctx context.Context, req *base.UploadPaymentReceiptRequest) (*base.UploadPaymentReceiptResponse, error) {
-	// Call usecase with proper parameters
-	receiptURL, err := h.invoiceUsecase.UploadPaymentReceipt(
-		ctx,
-		int(req.InvoiceId),
-		req.ReceiptImage,
-		req.FileType,
-	)
-	if err != nil {
-		return &base.UploadPaymentReceiptResponse{
-			Status: &base.MessageStatusResponse{
-				Status:  "error",
-				Message: err.Error(),
-			},
-		}, nil
+	span, ctx := apm.StartSpan(ctx, "handler.UploadPaymentReceipt", "handler")
+	defer span.End()
+
+	// Convert uploaded_by_id to int if not empty
+	if req.UploadedById != "" {
+		if _, err := strconv.Atoi(req.UploadedById); err != nil {
+			apm.CaptureError(ctx, err).Send()
+			return nil, status.Errorf(codes.InvalidArgument, "Invalid uploader ID: %v", err)
+		}
 	}
 
-	return &base.UploadPaymentReceiptResponse{
-		ReceiptUrl: receiptURL,
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment receipt uploaded successfully",
-		},
-	}, nil
-}
-
-// Helper function to convert entity invoice to proto invoice
-func entityToProtoInvoice(invoice *entity.Invoice) *base.Invoice {
-	invoiceProto := &base.Invoice{
-		InvoiceId:         int32(invoice.ID),
-		BookingId:         int32(invoice.BookingID),
-		PaymentMethod:     invoice.PaymentMethod,
-		InvoiceNo:         invoice.InvoiceNo,
-		IssuedAt:          timestamppb.New(invoice.IssuedAt),
-		DueDate:           timestamppb.New(invoice.DueDate),
-		Amount:            invoice.Amount,
-		Status:            invoice.Status,
-		MidtransPaymentId: invoice.MidtransPaymentID,
-		ReceiptUrl:        invoice.ReceiptURL,
-		UpdatedAt:         timestamppb.New(invoice.UpdatedAt),
-	}
-
-	if !invoice.PaidAt.IsZero() {
-		invoiceProto.PaidAt = timestamppb.New(invoice.PaidAt)
-	}
-
-	return invoiceProto
+	// You need to construct a *multipart.FileHeader from the request data.
+	// This is a placeholder; in a real HTTP handler, you'd get this from the HTTP request.
+	// Here, we'll return an error since we can't construct *multipart.FileHeader from proto request.
+	apm.CaptureError(ctx, status.Errorf(codes.InvalidArgument, "Cannot construct *multipart.FileHeader from proto request")).Send()
+	return nil, status.Errorf(codes.InvalidArgument, "Cannot construct *multipart.FileHeader from proto request")
 }

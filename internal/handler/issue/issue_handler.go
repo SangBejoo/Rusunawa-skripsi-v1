@@ -2,9 +2,11 @@ package issue
 
 import (
 	"context"
+	"mime/multipart"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -19,20 +21,38 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 	if req.BookingId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "booking ID is required")
 	}
-	if req.ReportedBy == "" {
+	if req.ReportedByUserId == 0 {
 		return nil, status.Error(codes.InvalidArgument, "reporter ID is required")
 	}
 	if req.Description == "" {
 		return nil, status.Error(codes.InvalidArgument, "description is required")
 	}
+	var issue *entity.Issue
+	var err error
 
-	// Create the issue
-	issue, err := h.issueUsecase.ReportIssue(
-		ctx,
-		int(req.BookingId),
-		req.ReportedBy,
-		req.Description,
-	)
+	// Create the issue with or without image depending on content availability
+	if len(req.Content) > 0 {
+		// Create a mock file header for the image content
+		fileHeader := &multipart.FileHeader{
+			Filename: req.FileName,
+			Size:     int64(len(req.Content)),
+		}
+		
+		issue, err = h.issueUsecase.ReportIssueWithImage(
+			ctx,
+			int(req.BookingId),
+			int(req.ReportedByUserId),
+			req.Description,
+			fileHeader,
+		)
+	} else {
+		issue, err = h.issueUsecase.ReportIssue(
+			ctx,
+			int(req.BookingId),
+			int(req.ReportedByUserId),
+			req.Description,
+		)
+	}
 
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()

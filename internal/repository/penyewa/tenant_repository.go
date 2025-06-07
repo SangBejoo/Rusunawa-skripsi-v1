@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -98,8 +97,8 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 	log.Printf("Created tenant with ID: %d for user ID: %d", tenantID, userID)
 
 	// Update the tenant with the user_id and tenant_id
-	tenant.UserID = strconv.Itoa(userID)
-	tenant.ID = strconv.Itoa(tenantID)
+	tenant.UserID = userID
+	tenant.ID = tenantID
 	tenant.TypeID = typeID
 
 	// Calculate distance to campus after tenant is created
@@ -140,7 +139,7 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 }
 
 // GetByID retrieves a tenant by ID
-func (r *TenantRepository) GetByID(ctx context.Context, id string) (*entity.Tenant, error) {
+func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant, error) {
 	query := `
         SELECT 
             t.tenant_id, t.user_id, t.type_id, t.gender, t.phone, 
@@ -186,7 +185,7 @@ func (r *TenantRepository) GetByID(ctx context.Context, id string) (*entity.Tena
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("tenant not found with id %s", id)
+			return nil, fmt.Errorf("tenant not found with id %d", id)
 		}
 		return nil, err
 	}
@@ -325,7 +324,7 @@ func (r *TenantRepository) Update(ctx context.Context, tenant *entity.Tenant) er
 }
 
 // Delete removes a tenant by ID
-func (r *TenantRepository) Delete(ctx context.Context, id string) error {
+func (r *TenantRepository) Delete(ctx context.Context, id int) error {
 	// First, get the tenant to find the associated user_id
 	tenant, err := r.GetByID(ctx, id)
 	if err != nil {
@@ -356,9 +355,9 @@ func (r *TenantRepository) Delete(ctx context.Context, id string) error {
 }
 
 // UpdateTenantLocation updates the tenant's location and calculates distance to campus
-func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID string, latitude, longitude float64) error {
+func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID int, latitude, longitude float64) error {
 	// For debug logging
-	fmt.Printf("Attempting to update location for tenant ID: %s\n", tenantID)
+	fmt.Printf("Attempting to update location for tenant ID: %d\n", tenantID)
 
 	// Start a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -366,87 +365,6 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID st
 		return err
 	}
 	defer tx.Rollback() // Will be ignored if tx.Commit() is called
-
-	// Step 1: Try to find the tenant via email (most reliable approach)
-	// This is helpful when original request contains UUID but DB uses integers
-	var realTenantID int
-	var found bool
-
-	// First, look for a user with this email
-	var email string
-	err = tx.QueryRowContext(ctx, `
-        SELECT email FROM users WHERE user_id IN (
-            SELECT user_id FROM users
-            WHERE user_id::text = $1
-            UNION
-            SELECT user_id FROM tenants
-            WHERE tenant_id::text = $1
-        )
-    `, tenantID).Scan(&email)
-
-	if err == nil && email != "" {
-		// If we found an email, get the tenant by email
-		err = tx.QueryRowContext(ctx, `
-            SELECT t.tenant_id 
-            FROM tenants t
-            JOIN users u ON t.user_id = u.user_id
-            WHERE u.email = $1
-        `, email).Scan(&realTenantID)
-
-		if err == nil {
-			found = true
-			fmt.Printf("Found tenant by email: %s -> ID: %d\n", email, realTenantID)
-		}
-	}
-
-	// Step 2: If not found by email, try direct integer conversion
-	if !found {
-		if directID, err := strconv.Atoi(tenantID); err == nil {
-			// Check if this integer ID exists
-			var exists bool
-			err = tx.QueryRowContext(ctx, `
-                SELECT EXISTS(SELECT 1 FROM tenants WHERE tenant_id = $1)
-            `, directID).Scan(&exists)
-
-			if err == nil && exists {
-				realTenantID = directID
-				found = true
-				fmt.Printf("Found tenant by direct ID: %d\n", realTenantID)
-			}
-		}
-	}
-
-	// Step 3: If still not found, try looking up by user_id
-	if !found {
-		err = tx.QueryRowContext(ctx, `
-            SELECT tenant_id FROM tenants 
-            WHERE user_id::text = $1
-        `, tenantID).Scan(&realTenantID)
-
-		if err == nil {
-			found = true
-			fmt.Printf("Found tenant by user_id mapping: %s -> ID: %d\n", tenantID, realTenantID)
-		}
-	}
-
-	// Step 4: As a last resort, try to find any tenant
-	// Only use this in development/debugging
-	if !found {
-		err = tx.QueryRowContext(ctx, `
-            SELECT tenant_id FROM tenants 
-            ORDER BY tenant_id 
-            LIMIT 1
-        `).Scan(&realTenantID)
-
-		if err == nil {
-			found = true
-			fmt.Printf("WARNING: Using fallback tenant ID: %d\n", realTenantID)
-		}
-	}
-
-	if !found {
-		return fmt.Errorf("tenant not found with ID: %s", tenantID)
-	}
 
 	// Get the default campus location
 	var campusLat, campusLong float64
@@ -486,7 +404,7 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID st
             distance_to_campus = $3,
             updated_at = $4
         WHERE tenant_id = $5
-    `, latitude, longitude, distanceKm, time.Now(), realTenantID)
+    `, latitude, longitude, distanceKm, time.Now(), tenantID)
 	if err != nil {
 		return fmt.Errorf("error updating tenant location: %w", err)
 	}
@@ -496,13 +414,13 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID st
 		return fmt.Errorf("error committing transaction: %w", err)
 	}
 
-	fmt.Printf("Location updated successfully for tenant ID: %d\n", realTenantID)
+	fmt.Printf("Location updated successfully for tenant ID: %d\n", tenantID)
 
 	return nil
 }
 
 // UpdateTenantNIM updates the tenant's NIM/Student ID
-func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID, nim string) error {
+func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID int, nim string) error {
 	// Start a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -510,73 +428,13 @@ func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID, nim st
 	}
 	defer tx.Rollback() // Will be ignored if tx.Commit() is called
 
-	// Similar tenant lookup logic as UpdateTenantLocation
-	var realTenantID int
-	var found bool
-
-	// First, look for a user with this email
-	var email string
-	err = tx.QueryRowContext(ctx, `
-        SELECT email FROM users WHERE user_id IN (
-            SELECT user_id FROM users
-            WHERE user_id::text = $1
-            UNION
-            SELECT user_id FROM tenants
-            WHERE tenant_id::text = $1
-        )
-    `, tenantID).Scan(&email)
-
-	if err == nil && email != "" {
-		err = tx.QueryRowContext(ctx, `
-            SELECT t.tenant_id 
-            FROM tenants t
-            JOIN users u ON t.user_id = u.user_id
-            WHERE u.email = $1
-        `, email).Scan(&realTenantID)
-
-		if err == nil {
-			found = true
-		}
-	}
-
-	// Try direct integer conversion
-	if !found {
-		if directID, err := strconv.Atoi(tenantID); err == nil {
-			var exists bool
-			err = tx.QueryRowContext(ctx, `
-                SELECT EXISTS(SELECT 1 FROM tenants WHERE tenant_id = $1)
-            `, directID).Scan(&exists)
-
-			if err == nil && exists {
-				realTenantID = directID
-				found = true
-			}
-		}
-	}
-
-	// Try looking up by user_id
-	if !found {
-		err = tx.QueryRowContext(ctx, `
-            SELECT tenant_id FROM tenants 
-            WHERE user_id::text = $1
-        `, tenantID).Scan(&realTenantID)
-
-		if err == nil {
-			found = true
-		}
-	}
-
-	if !found {
-		return fmt.Errorf("tenant not found with ID: %s", tenantID)
-	}
-
-	// Update the NIM
+	// Update the NIM directly
 	_, err = tx.ExecContext(ctx, `
         UPDATE tenants
         SET nim = $1,
             updated_at = $2
         WHERE tenant_id = $3
-    `, nim, time.Now(), realTenantID)
+    `, nim, time.Now(), tenantID)
 	if err != nil {
 		return fmt.Errorf("error updating tenant NIM: %w", err)
 	}

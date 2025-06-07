@@ -8,7 +8,7 @@ import (
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
-	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa" // Fixed import
+	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 )
 
@@ -16,7 +16,7 @@ import (
 type BookingUsecase struct {
 	bookingRepo         *bookingRepo.BookingRepository
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
-	tenantRepo          *tenantRepo.TenantRepository // Added tenant repo
+	tenantRepo          *tenantRepo.TenantRepository
 	roomUsecase         *roomUsecase.RoomUsecase
 }
 
@@ -25,18 +25,18 @@ func NewBookingUsecase(
 	bookingRepo *bookingRepo.BookingRepository,
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository,
 	roomUsecase *roomUsecase.RoomUsecase,
-	tenantRepo *tenantRepo.TenantRepository, // Added tenant repo parameter
+	tenantRepo *tenantRepo.TenantRepository,
 ) *BookingUsecase {
 	return &BookingUsecase{
 		bookingRepo:         bookingRepo,
 		bookingApprovalRepo: bookingApprovalRepo,
 		roomUsecase:         roomUsecase,
-		tenantRepo:          tenantRepo, // Set tenant repo
+		tenantRepo:          tenantRepo,
 	}
 }
 
 // CreateBooking creates a new booking
-func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roomID int, startDate, endDate time.Time) (*entity.Booking, error) {
+func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID int, roomID int, checkIn, checkOut time.Time) (*entity.Booking, error) {
 	// Check if tenant exists
 	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
 	if err != nil {
@@ -62,7 +62,7 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 	}
 
 	// Check if room is available for the requested dates
-	isAvailable, err := u.roomUsecase.IsRoomAvailable(ctx, roomID, startDate, endDate)
+	isAvailable, err := u.roomUsecase.IsRoomAvailable(ctx, roomID, checkIn, checkOut)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 	}
 
 	// Calculate total amount
-	daysCount := int(endDate.Sub(startDate).Hours() / 24)
+	daysCount := int(checkOut.Sub(checkIn).Hours() / 24)
 	if daysCount < 1 {
 		daysCount = 1 // Minimum 1 day booking
 	}
@@ -95,8 +95,8 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 	booking := &entity.Booking{
 		TenantID:    tenantID,
 		RoomID:      roomID,
-		StartDate:   startDate,
-		EndDate:     endDate,
+		CheckIn:     checkIn,
+		CheckOut:    checkOut,
 		TotalAmount: totalAmount,
 		Status:      entity.BookingStatusPending,
 	}
@@ -107,10 +107,10 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 	}
 
 	// Mark room as unavailable for the booked dates
-	err = u.roomUsecase.MarkRoomUnavailable(ctx, roomID, startDate, endDate)
+	err = u.roomUsecase.MarkRoomUnavailable(ctx, roomID, checkIn, checkOut)
 	if err != nil {
 		// If we failed to mark the room as unavailable, rollback the booking
-		deleteErr := u.bookingRepo.Delete(ctx, booking.ID)
+		deleteErr := u.bookingRepo.Delete(ctx, booking.BookingID)
 		if deleteErr != nil {
 			// Log the error but continue with the main error
 			fmt.Printf("Failed to delete booking during rollback: %v\n", deleteErr)
@@ -119,7 +119,7 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID string, roo
 	}
 
 	// Get the complete booking with all related data properly populated
-	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.ID)
+	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.BookingID)
 	if err != nil {
 		return nil, fmt.Errorf("booking created but failed to retrieve details: %w", err)
 	}
@@ -147,12 +147,12 @@ func (u *BookingUsecase) GetBookings(ctx context.Context, status string, startDa
 }
 
 // GetTenantBookings retrieves bookings for a specific tenant
-func (u *BookingUsecase) GetTenantBookings(ctx context.Context, tenantID, status string, page, limit int) ([]*entity.Booking, int, error) {
-	if tenantID == "" {
+func (u *BookingUsecase) GetTenantBookings(ctx context.Context, tenantID int, status string, page, limit int) ([]*entity.Booking, int, error) {
+	if tenantID <= 0 {
 		return nil, 0, errors.New("tenant ID is required")
 	}
 
-	return u.bookingRepo.GetByTenantID(ctx, tenantID, status, page, limit) // Corrected method call
+	return u.bookingRepo.GetByTenantID(ctx, fmt.Sprintf("%d", tenantID), status, page, limit)
 }
 
 // UpdateBookingStatus updates the status of a booking
@@ -163,11 +163,11 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 
 	// Validate status
 	validStatuses := map[string]bool{
-		entity.BookingStatusPending:   true,
-		entity.BookingStatusApproved:  true,
-		entity.BookingStatusRejected:  true,
-		entity.BookingStatusCancelled: true,
-		entity.BookingStatusCompleted: true,
+		string(entity.BookingStatusPending):   true,
+		string(entity.BookingStatusApproved):  true,
+		string(entity.BookingStatusRejected):  true,
+		string(entity.BookingStatusCancelled): true,
+		string(entity.BookingStatusCompleted): true,
 	}
 
 	if !validStatuses[status] {
@@ -181,17 +181,17 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	}
 
 	// Prevent invalid state transitions
-	if booking.Status == entity.BookingStatusCancelled && status != entity.BookingStatusCancelled {
+	if booking.Status == entity.BookingStatusCancelled && status != string(entity.BookingStatusCancelled) {
 		return nil, errors.New("cannot change status of a cancelled booking")
 	}
 
-	if booking.Status == entity.BookingStatusCompleted && status != entity.BookingStatusCompleted {
+	if booking.Status == entity.BookingStatusCompleted && status != string(entity.BookingStatusCompleted) {
 		return nil, errors.New("cannot change status of a completed booking")
 	}
 
 	// If cancelling, we need to update room availability
-	if status == entity.BookingStatusCancelled && booking.Status != entity.BookingStatusCancelled {
-		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.StartDate, booking.EndDate); err != nil {
+	if status == string(entity.BookingStatusCancelled) && booking.Status != entity.BookingStatusCancelled {
+		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.CheckIn, booking.CheckOut); err != nil {
 			return nil, fmt.Errorf("failed to update room availability: %w", err)
 		}
 	}
@@ -244,9 +244,9 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 	}
 
 	// Update booking status based on approval
-	newStatus := entity.BookingStatusApproved
+	newStatus := string(entity.BookingStatusApproved)
 	if !approved {
-		newStatus = entity.BookingStatusRejected
+		newStatus = string(entity.BookingStatusRejected)
 	}
 
 	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, newStatus); err != nil {
@@ -255,7 +255,7 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 
 	// If rejected, make room available again
 	if !approved {
-		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.StartDate, booking.EndDate); err != nil {
+		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.CheckIn, booking.CheckOut); err != nil {
 			return nil, fmt.Errorf("failed to update room availability: %w", err)
 		}
 	}

@@ -67,217 +67,150 @@ const Register = () => {
   const boxBgColor = useColorModeValue('white', 'gray.700');
   const inputBgColor = useColorModeValue('white', 'gray.700');
   const studentBadgeBg = useColorModeValue('brand.100', 'brand.800');
-  const nonStudentBadgeBg = useColorModeValue('gray.100', 'gray.700');
 
-  const handleTabChange = (index) => {
-    setTabIndex(index);
-    // Set tenant_type based on the tab
-    if (index === 0) {
-      // Student tab
-      setFormData(prev => ({ 
-        ...prev, 
-        tenant_type: 'mahasiswa' 
-      }));
-    } else {
-      // Non-student tab
-      setFormData(prev => ({ ...prev, tenant_type: 'non_mahasiswa', nim: '' }));
-    }
-    // Clear any validation errors when switching tabs
-    setValidationErrors({});
-  };
-
+  // Handle form field changes
   const handleChange = (e) => {
     const { name, value } = e.target;
     
-    // Just update the field value without changing tenant_type based on gender
-    setFormData(prev => ({ ...prev, [name]: value }));
-
-    // Clear validation error for this field when the user makes changes
-    if (validationErrors[name]) {
-      setValidationErrors(prev => {
-        const newErrors = {...prev};
-        delete newErrors[name];
-        return newErrors;
-      });
+    // If changing tenant type, clear NIM if switching to non-student
+    if (name === "tenant_type" && value === "non_mahasiswa") {
+      setFormData(prev => ({ ...prev, [name]: value, nim: '' }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
     }
   };
-
-  // Handle location change from LocationPicker
-  const handleLocationChange = (location) => {
-    setFormData(prev => ({ 
-      ...prev, 
-      home_latitude: location.lat,
-      home_longitude: location.lng
+  
+  // Handle location selection from map component
+  const handleLocationSelect = (lat, lng) => {
+    setFormData(prev => ({
+      ...prev,
+      home_latitude: lat,
+      home_longitude: lng
     }));
     setLocationSelected(true);
-    
-    // Clear location validation error
-    if (validationErrors.location) {
-      setValidationErrors(prev => {
-        const newErrors = {...prev};
-        delete newErrors.location;
-        return newErrors;
-      });
-    }
   };
-
+  
+  // Validate form before submission
   const validateForm = () => {
     const errors = {};
     
-    // Basic validation
     if (!formData.name.trim()) {
       errors.name = 'Name is required';
     }
     
     if (!formData.email.trim()) {
       errors.email = 'Email is required';
-    } else {
-      // Simple email validation
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(formData.email)) {
-        errors.email = 'Please enter a valid email address';
-      }
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      errors.email = 'Please enter a valid email address';
     }
     
     if (!formData.password) {
       errors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters long';
+    } else if (formData.password.length < 8) {
+      errors.password = 'Password must be at least 8 characters';
     }
     
     if (formData.password !== formData.confirmPassword) {
       errors.confirmPassword = 'Passwords do not match';
     }
-
+    
     if (!formData.gender) {
-      errors.gender = 'Gender is required';
+      errors.gender = 'Please select your gender';
     }
-
-    if (formData.tenant_type === 'mahasiswa' && !formData.nim) {
-      errors.nim = 'Student ID (NIM) is required for student accounts';
-    }
-
-    if (formData.home_latitude === 0 && formData.home_longitude === 0) {
-      errors.location = 'Please select your home location on the map';
-    }
-
-    // Validate phone number (optional field but must be valid if provided)
-    if (formData.phone && !/^[0-9+\-\s()]*$/.test(formData.phone)) {
-      errors.phone = 'Please enter a valid phone number';
+    
+    // Validate NIM for students
+    if (formData.tenant_type === 'mahasiswa' && !formData.nim.trim()) {
+      errors.nim = 'Student ID (NIM) is required for students';
     }
     
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
-
+  
+  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // Reset error state
     setError('');
     
+    // Validate form
     if (!validateForm()) {
-      // Show a toast for validation errors
-      toast({
-        title: 'Form has errors',
-        description: 'Please fix the highlighted fields and try again.',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
       return;
     }
-
+    
     setIsLoading(true);
-
-    // Create registration payload (excluding confirmPassword)
-    const { confirmPassword, ...registrationData } = formData;
-
+    
     try {
-      await register(registrationData);
+      // Convert tenant_type to type_id for API
+      // 1 = mahasiswa, 2 = non_mahasiswa
+      const type_id = formData.tenant_type === 'mahasiswa' ? 1 : 2;
+      
+      // Prepare the data for API
+      const registrationData = {
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        gender: formData.gender,
+        phone: formData.phone || '',
+        address: formData.address || '',
+        home_latitude: formData.home_latitude,
+        home_longitude: formData.home_longitude,
+        nim: formData.nim || '',
+        tenant_type: formData.tenant_type,
+        type_id: type_id
+      };
+      
+      // Call the register function from auth context
+      const response = await register(registrationData);
+      
+      // Show appropriate message based on environment
+      let message;
+      
+      if (process.env.NODE_ENV === 'development') {
+        message = 'Registration successful! You can now log in (verification bypassed in development).';
+        
+        // In development mode we can redirect directly to login since verification is bypassed
+        setTimeout(() => {
+          navigate('/tenant/login');
+        }, 3000);
+      } else {
+        message = 'Registration successful! Please check your email to complete verification.';
+      }
       
       toast({
         title: 'Account created!',
-        description: formData.tenant_type === 'mahasiswa' 
-          ? "Student account registered successfully. You can now login." 
-          : "Account registered successfully. You can now login.",
+        description: message,
         status: 'success',
         duration: 5000,
         isClosable: true,
       });
       
-      navigate('/tenant/login');
+      // If we're in production, show a link to manually check email
+      if (process.env.NODE_ENV !== 'development') {
+        // Wait 2 seconds then navigate to a page asking to check email
+        setTimeout(() => {
+          // In a real app, you might want to navigate to a "check your email" page
+          // For now, we'll just stay on the page
+          setIsLoading(false);
+        }, 2000);
+      }
     } catch (err) {
       console.error('Registration error:', err);
-      setError(err.response?.data?.message || err.message || 'Registration failed. Please try again.');
+      setError(err.message || 'Failed to register. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
-
+  
   return (
-    <Flex
-      minH={'100vh'}
-      align={'center'}
-      justify={'center'}
-      bg={pageBgColor}
-      py={10}
-    >
-      <Container maxW="lg" py={{ base: '6', md: '12' }} px={{ base: '0', sm: '8' }}>
-        <Box
-          py="8"
-          px={{ base: '4', sm: '10' }}
-          bg={boxBgColor}
-          boxShadow={'lg'}
-          borderRadius={'xl'}
-        >
-          <VStack spacing="6">
-            <Heading as="h1" size="xl">Create an Account</Heading>
+    <Flex minH="100vh" align="center" justify="center" bg={pageBgColor}>
+      <Container maxW="lg" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
+        <Box py="8" px={{ base: '4', sm: '10' }} bg={boxBgColor} boxShadow="lg" borderRadius="xl">
+          <VStack spacing="6" align="stretch">
+            <Heading textAlign="center" size="xl">Create Your Account</Heading>
             
-            <Tabs 
-              isFitted 
-              variant="enclosed" 
-              width="100%" 
-              index={tabIndex} 
-              onChange={handleTabChange}
-              colorScheme="brand"
-            >
-              <TabList mb="1em">
-                <Tab>
-                  <Flex align="center">
-                    <Icon as={FaGraduationCap} mr={2} />
-                    <Text>Student</Text>
-                  </Flex>
-                </Tab>
-                <Tab>
-                  <Flex align="center">
-                    <Icon as={FaUserTie} mr={2} />
-                    <Text>Non-Student</Text>
-                  </Flex>
-                </Tab>
-              </TabList>
-              <TabPanels>
-                <TabPanel>
-                  <VStack spacing={1} align="start">
-                    <Badge colorScheme="brand" px={2} py={1} borderRadius="md" bg={studentBadgeBg}>
-                      Student Account
-                    </Badge>
-                    <Text mt={2} fontSize="sm">
-                      Student accounts require a valid Student ID (NIM) and grant access to student-specific rooms and rates.
-                    </Text>
-                  </VStack>
-                </TabPanel>
-                <TabPanel>
-                  <VStack spacing={1} align="start">
-                    <Badge colorScheme="gray" px={2} py={1} borderRadius="md" bg={nonStudentBadgeBg}>
-                      Non-Student Account
-                    </Badge>
-                    <Text mt={2} fontSize="sm">
-                      Non-student accounts are for general users who don't qualify for student-specific rooms.
-                    </Text>
-                  </VStack>
-                </TabPanel>
-              </TabPanels>
-            </Tabs>
-            
+            {/* Display form error if any */}
             {error && (
               <Alert status="error" borderRadius="md">
                 <AlertIcon />
@@ -285,7 +218,7 @@ const Register = () => {
               </Alert>
             )}
             
-            <form onSubmit={handleSubmit} style={{ width: '100%' }}>
+            <form onSubmit={handleSubmit}>
               <VStack spacing="4" align="flex-start">
                 <FormControl isRequired isInvalid={!!validationErrors.name}>
                   <FormLabel htmlFor="name">Full Name</FormLabel>
@@ -395,7 +328,7 @@ const Register = () => {
                       lat: formData.home_latitude || 0,
                       lng: formData.home_longitude || 0
                     }}
-                    onChange={handleLocationChange}
+                    onChange={handleLocationSelect}
                   />
                   {!locationSelected && !validationErrors.location && (
                     <Text fontSize="xs" color="gray.500" mt={1}>
@@ -447,22 +380,23 @@ const Register = () => {
                   type="submit"
                   colorScheme="brand"
                   size="lg"
-                  fontSize="md"
                   isLoading={isLoading}
+                  loadingText="Creating account..."
                   width="full"
-                  mt={4}
                 >
-                  Create {formData.tenant_type === 'mahasiswa' ? 'Student' : ''} Account
+                  Create Account
                 </Button>
               </VStack>
             </form>
             
-            <Text align="center">
-              Already have an account?{' '}
-              <ChakraLink as={Link} to="/tenant/login" color="brand.500">
-                Sign in
-              </ChakraLink>
-            </Text>
+            <Flex justify="center" mt={4}>
+              <Text>
+                Already have an account?{' '}
+                <ChakraLink as={Link} to="/tenant/login" color="brand.500">
+                  Sign in
+                </ChakraLink>
+              </Text>
+            </Flex>
           </VStack>
         </Box>
       </Container>

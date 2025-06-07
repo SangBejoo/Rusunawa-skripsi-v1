@@ -9,18 +9,18 @@ import (
 
 // Room represents a room in the system
 type Room struct {
-	ID               int            `db:"room_id"`
-	Name             string         `db:"name"`
-	ClassificationID int            `db:"classification_id"` // Added field
-	Classification   string         `db:"classification"`    // perempuan, laki_laki, VIP, ruang_rapat
-	RentalTypeID     int            `db:"rental_type_id"`    // Added field
-	RentalType       string         `db:"rental_type"`       // harian, bulanan
-	RateID           int            `db:"rate_id"`           // Added field
-	Rate             float64        `db:"rate"`
-	Capacity         int            `db:"capacity"`
-	Description      string         `db:"description"`
-	CreatedAt        time.Time      `db:"created_at"`
-	UpdatedAt        time.Time      `db:"updated_at"`
+	ID               int            `db:"room_id" json:"room_id"` // This is likely the correct field name
+	Name             string         `db:"name" json:"name"`
+	ClassificationID int            `db:"classification_id" json:"classification_id"` // Added field
+	Classification   string         `db:"classification" json:"classification"`       // perempuan, laki_laki, VIP, ruang_rapat
+	RentalTypeID     int            `db:"rental_type_id" json:"rental_type_id"`       // Added field
+	RentalType       string         `db:"rental_type" json:"rental_type"`             // harian, bulanan
+	RateID           int            `db:"rate_id" json:"rate_id"`                     // Added field
+	Rate             float64        `db:"rate" json:"rate"`
+	Capacity         int            `db:"capacity" json:"capacity"`
+	Description      string         `db:"description" json:"description"`
+	CreatedAt        time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt        time.Time      `db:"updated_at" json:"updated_at"`
 	Amenities        []*RoomAmenity // Room amenities
 }
 
@@ -37,6 +37,104 @@ type RoomAmenity struct {
 	FeatureID int          `db:"feature_id"`
 	Quantity  int          `db:"quantity"`
 	Feature   *RoomFeature // The feature details
+}
+
+// RoomRate represents a pricing configuration for rooms with specific classifications and rental types
+type RoomRate struct {
+	RateID           int                 `db:"rate_id"`
+	ClassificationID int                 `db:"classification_id"`
+	RentalTypeID     int                 `db:"rental_type_id"`
+	Rate             float64             `db:"rate"`
+	Classification   *RoomClassification `db:"-"` // Joined data
+	RentalType       *RentalType         `db:"-"` // Joined data
+}
+
+// ToProto converts a RoomRate entity to a RoomRate proto message
+func (rr *RoomRate) ToProto() *base.RoomRate {
+	if rr == nil {
+		return nil
+	}
+
+	return &base.RoomRate{
+		RateId:           int32(rr.RateID),
+		ClassificationId: int32(rr.ClassificationID),
+		RentalTypeId:     int32(rr.RentalTypeID),
+		Rate:             rr.Rate,
+		Classification:   rr.Classification.ToProto(),
+		RentalType:       rr.RentalType.ToProto(),
+	}
+}
+
+// FromProto populates a RoomRate entity from a RoomRate proto message
+func (rr *RoomRate) FromProto(proto *base.RoomRate) {
+	if proto == nil {
+		return
+	}
+
+	rr.RateID = int(proto.RateId)
+	rr.ClassificationID = int(proto.ClassificationId)
+	rr.RentalTypeID = int(proto.RentalTypeId)
+	rr.Rate = proto.Rate
+
+	if proto.Classification != nil && rr.Classification == nil {
+		rr.Classification = &RoomClassification{}
+		rr.Classification.FromProto(proto.Classification)
+	}
+
+	if proto.RentalType != nil && rr.RentalType == nil {
+		rr.RentalType = &RentalType{}
+		rr.RentalType.FromProto(proto.RentalType)
+	}
+}
+
+// ToProto converts a RoomClassification entity to a RoomClassification proto message
+func (rc *RoomClassification) ToProto() *base.RoomClassification {
+	if rc == nil {
+		return nil
+	}
+
+	return &base.RoomClassification{
+		ClassificationId: int32(rc.ClassificationID),
+		Name:             rc.Name,
+	}
+}
+
+// FromProto populates a RoomClassification entity from a RoomClassification proto message
+func (rc *RoomClassification) FromProto(proto *base.RoomClassification) {
+	if proto == nil {
+		return
+	}
+
+	rc.ClassificationID = int32(proto.ClassificationId)
+	rc.Name = proto.Name
+}
+
+// RentalType represents a rental type from rental_types table
+type RentalType struct {
+	RentalTypeID int    `db:"rental_type_id"`
+	Name         string `db:"name"`
+}
+
+// ToProto converts a RentalType entity to a RentalType proto message
+func (rt *RentalType) ToProto() *base.RentalType {
+	if rt == nil {
+		return nil
+	}
+
+	return &base.RentalType{
+		RentalTypeId: int32(rt.RentalTypeID),
+		Name:         rt.Name,
+	}
+}
+
+// FromProto populates a RentalType entity from a RentalType proto message
+func (rt *RentalType) FromProto(proto *base.RentalType) {
+	if proto == nil {
+		return
+	}
+
+	rt.RentalTypeID = int(proto.RentalTypeId)
+	rt.Name = proto.Name
 }
 
 // ToProto converts a Room entity to a Room proto message
@@ -85,6 +183,41 @@ func (r *Room) ToProto() *base.Room {
 	return protoRoom
 }
 
+// FromProto populates a Room entity from a Room proto message
+func (r *Room) FromProto(proto *base.Room) {
+	if proto == nil {
+		return
+	}
+
+	r.ID = int(proto.RoomId)
+	r.Name = proto.Name
+	r.ClassificationID = int(proto.ClassificationId)
+	r.RentalTypeID = int(proto.RentalTypeId)
+	r.RateID = int(proto.RateId)
+	r.Rate = proto.Rate
+	r.Capacity = int(proto.Capacity)
+	r.Description = proto.Description
+
+	// Handle nested objects if available
+	if proto.Classification != nil {
+		r.Classification = proto.Classification.Name
+	}
+
+	if proto.RentalType != nil {
+		r.RentalType = proto.RentalType.Name
+	}
+
+	if proto.CreatedAt != nil {
+		r.CreatedAt = proto.CreatedAt.AsTime()
+	}
+
+	if proto.UpdatedAt != nil {
+		r.UpdatedAt = proto.UpdatedAt.AsTime()
+	}
+
+	// Amenities are typically loaded from database, not from proto
+}
+
 // RoomList represents a list of rooms
 type RoomList []*Room
 
@@ -103,26 +236,20 @@ func (rl RoomList) ToProto() []*base.Room {
 }
 
 // RoomAvailability represents a room's availability on a specific date
-type RoomAvailability struct {
-	ID          int       `db:"availability_id"`
-	RoomID      int       `db:"room_id"`
-	Date        time.Time `db:"date"`
-	IsAvailable bool      `db:"is_available"`
-}
 
 // ToProto converts a RoomAvailability entity to a RoomAvailability proto message
-func (ra *RoomAvailability) ToProto() *base.RoomAvailability {
-	if ra == nil {
-		return nil
-	}
+// func (ra *RoomAvailability) ToProto() *base.RoomAvailability {
+// 	if ra == nil {
+// 		return nil
+// 	}
 
-	return &base.RoomAvailability{
-		AvailabilityId: int32(ra.ID),
-		RoomId:         int32(ra.RoomID),
-		Date:           timestamppb.New(ra.Date),
-		IsAvailable:    ra.IsAvailable,
-	}
-}
+// 	return &base.RoomAvailability{
+// 		AvailabilityId: int32(ra.AvailabilityID),
+// 		RoomId:         int32(ra.RoomID),
+// 		Date:           timestamppb.New(ra.Date),
+// 		IsAvailable:    ra.IsAvailable,
+// 	}
+// }
 
 // RoomAvailabilityList represents a list of room availability entries
 type RoomAvailabilityList []*RoomAvailability

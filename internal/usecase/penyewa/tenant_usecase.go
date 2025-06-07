@@ -21,7 +21,7 @@ func NewTenantUsecase(tenantRepo *tenantRepo.TenantRepository) *TenantUsecase {
 }
 
 // GetTenant retrieves a tenant by ID
-func (u *TenantUsecase) GetTenant(ctx context.Context, id string) (*entity.Tenant, error) {
+func (u *TenantUsecase) GetTenant(ctx context.Context, id int) (*entity.Tenant, error) {
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
@@ -35,7 +35,7 @@ func (u *TenantUsecase) GetTenants(ctx context.Context, page, limit int) ([]*ent
 }
 
 // UpdateTenant updates tenant information
-func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, password, phone, address, tenantType, gender string, _ string) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenant(ctx context.Context, id int, name, email, password, phone, address, tenantType, gender string, typeID int) (*entity.Tenant, error) {
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
@@ -68,6 +68,11 @@ func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, passw
 		tenant.TenantType = tenantType
 	}
 
+	// Update typeID if provided
+	if typeID > 0 {
+		tenant.TypeID = typeID
+	}
+
 	if gender != "" {
 		tenant.Gender = gender
 	}
@@ -88,7 +93,7 @@ func (u *TenantUsecase) UpdateTenant(ctx context.Context, id, name, email, passw
 }
 
 // DeleteTenant removes a tenant
-func (u *TenantUsecase) DeleteTenant(ctx context.Context, id string) error {
+func (u *TenantUsecase) DeleteTenant(ctx context.Context, id int) error {
 	// Check if tenant exists
 	_, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
@@ -99,7 +104,7 @@ func (u *TenantUsecase) DeleteTenant(ctx context.Context, id string) error {
 }
 
 // UpdateTenantLocation updates a tenant's home location coordinates and calculates distance to campus
-func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id string, latitude, longitude float64) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id int, latitude, longitude float64) (*entity.Tenant, error) {
 	// Verify tenant exists - just check if it exists, we don't need to store the tenant here
 	_, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
@@ -122,7 +127,7 @@ func (u *TenantUsecase) UpdateTenantLocation(ctx context.Context, id string, lat
 }
 
 // UpdateTenantNIM updates a tenant's student ID (NIM)
-func (u *TenantUsecase) UpdateTenantNIM(ctx context.Context, id string, nim string) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenantNIM(ctx context.Context, id int, nim string) (*entity.Tenant, error) {
 	// Verify tenant exists
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {

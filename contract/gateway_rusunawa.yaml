@@ -63,6 +63,13 @@ http:
       post: /v1/tenant/auth/verify-token
       body: "*"
       
+    - selector: base.TenantAuth.VerifyEmail
+      get: /v1/tenant/auth/verify-email
+      
+    - selector: base.TenantAuth.ResendVerificationEmail
+      post: /v1/tenant/auth/resend-verification
+      body: "*"
+      
     # TenantService endpoints - CRUD operations for tenants
     - selector: base.TenantService.GetTenant
       get: /v1/tenants/{tenant_id}
@@ -204,9 +211,7 @@ http:
     - selector: base.RoomService.RemoveRoomAmenity
       delete: /v1/rooms/{room_id}/amenities/{feature_id}
     
-    - selector: base.RoomService.GetAvailableFeatures
-      get: /v1/room-features
-
+  
     # Booking management endpoints
     - selector: base.BookingService.CreateBooking
       post: /v1/bookings
