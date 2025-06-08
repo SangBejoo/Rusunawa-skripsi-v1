@@ -1,187 +1,161 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import api from '../../utils/api';
 import tenantAuthService from '../services/tenantAuthService';
+import api from '../../utils/api';
 
-// Create context with default values to avoid null errors
-const TenantAuthContext = createContext({
-  isAuthenticated: false,
-  tenant: null,
-  loading: false, // Start with false to avoid blocking initial render
-  login: () => Promise.resolve(),
-  logout: () => {},
-  register: () => Promise.resolve(),
-  updateProfile: () => Promise.resolve(),
-  updateLocation: () => Promise.resolve()
-});
+// Create the context
+const TenantAuthContext = createContext();
 
-// Create a hook to use the context
-export const useTenantAuth = () => useContext(TenantAuthContext);
-
-// Create provider component
 export const TenantAuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [tenant, setTenant] = useState(null);
-  const [loading, setLoading] = useState(false); // Start with false
-  const [initialCheckDone, setInitialCheckDone] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // Check if user is already logged in on mount
-  useEffect(() => {
-    const checkAuth = async () => {
-      setLoading(true);
-      try {
-        const token = localStorage.getItem('tenantToken');
+  // Function to set up axios interceptor for authentication token
+  const setupAxiosInterceptors = (token) => {
+    // Remove any existing interceptors
+    api.interceptors.request.eject(api.interceptors.request.handlers?.[0]);
+    
+    // Add token to every request
+    api.interceptors.request.use(
+      (config) => {
         if (token) {
-          api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-          const response = await tenantAuthService.verifyToken(token);
-          
-          if (response && response.valid && response.tenant) {
-            setTenant(response.tenant);
-            setIsAuthenticated(true);
-          } else {
-            // Invalid token, log out
-            logout();
-          }
+          config.headers.Authorization = `Bearer ${token}`;
         }
-      } catch (error) {
-        console.error("Auth check error:", error);
-        logout();
+        return config;
+      },
+      (error) => Promise.reject(error)
+    );
+  };
+
+  // Check authentication status on mount
+  useEffect(() => {
+    const verifyAuth = async () => {
+      setLoading(true);
+      
+      try {
+        const token = localStorage.getItem('token');
+        const storedTenant = localStorage.getItem('tenant');
+        
+        console.log('Initializing auth state. Token exists:', !!token);
+        console.log('Stored tenant data exists:', !!storedTenant);
+        
+        if (token && storedTenant) {
+          // Setup axios interceptors
+          setupAxiosInterceptors(token);
+          
+          // Try to verify the token with the server
+          try {
+            const response = await tenantAuthService.verifyToken({ token });
+            
+            if (response.valid) {
+              console.log('Token verified successfully');
+              setIsAuthenticated(true);
+              
+              // Use the tenant data from verification response or stored data
+              const tenantData = response.tenant || JSON.parse(storedTenant);
+              setTenant(tenantData);
+            } else {
+              console.log('Token verification failed, logging out');
+              logout(); // Clean up invalid session
+            }
+          } catch (verifyError) {
+            console.error('Error verifying token:', verifyError);
+            
+            // If server is unavailable, trust the stored token
+            // This prevents logout when server is temporarily down
+            console.log('Using stored authentication state due to verification error');
+            setIsAuthenticated(true);
+            setTenant(JSON.parse(storedTenant));
+          }
+        } else {
+          // No stored credentials
+          setIsAuthenticated(false);
+          setTenant(null);
+        }
+      } catch (err) {
+        console.error('Error during auth initialization:', err);
+        setError(err.message || 'Authentication error');
+        setIsAuthenticated(false);
+        setTenant(null);
       } finally {
         setLoading(false);
-        setInitialCheckDone(true);
       }
     };
-    
-    checkAuth();
+
+    verifyAuth();
   }, []);
-  
+
   // Login function
-  const login = async (email, password) => {
+  const login = async (credentials) => {
     try {
       setLoading(true);
-      const response = await tenantAuthService.login(email, password);
+      const response = await tenantAuthService.login(credentials);
       
-      if (response?.token) {
-        localStorage.setItem('tenantToken', response.token);
-        api.defaults.headers.common['Authorization'] = `Bearer ${response.token}`;
-        
-        // Make sure we always have a valid tenant object with proper name field
-        const tenant = response.tenant || {};
-        
-        // Normalize tenant data to ensure it always has expected fields
-        const normalizedTenant = {
-          ...tenant,
-          name: tenant.name || tenant.full_name || (tenant.user && tenant.user.fullName) || "User"
-        };
-        
-        setTenant(normalizedTenant);
-        setIsAuthenticated(true);
-        
-        return normalizedTenant;  // Return normalized tenant to ensure it has a name
-      } else {
-        throw new Error('Invalid response from server');
-      }
-    } catch (error) {
-      console.error("Login error:", error);
-      throw error;
+      // Store authentication data
+      localStorage.setItem('token', response.token);
+      localStorage.setItem('tenant', JSON.stringify(response.tenant));
+      
+      // Update state
+      setIsAuthenticated(true);
+      setTenant(response.tenant);
+      setError(null);
+      
+      // Setup axios interceptors
+      setupAxiosInterceptors(response.token);
+      
+      return response;
+    } catch (err) {
+      setError(err.message || 'Authentication failed');
+      throw err;
     } finally {
       setLoading(false);
     }
-  };
-  
-  // Logout function
-  const logout = () => {
-    localStorage.removeItem('tenantToken');
-    delete api.defaults.headers.common['Authorization'];
-    setTenant(null);
-    setIsAuthenticated(false);
   };
 
-  // Register function with type validation
-  const register = async (tenantData) => {
-    try {
-      setLoading(true);
-      
-      // Ensure tenant type is valid
-      if (!tenantData.tenant_type && !tenantData.type_id) {
-        tenantData.type_id = 2; // Default to non-student (non_mahasiswa)
-      }
-      
-      // If student tenant, validate NIM
-      if ((tenantData.tenant_type === 'mahasiswa' || tenantData.type_id === 1) && !tenantData.nim) {
-        throw new Error('Student ID (NIM) is required for student accounts');
-      }
-      
-      console.log('Registering tenant with data:', tenantData);
-      
-      const response = await tenantAuthService.register(tenantData);
-      
-      console.log('Registration response:', response);
-      
-      // In development mode, the user is automatically verified
-      if (process.env.NODE_ENV === 'development') {
-        console.log('Development mode: User can proceed to login without email verification');
-      }
-      
-      return response;
-    } catch (error) {
-      console.error('Registration error in context:', error);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
+  // Logout function
+  const logout = () => {
+    // Clear stored data
+    localStorage.removeItem('token');
+    localStorage.removeItem('tenant');
+    
+    // Update state
+    setIsAuthenticated(false);
+    setTenant(null);
+    
+    // Remove authorization headers
+    setupAxiosInterceptors(null);
   };
-  
-  // Update tenant profile
-  const updateProfile = async (profileData) => {
-    try {
-      const response = await tenantAuthService.updateProfile(profileData);
-      if (response?.tenant) {
-        setTenant(response.tenant);
-      }
-      return response;
-    } catch (error) {
-      console.error("Profile update error:", error);
-      throw error;
-    }
+
+  // Update tenant information function
+  const updateTenant = (updatedTenant) => {
+    setTenant(updatedTenant);
+    localStorage.setItem('tenant', JSON.stringify(updatedTenant));
   };
-  
-  // Update tenant location
-  const updateLocation = async (lat, lng) => {
-    try {
-      if (!tenant) {
-        throw new Error('Tenant not logged in');
-      }
-      
-      const tenantId = tenant.tenant_id || tenant.id;
-      const response = await tenantAuthService.updateLocation(tenantId, lat, lng);
-      
-      if (response?.tenant) {
-        setTenant(response.tenant);
-      }
-      return response;
-    } catch (error) {
-      console.error("Location update error:", error);
-      throw error;
-    }
-  };
-  
-  const value = {
+
+  // Context value
+  const contextValue = {
     isAuthenticated,
     tenant,
     loading,
-    initialized: initialCheckDone, // Add this to let components know if initial check is complete
+    error,
     login,
     logout,
-    register,
-    updateProfile,
-    updateLocation
+    updateTenant
   };
-  
+
   return (
-    <TenantAuthContext.Provider value={value}>
+    <TenantAuthContext.Provider value={contextValue}>
       {children}
     </TenantAuthContext.Provider>
   );
 };
 
-export default TenantAuthContext;
+// Custom hook for using the auth context
+export const useTenantAuth = () => {
+  const context = useContext(TenantAuthContext);
+  if (!context) {
+    throw new Error('useTenantAuth must be used within a TenantAuthProvider');
+  }
+  return context;
+};

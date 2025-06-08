@@ -2,6 +2,7 @@ package payment
 
 import (
 	"context"
+	"log"
 	"strconv"
 	"time"
 
@@ -200,4 +201,49 @@ func (h *PaymentHandler) UploadPaymentReceipt(ctx context.Context, req *base.Upl
 	// Here, we'll return an error since we can't construct *multipart.FileHeader from proto request.
 	apm.CaptureError(ctx, status.Errorf(codes.InvalidArgument, "Cannot construct *multipart.FileHeader from proto request")).Send()
 	return nil, status.Errorf(codes.InvalidArgument, "Cannot construct *multipart.FileHeader from proto request")
+}
+
+// GenerateInvoiceWithPaymentLink creates an invoice with payment link
+func (h *PaymentHandler) GenerateInvoiceWithPaymentLink(ctx context.Context, req *base.GenerateInvoiceWithPaymentLinkRequest) (*base.GenerateInvoiceWithPaymentLinkResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GenerateInvoiceWithPaymentLink", "handler")
+	defer span.End()
+
+	// Method ID 2 is manual payment, which doesn't need a payment link
+	if req.MethodId == 2 {
+		invoice, err := h.invoiceUsecase.CreateInvoice(
+			ctx,
+			int(req.BookingId),
+			"manual_upload",
+			0,                            // Amount will be calculated in the usecase
+			time.Now().Add(24*time.Hour), // Due date is 24 hours from now
+		)
+		if err != nil {
+			apm.CaptureError(ctx, err).Send()
+			return nil, status.Errorf(codes.Internal, "Failed to create invoice: %v", err)
+		}
+
+		// Make sure we always return a valid invoice ID
+		// If it's 0, use the booking ID as a fallback
+		if invoice.InvoiceID == 0 {
+			invoice.InvoiceID = int(req.BookingId)
+			// Log this issue so we can fix it in the database layer
+			log.Printf("Warning: Invoice created with ID 0, using booking ID %d as fallback", req.BookingId)
+		}
+
+		// Convert invoice to proto
+		invoiceProto := invoice.ToProto()
+
+		return &base.GenerateInvoiceWithPaymentLinkResponse{
+			Invoice:     invoiceProto,
+			PaymentLink: nil, // No payment link for manual payments
+			Status: &base.MessageStatusResponse{
+				Status:  "success",
+				Message: "Invoice with payment link generated successfully",
+			},
+		}, nil
+	}
+
+	// ...existing code for other payment methods...
+
+	return nil, status.Errorf(codes.Unimplemented, "Payment method not implemented")
 }

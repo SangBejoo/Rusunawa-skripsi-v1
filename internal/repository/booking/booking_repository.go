@@ -1213,6 +1213,58 @@ func (r *BookingRepository) GetOverlappingBookings(ctx context.Context, roomID i
 	return bookings, nil
 }
 
+// CountActiveBookingsForRoom counts active bookings for a room in a date range
+func (r *BookingRepository) CountActiveBookingsForRoom(ctx context.Context, roomID int, startDate, endDate time.Time) (int, error) {
+	query := `
+		SELECT COUNT(*)
+		FROM bookings b
+		WHERE b.room_id = $1
+		  AND b.status NOT IN ('rejected', 'cancelled', 'completed') 
+		  AND ($2 < b.check_out AND $3 > b.check_in)
+	`
+
+	var count int
+	err := r.db.QueryRowContext(ctx, query, roomID, startDate, endDate).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count active bookings: %w", err)
+	}
+
+	return count, nil
+}
+
+// HasOverlappingBookingForTenant checks if a tenant already has a booking in the given date range
+func (r *BookingRepository) HasOverlappingBookingForTenant(ctx context.Context, tenantID int, startDate, endDate time.Time, excludeBookingID ...int) (bool, error) {
+	query := `
+		SELECT EXISTS(
+			SELECT 1
+			FROM bookings b
+			WHERE b.tenant_id = $1
+			  AND b.status NOT IN ('rejected', 'cancelled', 'completed')
+			  AND ($2 < b.check_out AND $3 > b.check_in)
+		)
+	`
+
+	// Add exclusion for specific booking if needed
+	if len(excludeBookingID) > 0 {
+		query = query[:len(query)-1] + " AND b.booking_id != $4)"
+	}
+
+	var exists bool
+	var err error
+
+	if len(excludeBookingID) > 0 {
+		err = r.db.QueryRowContext(ctx, query, tenantID, startDate, endDate, excludeBookingID[0]).Scan(&exists)
+	} else {
+		err = r.db.QueryRowContext(ctx, query, tenantID, startDate, endDate).Scan(&exists)
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("failed to check tenant overlapping bookings: %w", err)
+	}
+
+	return exists, nil
+}
+
 // GetCurrentAndUpcomingBookingsByTenant retrieves current and upcoming bookings for a tenant.
 func (r *BookingRepository) GetCurrentAndUpcomingBookingsByTenant(ctx context.Context, tenantID string) ([]*entity.Booking, error) {
 	query := `

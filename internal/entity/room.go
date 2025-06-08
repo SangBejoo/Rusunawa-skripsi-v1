@@ -22,6 +22,9 @@ type Room struct {
 	CreatedAt        time.Time      `db:"created_at" json:"created_at"`
 	UpdatedAt        time.Time      `db:"updated_at" json:"updated_at"`
 	Amenities        []*RoomAmenity // Room amenities
+
+	// Add occupants field
+	Occupants []*RoomOccupant `json:"occupants"`
 }
 
 // RoomFeature represents a feature that can be added to rooms
@@ -137,6 +140,18 @@ func (rt *RentalType) FromProto(proto *base.RentalType) {
 	rt.Name = proto.Name
 }
 
+// RoomOccupant represents an occupant of a room
+type RoomOccupant struct {
+	BookingID int       `json:"booking_id"`
+	TenantID  int       `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Gender    string    `json:"gender"`
+	CheckIn   time.Time `json:"check_in"`
+	CheckOut  time.Time `json:"check_out"`
+	Status    string    `json:"status"`
+}
+
 // ToProto converts a Room entity to a Room proto message
 func (r *Room) ToProto() *base.Room {
 	if r == nil {
@@ -178,6 +193,24 @@ func (r *Room) ToProto() *base.Room {
 				},
 			})
 		}
+	}
+
+	// Convert occupant entities to proto
+	if len(r.Occupants) > 0 {
+		protoOccupants := make([]*base.RoomOccupant, 0, len(r.Occupants))
+		for _, occupant := range r.Occupants {
+			protoOccupants = append(protoOccupants, &base.RoomOccupant{
+				BookingId: int32(occupant.BookingID),
+				TenantId:  int32(occupant.TenantID),
+				Name:      occupant.Name,
+				Email:     occupant.Email,
+				Gender:    occupant.Gender,
+				CheckIn:   timestamppb.New(occupant.CheckIn),
+				CheckOut:  timestamppb.New(occupant.CheckOut),
+				Status:    occupant.Status,
+			})
+		}
+		protoRoom.Occupants = protoOccupants
 	}
 
 	return protoRoom

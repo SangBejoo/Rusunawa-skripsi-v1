@@ -1,22 +1,26 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import AdminRoutes from './adminRoutes'; // Changed from AppRoutes to AdminRoutes for clarity
-import TenantRoutes from './tenant/tenantRoutes.jsx';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { ChakraProvider } from '@chakra-ui/react';
+import theme from './theme';
+
+// Import routes
+import TenantRoutes from './tenant/tenantRoutes';
+import UserRoutes from './user/userRoutes';
 
 function App() {
   return (
-    <Router>
-      <Routes>
-        {/* Admin Routes */}
-        <Route path="/admin/*" element={<AdminRoutes />} />
-        
-        {/* Tenant Routes */}
-        <Route path="/tenant/*" element={<TenantRoutes />} />
-        
-        {/* Root path redirect to admin dashboard for testing */}
-        <Route path="/" element={<Navigate to="/admin/login" replace />} />
-      </Routes>
-    </Router>
+    <ChakraProvider theme={theme}>
+      <Router>
+        <Routes>
+          {/* Admin/User routes - prefix with /admin */}
+          <Route path="/admin/*" element={<UserRoutes />} />
+          
+          {/* Tenant routes */}
+          <Route path="/tenant/*" element={<TenantRoutes />} />
+          <Route path="/*" element={<TenantRoutes />} />
+        </Routes>
+      </Router>
+    </ChakraProvider>
   );
 }
 

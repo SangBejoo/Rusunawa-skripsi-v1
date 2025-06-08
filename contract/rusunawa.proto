@@ -1264,6 +1264,7 @@ message Room {
     RoomClassification classification = 11;
     RentalType rental_type = 12;
     repeated RoomAmenity amenities = 13;
+    repeated RoomOccupant occupants = 14; // New field - list of current occupants
 }
 
 message Booking {
@@ -1482,4 +1483,16 @@ enum DocumentTypeEnum {
     DOCUMENT_TYPE_UNSPECIFIED = 0;
     KTP = 1;
     SURAT_PERJANJIAN = 2;
+}
+
+// Add RoomOccupant message definition before it's referenced by Room message
+message RoomOccupant {
+  int32 booking_id = 1;
+  int32 tenant_id = 2;
+  string name = 3;
+  string email = 4;
+  string gender = 5;
+  google.protobuf.Timestamp check_in = 6;
+  google.protobuf.Timestamp check_out = 7;
+  string status = 8;
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ChakraProvider } from '@chakra-ui/react';
 import { AuthProvider } from './utils/authContext';
 import { TenantAuthProvider } from './tenant/context/tenantAuthContext';
@@ -28,6 +28,9 @@ function App() {
             
             {/* Admin routes */}
             <Route path="/admin/*" element={<AdminRoutes />} />
+            
+            {/* Redirect from root to /tenant */}
+            <Route path="/" element={<Navigate to="/tenant" replace />} />
             
             {/* 404 fallback */}
             <Route path="*" element={<div>Page Not Found</div>} />

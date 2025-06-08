@@ -1,135 +1,98 @@
-import api from '../../utils/api';
+import axios from 'axios';
+import { API_BASE_URL } from '../../config/apiConfig';
+import tenantAuthService from './tenantAuthService';
 
+const API_URL = `${API_BASE_URL}/v1/rooms`;
+
+/**
+ * Service for handling room-related operations
+ */
 const roomService = {
-  // Get all rooms with optional filters
-  async getRooms(params = {}) {
+  /**
+   * Get a list of rooms with optional filtering
+   * @param {Object} params - Query parameters for filtering
+   * @returns {Promise<Object>} The rooms response
+   */
+  getRooms: async (params = {}) => {
     try {
-      // Format query parameters to match backend expectations
-      const queryParams = {
-        page: params.page || 1,
-        limit: params.limit || 10
-      };
-      
-      // Add optional filters
-      if (params.classification) queryParams.classification = params.classification;
-      if (params.rental_type) queryParams.rental_type = params.rental_type;
-      
-      const response = await api.get('/v1/rooms', { params: queryParams });
+      // Use the main rooms endpoint with optional query parameters
+      const response = await axios.get(API_URL, { params });
       return response.data;
     } catch (error) {
       console.error('Error fetching rooms:', error);
-      throw error;
+      throw error.response?.data || { message: 'Failed to fetch rooms' };
     }
   },
 
-  // Get room by ID
-  async getRoom(roomId) {
+  /**
+   * Get room details by ID
+   * @param {number} roomId - The room ID
+   * @returns {Promise<Object>} The room details
+   */
+  getRoom: async (roomId) => {
     try {
-      // Convert ID to number to match proto expectations
-      const numericRoomId = typeof roomId === 'string' ? parseInt(roomId) : roomId;
-      
-      const response = await api.get(`/v1/rooms/${numericRoomId}`);
+      const response = await axios.get(`${API_URL}/${roomId}`);
       return response.data;
     } catch (error) {
       console.error(`Error fetching room ${roomId}:`, error);
-      throw error;
+      throw error.response?.data || { message: 'Failed to fetch room details' };
     }
   },
 
-  // Get room availability
-  async getRoomAvailability(roomId, startDate, endDate) {
+  /**
+   * Check if a room is available for a specific date range
+   * @param {number} roomId - The room ID
+   * @param {string} startDate - Check-in date in ISO format
+   * @param {string} endDate - Check-out date in ISO format
+   * @returns {Promise<Object>} - Availability status
+   */
+  checkAvailability: async (roomId, startDate, endDate) => {
     try {
-      // Convert ID to number to match proto expectations
-      const numericRoomId = typeof roomId === 'string' ? parseInt(roomId) : roomId;
+      const params = { startDate, endDate };
+      const response = await axios.get(`${API_URL}/${roomId}/availability`, { params });
       
-      // Format dates to ISO string format
-      const start = startDate instanceof Date ? startDate.toISOString() : startDate;
-      const end = endDate instanceof Date ? endDate.toISOString() : endDate;
+      // Process the availability data to return a simple status
+      const availabilityData = response.data.availability || [];
+      const unavailableDates = availabilityData.filter(date => !date.isAvailable);
       
-      const response = await api.get(`/v1/rooms/${numericRoomId}/availability`, {
-        params: {
-          start_date: start,
-          end_date: end
-        }
-      });
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching room availability for ${roomId}:`, error);
-      throw error;
-    }
-  },
-
-  // Get rooms by gender
-  async getRoomsByGender(gender, params = {}) {
-    try {
-      // Format query parameters to match backend expectations
-      const queryParams = {
-        page: params.page || 1,
-        limit: params.limit || 10
+      return {
+        is_available: unavailableDates.length === 0,
+        unavailable_dates: unavailableDates
       };
-      
-      // Add optional filters
-      if (params.classification) queryParams.classification = params.classification;
-      if (params.rental_type) queryParams.rental_type = params.rental_type;
-      
-      const response = await api.get(`/v1/rooms/by-gender/${gender}`, { params: queryParams });
-      return response.data;
     } catch (error) {
-      console.error(`Error fetching rooms for gender ${gender}:`, error);
-      throw error;
+      console.error(`Error checking availability for room ${roomId}:`, error);
+      throw error.response?.data || { message: 'Failed to check room availability' };
     }
   },
 
-  // Get rooms by student type
-  async getRoomsByStudentType(tenantType, params = {}) {
+  /**
+   * Get room types from the available rooms data
+   * @returns {Promise<Object>} Room types data
+   */
+  getRoomTypes: async () => {
     try {
-      // Format query parameters to match backend expectations
-      const queryParams = {
-        page: params.page || 1,
-        limit: params.limit || 10
+      // Use the main rooms endpoint and extract unique types
+      const response = await axios.get(API_URL);
+      const rooms = response.data.rooms || [];
+      
+      // Extract unique classifications and rental types
+      const classifications = [...new Set(rooms
+        .map(room => room.classification?.name || '')
+        .filter(Boolean)
+      )];
+      
+      const rental_types = [...new Set(rooms
+        .map(room => room.rentalType?.name || '')
+        .filter(Boolean)
+      )];
+      
+      return { 
+        classifications, 
+        rental_types 
       };
-      
-      // Add optional filters
-      if (params.rental_type) queryParams.rental_type = params.rental_type;
-      
-      const response = await api.get(`/v1/rooms/by-student-type/${tenantType}`, { params: queryParams });
-      return response.data;
     } catch (error) {
-      console.error(`Error fetching rooms for tenant type ${tenantType}:`, error);
-      throw error;
-    }
-  },
-
-  // Get popular rooms for homepage
-  async getPopularRooms(limit = 6) {
-    try {
-      // For simplicity, we'll just get the first few rooms
-      // In a real app, you might have a dedicated endpoint for popular rooms
-      const response = await api.get('/v1/rooms', { 
-        params: { 
-          page: 1, 
-          limit: limit 
-        } 
-      });
-      
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching popular rooms:', error);
-      throw error;
-    }
-  },
-
-  // Get payment link for a room
-  async getPaymentLinkByRoom(roomId) {
-    try {
-      // Convert ID to number to match proto expectations
-      const numericRoomId = typeof roomId === 'string' ? parseInt(roomId) : roomId;
-      
-      const response = await api.get(`/v1/rooms/${numericRoomId}/payment-link`);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching payment link for room ${roomId}:`, error);
-      throw error;
+      console.error('Error fetching room types:', error);
+      throw error.response?.data || { message: 'Failed to fetch room types' };
     }
   }
 };

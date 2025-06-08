@@ -442,6 +442,16 @@ func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID int, ni
 	return tx.Commit()
 }
 
+// UpdateVerificationStatus updates the email verification status for a tenant
+func (r *TenantRepository) UpdateVerificationStatus(ctx context.Context, tenantID int, isVerified bool) error {
+	query := `UPDATE tenants SET is_verified = $1, updated_at = $2 WHERE tenant_id = $3`
+	_, err := r.db.ExecContext(ctx, query, isVerified, time.Now(), tenantID)
+	if err != nil {
+		return fmt.Errorf("failed to update verification status: %w", err)
+	}
+	return nil
+}
+
 // List retrieves tenants with pagination
 func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity.Tenant, int, error) {
 	if page < 1 {

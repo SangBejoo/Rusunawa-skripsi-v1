@@ -169,3 +169,34 @@ func (r *EmailVerificationRepository) InvalidateAllForEmail(ctx context.Context,
 	)
 	return err
 }
+
+// GetLatestVerificationByEmail gets the most recent verification record for an email
+func (r *EmailVerificationRepository) GetLatestVerificationByEmail(ctx context.Context, email string) (*entity.TenantEmailVerification, error) {
+	query := `SELECT id, tenant_id, email, token, expires_at, is_verified, 
+              COALESCE(verified_at, '1970-01-01'::timestamp with time zone) as verified_at, created_at 
+              FROM tenant_email_verifications 
+              WHERE email = $1 
+              ORDER BY created_at DESC 
+              LIMIT 1`
+
+	verification := &entity.TenantEmailVerification{}
+	err := r.db.QueryRowContext(ctx, query, email).Scan(
+		&verification.ID,
+		&verification.TenantID,
+		&verification.Email,
+		&verification.Token,
+		&verification.ExpiresAt,
+		&verification.IsVerified,
+		&verification.VerifiedAt,
+		&verification.CreatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("no verification record found for email")
+		}
+		return nil, err
+	}
+
+	return verification, nil
+}

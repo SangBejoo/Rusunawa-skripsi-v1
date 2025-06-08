@@ -1,128 +1,156 @@
 /**
- * Date formatting utilities for consistent display across the application
+ * Date formatting utilities
  */
 
-// Format a date as DD MMM YYYY (e.g., 01 Jan 2023)
-export const formatDate = (dateString) => {
-  if (!dateString) return '-';
+/**
+ * Format a date in ISO format to user-friendly display format
+ * @param {string} isoDate - Date in ISO format
+ * @param {string} locale - Locale for formatting (default: 'id-ID')
+ * @returns {string} Formatted date
+ */
+export const formatDate = (isoDate, locale = 'id-ID') => {
+  if (!isoDate) return 'N/A';
   
   try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return '-';
+    const date = new Date(isoDate);
     
-    return date.toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      return 'Invalid date';
+    }
+    
+    // Format: DD Month YYYY
+    return date.toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
     });
   } catch (error) {
     console.error('Error formatting date:', error);
-    return '-';
+    return 'Error';
   }
 };
 
-// Format a date as DD MMM YYYY, HH:MM (e.g., 01 Jan 2023, 14:30)
-export const formatDateTime = (dateString) => {
-  if (!dateString) return '-';
+/**
+ * Format a date in ISO format to date and time
+ * @param {string} isoDate - Date in ISO format
+ * @param {string} locale - Locale for formatting (default: 'id-ID')
+ * @returns {string} Formatted date and time
+ */
+export const formatDateTime = (isoDate, locale = 'id-ID') => {
+  if (!isoDate) return 'N/A';
   
   try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return '-';
+    const date = new Date(isoDate);
     
-    return date.toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      return 'Invalid date';
+    }
+    
+    // Format: DD Month YYYY, HH:MM
+    return date.toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'long',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
+      minute: '2-digit'
     });
   } catch (error) {
     console.error('Error formatting date and time:', error);
-    return '-';
+    return 'Error';
   }
 };
 
-// Format a date range (e.g., "01 Jan - 15 Jan 2023")
-export const formatDateRange = (startDate, endDate) => {
-  if (!startDate || !endDate) return '-';
+/**
+ * Format a date range for display
+ * @param {string} startDate - Start date in ISO format
+ * @param {string} endDate - End date in ISO format
+ * @param {string} locale - Locale for formatting (default: 'id-ID')
+ * @returns {string} Formatted date range
+ */
+export const formatDateRange = (startDate, endDate, locale = 'id-ID') => {
+  if (!startDate || !endDate) return 'Date range not available';
   
   try {
     const start = new Date(startDate);
     const end = new Date(endDate);
     
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) return '-';
-    
-    // If same year, don't repeat the year
-    if (start.getFullYear() === end.getFullYear()) {
-      // If same month, format as "01 - 15 Jan 2023"
-      if (start.getMonth() === end.getMonth()) {
-        return `${start.getDate()} - ${end.getDate()} ${start.toLocaleDateString('id-ID', { month: 'short' })} ${start.getFullYear()}`;
-      }
-      // Different months, same year: "01 Jan - 15 Feb 2023"
-      return `${start.getDate()} ${start.toLocaleDateString('id-ID', { month: 'short' })} - ${end.getDate()} ${end.toLocaleDateString('id-ID', { month: 'short' })} ${start.getFullYear()}`;
+    // Check if dates are valid
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return 'Invalid date range';
     }
     
-    // Different years: "01 Jan 2023 - 15 Feb 2024"
-    return `${formatDate(startDate)} - ${formatDate(endDate)}`;
+    // If both dates are in the same month and year
+    if (
+      start.getMonth() === end.getMonth() && 
+      start.getFullYear() === end.getFullYear()
+    ) {
+      return `${start.getDate()} - ${end.getDate()} ${start.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}`;
+    }
+    
+    // If dates are in different months but same year
+    if (start.getFullYear() === end.getFullYear()) {
+      return `${start.getDate()} ${start.toLocaleDateString(locale, { month: 'long' })} - ${end.getDate()} ${end.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}`;
+    }
+    
+    // If dates are in different years
+    return `${formatDate(startDate, locale)} - ${formatDate(endDate, locale)}`;
   } catch (error) {
     console.error('Error formatting date range:', error);
-    return '-';
+    return 'Error';
   }
 };
 
-// Calculate duration in days between two dates
-export const calculateDurationDays = (startDate, endDate) => {
-  if (!startDate || !endDate) return 0;
+/**
+ * Get relative time from now (e.g., "2 days ago", "in 3 hours")
+ * @param {string} isoDate - Date in ISO format
+ * @param {string} locale - Locale for formatting (default: 'id-ID')
+ * @returns {string} Relative time string
+ */
+export const getRelativeTime = (isoDate, locale = 'id-ID') => {
+  if (!isoDate) return 'N/A';
   
   try {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const date = new Date(isoDate);
     
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
-    
-    // Calculate difference in milliseconds and convert to days
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    return diffDays;
-  } catch (error) {
-    console.error('Error calculating duration:', error);
-    return 0;
-  }
-};
-
-// Format a relative date (e.g., "3 days ago", "just now")
-export const formatRelativeDate = (dateString) => {
-  if (!dateString) return '-';
-  
-  try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return '-';
-    
-    const now = new Date();
-    const diffTime = now - date;
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays === 0) {
-      const diffHours = Math.floor(diffTime / (1000 * 60 * 60));
-      if (diffHours === 0) {
-        const diffMinutes = Math.floor(diffTime / (1000 * 60));
-        if (diffMinutes === 0) {
-          return 'baru saja';
-        }
-        return `${diffMinutes} menit yang lalu`;
-      }
-      return `${diffHours} jam yang lalu`;
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      return 'Invalid date';
     }
     
-    if (diffDays === 1) return 'kemarin';
-    if (diffDays < 7) return `${diffDays} hari yang lalu`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} minggu yang lalu`;
-    if (diffDays < 365) return `${Math.floor(diffDays / 30)} bulan yang lalu`;
-    return `${Math.floor(diffDays / 365)} tahun yang lalu`;
+    const now = new Date();
+    const diffMs = date - now;
+    const diffSecs = Math.round(diffMs / 1000);
+    const diffMins = Math.round(diffSecs / 60);
+    const diffHours = Math.round(diffMins / 60);
+    const diffDays = Math.round(diffHours / 24);
+    
+    // Past
+    if (diffMs < 0) {
+      if (Math.abs(diffSecs) < 60) return 'just now';
+      if (Math.abs(diffMins) < 60) return `${Math.abs(diffMins)} minutes ago`;
+      if (Math.abs(diffHours) < 24) return `${Math.abs(diffHours)} hours ago`;
+      if (Math.abs(diffDays) < 30) return `${Math.abs(diffDays)} days ago`;
+      return formatDate(date, locale);
+    }
+    
+    // Future
+    if (diffSecs < 60) return 'in a moment';
+    if (diffMins < 60) return `in ${diffMins} minutes`;
+    if (diffHours < 24) return `in ${diffHours} hours`;
+    if (diffDays < 30) return `in ${diffDays} days`;
+    return formatDate(date, locale);
+    
   } catch (error) {
-    console.error('Error formatting relative date:', error);
-    return '-';
+    console.error('Error calculating relative time:', error);
+    return 'Error';
   }
+};
+
+export default {
+  formatDate,
+  formatDateTime,
+  formatDateRange,
+  getRelativeTime
 };

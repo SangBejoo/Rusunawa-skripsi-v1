@@ -1,263 +1,558 @@
 import React, { useState, useEffect } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Box,
   Button,
   Container,
-  Flex,
   Heading,
   Text,
-  SimpleGrid,
-  VStack,
-  HStack,
+  Flex,
   Badge,
-  Divider,
-  Select,
-  useColorModeValue,
+  Icon,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  TableContainer,
   Spinner,
+  useColorModeValue,
   Alert,
   AlertIcon,
-  Tabs,
-  TabList,
-  Tab,
-  TabPanels,
-  TabPanel,
   Card,
-  CardHeader,
   CardBody,
-  CardFooter,
-  Stack
+  CardHeader,
+  Select,
+  InputGroup,
+  Input,
+  InputLeftElement,
+  Stack,
+  HStack,
+  VStack,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  IconButton,
+  Divider,
+  Tag,
+  TagLabel,
+  TagCloseButton,
+  Tooltip,
+  useBreakpointValue
 } from '@chakra-ui/react';
-import { Link } from 'react-router-dom';
-import { FaFileInvoiceDollar, FaDownload, FaEye } from 'react-icons/fa';
+import { 
+  FaFileInvoice, 
+  FaSearch, 
+  FaFilter, 
+  FaSortAmountDown, 
+  FaSortAmountUp,
+  FaEye,
+  FaCreditCard,
+  FaCheck,
+  FaTimes,
+  FaClock,
+  FaMoneyBill,
+  FaReceipt,
+  FaChevronDown,
+  FaCalendarAlt
+} from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
-import invoiceService from '../../../services/invoiceService';
-import { useTenantAuth } from '../../context/tenantAuthContext';
+import invoiceService from '../../services/invoiceService';
+import { formatCurrency, getStatusColor } from '../../components/helpers/typeConverters';
+import { formatDate } from '../../components/helpers/dateFormatter';
 
 const InvoicesList = () => {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [tabIndex, setTabIndex] = useState(0);
-  const { tenant } = useTenantAuth();
+  const [filters, setFilters] = useState({
+    status: '',
+    startDate: '',
+    endDate: '',
+    searchQuery: ''
+  });
+  const [activeFilters, setActiveFilters] = useState([]);
+  const [sortBy, setSortBy] = useState('issued_at');
+  const [sortDirection, setSortDirection] = useState('desc');
+
+  // Responsive settings
+  const isMobile = useBreakpointValue({ base: true, md: false });
   
-  // Move useColorModeValue here to avoid conditional hook call
-  const emptyBoxBgColor = useColorModeValue('white', 'gray.700');
+  // Colors
+  const bg = useColorModeValue('white', 'gray.700');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const hoverBg = useColorModeValue('gray.50', 'gray.600');
   
-  // Status filter based on tab index
-  const statusFilters = ['', 'pending', 'paid', 'failed', 'refunded'];
-  
+  // Fetch invoices data
   useEffect(() => {
     fetchInvoices();
-  }, [tabIndex, tenant]);
+  }, []);
   
+  // Fetch invoices with filters
   const fetchInvoices = async () => {
-    if (!tenant) return;
-    
-    setLoading(true);
     try {
-      const status = statusFilters[tabIndex];
-      const response = await invoiceService.getTenantInvoices(tenant.id, status);
-      setInvoices(response.invoices || []);
+      setLoading(true);
+      
+      // Build query parameters based on active filters
+      const params = {};
+      
+      if (activeFilters.find(f => f.key === 'status')) {
+        params.status = filters.status;
+      }
+      
+      if (activeFilters.find(f => f.key === 'date')) {
+        params.start_date = filters.startDate;
+        params.end_date = filters.endDate;
+      }
+      
+      if (activeFilters.find(f => f.key === 'search')) {
+        params.search = filters.searchQuery;
+      }
+      
+      // Add sorting parameters
+      params.sort_by = sortBy;
+      params.sort_direction = sortDirection;
+      
+      const response = await invoiceService.getTenantInvoices(params);
+      
+      if (!response || !response.invoices) {
+        throw new Error('Failed to fetch invoices');
+      }
+      
+      setInvoices(response.invoices);
     } catch (error) {
-      console.error('Failed to fetch invoices:', error);
-      setError('Failed to load invoices. Please try again later.');
+      console.error('Error fetching invoices:', error);
+      setError(error.message || 'Failed to load invoices');
     } finally {
       setLoading(false);
     }
   };
   
-  // Format currency
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
-  };
-  
-  // Format date
-  const formatDate = (timestamp) => {
-    if (!timestamp) return 'N/A';
+  // Apply filters
+  const handleApplyFilters = () => {
+    const newFilters = [];
     
-    // Handle both timestamp object and ISO string
-    const date = timestamp.seconds
-      ? new Date(timestamp.seconds * 1000)
-      : new Date(timestamp);
-      
-    return date.toLocaleDateString();
-  };
-  
-  // Get status badge color
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'pending': return 'yellow';
-      case 'paid': return 'green';
-      case 'failed': return 'red';
-      case 'refunded': return 'purple';
-      default: return 'gray';
+    if (filters.status) {
+      newFilters.push({
+        key: 'status',
+        value: filters.status,
+        label: `Status: ${filters.status.charAt(0).toUpperCase() + filters.status.slice(1)}`
+      });
     }
+    
+    if (filters.startDate && filters.endDate) {
+      newFilters.push({
+        key: 'date',
+        value: `${filters.startDate} to ${filters.endDate}`,
+        label: `Date: ${formatDate(filters.startDate)} to ${formatDate(filters.endDate)}`
+      });
+    }
+    
+    if (filters.searchQuery) {
+      newFilters.push({
+        key: 'search',
+        value: filters.searchQuery,
+        label: `Search: ${filters.searchQuery}`
+      });
+    }
+    
+    setActiveFilters(newFilters);
+    fetchInvoices();
   };
   
-  // Check if invoice is overdue
-  const isOverdue = (invoice) => {
-    if (invoice.status !== 'pending') return false;
-    const dueDate = invoice.due_date?.seconds 
-      ? new Date(invoice.due_date.seconds * 1000)
-      : new Date(invoice.due_date);
-    return new Date() > dueDate;
+  // Remove a filter
+  const handleRemoveFilter = (key) => {
+    setActiveFilters(activeFilters.filter(f => f.key !== key));
+    
+    if (key === 'status') {
+      setFilters(prev => ({ ...prev, status: '' }));
+    } else if (key === 'date') {
+      setFilters(prev => ({ ...prev, startDate: '', endDate: '' }));
+    } else if (key === 'search') {
+      setFilters(prev => ({ ...prev, searchQuery: '' }));
+    }
+    
+    // Re-fetch invoices without this filter
+    setTimeout(fetchInvoices, 0);
+  };
+  
+  // Clear all filters
+  const handleClearFilters = () => {
+    setFilters({
+      status: '',
+      startDate: '',
+      endDate: '',
+      searchQuery: ''
+    });
+    setActiveFilters([]);
+    setSortBy('issued_at');
+    setSortDirection('desc');
+    
+    // Re-fetch invoices without filters
+    setTimeout(fetchInvoices, 0);
+  };
+  
+  // Handle search
+  const handleSearch = (e) => {
+    e.preventDefault();
+    
+    const searchQuery = e.target.elements.search?.value || '';
+    setFilters(prev => ({ ...prev, searchQuery }));
+    
+    if (searchQuery) {
+      setActiveFilters(prev => [
+        ...prev.filter(f => f.key !== 'search'),
+        { key: 'search', value: searchQuery, label: `Search: ${searchQuery}` }
+      ]);
+    } else {
+      setActiveFilters(prev => prev.filter(f => f.key !== 'search'));
+    }
+    
+    fetchInvoices();
+  };
+  
+  // Toggle sort direction
+  const handleToggleSort = () => {
+    setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    fetchInvoices();
+  };
+  
+  // Change sort field
+  const handleChangeSort = (field) => {
+    setSortBy(field);
+    fetchInvoices();
+  };
+  
+  // Get status badge
+  const getStatusBadge = (status) => {
+    const color = getStatusColor(status);
+    let icon;
+    
+    switch (status?.toLowerCase()) {
+      case 'paid':
+        icon = FaCheck;
+        break;
+      case 'pending':
+        icon = FaClock;
+        break;
+      case 'failed':
+        icon = FaTimes;
+        break;
+      case 'waiting_approval':
+        icon = FaReceipt;
+        break;
+      default:
+        icon = FaClock;
+    }
+    
+    return (
+      <Badge 
+        colorScheme={color} 
+        display="flex"
+        alignItems="center"
+        px={2}
+        py={1}
+        borderRadius="md"
+      >
+        <Icon as={icon} mr={1} boxSize={3} />
+        {status.charAt(0).toUpperCase() + status.slice(1)}
+      </Badge>
+    );
+  };
+  
+  // Render mobile view
+  const renderMobileView = () => {
+    return (
+      <VStack spacing={4} align="stretch" w="100%">
+        {invoices.length > 0 ? (
+          invoices.map(invoice => (
+            <Card 
+              key={invoice.invoice_id} 
+              bg={bg}
+              borderWidth="1px"
+              borderColor={borderColor}
+              borderRadius="md"
+              transition="all 0.2s"
+              _hover={{ transform: 'translateY(-2px)', shadow: 'md' }}
+            >
+              <CardBody>
+                <Flex justify="space-between" align="flex-start" mb={3}>
+                  <VStack align="start" spacing={1}>
+                    <Text fontWeight="bold">Invoice #{invoice.invoice_no}</Text>
+                    <Text fontSize="sm" color="gray.500">
+                      {formatDate(invoice.issued_at)}
+                    </Text>
+                  </VStack>
+                  {getStatusBadge(invoice.status)}
+                </Flex>
+                
+                <Divider my={3} />
+                
+                <HStack justify="space-between" mb={3}>
+                  <Text>Amount</Text>
+                  <Text fontWeight="bold" color="brand.500">
+                    {formatCurrency(invoice.amount)}
+                  </Text>
+                </HStack>
+                
+                <Flex justify="flex-end" gap={2} mt={4}>
+                  <Button 
+                    size="sm" 
+                    colorScheme="blue" 
+                    variant="outline" 
+                    leftIcon={<FaEye />}
+                    as={RouterLink}
+                    to={`/tenant/invoices/${invoice.invoice_id}`}
+                  >
+                    View
+                  </Button>
+                  
+                  {invoice.status?.toLowerCase() === 'pending' && (
+                    <Button 
+                      size="sm" 
+                      colorScheme="brand" 
+                      leftIcon={<FaCreditCard />}
+                      as={RouterLink}
+                      to={`/tenant/invoices/${invoice.invoice_id}`}
+                    >
+                      Pay
+                    </Button>
+                  )}
+                </Flex>
+              </CardBody>
+            </Card>
+          ))
+        ) : (
+          <Flex direction="column" align="center" justify="center" py={10}>
+            <Icon as={FaFileInvoice} boxSize={12} color="gray.400" mb={4} />
+            <Heading size="md" mb={2}>No Invoices Found</Heading>
+            <Text align="center" color="gray.500">
+              You don't have any invoices matching your criteria.
+            </Text>
+            {activeFilters.length > 0 && (
+              <Button mt={4} onClick={handleClearFilters} size="sm">
+                Clear Filters
+              </Button>
+            )}
+          </Flex>
+        )}
+      </VStack>
+    );
+  };
+  
+  // Render desktop view
+  const renderDesktopView = () => {
+    return (
+      <TableContainer>
+        <Table variant="simple">
+          <Thead>
+            <Tr>
+              <Th>Invoice #</Th>
+              <Th>
+                <Button 
+                  variant="ghost" 
+                  size="xs" 
+                  rightIcon={sortDirection === 'asc' ? <FaSortAmountUp /> : <FaSortAmountDown />}
+                  onClick={() => {
+                    setSortBy('issued_at');
+                    handleToggleSort();
+                  }}
+                  isActive={sortBy === 'issued_at'}
+                >
+                  Date
+                </Button>
+              </Th>
+              <Th>Booking</Th>
+              <Th>
+                <Button 
+                  variant="ghost" 
+                  size="xs" 
+                  rightIcon={sortDirection === 'asc' ? <FaSortAmountUp /> : <FaSortAmountDown />}
+                  onClick={() => {
+                    setSortBy('amount');
+                    handleToggleSort();
+                  }}
+                  isActive={sortBy === 'amount'}
+                >
+                  Amount
+                </Button>
+              </Th>
+              <Th>Status</Th>
+              <Th>Actions</Th>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {invoices.length > 0 ? (
+              invoices.map(invoice => (
+                <Tr 
+                  key={invoice.invoice_id}
+                  _hover={{ bg: hoverBg }}
+                  transition="background-color 0.2s"
+                >
+                  <Td fontWeight="medium">{invoice.invoice_no}</Td>
+                  <Td>{formatDate(invoice.issued_at)}</Td>
+                  <Td>
+                    {invoice.booking ? (
+                      <Text noOfLines={1}>
+                        {invoice.booking.room?.name || 'Room Booking'}
+                      </Text>
+                    ) : (
+                      'N/A'
+                    )}
+                  </Td>
+                  <Td fontWeight="medium" color="brand.500">
+                    {formatCurrency(invoice.amount)}
+                  </Td>
+                  <Td>{getStatusBadge(invoice.status)}</Td>
+                  <Td>
+                    <HStack spacing={2}>
+                      <Tooltip label="View Invoice Details">
+                        <IconButton
+                          as={RouterLink}
+                          to={`/tenant/invoices/${invoice.invoice_id}`}
+                          icon={<FaEye />}
+                          size="sm"
+                          aria-label="View invoice"
+                          variant="ghost"
+                        />
+                      </Tooltip>
+                      
+                      {invoice.status?.toLowerCase() === 'pending' && (
+                        <Tooltip label="Pay Invoice">
+                          <IconButton
+                            as={RouterLink}
+                            to={`/tenant/invoices/${invoice.invoice_id}`}
+                            icon={<FaMoneyBill />}
+                            size="sm"
+                            aria-label="Pay invoice"
+                            colorScheme="brand"
+                          />
+                        </Tooltip>
+                      )}
+                    </HStack>
+                  </Td>
+                </Tr>
+              ))
+            ) : (
+              <Tr>
+                <Td colSpan={6}>
+                  <Flex direction="column" align="center" justify="center" py={10}>
+                    <Icon as={FaFileInvoice} boxSize={12} color="gray.400" mb={4} />
+                    <Heading size="md" mb={2}>No Invoices Found</Heading>
+                    <Text align="center" color="gray.500">
+                      You don't have any invoices matching your criteria.
+                    </Text>
+                    {activeFilters.length > 0 && (
+                      <Button mt={4} onClick={handleClearFilters} size="sm">
+                        Clear Filters
+                      </Button>
+                    )}
+                  </Flex>
+                </Td>
+              </Tr>
+            )}
+          </Tbody>
+        </Table>
+      </TableContainer>
+    );
   };
 
   return (
     <TenantLayout>
       <Container maxW="container.xl" py={8}>
-        <Heading as="h1" size="xl" mb={6}>My Invoices</Heading>
+        <Heading as="h1" size="xl" mb={2} display="flex" alignItems="center">
+          <Icon as={FaFileInvoice} mr={3} color="brand.500" />
+          My Invoices
+        </Heading>
+        <Text color="gray.500" mb={6}>
+          Manage and pay your invoices
+        </Text>
         
-        <Tabs 
-          colorScheme="brand" 
-          index={tabIndex} 
-          onChange={(index) => setTabIndex(index)}
-          mb={6}
-        >
-          <TabList>
-            <Tab>All</Tab>
-            <Tab>Pending</Tab>
-            <Tab>Paid</Tab>
-            <Tab>Failed</Tab>
-            <Tab>Refunded</Tab>
-          </TabList>
-        </Tabs>
+        {/* Filters and Search Section */}
+        <Card bg={bg} borderWidth="1px" borderColor={borderColor} borderRadius="md" mb={6}>
+          <CardBody>
+            <Stack spacing={4} direction={{ base: 'column', md: 'row' }}>
+              <form onSubmit={handleSearch} style={{ width: '100%' }}>
+                <InputGroup>
+                  <InputLeftElement pointerEvents="none">
+                    <FaSearch color="gray.300" />
+                  </InputLeftElement>
+                  <Input 
+                    name="search"
+                    placeholder="Search invoices..." 
+                    defaultValue={filters.searchQuery}
+                  />
+                  <Button type="submit" ml={2} colorScheme="brand">
+                    Search
+                  </Button>
+                </InputGroup>
+              </form>
+              
+              <Select 
+                placeholder="Filter by status"
+                value={filters.status}
+                onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                width={{ base: '100%', md: '200px' }}
+              >
+                <option value="pending">Pending</option>
+                <option value="paid">Paid</option>
+                <option value="waiting_approval">Waiting Approval</option>
+                <option value="failed">Failed</option>
+              </Select>
+              
+              <Button 
+                leftIcon={<FaCalendarAlt />} 
+                onClick={handleApplyFilters}
+                colorScheme="blue"
+              >
+                Apply Filters
+              </Button>
+              
+              {activeFilters.length > 0 && (
+                <Button variant="outline" onClick={handleClearFilters}>
+                  Clear Filters
+                </Button>
+              )}
+            </Stack>
+            
+            {/* Active Filters Tags */}
+            {activeFilters.length > 0 && (
+              <Flex wrap="wrap" gap={2} mt={4}>
+                {activeFilters.map((filter) => (
+                  <Tag
+                    key={filter.key}
+                    size="md"
+                    borderRadius="full"
+                    variant="subtle"
+                    colorScheme="blue"
+                  >
+                    <TagLabel>{filter.label}</TagLabel>
+                    <TagCloseButton onClick={() => handleRemoveFilter(filter.key)} />
+                  </Tag>
+                ))}
+              </Flex>
+            )}
+          </CardBody>
+        </Card>
         
-        {loading ? (
-          <Flex justify="center" my={10}>
-            <Spinner size="xl" color="brand.500" />
-          </Flex>
-        ) : error ? (
-          <Alert status="error" borderRadius="md">
+        {/* Error Message */}
+        {error && (
+          <Alert status="error" mb={6} borderRadius="md">
             <AlertIcon />
             {error}
           </Alert>
-        ) : invoices.length === 0 ? (
-          <Box 
-            textAlign="center" 
-            p={10} 
-            bg={emptyBoxBgColor} // Use the variable defined at the top
-            borderRadius="lg"
-            boxShadow="sm"
-          >
-            <VStack spacing={4}>
-              <Text fontSize="lg">No invoices found</Text>
-              <Button
-                as={Link}
-                to="/tenant/bookings"
-                colorScheme="brand"
-                leftIcon={<FaFileInvoiceDollar />}
-              >
-                View Bookings
-              </Button>
-            </VStack>
-          </Box>
+        )}
+        
+        {/* Loading Spinner */}
+        {loading ? (
+          <Flex justify="center" py={10}>
+            <Spinner size="xl" color="brand.500" thickness="4px" />
+          </Flex>
         ) : (
-          <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
-            {invoices.map((invoice) => (
-              <Card 
-                key={invoice.invoice_id} 
-                variant="outline" 
-                boxShadow="sm"
-                borderColor={isOverdue(invoice) ? 'red.300' : undefined}
-              >
-                <CardHeader pb={2}>
-                  <Flex justifyContent="space-between" alignItems="center">
-                    <Heading size="md">Invoice #{invoice.invoice_no}</Heading>
-                    <Badge 
-                      colorScheme={getStatusColor(invoice.status)}
-                      fontSize="sm"
-                      py={1}
-                      px={2}
-                    >
-                      {invoice.status.toUpperCase()}
-                    </Badge>
-                  </Flex>
-                  <Text color="gray.500" fontSize="sm">
-                    {invoice.booking?.room?.name || 'Room Booking'}
-                  </Text>
-                </CardHeader>
-                <CardBody py={3}>
-                  <SimpleGrid columns={2} spacing={4}>
-                    <Box>
-                      <Text fontSize="sm" color="gray.500">Amount</Text>
-                      <Text fontWeight="bold">
-                        {formatCurrency(invoice.amount)}
-                      </Text>
-                    </Box>
-                    <Box>
-                      <Text fontSize="sm" color="gray.500">Issued Date</Text>
-                      <Text>{formatDate(invoice.issued_at)}</Text>
-                    </Box>
-                    <Box>
-                      <Text fontSize="sm" color="gray.500">Due Date</Text>
-                      <Text color={isOverdue(invoice) ? "red.500" : "inherit"}>
-                        {formatDate(invoice.due_date)}
-                        {isOverdue(invoice) && " (Overdue)"}
-                      </Text>
-                    </Box>
-                    <Box>
-                      <Text fontSize="sm" color="gray.500">Payment Method</Text>
-                      <Text>{invoice.payment_method || 'Bank Transfer'}</Text>
-                    </Box>
-                  </SimpleGrid>
-                  
-                  {isOverdue(invoice) && (
-                    <Alert status="warning" size="sm" mt={3} borderRadius="md">
-                      <AlertIcon />
-                      <Text fontSize="xs">
-                        This invoice is past due. Please make payment immediately.
-                      </Text>
-                    </Alert>
-                  )}
-                </CardBody>
-                <CardFooter pt={0}>
-                  <Flex w="100%" justifyContent="space-between">
-                    {invoice.status === 'pending' ? (
-                      <Button
-                        colorScheme="green"
-                        as={Link}
-                        to={`/tenant/invoices/${invoice.invoice_id}`}
-                        size="sm"
-                        width="full"
-                      >
-                        Make Payment
-                      </Button>
-                    ) : (
-                      <HStack spacing={2}>
-                        <Button
-                          as={Link}
-                          to={`/tenant/invoices/${invoice.invoice_id}`}
-                          variant="outline"
-                          colorScheme="brand"
-                          leftIcon={<FaEye />}
-                          size="sm"
-                        >
-                          View Details
-                        </Button>
-                        
-                        {invoice.status === 'paid' && (
-                          <Button
-                            onClick={() => invoiceService.downloadInvoice(invoice)}
-                            variant="outline"
-                            colorScheme="green"
-                            leftIcon={<FaDownload />}
-                            size="sm"
-                          >
-                            Download
-                          </Button>
-                        )}
-                      </HStack>
-                    )}
-                  </Flex>
-                </CardFooter>
-              </Card>
-            ))}
-          </SimpleGrid>
+          /* Invoice List - Responsive for Mobile/Desktop */
+          isMobile ? renderMobileView() : renderDesktopView()
         )}
       </Container>
     </TenantLayout>

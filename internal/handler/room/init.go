@@ -5,45 +5,31 @@ import (
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 )
 
-// Handler interface defines all room-related gRPC endpoints
+// Handler interface defines methods for the room handler
 type Handler interface {
-	GetRoom(context.Context, *base.GetRoomRequest) (*base.GetRoomResponse, error)
-	GetRooms(context.Context, *base.GetRoomsRequest) (*base.GetRoomsResponse, error)
-	GetRoomsByGender(context.Context, *base.GetRoomsByGenderRequest) (*base.GetRoomsResponse, error)
-	CreateRoom(context.Context, *base.CreateRoomRequest) (*base.CreateRoomResponse, error)
-	UpdateRoom(context.Context, *base.UpdateRoomRequest) (*base.UpdateRoomResponse, error)
-	DeleteRoom(context.Context, *base.DeleteRoomRequest) (*base.MessageStatusResponse, error)
-	GetRoomAvailability(context.Context, *base.GetRoomAvailabilityRequest) (*base.GetRoomAvailabilityResponse, error)
-	UpdateRoomAvailability(context.Context, *base.UpdateRoomAvailabilityRequest) (*base.UpdateRoomAvailabilityResponse, error)
-	GetRoomsByStudentType(context.Context, *base.GetRoomsByStudentTypeRequest) (*base.GetRoomsResponse, error)
-	GetRoomRates(context.Context, *base.GetRoomRatesRequest) (*base.GetRoomRatesResponse, error)
-	GetRoomAmenities(context.Context, *base.GetRoomAmenitiesRequest) (*base.GetRoomAmenitiesResponse, error)
-	AddRoomAmenities(context.Context, *base.AddRoomAmenitiesRequest) (*base.AddRoomAmenitiesResponse, error)
-	UpdateRoomAmenity(context.Context, *base.UpdateRoomAmenityRequest) (*base.UpdateRoomAmenityResponse, error)
-	RemoveRoomAmenity(context.Context, *base.RemoveRoomAmenityRequest) (*base.MessageStatusResponse, error)
-	GetAvailableFeatures(context.Context, *base.GetAvailableFeaturesRequest) (*base.GetAvailableFeaturesResponse, error)
+	base.RoomServiceServer
+	RegisterHTTPHandlers(ctx context.Context, mux *runtime.ServeMux) error
 }
 
+// roomHandler implements the Handler interface
 type roomHandler struct {
+	base.UnimplementedRoomServiceServer
 	roomUsecase roomUsecase.RoomUsecase
 }
 
-// DeleteRoom removes a room
-func (h *roomHandler) DeleteRoom(ctx context.Context, req *base.DeleteRoomRequest) (*base.MessageStatusResponse, error) {
-	// Implement the logic or return a stub for now
-	return &base.MessageStatusResponse{
-		Status:  "success",
-		Message: "Room deleted successfully",
-	}, nil
-}
-
-// NewRoomHandler creates a new room handler
+// NewRoomHandler creates a new roomHandler instance
 func NewRoomHandler(roomUsecase roomUsecase.RoomUsecase) Handler {
 	return &roomHandler{
 		roomUsecase: roomUsecase,
 	}
+}
+
+// RegisterHTTPHandlers registers the room handler with a gRPC-Gateway mux
+func (h *roomHandler) RegisterHTTPHandlers(ctx context.Context, mux *runtime.ServeMux) error {
+	return base.RegisterRoomServiceHandlerServer(ctx, mux, h)
 }
 
 // List of implemented methods for RoomService:

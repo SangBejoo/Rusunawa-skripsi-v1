@@ -1,84 +1,134 @@
 /**
- * Utility functions for form validation
+ * Validation utility functions for the Rusunawa tenant application
  */
 
 // Email validation
-export const isValidEmail = (email) => {
+export const validateEmail = (email) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
+  if (!email) return "Email is required";
+  if (!emailRegex.test(email)) return "Invalid email address";
+  return "";
 };
 
-// Password validation (at least 8 chars, 1 uppercase, 1 lowercase, 1 number)
-export const isValidPassword = (password) => {
-  return password.length >= 8 && 
-         /[A-Z]/.test(password) && 
-         /[a-z]/.test(password) && 
-         /[0-9]/.test(password);
+// Password validation - at least 8 chars with one number and one special char
+export const validatePassword = (password) => {
+  if (!password) return "Password is required";
+  if (password.length < 8) return "Password must be at least 8 characters";
+  if (!/\d/.test(password)) return "Password must contain at least one number";
+  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password))
+    return "Password must contain at least one special character";
+  return "";
 };
 
-// Phone number validation (simple format check)
-export const isValidPhone = (phone) => {
-  // Allow +, spaces, and digits only
-  const phoneRegex = /^[+\s0-9]{10,15}$/;
-  return phoneRegex.test(phone);
+// Confirm password validation
+export const validateConfirmPassword = (password, confirmPassword) => {
+  if (!confirmPassword) return "Please confirm your password";
+  if (password !== confirmPassword) return "Passwords do not match";
+  return "";
 };
 
-// NIM validation (Student ID - alphanumeric)
-export const isValidNIM = (nim) => {
-  return /^[a-zA-Z0-9]{5,20}$/.test(nim);
+// Name validation
+export const validateName = (name) => {
+  if (!name) return "Name is required";
+  if (name.length < 2) return "Name must be at least 2 characters";
+  return "";
 };
 
-// Convert frontend tenant type to backend type_id
-export const getTenantTypeId = (tenantType) => {
-  switch(tenantType) {
-    case 'mahasiswa':
-      return 1;
-    case 'non_mahasiswa':
-      return 2;
-    default:
-      return 2; // Default to non-student
-  }
+// Phone number validation (Indonesian format)
+export const validatePhone = (phone) => {
+  const phoneRegex = /^(\+62|62|0)8[1-9][0-9]{6,9}$/;
+  if (!phone) return "Phone number is required";
+  if (!phoneRegex.test(phone)) return "Invalid Indonesian phone number";
+  return "";
 };
 
-// Convert backend type_id to frontend tenant type
-export const getTenantTypeString = (typeId) => {
-  switch(parseInt(typeId)) {
-    case 1:
-      return 'mahasiswa';
-    case 2:
-      return 'non_mahasiswa';
-    default:
-      return 'non_mahasiswa';
-  }
+// NIM (Nomor Induk Mahasiswa) validation
+export const validateNIM = (nim) => {
+  if (!nim) return "NIM is required";
+  if (nim.length < 5) return "NIM must be at least 5 characters";
+  return "";
 };
 
-// Validate a complete tenant form
-export const validateTenantForm = (formData) => {
+// Address validation
+export const validateAddress = (address) => {
+  if (!address) return "Address is required";
+  if (address.length < 10) return "Address must be at least 10 characters";
+  return "";
+};
+
+// Date validation
+export const validateDate = (date) => {
+  if (!date) return "Date is required";
+  
+  const selectedDate = new Date(date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  
+  if (isNaN(selectedDate.getTime())) return "Invalid date format";
+  return "";
+};
+
+// Date range validation for booking
+export const validateDateRange = (startDate, endDate) => {
   const errors = {};
-  
-  if (!formData.name || formData.name.trim() === '') 
-    errors.name = 'Name is required';
-  
-  if (!formData.email || !isValidEmail(formData.email)) 
-    errors.email = 'Valid email is required';
-  
-  if (!formData.password || !isValidPassword(formData.password)) 
-    errors.password = 'Password must be at least 8 characters with uppercase, lowercase, and numbers';
-  
-  if (formData.password !== formData.confirmPassword) 
-    errors.confirmPassword = 'Passwords do not match';
-  
-  if (formData.phone && !isValidPhone(formData.phone)) 
-    errors.phone = 'Invalid phone number format';
-  
-  if (!formData.gender) 
-    errors.gender = 'Gender is required';
-  
-  if (formData.tenant_type === 'mahasiswa' && (!formData.nim || !isValidNIM(formData.nim))) 
-    errors.nim = 'Valid Student ID is required for student accounts';
-  
-  return {
-    isValid: Object.keys(errors).length === 0,
-    errors
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (!startDate) {
+    errors.startDate = "Check-in date is required";
+  } else if (isNaN(start.getTime())) {
+    errors.startDate = "Invalid check-in date";
+  } else if (start < today) {
+    errors.startDate = "Check-in date cannot be in the past";
+  }
+
+  if (!endDate) {
+    errors.endDate = "Check-out date is required";
+  } else if (isNaN(end.getTime())) {
+    errors.endDate = "Invalid check-out date";
+  } else if (endDate && startDate && end <= start) {
+    errors.endDate = "Check-out date must be after check-in date";
+  }
+
+  return errors;
+};
+
+// Form validation helper
+export const validateForm = (form, validationRules) => {
+  const errors = {};
+  Object.keys(validationRules).forEach(field => {
+    const value = form[field];
+    const validationFn = validationRules[field];
+    const error = validationFn(value);
+    if (error) errors[field] = error;
+  });
+  return errors;
+};
+
+// Tenant type ID mapping
+export const getTenantTypeId = (type) => {
+  const typeMap = {
+    'mahasiswa': 1,
+    'non_mahasiswa': 2,
+    'student': 1,
+    'non-student': 2
   };
+  
+  return typeMap[type?.toLowerCase()] || 1; // Default to student/mahasiswa
+};
+
+export default {
+  validateEmail,
+  validatePassword,
+  validateConfirmPassword,
+  validateName,
+  validatePhone,
+  validateNIM,
+  validateAddress,
+  validateDate,
+  validateDateRange,
+  validateForm,
+  getTenantTypeId
 };

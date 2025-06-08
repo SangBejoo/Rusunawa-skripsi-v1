@@ -1,281 +1,219 @@
 import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
   Box,
-  Button,
   Container,
-  Flex,
   Heading,
   Text,
-  SimpleGrid,
-  VStack,
-  HStack,
   Badge,
+  Button,
+  HStack,
+  VStack,
   Divider,
+  Grid,
+  GridItem,
   Alert,
   AlertIcon,
+  AlertTitle,
+  AlertDescription,
   Spinner,
-  useColorModeValue,
   useToast,
   Card,
   CardHeader,
   CardBody,
-  Image,
+  Stack,
+  Link,
   Icon,
+  useColorModeValue,
   useDisclosure,
-  AlertDialog,
-  AlertDialogBody,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogContent,
-  AlertDialogOverlay
+  Flex,
+  Image,
+  SimpleGrid,
+  List,
+  ListItem,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  Stepper,
+  Step,
+  StepIndicator,
+  StepStatus,
+  StepIcon,
+  StepNumber,
+  StepTitle,
+  StepDescription,
+  StepSeparator
 } from '@chakra-ui/react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { FaCalendar, FaHotel, FaFileInvoice, FaUser, FaCheck, FaTimes, FaClock } from 'react-icons/fa';
+import { 
+  FaCalendar, 
+  FaMoneyBill, 
+  FaUser, 
+  FaBed, 
+  FaMapMarkerAlt,
+  FaArrowLeft,
+  FaExclamationTriangle,
+  FaCheckCircle,
+  FaTimesCircle,
+  FaUserClock,
+  FaCalendarAlt,
+  FaUserAlt,
+  FaFileInvoice,
+  FaCreditCard,
+  FaSignOutAlt,
+  FaPrint,
+  FaPhone,
+  FaEnvelope
+} from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
+import BookingTimeline from '../../components/booking/BookingTimeline';
 import bookingService from '../../services/bookingService';
-import { useTenantAuth } from '../../context/tenantAuthContext';
-import { formatDate } from '../../../utils/formatters';
-import { isValidBookingId } from '../../../utils/bookingUtils';
-import { getStringValue, getClassificationString, getRentalTypeString } from '../../../utils/stringUtils';
+import { formatCurrency } from '../../components/helpers/typeConverters';
+import { safeParamId } from '../../utils/apiUtils';
 
 const BookingDetail = () => {
-  const { bookingId } = useParams();
+  const { bookingId } = useParams(); // Get booking ID from URL
   const navigate = useNavigate();
   const toast = useToast();
+  
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [cancellingBooking, setCancellingBooking] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   
-  const { isOpen, onOpen, onClose } = useDisclosure();
-  const cancelRef = React.useRef();
+  // Colors
+  const bgColor = useColorModeValue('white', 'gray.700');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const cancelModal = useDisclosure();
   
-  const { tenant } = useTenantAuth();
-  
-  const cardBgColor = useColorModeValue('white', 'gray.700');
-
-  useEffect(() => {
-    // First validate the ID before making API call
-    if (!isValidBookingId(bookingId)) {
-      console.error('Invalid booking ID:', bookingId);
-      toast({
-        title: 'Invalid booking ID',
-        description: 'The booking ID is invalid or missing.',
-        status: 'error',
-        duration: 3000,
-        isClosable: true
-      });
-      navigate('/tenant/bookings');
-      return;
-    }
-    
-    fetchBookingDetails();
-  }, [bookingId, navigate, toast]);
-
-  // Add a robust date parsing function to handle different date formats
-  const parseDate = (dateValue) => {
-    if (!dateValue) return null;
-    
-    console.log('Parsing date value:', dateValue, 'Type:', typeof dateValue);
-    
-    // If it's already a Date object
-    if (dateValue instanceof Date && !isNaN(dateValue.getTime())) {
-      return dateValue;
-    }
-    
-    // If it's a Firestore timestamp with seconds
-    if (typeof dateValue === 'object' && dateValue !== null && dateValue.seconds) {
-      return new Date(dateValue.seconds * 1000 + (dateValue.nanoseconds || 0) / 1000000);
-    }
-    
-    // If it's a string (ISO or other format)
-    if (typeof dateValue === 'string') {
-      const date = new Date(dateValue);
-      if (!isNaN(date.getTime())) {
-        return date;
-      }
-    }
-    
-    // If it's a number (timestamp)
-    if (typeof dateValue === 'number') {
-      const date = new Date(dateValue);
-      if (!isNaN(date.getTime())) {
-        return date;
-      }
-    }
-    
-    console.warn('Failed to parse date:', dateValue);
-    return null;
+  // Format date time
+  const formatDateTime = (dateString) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
   };
   
-  // Enhanced formatDate function that uses the parseDate helper
-  const formatBookingDate = (dateValue) => {
-    const date = parseDate(dateValue);
-    if (!date) return 'Not set';
-    
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-  };
-
-  // Fetch booking details with better logging
-  const fetchBookingDetails = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      console.log('Fetching booking with ID:', bookingId);
-      const response = await bookingService.getBooking(bookingId);
-      
-      if (!response || !response.booking) {
-        throw new Error('Invalid response - booking data missing');
-      }
-      
-      console.log('Booking data received:', response.booking);
-      
-      // Debug the date fields specifically
-      if (response.booking) {
-        console.log('Date fields:', {
-          start_date: response.booking.start_date,
-          check_in: response.booking.check_in,
-          startDate: response.booking.startDate,
-          checkIn: response.booking.checkIn,
-          end_date: response.booking.end_date,
-          check_out: response.booking.check_out,
-          endDate: response.booking.endDate,
-          checkOut: response.booking.checkOut,
-          created_at: response.booking.created_at
-        });
-      }
-      
-      setBooking(response.booking);
-    } catch (error) {
-      console.error('Failed to fetch booking details:', error);
-      setError(error.message || 'Failed to load booking details. Please try again later.');
-      
-      // Show toast for better user experience
-      toast({
-        title: 'Error loading booking',
-        description: error.message || 'Failed to load booking details',
-        status: 'error',
-        duration: 5000,
-        isClosable: true
-      });
-    } finally {
-      setLoading(false);
-    }
+  // Format date range
+  const formatDateRange = (startDate, endDate) => {
+    if (!startDate || !endDate) return 'N/A';
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
   };
   
-  const handleCancelBooking = async () => {
-    // Show confirmation dialog
-    onOpen();
-  };
-  
-  const confirmCancellation = async () => {
-    setCancellingBooking(true);
-    try {
-      await bookingService.cancelBooking(bookingId);
-      toast({
-        title: 'Booking cancelled',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      // Refresh booking data
-      fetchBookingDetails();
-      onClose();
-    } catch (error) {
-      console.error('Failed to cancel booking:', error);
-      toast({
-        title: 'Failed to cancel booking',
-        description: error.message || 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    } finally {
-      setCancellingBooking(false);
-    }
-  };
-  // Get room image based on classification
-  const getRoomImage = (classification) => {
-    const classType = getStringValue(classification);
-    switch(classType?.toLowerCase()) {
-      case 'perempuan': return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
-      case 'laki_laki': return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
-      case 'vip': return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
-      case 'ruang_rapat': return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';
-      default: return 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?ixlib=rb-4.0.3';
-    }
-  };
-
-  // Calculate booking duration with our improved date parsing
-  const calculateDuration = () => {
-    if (!booking) return 'N/A';
-    
-    // Try multiple field names that might contain dates
-    const startDateValue = booking.start_date || booking.check_in || booking.startDate || booking.checkIn;
-    const endDateValue = booking.end_date || booking.check_out || booking.endDate || booking.checkOut;
-    
-    const startDate = parseDate(startDateValue);
-    const endDate = parseDate(endDateValue);
-    
-    if (!startDate || !endDate) {
-      console.warn('Invalid dates for duration calculation:', { startDateValue, endDateValue });
-      return 'N/A';
-    }
-    
-    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-    return days > 0 ? `${days} days` : '1 day'; // Ensure minimum of 1 day
-  };
-  
-  // Calculate booking amount with improved date parsing
-  const calculateAmount = () => {
-    if (!booking || !booking.room) return 0;
-    
-    // Try multiple field names for dates
-    const startDateValue = booking.start_date || booking.check_in || booking.startDate || booking.checkIn;
-    const endDateValue = booking.end_date || booking.check_out || booking.endDate || booking.checkOut;
-    
-    const startDate = parseDate(startDateValue);
-    const endDate = parseDate(endDateValue);
-    
-    if (!startDate || !endDate) {
-      console.warn('Invalid dates for amount calculation:', { startDateValue, endDateValue });
-      return 0;
-    }
-      const days = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
-    
-    const rentalType = getStringValue(booking.room.rental_type);
-    if (rentalType === 'harian') {
-      return booking.room.rate * days;
-    } else if (rentalType === 'bulanan') {
-      const months = Math.ceil(days / 30);
-      return booking.room.rate * months;
-    }
-    
-    return booking.room.rate;
-  };
-  
-  // Get status badge color
+  // Get status color based on booking status
   const getStatusColor = (status) => {
-    switch (status) {
+    switch (status?.toLowerCase()) {
       case 'pending': return 'yellow';
       case 'approved': return 'green';
-      case 'completed': return 'blue';
       case 'rejected': return 'red';
-      case 'cancelled': return 'gray';
+      case 'cancelled': return 'red';
+      case 'completed': return 'blue';
       default: return 'gray';
     }
   };
   
+  // Format booking status for display
+  const formatBookingStatus = (status) => {
+    if (!status) return 'Unknown';
+    const formatted = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+    return formatted;
+  };
+  
+  // Get current booking status (for the stepper)
+  const getBookingStatus = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'pending': return 0;
+      case 'approved': return 1;
+      case 'completed': return 3;
+      case 'cancelled': 
+      case 'rejected': return 4;
+      default: return 0;
+    }
+  };
+  
+  // Check if booking can be cancelled
+  const canCancel = (booking) => {
+    if (!booking) return false;
+    return ['pending', 'approved'].includes(booking.status?.toLowerCase());
+  };
+  
+  // Fetch booking data
+  useEffect(() => {
+    const fetchBookingData = async () => {
+      // Safely validate and convert the bookingId
+      const validBookingId = safeParamId(bookingId);
+      if (!validBookingId) {
+        setError("Invalid booking ID");
+        setLoading(false);
+        return;
+      }
+      
+      try {
+        setLoading(true);
+        setError(null);
+        
+        const response = await bookingService.getBooking(validBookingId);
+        console.log("Booking data:", response);
+        
+        if (response && response.booking) {
+          setBooking(response.booking);
+        } else {
+          setError("Booking not found");
+        }
+      } catch (err) {
+        console.error("Error fetching booking details:", err);
+        setError("Failed to load booking details. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchBookingData();
+  }, [bookingId]);
+  
+  // Cancel booking
+  const handleCancelBooking = async () => {
+    setCancelling(true);
+    try {
+      await bookingService.cancelBooking(booking.bookingId);
+      toast({
+        title: "Booking Cancelled",
+        description: "Your booking has been cancelled successfully.",
+        status: "success",
+        duration: 5000,
+        isClosable: true,
+      });
+      
+      // Refresh booking data
+      const response = await bookingService.getBooking(booking.bookingId);
+      setBooking(response.booking);
+      
+      cancelModal.onClose();
+    } catch (error) {
+      console.error("Error cancelling booking:", error);
+      toast({
+        title: "Error",
+        description: "Failed to cancel booking. Please try again.",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (loading) {
     return (
       <TenantLayout>
         <Container maxW="container.lg" py={8}>
-          <Flex justify="center" align="center" minH="400px">
-            <Spinner size="xl" color="brand.500" />
+          <Flex direction="column" align="center" justify="center" minH="50vh">
+            <Spinner size="xl" thickness="4px" color="blue.500" mb={4} />
+            <Text>Loading booking details...</Text>
           </Flex>
         </Container>
       </TenantLayout>
@@ -286,385 +224,425 @@ const BookingDetail = () => {
     return (
       <TenantLayout>
         <Container maxW="container.lg" py={8}>
-          <Alert status="error" borderRadius="md">
-            <AlertIcon />
-            {error || 'Booking not found. Please check the booking ID.'}
-          </Alert>
           <Button 
-            as="a" 
-            href="/tenant/bookings" 
-            mt={4} 
-            colorScheme="brand"
+            leftIcon={<Icon as={FaArrowLeft} />}
+            mb={6}
+            onClick={() => navigate('/tenant/bookings')}
+            variant="outline"
           >
-            Back to My Bookings
+            Back to Bookings
           </Button>
+          
+          <Alert status="error" borderRadius="lg">
+            <AlertIcon />
+            {error || "Booking not found"}
+          </Alert>
         </Container>
       </TenantLayout>
     );
   }
 
-  // Derived states
-  const isPending = booking.status === 'pending';
-  const isApproved = booking.status === 'approved';
-  const isRejected = booking.status === 'rejected';
-  const isCancelled = booking.status === 'cancelled';
-  const isCompleted = booking.status === 'completed';
-  const hasInvoice = booking.invoice != null;
-
   return (
     <TenantLayout>
       <Container maxW="container.lg" py={8}>
-        <Button
-          size="sm"
-          variant="outline"
+        <Button 
+          leftIcon={<Icon as={FaArrowLeft} />}
+          mb={6}
           onClick={() => navigate('/tenant/bookings')}
-          mb={4}
+          variant="outline"
         >
-          ← Back to My Bookings
+          Back to Bookings
         </Button>
         
-        <Flex 
-          direction={{ base: 'column', md: 'row' }}
-          justify="space-between"
-          align={{ base: 'flex-start', md: 'center' }}
+        {/* Booking Header */}
+        <Box mb={6}>
+          <Heading size="lg" mb={2}>
+            Booking #{booking.bookingId}
+          </Heading>
+          
+          <HStack spacing={4} mb={4}>
+            <Badge colorScheme={getStatusColor(booking.status)} fontSize="md" px={2} py={1} borderRadius="md">
+              {formatBookingStatus(booking.status)}
+            </Badge>
+          </HStack>
+          
+          {/* Status-specific alerts */}
+          {booking.status === 'pending' && (
+            <Alert status="warning" mb={4} borderRadius="md">
+              <AlertIcon as={FaExclamationTriangle} />
+              <AlertTitle>Pending Approval</AlertTitle>
+              <AlertDescription>Your booking is pending approval from the administrator.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'approved' && (
+            <Alert status="success" mb={4} borderRadius="md">
+              <AlertIcon as={FaCheckCircle} />
+              <AlertTitle>Booking Approved</AlertTitle>
+              <AlertDescription>Your booking has been approved. Please proceed with payment.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'rejected' && (
+            <Alert status="error" mb={4} borderRadius="md">
+              <AlertIcon as={FaTimesCircle} />
+              <AlertTitle>Booking Rejected</AlertTitle>
+              <AlertDescription>Your booking request was rejected. Please contact support for more information.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'cancelled' && (
+            <Alert status="error" mb={4} borderRadius="md">
+              <AlertIcon as={FaTimesCircle} />
+              <AlertTitle>Booking Cancelled</AlertTitle>
+              <AlertDescription>This booking has been cancelled.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'active' && (
+            <Alert status="info" mb={4} borderRadius="md">
+              <AlertIcon as={FaUserClock} />
+              <AlertTitle>Active Stay</AlertTitle>
+              <AlertDescription>You are currently staying in this room.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'completed' && (
+            <Alert status="success" mb={4} borderRadius="md">
+              <AlertIcon as={FaCheckCircle} />
+              <AlertTitle>Stay Completed</AlertTitle>
+              <AlertDescription>Your stay has been completed. Thank you for choosing our accommodation.</AlertDescription>
+            </Alert>
+          )}
+          
+          {booking.status === 'no_show' && (
+            <Alert status="warning" mb={4} borderRadius="md">
+              <AlertIcon as={FaExclamationTriangle} />
+              <AlertTitle>No Show</AlertTitle>
+              <AlertDescription>You did not check in for this booking.</AlertDescription>
+            </Alert>
+          )}
+        </Box>
+        
+        {/* Booking Timeline */}
+        <Box 
+          bg={bgColor} 
+          borderWidth="1px" 
+          borderRadius="lg" 
+          p={6} 
           mb={6}
+          boxShadow="sm"
         >
-          <Box>
-            <Heading as="h1" size="xl">
-              Booking #{booking.booking_id}
-            </Heading>
-            <Text color="gray.500">
-              {formatBookingDate(booking.created_at || booking.createdAt)}
-            </Text>
-          </Box>
+          <Heading size="md" mb={5}>Booking Progress</Heading>
           
-          <Badge 
-            colorScheme={getStatusColor(booking.status)}
-            fontSize="md"
-            py={1}
-            px={3}
-            borderRadius="md"
-            mt={{ base: 2, md: 0 }}
-          >
-            {booking.status.toUpperCase()}
-          </Badge>
-        </Flex>
+          <Stepper index={getBookingStatus(booking.status)} colorScheme="blue" mb={4}>
+            <Step>
+              <StepIndicator>
+                <StepStatus 
+                  complete={<StepIcon />} 
+                  incomplete={<StepNumber />} 
+                  active={<StepNumber />} 
+                />
+              </StepIndicator>
+              
+              <Box flexShrink="0">
+                <StepTitle>Request</StepTitle>
+                <StepDescription>Booking submitted</StepDescription>
+              </Box>
+              <StepSeparator />
+            </Step>
+            
+            <Step>
+              <StepIndicator>
+                <StepStatus 
+                  complete={<StepIcon />} 
+                  incomplete={<StepNumber />} 
+                  active={<StepNumber />} 
+                />
+              </StepIndicator>
+              
+              <Box flexShrink="0">
+                <StepTitle>Approved</StepTitle>
+                <StepDescription>Booking confirmed</StepDescription>
+              </Box>
+              <StepSeparator />
+            </Step>
+            
+            <Step>
+              <StepIndicator>
+                <StepStatus 
+                  complete={<StepIcon />} 
+                  incomplete={<StepNumber />} 
+                  active={<StepNumber />} 
+                />
+              </StepIndicator>
+              
+              <Box flexShrink="0">
+                <StepTitle>Check-in</StepTitle>
+                <StepDescription>Room occupied</StepDescription>
+              </Box>
+              <StepSeparator />
+            </Step>
+            
+            <Step>
+              <StepIndicator>
+                <StepStatus 
+                  complete={<StepIcon />} 
+                  incomplete={<StepNumber />} 
+                  active={<StepNumber />} 
+                />
+              </StepIndicator>
+              
+              <Box flexShrink="0">
+                <StepTitle>Completed</StepTitle>
+                <StepDescription>Stay finished</StepDescription>
+              </Box>
+            </Step>
+          </Stepper>
+        </Box>
         
-        {/* Status-based alerts */}
-        {isPending && (
-          <Alert status="info" mb={6} borderRadius="md">
-            <AlertIcon />
-            Your booking is awaiting approval. You will be notified when it's approved.
-          </Alert>
-        )}
+        {/* Room Details */}
+        <Box 
+          bg={bgColor} 
+          borderWidth="1px" 
+          borderRadius="lg" 
+          p={6} 
+          mb={6}
+          boxShadow="sm"
+        >
+          <Heading size="md" mb={4}>Room Details</Heading>
+          
+          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
+            {/* Room Information */}
+            <Flex direction="column" spacing={4}>
+              <Heading size="sm" mb={2}>
+                {booking.room?.name || `Room #${booking.roomId}`}
+              </Heading>
+              
+              <Text mb={3}>{booking.room?.description || 'No description provided.'}</Text>
+              
+              <Flex align="center" mb={3}>
+                <Icon as={FaCalendarAlt} mr={2} color="blue.500" />
+                <Box>
+                  <Text fontWeight="medium">Stay Period</Text>
+                  <Text>{formatDateRange(booking.checkInDate, booking.checkOutDate)}</Text>
+                </Box>
+              </Flex>
+              
+              <Flex align="center" mb={3}>
+                <Icon as={FaBed} mr={2} color="blue.500" />
+                <Box>
+                  <Text fontWeight="medium">Capacity</Text>
+                  <Text>{booking.room?.capacity || 1} {booking.room?.capacity !== 1 ? 'persons' : 'person'}</Text>
+                </Box>
+              </Flex>
+              
+              <Flex align="center" mb={3}>
+                <Icon as={FaUserAlt} mr={2} color="blue.500" />
+                <Box>
+                  <Text fontWeight="medium">Classification</Text>
+                  <Text>{booking.room?.classification?.name || 'Standard Room'}</Text>
+                </Box>
+              </Flex>
+            </Flex>
+            
+            {/* Room Image */}
+            <Box>
+              <Image
+                src={booking.room?.imageUrl || `https://source.unsplash.com/random/800x600/?hotel,room`}
+                alt={booking.room?.name || 'Room image'}
+                borderRadius="md"
+                objectFit="cover"
+                width="100%"
+                height="200px"
+              />
+            </Box>
+          </SimpleGrid>
+        </Box>
         
-        {isRejected && (
-          <Alert status="error" mb={6} borderRadius="md">
-            <AlertIcon />
-            Your booking has been rejected. 
-            {booking.approvals?.length > 0 && booking.approvals[0].comments && (
-              <span> Reason: {booking.approvals[0].comments}</span>
+        {/* Payment Details */}
+        <Box 
+          bg={bgColor} 
+          borderWidth="1px" 
+          borderRadius="lg" 
+          p={6} 
+          mb={6}
+          boxShadow="sm"
+        >
+          <Heading size="md" mb={4}>Payment Details</Heading>
+          
+          <List spacing={3}>
+            <ListItem>
+              <Text fontWeight="bold">Booking Amount</Text>
+              <Text fontSize="xl" color="green.600">
+                {formatCurrency(booking.totalAmount)}
+              </Text>
+            </ListItem>
+            
+            <ListItem>
+              <Text fontWeight="bold">Payment Status</Text>
+              <Badge colorScheme={booking.isPaid ? 'green' : 'yellow'} fontSize="sm" px={2} py={0.5}>
+                {booking.isPaid ? 'Paid' : 'Pending Payment'}
+              </Badge>
+            </ListItem>
+            
+            {booking.paidAt && booking.isPaid && (
+              <ListItem>
+                <Text fontWeight="bold">Paid on</Text>
+                <Text>{formatDateTime(booking.paidAt)}</Text>
+              </ListItem>
             )}
-          </Alert>
-        )}
-        
-        {isApproved && !hasInvoice && (
-          <Alert status="warning" mb={6} borderRadius="md">
-            <AlertIcon />
-            Your booking has been approved. An invoice will be generated shortly.
-          </Alert>
-        )}
-        
-        {isApproved && hasInvoice && booking.invoice.status === 'pending' && (
-          <Alert status="warning" mb={6} borderRadius="md">
-            <AlertIcon />
-            Payment is required to confirm your booking. Please check your invoice.
-          </Alert>
-        )}
-        
-        <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={6}>
-          {/* Main content - left and middle columns */}
-          <Box gridColumn={{ lg: "span 2" }}>
-            {/* Room details card */}
-            <Card bg={cardBgColor} mb={6}>
-              <CardBody>
-                <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={6}>
-                  <Box>                    <Image
-                      src={booking.room?.image_url || getRoomImage(booking.room?.classification)}
-                      alt={getStringValue(booking.room?.name)}
-                      borderRadius="md"
-                      objectFit="cover"
-                      height="200px"
-                      width="100%"
-                    />
-                  </Box>
-                  <Box>                    <Heading as="h2" size="md" mb={2}>
-                      {getStringValue(booking.room?.name)}
-                    </Heading><Badge colorScheme={
-                      getStringValue(booking.room?.classification) === 'VIP' ? 'purple' : 
-                      getStringValue(booking.room?.classification) === 'ruang_rapat' ? 'orange' :
-                      getStringValue(booking.room?.classification) === 'perempuan' ? 'pink' : 'blue'
-                    }>
-                      {getStringValue(booking.room?.classification)}
-                    </Badge>
-                    
-                    <VStack align="start" spacing={2} mt={4}>
-                      <HStack>
-                        <Icon as={FaCalendar} />
-                        <Text>
-                          {formatBookingDate(booking.start_date || booking.check_in || booking.startDate || booking.checkIn)} - {formatBookingDate(booking.end_date || booking.check_out || booking.endDate || booking.checkOut)}
-                        </Text>
-                      </HStack>
-                      <Text>                        {booking.room?.capacity} person(s) · {getStringValue(booking.room?.rental_type)} rate
-                      </Text>
-                      <Text fontWeight="bold">
-                        Rp {booking.room?.rate?.toLocaleString('id-ID')} / {getStringValue(booking.room?.rental_type) === 'harian' ? 'day' : 'month'}
-                      </Text>
-                    </VStack>
-                  </Box>
-                </SimpleGrid>
-              </CardBody>
-            </Card>
-            
-            {/* Booking timeline */}
-            <Card bg={cardBgColor} mb={6}>
-              <CardHeader>
-                <Heading size="md">Booking Timeline</Heading>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={4} align="stretch">
-                  <HStack>
-                    <Icon as={FaCalendar} color="green.500" boxSize={5} />
-                    <Box>
-                      <Text fontWeight="bold">Booking Created</Text>
-                      <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.created_at || booking.createdAt)}</Text>
-                    </Box>
-                  </HStack>
-                  
-                  {booking.approvals && booking.approvals.map((approval, index) => (
-                    <HStack key={index}>
-                      <Icon 
-                        as={approval.approved ? FaCheck : FaTimes} 
-                        color={approval.approved ? "green.500" : "red.500"} 
-                        boxSize={5} 
-                      />
-                      <Box>
-                        <Text fontWeight="bold">
-                          Booking {approval.approved ? 'Approved' : 'Rejected'}
-                        </Text>
-                        <Text fontSize="sm" color="gray.500">{formatBookingDate(approval.acted_at || approval.actedAt)}</Text>
-                        {approval.comments && <Text fontSize="sm" mt={1}>{approval.comments}</Text>}
-                      </Box>
-                    </HStack>
-                  ))}
-                  
-                  {isCancelled && (
-                    <HStack>
-                      <Icon as={FaTimes} color="red.500" boxSize={5} />
-                      <Box>
-                        <Text fontWeight="bold">Booking Cancelled</Text>
-                        <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.updated_at || booking.updatedAt)}</Text>
-                      </Box>
-                    </HStack>
-                  )}
-                  
-                  {isCompleted && (
-                    <HStack>
-                      <Icon as={FaCheck} color="green.500" boxSize={5} />
-                      <Box>
-                        <Text fontWeight="bold">Stay Completed</Text>
-                        <Text fontSize="sm" color="gray.500">{formatBookingDate(booking.updated_at || booking.updatedAt)}</Text>
-                      </Box>
-                    </HStack>
-                  )}
-                  
-                  {hasInvoice && (
-                    <HStack>
-                      <Icon as={FaFileInvoice} color="blue.500" boxSize={5} />
-                      <Box>
-                        <Text fontWeight="bold">
-                          Invoice {booking.invoice.status.charAt(0).toUpperCase() + booking.invoice.status.slice(1)}
-                        </Text>
-                        <Text fontSize="sm" color="gray.500">
-                          {formatBookingDate(booking.invoice.issued_at || booking.invoice.issuedAt)}
-                        </Text>
-                        <Text fontSize="sm">
-                          Rp {booking.invoice.amount?.toLocaleString('id-ID')}
-                        </Text>
-                      </Box>
-                    </HStack>
-                  )}
-                </VStack>
-              </CardBody>
-            </Card>
-          </Box>
+          </List>
           
-          {/* Sidebar */}
-          <Box>
-            {/* Booking summary card */}
-            <Card bg={cardBgColor} mb={6}>
-              <CardHeader pb={2}>
-                <Heading size="md">Booking Summary</Heading>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={3} align="stretch">
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Status</Text>
-                    <Badge colorScheme={getStatusColor(booking.status)}>
-                      {booking.status.toUpperCase()}
-                    </Badge>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Booking ID</Text>
-                    <Text fontWeight="medium">#{booking.booking_id}</Text>
-                  </Box>
-                    <Box>
-                    <Text fontSize="sm" color="gray.500">Room</Text>
-                    <Text fontWeight="medium">{getStringValue(booking.room?.name) || 'N/A'}</Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Booking Period</Text>
-                    <Text fontWeight="medium">
-                      {formatBookingDate(booking.start_date || booking.check_in || booking.startDate || booking.checkIn)} to {formatBookingDate(booking.end_date || booking.check_out || booking.endDate || booking.checkOut)}
-                    </Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Duration</Text>
-                    <Text fontWeight="medium">
-                      {calculateDuration()}
-                    </Text>
-                  </Box>
-                  
-                  <Divider />
-                  
-                  <Box>
-                    <Text fontSize="sm" color="gray.500">Amount</Text>
-                    <Text fontWeight="bold" fontSize="xl">
-                      {hasInvoice 
-                        ? `Rp ${booking.invoice.amount?.toLocaleString('id-ID')}` 
-                        : booking.room
-                          ? `Rp ${calculateAmount().toLocaleString('id-ID')}`
-                          : 'Not calculated'
-                      }
-                    </Text>
-                  </Box>
-                  
-                  {hasInvoice && (
-                    <Box>
-                      <Text fontSize="sm" color="gray.500">Payment Status</Text>
-                      <Badge colorScheme={
-                        booking.invoice.status === 'paid' ? 'green' : 
-                        booking.invoice.status === 'pending' ? 'yellow' : 
-                        'red'
-                      }>
-                        {booking.invoice.status.toUpperCase()}
-                      </Badge>
-                    </Box>
-                  )}
-                </VStack>
-              </CardBody>
-            </Card>
-            
-            {/* Action buttons */}
-            <Card bg={cardBgColor}>
-              <CardBody>
-                <VStack spacing={3} width="100%">
-                  {isPending && (
-                    <Button 
-                      colorScheme="red" 
-                      width="full" 
-                      variant="outline"
-                      onClick={handleCancelBooking}
-                      isLoading={cancellingBooking}
-                      loadingText="Cancelling..."
-                    >
-                      Cancel Booking
-                    </Button>
-                  )}
-                  
-                  {hasInvoice && (
-                    <Button 
-                      as={Link} 
-                      to={`/tenant/invoices/${booking.invoice.invoice_id}`} 
-                      colorScheme="brand" 
-                      width="full"
-                    >
-                      {booking.invoice.status === 'pending' ? 'Make Payment' : 'View Invoice'}
-                    </Button>
-                  )}
-                  
-                  {isApproved && !hasInvoice && (
-                    <Button 
-                      isDisabled
-                      width="full"
-                      variant="outline"
-                    >
-                      Awaiting Invoice
-                    </Button>
-                  )}
-                  
-                  <Button 
-                    as={Link} 
-                    to={`/tenant/rooms/${booking.room?.room_id}`} 
-                    colorScheme="gray" 
-                    width="full" 
-                    variant="outline"
-                  >
-                    View Room Details
-                  </Button>
-                  
-                  {isCompleted && (
-                    <Button 
-                      as={Link} 
-                      to={`/tenant/issues/create?booking_id=${booking.booking_id}`} 
-                      width="full" 
-                      variant="outline"
-                    >
-                      Report an Issue
-                    </Button>
-                  )}
-                </VStack>
-              </CardBody>
-            </Card>
-          </Box>
-        </SimpleGrid>
-      </Container>
-      
-      {/* Confirmation Dialog for Cancellation */}
-      <AlertDialog
-        isOpen={isOpen}
-        leastDestructiveRef={cancelRef}
-        onClose={onClose}
-      >
-        <AlertDialogOverlay>
-          <AlertDialogContent>
-            <AlertDialogHeader fontSize="lg" fontWeight="bold">
-              Cancel Booking
-            </AlertDialogHeader>
-
-            <AlertDialogBody>
-              Are you sure you want to cancel this booking? This action cannot be undone.
-            </AlertDialogBody>
-
-            <AlertDialogFooter>
-              <Button ref={cancelRef} onClick={onClose}>
-                No, Keep Booking
+          {/* Payment Actions */}
+          <HStack spacing={4} mt={4}>
+            {(!booking.isPaid && booking.status === 'approved') && (
+              <Button 
+                leftIcon={<Icon as={FaFileInvoice} />}
+                colorScheme="blue"
+                onClick={() => navigate(`/tenant/bookings/${booking.bookingId}/payment`)}
+              >
+                Pay Now
               </Button>
+            )}
+            
+            {(booking.isPaid) && (
+              <Button
+                leftIcon={<Icon as={FaCreditCard} />}
+                variant="outline"
+                colorScheme="green"
+                onClick={() => navigate(`/tenant/invoices/${booking.invoiceId}`)}
+              >
+                View Invoice
+              </Button>
+            )}
+          </HStack>
+        </Box>
+        
+        {/* Action Buttons */}
+        <Box 
+          bg={bgColor}
+          borderWidth="1px" 
+          borderRadius="lg" 
+          p={6} 
+          mb={6}
+          boxShadow="sm"
+        >
+          <Heading size="md" mb={4}>Actions</Heading>
+          
+          <HStack spacing={4} wrap="wrap">
+            {/* Check-in action */}
+            {booking.status === 'approved' && booking.isPaid && (
+              <Button
+                leftIcon={<Icon as={FaUserClock} />}
+                colorScheme="green"
+                onClick={() => navigate(`/tenant/bookings/${booking.bookingId}/check-in`)}
+              >
+                Check In
+              </Button>
+            )}
+            
+            {/* Check-out action */}
+            {booking.status === 'active' && (
+              <Button
+                leftIcon={<Icon as={FaSignOutAlt} />}
+                colorScheme="blue"
+                onClick={() => navigate(`/tenant/bookings/${booking.bookingId}/check-out`)}
+              >
+                Check Out
+              </Button>
+            )}
+            
+            {/* View invoice */}
+            {booking.invoiceId && (
+              <Button
+                leftIcon={<Icon as={FaFileInvoice} />}
+                variant="outline"
+                onClick={() => navigate(`/tenant/invoices/${booking.invoiceId}`)}
+              >
+                View Invoice
+              </Button>
+            )}
+            
+            <Button 
+              leftIcon={<Icon as={FaPrint} />}
+              variant="outline"
+              onClick={() => window.print()}
+            >
+              Print Details
+            </Button>
+            
+            {/* Cancel booking */}
+            {canCancel(booking) && (
+              <Button
+                leftIcon={<Icon as={FaTimesCircle} />}
+                colorScheme="red"
+                variant="outline"
+                onClick={cancelModal.onOpen}
+              >
+                Cancel Booking
+              </Button>
+            )}
+          </HStack>
+        </Box>
+        
+        {/* Contact Information */}
+        <Box 
+          bg={bgColor}
+          borderWidth="1px" 
+          borderRadius="lg" 
+          p={6}
+          boxShadow="sm"
+        >
+          <Heading size="md" mb={4}>Need Help?</Heading>
+          
+          <Text mb={4}>If you have any questions about your booking, please contact us:</Text>
+          
+          <Flex align="center" mb={2}>
+            <Icon as={FaPhone} mr={3} color="blue.500" />
+            <Text>+62 21 5555-5555</Text>
+          </Flex>
+          
+          <Flex align="center">
+            <Icon as={FaEnvelope} mr={3} color="blue.500" />
+            <Text>support@rusunawa.co.id</Text>
+          </Flex>
+        </Box>
+        
+        {/* Cancellation Confirmation Modal */}
+        <Modal isOpen={cancelModal.isOpen} onClose={cancelModal.onClose}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Cancel Booking</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody pb={6}>
+              <Alert status="warning" borderRadius="md">
+                <AlertIcon />
+                <Box>
+                  <AlertTitle>Are you sure?</AlertTitle>
+                  <AlertDescription>
+                    This action cannot be undone. Your booking for 
+                    {booking.room?.name || `Room #${booking.roomId}`} 
+                    during {formatDateRange(booking.checkInDate, booking.checkOutDate)} 
+                    will be cancelled.
+                  </AlertDescription>
+                </Box>
+              </Alert>
+            </ModalBody>
+            <ModalFooter>
+              <Button onClick={cancelModal.onClose} mr={3} isDisabled={cancelling}>No, Keep My Booking</Button>
               <Button 
                 colorScheme="red" 
-                onClick={confirmCancellation} 
-                ml={3}
-                isLoading={cancellingBooking}
+                onClick={handleCancelBooking}
+                isLoading={cancelling}
+                loadingText="Cancelling..."
               >
                 Yes, Cancel Booking
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialogOverlay>
-      </AlertDialog>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      </Container>
     </TenantLayout>
   );
 };

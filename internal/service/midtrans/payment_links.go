@@ -11,45 +11,45 @@ type PaymentLink struct {
 var PaymentLinkCatalog = map[string]map[string]PaymentLink{
 	"perempuan": {
 		"harian": {
-			OrderID:       "ORD-KMH-202506",
-			PaymentLinkID: "INV-KMH-202506",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMH-202506",
+			OrderID:       "ORD-HRS-2",
+			PaymentLinkID: "INV-HRS-2",
+			URL:           "https://app.midtrans.com/payment-links/INV-HRS-2",
 		},
 		"bulanan": {
-			OrderID:       "ORD-KMH-202505",
-			PaymentLinkID: "INV-KMH-202505",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMH-202505",
+			OrderID:       "ORD-BLS-2",
+			PaymentLinkID: "INV-BLS-2",
+			URL:           "https://app.midtrans.com/payment-links/INV-BLS-2",
 		},
 	},
 	"laki_laki": {
 		"harian": {
-			OrderID:       "ORD-KMH-202502",
-			PaymentLinkID: "INV-KMH-202502",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMH-202502",
+			OrderID:       "ORD-HRS-1",
+			PaymentLinkID: "INV-HRS-1",
+			URL:           "https://app.midtrans.com/payment-links/INV-HRS-1",
 		},
 		"bulanan": {
-			OrderID:       "ORD-KMH-202503",
-			PaymentLinkID: "INV-KMH-202503",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMH-202503",
+			OrderID:       "ORD-BLS-1",
+			PaymentLinkID: "INV-BLS-1",
+			URL:           "https://app.midtrans.com/payment-links/INV-BLS-1",
 		},
 	},
 	"VIP": {
 		"harian": {
-			OrderID:       "ORD-KMNH-202502",
-			PaymentLinkID: "INV-KMNH-202502",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMNH-202502",
+			OrderID:       "ORD-HRU-1",
+			PaymentLinkID: "INV-HRU-1",
+			URL:           "https://app.midtrans.com/payment-links/INV-HRU-1",
 		},
 		"bulanan": {
-			OrderID:       "ORD-KMNH-202501",
-			PaymentLinkID: "INV-KMNH-202501",
-			URL:           "https://app.midtrans.com/payment-links/INV-KMNH-202501",
+			OrderID:       "ORD-BLU-1",
+			PaymentLinkID: "INV-BLU-1",
+			URL:           "https://app.midtrans.com/payment-links/INV-BLU-1",
 		},
 	},
 	"ruang_rapat": {
 		"harian": {
-			OrderID:       "ORD-RR-20250715",
-			PaymentLinkID: "INV-RR-20250715",
-			URL:           "https://app.midtrans.com/payment-links/INV-RR-20250715",
+			OrderID:       "ORD-HRR-1",
+			PaymentLinkID: "INV-HRR-1",
+			URL:           "https://app.midtrans.com/payment-links/INV-HRR-1",
 		},
 	},
 }

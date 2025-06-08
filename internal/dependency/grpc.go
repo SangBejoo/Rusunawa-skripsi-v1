@@ -109,7 +109,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		*tenantRepository, // Dereference to pass as value
 		*userRepository,   // Dereference to pass as value
 	)
-	roomUc := roomUsecase.NewRoomUsecase(roomRepository, roomAvailabilityRepository)
+	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
 	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository)
 	// Use the correct function name for creating the invoice usecase.
 	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository, roomRepository, tenantRepository)

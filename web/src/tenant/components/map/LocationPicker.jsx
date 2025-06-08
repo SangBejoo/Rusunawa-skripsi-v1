@@ -94,6 +94,7 @@ const LocationPicker = ({ value, onChange }) => {
     );
   }, [value]);
 
+  // Update the handleMapClick function to ensure proper coordinate handling
   const handleMapClick = (e) => {
     const newPos = {
       lat: e.latlng.lat,
@@ -111,8 +112,9 @@ const LocationPicker = ({ value, onChange }) => {
     );
     setDistance(dist);
     
-    // Notify parent
+    // Notify parent with full position object
     if (onChange) {
+      console.log("Sending location to parent:", newPos);
       onChange(newPos);
     }
   };

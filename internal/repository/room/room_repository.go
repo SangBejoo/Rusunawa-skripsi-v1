@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -65,6 +67,20 @@ func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room,
 	if err == nil {
 		room.Amenities = amenities
 	}
+
+	return room, nil
+}
+
+// GetByID retrieves a room by ID without occupants
+func (r *RoomRepository) GetByID(ctx context.Context, id int) (*entity.Room, error) {
+	// Get the room with basic details
+	room, err := r.GetRoomWithDetails(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	// Clear occupants to ensure they're not included
+	room.Occupants = nil
 
 	return room, nil
 }
@@ -613,4 +629,262 @@ func (r *RoomRepository) GetRoomRates(ctx context.Context, classificationID, ren
 	}
 
 	return rates, nil
+}
+
+// Add struct for room occupant data
+type RoomOccupant struct {
+	BookingID int       `db:"booking_id"`
+	TenantID  int       `db:"tenant_id"`
+	Name      string    `db:"name"`
+	Email     string    `db:"email"`
+	Gender    string    `db:"gender"`
+	CheckIn   time.Time `db:"check_in"`
+	CheckOut  time.Time `db:"check_out"`
+	Status    string    `db:"status"`
+}
+
+// GetRoomWithDetails gets a room by ID including classification, rental type, amenities, and occupants
+func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entity.Room, error) {
+	query := `
+		SELECT 
+			r.room_id, r.name, r.classification_id, r.rental_type_id, 
+			r.rate_id, r.rate, r.capacity, r.description, 
+			r.created_at, r.updated_at,
+			rc.name as classification, rt.name as rental_type
+		FROM rooms r
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
+		WHERE r.room_id = $1
+	`
+
+	room := &entity.Room{}
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&room.ID,
+		&room.Name,
+		&room.ClassificationID,
+		&room.RentalTypeID,
+		&room.RateID,
+		&room.Rate,
+		&room.Capacity,
+		&room.Description,
+		&room.CreatedAt,
+		&room.UpdatedAt,
+		&room.Classification,
+		&room.RentalType,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("room not found")
+		}
+		return nil, err
+	}
+
+	// Get room amenities
+	amenities, err := r.GetRoomAmenities(ctx, room.ID)
+	if err == nil {
+		room.Amenities = amenities
+	}
+
+	// After getting the room, fetch its occupants
+	occupants, err := r.getRoomOccupants(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("error fetching room occupants: %w", err)
+	}
+
+	room.Occupants = occupants
+	return room, nil
+}
+
+// getRoomOccupants gets active occupants for a specific room
+func (r *RoomRepository) getRoomOccupants(ctx context.Context, roomID int) ([]*entity.RoomOccupant, error) {
+	query := `
+		SELECT 
+			b.booking_id,
+			t.tenant_id,
+			u.full_name AS name,
+			u.email,
+			t.gender,
+			b.check_in,
+			b.check_out,
+			b.status
+		FROM 
+			bookings b
+		JOIN 
+			tenants t ON b.tenant_id = t.tenant_id
+		JOIN
+			users u ON t.user_id = u.user_id
+		WHERE 
+			b.room_id = $1 
+			AND b.status IN ('approved', 'completed')
+			AND (b.check_out >= CURRENT_DATE OR b.status = 'approved')
+		ORDER BY 
+			b.check_in ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var occupants []*entity.RoomOccupant
+	for rows.Next() {
+		occupant := &entity.RoomOccupant{}
+		err := rows.Scan(
+			&occupant.BookingID,
+			&occupant.TenantID,
+			&occupant.Name,
+			&occupant.Email,
+			&occupant.Gender,
+			&occupant.CheckIn,
+			&occupant.CheckOut,
+			&occupant.Status,
+		)
+		if err != nil {
+			return nil, err
+		}
+		occupants = append(occupants, occupant)
+	}
+
+	return occupants, nil
+}
+
+// ListRooms gets a list of rooms with filters including occupants
+func (r *RoomRepository) ListRooms(ctx context.Context, params *entity.RoomQueryParams) ([]*entity.Room, int, error) {
+	// Apply sensible defaults
+	if params.Page < 1 {
+		params.Page = 1
+	}
+	if params.Limit < 1 || params.Limit > 100 {
+		params.Limit = 10
+	}
+
+	offset := (params.Page - 1) * params.Limit
+
+	// Build query with optional filters
+	whereClause := []string{}
+	args := []interface{}{}
+	argPosition := 1
+
+	baseQuery := `
+		FROM rooms r
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
+	`
+
+	// Only add filter if not empty
+	if params.Classification != "" {
+		whereClause = append(whereClause, "rc.name = $"+strconv.Itoa(argPosition))
+		args = append(args, params.Classification)
+		argPosition++
+	}
+
+	if params.RentalType != "" {
+		whereClause = append(whereClause, "rt.name = $"+strconv.Itoa(argPosition))
+		args = append(args, params.RentalType)
+		argPosition++
+	}
+
+	// Construct where clause if filters are applied
+	whereStr := ""
+	if len(whereClause) > 0 {
+		whereStr = "WHERE " + strings.Join(whereClause, " AND ")
+	}
+
+	// Get total count
+	countQuery := "SELECT COUNT(*) " + baseQuery + whereStr
+	var total int
+	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// If no results, return empty slice instead of null
+	if total == 0 {
+		return []*entity.Room{}, 0, nil
+	}
+
+	// Build final query with pagination
+	query := `
+		SELECT 
+			r.room_id, r.name, r.classification_id, r.rental_type_id, 
+			r.rate_id, r.rate, r.capacity, r.description, 
+			r.created_at, r.updated_at,
+			rc.name as classification, rt.name as rental_type
+	` + baseQuery + whereStr + `
+		ORDER BY r.name
+		LIMIT $` + strconv.Itoa(argPosition) + ` OFFSET $` + strconv.Itoa(argPosition+1)
+
+	args = append(args, params.Limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var rooms []*entity.Room
+	for rows.Next() {
+		room := &entity.Room{}
+		err := rows.Scan(
+			&room.ID,
+			&room.Name,
+			&room.ClassificationID,
+			&room.RentalTypeID,
+			&room.RateID,
+			&room.Rate,
+			&room.Capacity,
+			&room.Description,
+			&room.CreatedAt,
+			&room.UpdatedAt,
+			&room.Classification,
+			&room.RentalType,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		// Get room amenities
+		amenities, err := r.GetRoomAmenities(ctx, room.ID)
+		if err == nil {
+			room.Amenities = amenities
+		}
+
+		// Get occupants for the room
+		occupants, err := r.getRoomOccupants(ctx, room.ID)
+		if err == nil {
+			room.Occupants = occupants
+		}
+
+		rooms = append(rooms, room)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	return rooms, total, nil
+}
+
+// ListRoomsWithOccupants gets a list of rooms including occupants
+func (r *RoomRepository) ListRoomsWithOccupants(ctx context.Context, params *entity.RoomQueryParams) ([]*entity.Room, int, error) {
+	// Get rooms with basic details
+	rooms, total, err := r.ListRooms(ctx, params)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// Fetch occupants for each room
+	for _, room := range rooms {
+		occupants, err := r.getRoomOccupants(ctx, room.ID)
+		if err != nil {
+			// Log error but continue with other rooms
+			log.Printf("Error fetching occupants for room %d: %v", room.ID, err)
+			continue
+		}
+		room.Occupants = occupants
+	}
+
+	return rooms, total, nil
 }

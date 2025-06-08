@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -35,18 +36,18 @@ func NewBookingUsecase(
 	}
 }
 
-// CreateBooking creates a new booking
-func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID int, roomID int, checkIn, checkOut time.Time) (*entity.Booking, error) {
+// CreateBooking creates a new booking in the system
+func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID, roomID int, checkIn, checkOut time.Time) (*entity.Booking, error) {
 	// Check if tenant exists
 	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
 	if err != nil {
 		return nil, errors.New("tenant not found")
 	}
 
-	// Get room to validate it exists
-	room, err := u.roomUsecase.GetRoom(ctx, roomID)
+	// Get room to check availability and calculate price
+	room, err := u.roomUsecase.GetRoom(ctx, roomID, false)
 	if err != nil {
-		return nil, errors.New("room not found")
+		return nil, fmt.Errorf("room not found: %w", err)
 	}
 
 	// Validate gender match with room classification
@@ -61,14 +62,26 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID int, roomID
 		return nil, errors.New("room gender classification does not match tenant gender")
 	}
 
-	// Check if room is available for the requested dates
-	isAvailable, err := u.roomUsecase.IsRoomAvailable(ctx, roomID, checkIn, checkOut)
+	// Check if tenant already has an overlapping booking
+	hasTenantBooking, err := u.bookingRepo.HasOverlappingBookingForTenant(ctx, tenantID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("error checking tenant booking status: %w", err)
+	}
+	if hasTenantBooking {
+		return nil, errors.New("tenant already has a booking for this period")
+	}
+
+	// Check room capacity availability
+	isAvailableForCapacity, availableSlots, err := u.roomUsecase.IsRoomAvailableForCapacity(ctx, roomID, checkIn, checkOut)
 	if err != nil {
 		return nil, err
 	}
-	if !isAvailable {
-		return nil, errors.New("room is not available for the requested dates")
+	if !isAvailableForCapacity {
+		return nil, errors.New("room is at maximum capacity for the requested dates")
 	}
+
+	// Log the available capacity
+	log.Printf("Room %d has %d available slots for the requested period", roomID, availableSlots)
 
 	// Calculate total amount
 	daysCount := int(checkOut.Sub(checkIn).Hours() / 24)
@@ -106,17 +119,7 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID int, roomID
 		return nil, err
 	}
 
-	// Mark room as unavailable for the booked dates
-	err = u.roomUsecase.MarkRoomUnavailable(ctx, roomID, checkIn, checkOut)
-	if err != nil {
-		// If we failed to mark the room as unavailable, rollback the booking
-		deleteErr := u.bookingRepo.Delete(ctx, booking.BookingID)
-		if deleteErr != nil {
-			// Log the error but continue with the main error
-			fmt.Printf("Failed to delete booking during rollback: %v\n", deleteErr)
-		}
-		return nil, errors.New("failed to update room availability")
-	}
+	// No need to mark room as unavailable, since we now handle availability based on capacity
 
 	// Get the complete booking with all related data properly populated
 	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.BookingID)
@@ -189,12 +192,8 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 		return nil, errors.New("cannot change status of a completed booking")
 	}
 
-	// If cancelling, we need to update room availability
-	if status == string(entity.BookingStatusCancelled) && booking.Status != entity.BookingStatusCancelled {
-		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.CheckIn, booking.CheckOut); err != nil {
-			return nil, fmt.Errorf("failed to update room availability: %w", err)
-		}
-	}
+	// If cancelling, no need to update room availability anymore since we're using capacity
+	// Simply update the status
 
 	// Update status
 	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, status); err != nil {
@@ -253,12 +252,7 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 		return nil, fmt.Errorf("failed to update booking status: %w", err)
 	}
 
-	// If rejected, make room available again
-	if !approved {
-		if err := u.roomUsecase.MarkRoomAvailable(ctx, booking.RoomID, booking.CheckIn, booking.CheckOut); err != nil {
-			return nil, fmt.Errorf("failed to update room availability: %w", err)
-		}
-	}
+	// If rejected, no need to make room available again since we're using capacity
 
 	return approval, nil
 }

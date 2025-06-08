@@ -64,7 +64,8 @@ http:
       body: "*"
       
     - selector: base.TenantAuth.VerifyEmail
-      get: /v1/tenant/auth/verify-email
+      post: /v1/tenant/auth/verify-email
+      body: "*"
       
     - selector: base.TenantAuth.ResendVerificationEmail
       post: /v1/tenant/auth/resend-verification

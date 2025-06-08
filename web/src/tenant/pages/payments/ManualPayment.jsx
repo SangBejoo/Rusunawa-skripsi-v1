@@ -1,286 +1,352 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
   Container,
   Heading,
+  Text,
   VStack,
+  Button,
   FormControl,
   FormLabel,
   Input,
-  Button,
-  Text,
+  Textarea,
   Alert,
   AlertIcon,
-  Textarea,
-  Image,
-  Divider,
-  Flex,
+  useToast,
   Spinner,
-  useToast
+  Image,
+  Card,
+  CardHeader,
+  CardBody,
+  Divider,
+  HStack,
+  Badge,
+  Link,
+  useColorModeValue
 } from '@chakra-ui/react';
-import { FaUpload, FaArrowLeft } from 'react-icons/fa';
+import { ExternalLinkIcon } from '@chakra-ui/icons';
 import TenantLayout from '../../components/layout/TenantLayout';
-import { useTenantAuth } from '../../context/tenantAuthContext';
 import invoiceService from '../../services/invoiceService';
-import { formatCurrency } from '../../components/helpers/typeConverters';
+import bookingService from '../../services/bookingService';
+import { formatCurrency } from '../../utils/formatUtils';
 
 const ManualPayment = () => {
   const { invoiceId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
-  const { tenant } = useTenantAuth();
-  const fileInputRef = useRef(null);
+
+  // Parse the bookingId from query parameters if available
+  const queryParams = new URLSearchParams(location.search);
+  const bookingIdFromQuery = queryParams.get('bookingId');
   
   const [invoice, setInvoice] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [booking, setBooking] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  
+  const [receiptFile, setReceiptFile] = useState(null);
   const [notes, setNotes] = useState('');
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
+  
+  // Colors
+  const bgColor = useColorModeValue('white', 'gray.700');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
   
   useEffect(() => {
-    const fetchInvoice = async () => {
+    const fetchData = async () => {
+      setIsLoading(true);
+      setError(null);
+      
       try {
-        setLoading(true);
+        let invoiceData = null;
+        let bookingData = null;
         
-        // Fetch invoice details
-        const response = await invoiceService.getInvoice(invoiceId);
-        if (!response.invoice) {
-          throw new Error('Invoice not found');
+        // Try to fetch invoice if we have an invoice ID
+        if (invoiceId && invoiceId !== 'undefined') {
+          try {
+            const response = await invoiceService.getInvoice(invoiceId);
+            invoiceData = response.invoice;
+          } catch (err) {
+            console.error("Error fetching invoice:", err);
+          }
         }
-        setInvoice(response.invoice);
-        setError(null);
+        
+        // If we have a booking ID from either the invoice or query params, fetch booking details
+        const bookingId = invoiceData?.bookingId || bookingIdFromQuery;
+        if (bookingId) {
+          try {
+            const response = await bookingService.getBooking(bookingId);
+            bookingData = response.booking;
+          } catch (err) {
+            console.error("Error fetching booking:", err);
+          }
+        }
+        
+        // Update state with whatever data we could retrieve
+        setInvoice(invoiceData);
+        setBooking(bookingData);
+        
+        // If we have neither invoice nor booking, show an error
+        if (!invoiceData && !bookingData) {
+          throw new Error("Could not retrieve payment information");
+        }
       } catch (err) {
-        console.error('Error fetching invoice:', err);
-        setError(err.message || 'Failed to load invoice details');
+        console.error("Error fetching payment data:", err);
+        setError(err.message || "Failed to load payment information");
+        
+        toast({
+          title: "Error",
+          description: err.message || "Failed to load payment information",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+        });
       } finally {
-        setLoading(false);
+        setIsLoading(false);
       }
     };
     
-    fetchInvoice();
-  }, [invoiceId]);
+    fetchData();
+  }, [invoiceId, bookingIdFromQuery, toast]);
   
   const handleFileChange = (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-    
-    // Validate file type (only images)
-    const validTypes = ['image/jpeg', 'image/png', 'image/jpg'];
-    if (!validTypes.includes(file.type)) {
-      toast({
-        title: 'Invalid file type',
-        description: 'Please upload a JPEG or PNG image',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) { // 5MB limit
+        toast({
+          title: "File too large",
+          description: "Maximum file size is 5MB",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+        });
+        return;
+      }
+      
+      setReceiptFile(file);
     }
-    
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast({
-        title: 'File too large',
-        description: 'Maximum file size is 5MB',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-    
-    setSelectedFile(file);
-    
-    // Create preview URL
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPreviewUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
   
-  const handleUploadReceipt = async () => {
-    if (!selectedFile) {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!receiptFile) {
       toast({
-        title: 'File required',
-        description: 'Please select a payment receipt image to upload',
-        status: 'warning',
-        duration: 3000,
+        title: "Missing receipt",
+        description: "Please upload a payment receipt",
+        status: "error",
+        duration: 5000,
         isClosable: true,
       });
       return;
     }
     
+    setIsSubmitting(true);
+    setError(null);
+    
     try {
-      setSubmitting(true);
+      // Convert file to base64
+      const base64 = await convertFileToBase64(receiptFile);
       
-      // Upload the receipt
-      const response = await invoiceService.uploadPaymentReceipt(
-        invoiceId,
-        selectedFile,
-        notes
-      );
+      // Create receipt data object
+      const receiptData = {
+        file_name: receiptFile.name,
+        file_type: receiptFile.type,
+        content: base64.split(',')[1], // Remove data:image/jpeg;base64, prefix
+        notes: notes
+      };
+      
+      // Upload receipt
+      const response = await invoiceService.uploadReceipt(invoiceId, receiptData);
       
       toast({
-        title: 'Success',
-        description: 'Payment receipt uploaded successfully. It will be reviewed shortly.',
-        status: 'success',
+        title: "Success",
+        description: "Payment receipt uploaded successfully",
+        status: "success",
         duration: 5000,
         isClosable: true,
       });
       
-      // Navigate to invoice details
-      navigate(`/tenant/invoices/${invoiceId}`);
-      
+      // Navigate to bookings page after submission
+      navigate('/tenant/bookings');
     } catch (err) {
-      console.error('Upload error:', err);
+      console.error("Error uploading receipt:", err);
+      setError(err.message || "Failed to upload payment receipt");
+      
       toast({
-        title: 'Upload failed',
-        description: err.message || 'Failed to upload payment receipt',
-        status: 'error',
+        title: "Error",
+        description: err.message || "Failed to upload payment receipt",
+        status: "error",
         duration: 5000,
         isClosable: true,
       });
     } finally {
-      setSubmitting(false);
+      setIsSubmitting(false);
     }
   };
   
-  if (loading) {
+  const convertFileToBase64 = (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = (error) => reject(error);
+    });
+  };
+  
+  if (isLoading) {
     return (
       <TenantLayout>
-        <Container maxW="container.md" py={8} textAlign="center">
-          <Spinner size="xl" color="brand.500" />
-          <Text mt={4}>Loading invoice information...</Text>
+        <Container maxW="container.md" py={8} centerContent>
+          <Spinner size="xl" />
+          <Text mt={4}>Loading payment information...</Text>
         </Container>
       </TenantLayout>
     );
   }
-  
-  if (error) {
-    return (
-      <TenantLayout>
-        <Container maxW="container.md" py={8}>
-          <Alert status="error" borderRadius="md">
-            <AlertIcon />
-            {error}
-          </Alert>
-          <Button 
-            mt={4} 
-            onClick={() => navigate('/tenant/invoices')}
-            colorScheme="brand"
-            leftIcon={<FaArrowLeft />}
-          >
-            Back to Invoices
-          </Button>
-        </Container>
-      </TenantLayout>
-    );
-  }
-  
+
+  const displayInvoiceInfo = invoice && (
+    <Card bg={bgColor} mb={6} boxShadow="md">
+      <CardHeader pb={0}>
+        <Heading size="md">Invoice Details</Heading>
+      </CardHeader>
+      <CardBody>
+        <VStack align="stretch" spacing={3}>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Invoice Number:</Text>
+            <Text>{invoice.invoiceNo}</Text>
+          </HStack>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Amount:</Text>
+            <Text>{formatCurrency(invoice.amount)}</Text>
+          </HStack>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Status:</Text>
+            <Badge colorScheme={invoice.status === 'paid' ? 'green' : 'yellow'}>
+              {invoice.status}
+            </Badge>
+          </HStack>
+        </VStack>
+      </CardBody>
+    </Card>
+  );
+
+  const displayBookingInfo = booking && (
+    <Card bg={bgColor} mb={6} boxShadow="md">
+      <CardHeader pb={0}>
+        <Heading size="md">Booking Details</Heading>
+      </CardHeader>
+      <CardBody>
+        <VStack align="stretch" spacing={3}>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Booking ID:</Text>
+            <Text>#{booking.bookingId}</Text>
+          </HStack>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Room:</Text>
+            <Text>{booking.room?.name || 'N/A'}</Text>
+          </HStack>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Amount:</Text>
+            <Text>{formatCurrency(booking.totalAmount)}</Text>
+          </HStack>
+          <HStack justify="space-between">
+            <Text fontWeight="bold">Status:</Text>
+            <Badge colorScheme={booking.status === 'approved' ? 'green' : 'yellow'}>
+              {booking.status}
+            </Badge>
+          </HStack>
+        </VStack>
+      </CardBody>
+    </Card>
+  );
+
   return (
     <TenantLayout>
       <Container maxW="container.md" py={8}>
-        <Button 
-          leftIcon={<FaArrowLeft />} 
-          variant="outline" 
-          mb={6}
-          onClick={() => navigate(`/tenant/invoices/${invoiceId}`)}
-        >
-          Back to Invoice
-        </Button>
+        <Heading as="h1" size="xl" mb={6}>Manual Payment</Heading>
         
-        <Heading as="h1" size="xl" mb={6}>Upload Payment Receipt</Heading>
-        
-        <Box mb={6}>
-          <Alert status="info" borderRadius="md">
+        {error && (
+          <Alert status="error" mb={6}>
             <AlertIcon />
-            <VStack align="start" spacing={1}>
-              <Text fontWeight="medium">Invoice #{invoice?.invoice_no}</Text>
-              <Text>Amount: {formatCurrency(invoice?.amount)}</Text>
-              <Text>Please upload a clear image of your payment receipt</Text>
-            </VStack>
+            {error}
           </Alert>
+        )}
+        
+        {/* Display invoice details if available */}
+        {displayInvoiceInfo}
+        
+        {/* Display booking details if available and no invoice */}
+        {!invoice && displayBookingInfo}
+        
+        {/* Instructions */}
+        <Box bg={bgColor} p={5} borderRadius="md" mb={6} boxShadow="md">
+          <Heading as="h3" size="md" mb={3}>Payment Instructions</Heading>
+          <VStack align="stretch" spacing={4}>
+            <Text>Please transfer the payment to one of the following accounts:</Text>
+            
+            <Box p={3} borderWidth="1px" borderRadius="md" borderColor={borderColor}>
+              <Text fontWeight="bold">Bank BNI</Text>
+              <Text>Account: 0123456789</Text>
+              <Text>Name: Rusunawa PNJ</Text>
+            </Box>
+            
+            <Box p={3} borderWidth="1px" borderRadius="md" borderColor={borderColor}>
+              <Text fontWeight="bold">Bank Mandiri</Text>
+              <Text>Account: 9876543210</Text>
+              <Text>Name: Rusunawa PNJ</Text>
+            </Box>
+            
+            <Alert status="info">
+              <AlertIcon />
+              <Box>
+                <Text fontWeight="bold">Important:</Text>
+                <Text>After making the payment, please upload the receipt below. Your booking will be confirmed once the payment is verified.</Text>
+              </Box>
+            </Alert>
+          </VStack>
         </Box>
         
-        <Flex direction={{ base: 'column', md: 'row' }} gap={8}>
-          {/* Upload Form */}
-          <VStack flex="1" align="stretch" spacing={6}>
+        {/* Upload Receipt Form */}
+        <Box as="form" onSubmit={handleSubmit} bg={bgColor} p={5} borderRadius="md" boxShadow="md">
+          <Heading as="h3" size="md" mb={3}>Upload Payment Receipt</Heading>
+          
+          <VStack spacing={4} align="stretch">
             <FormControl isRequired>
-              <FormLabel>Payment Receipt</FormLabel>
-              <Input
-                type="file"
-                accept="image/*"
-                ref={fileInputRef}
+              <FormLabel>Receipt Image</FormLabel>
+              <Input 
+                type="file" 
+                accept="image/jpeg,image/png,image/gif,application/pdf" 
                 onChange={handleFileChange}
-                display="none"
+                p={1}
               />
-              <Button
-                onClick={() => fileInputRef.current.click()}
-                leftIcon={<FaUpload />}
-                colorScheme="blue"
-                variant="outline"
-                width="full"
-                height="100px"
-                border="2px dashed"
-                borderColor="blue.200"
-              >
-                {selectedFile ? selectedFile.name : 'Click to upload receipt image'}
-              </Button>
+              <Text fontSize="sm" color="gray.500" mt={1}>
+                Maximum file size: 5MB. Supported formats: JPEG, PNG, GIF, PDF
+              </Text>
             </FormControl>
             
             <FormControl>
-              <FormLabel>Additional Notes</FormLabel>
-              <Textarea
+              <FormLabel>Notes (Optional)</FormLabel>
+              <Textarea 
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Add any notes about the payment here"
-                rows={4}
+                placeholder="Add any additional information here"
               />
             </FormControl>
             
-            <Divider />
-            
             <Button 
-              colorScheme="brand" 
-              size="lg"
-              isLoading={submitting}
-              onClick={handleUploadReceipt}
-              isDisabled={!selectedFile}
+              type="submit"
+              colorScheme="blue"
+              isLoading={isSubmitting}
+              loadingText="Uploading..."
+              mt={4}
             >
               Submit Payment Receipt
             </Button>
           </VStack>
-          
-          {/* Preview */}
-          <Box flex="1">
-            <Text fontWeight="medium" mb={2}>Receipt Preview</Text>
-            {previewUrl ? (
-              <Box 
-                borderWidth="1px"
-                borderRadius="md"
-                overflow="hidden"
-              >
-                <Image src={previewUrl} alt="Receipt preview" />
-              </Box>
-            ) : (
-              <Box 
-                borderWidth="1px"
-                borderRadius="md"
-                height="300px"
-                display="flex"
-                alignItems="center"
-                justifyContent="center"
-                color="gray.400"
-              >
-                <Text>No file selected</Text>
-              </Box>
-            )}
-          </Box>
-        </Flex>
+        </Box>
       </Container>
     </TenantLayout>
   );

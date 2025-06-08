@@ -54,29 +54,7 @@ func (h *PaymentHandler) GetPaymentLinkByRoom(ctx context.Context, req *base.Get
 }
 
 // GenerateInvoiceWithPaymentLink generates an invoice with a payment link
-func (h *PaymentHandler) GenerateInvoiceWithPaymentLink(ctx context.Context, req *base.GenerateInvoiceWithPaymentLinkRequest) (*base.GenerateInvoiceWithPaymentLinkResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GenerateInvoiceWithPaymentLink", "handler")
-	defer span.End()
-
-	// Convert proto int32 to int
-	bookingID := int(req.BookingId)
-	methodID := int(req.MethodId)
-
-	invoice, paymentLink, err := h.paymentUsecase.GenerateInvoiceWithPaymentLink(ctx, bookingID, methodID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.InvalidArgument, "Failed to generate invoice with payment link: %v", err)
-	}
-
-	return &base.GenerateInvoiceWithPaymentLinkResponse{
-		Invoice:     invoice.ToProto(),
-		PaymentLink: paymentLink.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Invoice with payment link generated successfully",
-		},
-	}, nil
-}
+// (Removed due to duplicate declaration. See invoice_handler.go for implementation.)
 
 // ApproveManualPayment approves a manual payment
 func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.ApproveManualPaymentRequest) (*base.ApproveManualPaymentResponse, error) {

@@ -7,32 +7,54 @@ import (
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 )
 
+// RoomUsecase manages room operations
 type RoomUsecase struct {
 	roomRepo             *roomRepo.RoomRepository
+	bookingRepo          *bookingRepo.BookingRepository
 	roomAvailabilityRepo *roomRepo.RoomAvailabilityRepository
 }
 
+// NewRoomUsecase creates a new room usecase
 func NewRoomUsecase(
 	roomRepo *roomRepo.RoomRepository,
+	bookingRepo *bookingRepo.BookingRepository,
 	roomAvailabilityRepo *roomRepo.RoomAvailabilityRepository,
 ) *RoomUsecase {
 	return &RoomUsecase{
 		roomRepo:             roomRepo,
+		bookingRepo:          bookingRepo,
 		roomAvailabilityRepo: roomAvailabilityRepo,
 	}
 }
 
-// GetRoom retrieves a room by ID
-func (u *RoomUsecase) GetRoom(ctx context.Context, roomID int) (*entity.Room, error) {
-	return u.roomRepo.GetRoomByID(ctx, roomID)
+// RoomQueryParams represents the params used for querying rooms
+type RoomQueryParams struct {
+	// Add occupants inclusion flag
+	IncludeOccupants *bool
 }
 
-// GetRooms retrieves rooms with pagination and optional filters
-func (u *RoomUsecase) GetRooms(ctx context.Context, classification, rentalType string, page, limit int) ([]*entity.Room, int, error) {
-	return u.roomRepo.GetRooms(ctx, classification, rentalType, page, limit)
+// GetRoom retrieves a room by ID
+func (u *RoomUsecase) GetRoom(ctx context.Context, id int, includeOccupants bool) (*entity.Room, error) {
+	// Check if we should include occupants
+	if includeOccupants {
+		return u.roomRepo.GetRoomWithDetails(ctx, id)
+	}
+
+	return u.roomRepo.GetByID(ctx, id)
+}
+
+// GetRooms retrieves rooms with optional filters
+func (u *RoomUsecase) GetRooms(ctx context.Context, params *entity.RoomQueryParams) ([]*entity.Room, int, error) {
+	// Check if we should include occupants in the list query
+	if params.IncludeOccupants != nil && *params.IncludeOccupants {
+		return u.roomRepo.ListRoomsWithOccupants(ctx, params)
+	}
+
+	return u.roomRepo.ListRooms(ctx, params)
 }
 
 // GetRoomsByGender retrieves rooms with pagination and optional filters, restricted by gender
@@ -574,23 +596,33 @@ func (u *RoomUsecase) GetRoomRates(ctx context.Context, classificationID, rental
 	return u.roomRepo.GetRoomRates(ctx, classificationID, rentalTypeID)
 }
 
-// Helper methods to validate input
-func (u *RoomUsecase) isValidClassification(classification string) bool {
-	validClassifications := map[string]bool{
-		"perempuan":     true,
-		"laki_laki":     true,
-		"non_mahasiswa": true,
-		"ruang_rapat":   true,
+// IsRoomAvailableForCapacity checks if room has available capacity for the requested dates
+func (u *RoomUsecase) IsRoomAvailableForCapacity(ctx context.Context, roomID int, checkIn, checkOut time.Time) (bool, int, error) {
+	// Get room details to check capacity
+	room, err := u.GetRoom(ctx, roomID, false)
+	if err != nil {
+		return false, 0, fmt.Errorf("failed to get room: %w", err)
 	}
 
-	return validClassifications[classification]
+	// Get the booking repository from the context or another way
+	bookingRepo := u.getBookingRepository()
+	if bookingRepo == nil {
+		return false, 0, errors.New("booking repository not available")
+	}
+
+	// Count active bookings for this room in the date range
+	activeBookings, err := bookingRepo.CountActiveBookingsForRoom(ctx, roomID, checkIn, checkOut)
+	if err != nil {
+		return false, 0, fmt.Errorf("failed to count active bookings: %w", err)
+	}
+
+	// Check if there's still capacity available
+	availableSlots := room.Capacity - activeBookings
+
+	return availableSlots > 0, availableSlots, nil
 }
 
-func (u *RoomUsecase) isValidRentalType(rentalType string) bool {
-	validRentalTypes := map[string]bool{
-		"harian":  true,
-		"bulanan": true,
-	}
-
-	return validRentalTypes[rentalType]
+// getBookingRepository returns the booking repository instance
+func (u *RoomUsecase) getBookingRepository() *bookingRepo.BookingRepository {
+	return u.bookingRepo // Now this works because the field exists
 }

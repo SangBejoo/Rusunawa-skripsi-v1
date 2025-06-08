@@ -1,156 +1,192 @@
 /**
- * Safely converts an object to a string representation
- * Used to prevent React errors when trying to render objects as children
- * 
- * @param {any} value - The value to convert to a string
- * @param {string} defaultProperty - The property to use if the value is an object (defaults to 'name')
- * @param {string} fallback - The fallback value if the value is empty or the property doesn't exist
- * @returns {string} - A string representation of the value
+ * String utility functions
  */
-export const getStringValue = (value, defaultProperty = 'name', fallback = '') => {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'object') {
-    return value[defaultProperty] || value.label || fallback;
-  }
-  return String(value);
+
+/**
+ * Capitalize first letter of each word in a string
+ * @param {string} str - The string to capitalize
+ * @returns {string} Capitalized string
+ */
+export const capitalize = (str) => {
+  if (!str) return '';
+  return str
+    .toLowerCase()
+    .split(' ')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 };
 
 /**
- * Gets the string representation of a room classification
- * 
- * @param {any} classification - The classification value, which might be an object
- * @returns {string} - The string representation of the classification
+ * Convert a string to a slug format (lowercase, dash-separated)
+ * @param {string} str - The string to slugify
+ * @returns {string} Slugified string
+ */
+export const slugify = (str) => {
+  if (!str) return '';
+  return str
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, '') // Remove non-word chars
+    .replace(/\s+/g, '-') // Replace spaces with hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
+    .trim();
+};
+
+/**
+ * Truncate text to a specific length and add ellipsis
+ * @param {string} text - The text to truncate
+ * @param {number} length - Maximum length before truncation
+ * @returns {string} Truncated text with ellipsis if needed
+ */
+export const truncateText = (text, length = 100) => {
+  if (!text || text.length <= length) return text;
+  return text.slice(0, length) + '...';
+};
+
+/**
+ * Get string value with fallback
+ * @param {string} value - Value to check
+ * @param {string} fallback - Fallback value if original is empty
+ * @returns {string} Original value or fallback
+ */
+export const getStringValue = (value, fallback = 'N/A') => {
+  if (!value || value.trim() === '') {
+    return fallback;
+  }
+  return value;
+};
+
+/**
+ * Get classification string
+ * @param {string} classification - Classification code
+ * @returns {string} Human-readable classification
  */
 export const getClassificationString = (classification) => {
-  return getStringValue(classification);
+  const classificationMap = {
+    'perempuan': 'Female Students',
+    'laki_laki': 'Male Students',
+    'VIP': 'VIP Room',
+    'ruang_rapat': 'Meeting Room'
+  };
+  
+  return classificationMap[classification] || capitalize(classification) || 'Standard';
 };
 
 /**
- * Gets the string representation of a rental type
- * 
- * @param {any} rentalType - The rental type value, which might be an object
- * @returns {string} - The string representation of the rental type
+ * Get rental type string
+ * @param {string} rentalType - Rental type code
+ * @returns {string} Human-readable rental type
  */
 export const getRentalTypeString = (rentalType) => {
-  return getStringValue(rentalType);
+  const rentalTypeMap = {
+    'harian': 'Daily',
+    'bulanan': 'Monthly'
+  };
+  
+  return rentalTypeMap[rentalType] || capitalize(rentalType) || 'Standard';
 };
 
 /**
- * Gets the string representation of a tenant type
- * 
- * @param {any} tenantType - The tenant type value, which might be an object
- * @returns {string} - The string representation of the tenant type
+ * Get tenant type string
+ * @param {string} tenantType - Tenant type code
+ * @returns {string} Human-readable tenant type
  */
 export const getTenantTypeString = (tenantType) => {
-  // For better debugging
-  console.log("Getting tenant type string from:", tenantType);
-
-  // Case 1: Direct object with name property (most common API response)
-  if (tenantType && typeof tenantType === 'object' && tenantType.name) {
-    console.log(`Found tenant type name: ${tenantType.name}`);
-    return tenantType.name;
-  }
+  const tenantTypeMap = {
+    'mahasiswa': 'Student',
+    'non_mahasiswa': 'Non-Student'
+  };
   
-  // Case 2: Object with typeId but no name
-  if (tenantType && typeof tenantType === 'object' && tenantType.typeId) {
-    const typeName = tenantType.typeId === 1 ? 'mahasiswa' : 'non_mahasiswa';
-    console.log(`Mapped typeId ${tenantType.typeId} to ${typeName}`);
-    return typeName;
-  }
-  
-  // Case 3: Direct numeric typeId
-  if (typeof tenantType === 'number') {
-    const typeName = tenantType === 1 ? 'mahasiswa' : 'non_mahasiswa';
-    console.log(`Mapped numeric typeId ${tenantType} to ${typeName}`);
-    return typeName;
-  }
-  
-  // Case 4: Direct string value
-  if (typeof tenantType === 'string') {
-    console.log(`Using direct string tenant type: ${tenantType}`);
-    return tenantType;
-  }
-  
-  // Fallback
-  console.log("Could not determine tenant type, returning empty string");
-  return '';
+  return tenantTypeMap[tenantType] || capitalize(tenantType) || 'Guest';
 };
 
 /**
- * Gets the string representation of a user role
- * 
- * @param {any} role - The role value, which might be an object
- * @returns {string} - The string representation of the role
+ * Get role string
+ * @param {string} role - Role code
+ * @returns {string} Human-readable role
  */
 export const getRoleString = (role) => {
-  return getStringValue(role);
+  const roleMap = {
+    'admin': 'Administrator',
+    'user': 'User',
+    'super_admin': 'Super Administrator',
+    'wakil_direktorat': 'Vice Director',
+    'penyewa': 'Tenant'
+  };
+  
+  return roleMap[role] || capitalize(role) || 'User';
 };
 
 /**
- * Safely retrieves an invoice ID from an invoice object
- * Handles different naming conventions (invoice_id vs id)
- * 
- * @param {Object} invoice - The invoice object
- * @returns {string|null} - The invoice ID or null if not found
- */
-export const getInvoiceId = (invoice) => {
-  if (!invoice) return null;
-  return invoice.invoice_id || invoice.id || null;
-};
-
-/**
- * Checks if an invoice ID is valid (not null, undefined, or 'undefined')
- * 
- * @param {string|null} invoiceId - The invoice ID to check
- * @returns {boolean} - True if the invoice ID is valid
- */
-export const isValidInvoiceId = (invoiceId) => {
-  return invoiceId !== null && 
-         invoiceId !== undefined && 
-         invoiceId !== 'undefined' &&
-         invoiceId !== '';
-};
-
-/**
- * Gets a properly formatted tenant name from a tenant object
- * @param {Object} tenant - The tenant object from API
- * @returns {string} Formatted tenant name or fallback
+ * Get tenant name
+ * @param {Object} tenant - Tenant object
+ * @returns {string} Tenant name
  */
 export const getTenantName = (tenant) => {
-  if (!tenant) return 'Unknown';
+  if (!tenant) return 'N/A';
   
-  // Access name in priority order
-  if (tenant.user && tenant.user.fullName) {
-    return tenant.user.fullName;
-  }
-  
-  if (tenant.name) {
-    return tenant.name;
-  }
-  
-  if (tenant.full_name) {
-    return tenant.full_name;
-  }
-  
-  // Last resort - use ID
-  return `Tenant #${tenant.tenantId || tenant.id || 'Unknown'}`;
+  return tenant.name || 
+    (tenant.user && tenant.user.full_name) || 
+    'Unknown Tenant';
 };
 
 /**
- * Gets a properly formatted tenant email from a tenant object
- * @param {Object} tenant - The tenant object from API
- * @returns {string} Tenant email or fallback
+ * Get tenant email
+ * @param {Object} tenant - Tenant object
+ * @returns {string} Tenant email
  */
 export const getTenantEmail = (tenant) => {
   if (!tenant) return 'N/A';
   
-  if (tenant.user && tenant.user.email) {
-    return tenant.user.email;
+  return tenant.email || 
+    (tenant.user && tenant.user.email) || 
+    'No email';
+};
+
+/**
+ * Check if invoice ID is valid
+ * @param {string} invoiceId - Invoice ID to check
+ * @returns {boolean} True if valid
+ */
+export const isValidInvoiceId = (invoiceId) => {
+  if (!invoiceId) return false;
+  
+  // Simple validation - check if it's a non-empty string or number
+  return (typeof invoiceId === 'string' && invoiceId.trim() !== '') || 
+         (typeof invoiceId === 'number' && !isNaN(invoiceId));
+};
+
+/**
+ * Get invoice ID from various formats
+ * @param {Object|string|number} invoice - Invoice object or ID
+ * @returns {string|null} Invoice ID or null if invalid
+ */
+export const getInvoiceId = (invoice) => {
+  if (!invoice) return null;
+  
+  if (typeof invoice === 'object') {
+    // Extract ID from invoice object
+    return invoice.invoice_id || invoice.id || null;
   }
   
-  if (tenant.email) {
-    return tenant.email;
+  if (typeof invoice === 'string' || typeof invoice === 'number') {
+    // Return the ID directly
+    return invoice.toString();
   }
   
-  return 'N/A';
+  return null;
+};
+
+export default {
+  capitalize,
+  slugify,
+  truncateText,
+  getStringValue,
+  getClassificationString,
+  getRentalTypeString,
+  getTenantTypeString,
+  getRoleString,
+  getTenantName,
+  getTenantEmail,
+  isValidInvoiceId,
+  getInvoiceId
 };

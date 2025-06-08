@@ -1,165 +1,249 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Image,
   Badge,
   Text,
   Stack,
+  Heading,
   Flex,
   Button,
   useColorModeValue,
-  Tooltip
+  Icon,
+  HStack,
+  AspectRatio,
+  Tooltip,
+  Progress
 } from '@chakra-ui/react';
-import { FaBed, FaUsers, FaMoneyBillWave } from 'react-icons/fa';
-import { Link as RouterLink } from 'react-router-dom';
-import { getStringValue, getClassificationString, getRentalTypeString } from '../../../utils/stringUtils';
+import { FaBed, FaUsers } from 'react-icons/fa';
+import { MdLocationOn, MdPerson, MdTimer, MdHome, MdHotel } from 'react-icons/md';
+import roomService from '../../services/roomService';
+import { getFormattedRoomPrice, getRoomTypeDisplay, getRoomCapacityText } from '../../utils/roomUtils';
+import { defaultImages, getDefaultRoomImage } from '../../utils/imageUtils';
 
-const RoomCard = ({ room }) => {  
-  // Get classification name and rental type using utility functions
-  const classificationName = getClassificationString(room.classification);
-  const rentalTypeName = getRentalTypeString(room.rental_type);
+/**
+ * RoomCard component displays a room in a card format
+ * 
+ * @param {Object} props - Component props
+ * @param {Object} props.room - Room data
+ * @returns {JSX.Element} Room card component
+ */
+const RoomCard = ({ room, onClick }) => {
+  // Hooks must be called at the top level
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const cardBorder = useColorModeValue('gray.200', 'gray.600');
+  const textColor = useColorModeValue('gray.600', 'gray.400');
   
-  // Default image if none provided
-  const roomImage = getRoomImage(classificationName);
+  const [occupancyStatus, setOccupancyStatus] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
   
-  // Format currency
-  const formatter = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    minimumFractionDigits: 0
-  });
-
-  // Get badge color based on classification
-  const getBadgeColor = (classification) => {
-    switch(classification) {
-      case 'perempuan': return 'pink';
-      case 'laki_laki': return 'blue';
-      case 'ruang_rapat': return 'orange';
-      default: return 'gray';
+  useEffect(() => {
+    const fetchOccupancyStatus = async () => {
+      if (room && room.roomId) {
+        setIsLoading(true);
+        try {
+          const response = await roomService.getRoomOccupancyStatus(room.roomId);
+          setOccupancyStatus(response.occupancy);
+        } catch (error) {
+          console.error("Error fetching occupancy status:", error);
+          // Set default occupancy data if API fails
+          if (room.capacity) {
+            setOccupancyStatus({
+              capacity: room.capacity,
+              occupied_slots: 0,
+              available_slots: room.capacity,
+              occupancy_percentage: 0,
+              is_fully_booked: false
+            });
+          }
+        } finally {
+          setIsLoading(false);
+        }
+      }
+    };
+    
+    fetchOccupancyStatus();
+  }, [room]);
+  
+  // Early return guard for room prop
+  if (!room) {
+    // Or return a placeholder/skeleton component
+    return null; 
+  }
+  
+  const {
+    roomId,
+    name,
+    classification,
+    rentalType,
+    rate,
+    capacity,
+    description,
+    amenities = []
+  } = room;
+  
+  // Determine room image based on classification
+  const roomImage = defaultImages[classification?.name] || defaultImages.perempuan;
+  
+  // Get room type display info
+  const classInfo = getRoomTypeDisplay(classification?.name || '');
+  
+  // Determine if this is a meeting room
+  const isMeetingRoom = classification?.name === 'ruang_rapat';
+  
+  // Get room features directly from the provided amenities
+  const hasAC = amenities.some(a => a.feature?.name === 'AC');
+  const hasBathroom = amenities.some(a => a.feature?.name === 'private_bathroom');
+  
+  // Get occupancy status badge
+  const getOccupancyBadge = () => {
+    if (!occupancyStatus || classification?.name === 'ruang_rapat') return null;
+    
+    if (occupancyStatus.is_fully_booked) {
+      return <Badge colorScheme="red" ml={2}>Fully Booked</Badge>;
+    } else if (occupancyStatus.occupied_slots > 0) {
+      return <Badge colorScheme="orange" ml={2}>Partially Booked</Badge>;
+    } else {
+      return <Badge colorScheme="green" ml={2}>Available</Badge>;
     }
   };
-
-  // Get human-readable classification
-  const getClassificationLabel = (classification) => {
-    switch(classification) {
-      case 'perempuan': return 'Female Students';
-      case 'laki_laki': return 'Male Students';
-      case 'ruang_rapat': return 'Meeting Room';
-      default: return classification;
-    }
-  };
-
-  // Get rental period label
-  const getRentalTypeLabel = (rentalType) => {
-    switch(rentalType) {
-      case 'harian': return 'per day';
-      case 'bulanan': return 'per month';
-      default: return rentalType;
-    }
-  };
-
+  
+  // Fallback image URL
+  const imageUrl = room.imageUrl || getDefaultRoomImage(room);
+  
   return (
     <Box
-      maxW="sm"
       borderWidth="1px"
       borderRadius="lg"
       overflow="hidden"
-      bg={useColorModeValue('white', 'gray.800')}
+      bg={cardBg}
+      borderColor={cardBorder}
+      boxShadow="md"
       transition="all 0.3s"
-      _hover={{ transform: 'translateY(-5px)', shadow: 'md' }}
+      _hover={{ boxShadow: 'lg', transform: 'translateY(-5px)' }}
+      onClick={() => onClick(room.roomId)} // Ensure onClick is called with roomId
+      cursor="pointer"
+      display="flex"
+      flexDirection="column"
+      height="100%"
     >
-      <Image 
-        src={roomImage} 
-        alt={room.name}
-        height="200px"
-        width="100%"
-        objectFit="cover"
-      />
-
-      <Box p="6">
-        <Box display="flex" alignItems="baseline">          <Badge 
-            borderRadius="full" 
-            px="2" 
-            colorScheme={getBadgeColor(classificationName)}
+      {/* Room Image */}
+      <AspectRatio ratio={16 / 9}>
+        <Image 
+          src={imageUrl} 
+          alt={name} 
+          objectFit="cover"
+          fallbackSrc={defaultImages.default}
+        />
+      </AspectRatio>
+      
+      <Box p={5} flex="1" display="flex" flexDirection="column">
+        {/* Room Type Badge with Occupancy Status */}
+        <Flex align="center" mb={2}>
+          <Badge 
+            colorScheme={classInfo.color} 
+            alignSelf="flex-start"
           >
-            {getClassificationLabel(classificationName)}
+            {classInfo.label}
           </Badge>
-          <Box
-            color="gray.500"
-            fontWeight="semibold"
-            letterSpacing="wide"
-            fontSize="xs"
-            textTransform="uppercase"
-            ml="2"
-          >
-            {room.capacity} max occupancy
-          </Box>
-        </Box>
-
-        <Text
-          mt="1"
-          fontWeight="bold"
-          as="h4"
-          lineHeight="tight"
-          noOfLines={1}
-          fontSize="lg"
+          {getOccupancyBadge()}
+        </Flex>
+        
+        {/* Room Name */}
+        <Heading as="h3" size="md" mb={2}>
+          {name}
+        </Heading>
+        
+        {/* Rate - with formatted price display */}
+        <Flex align="center" mb={3}>
+          <Text fontWeight="bold" fontSize="xl">
+            {getFormattedRoomPrice(room)}
+          </Text>
+        </Flex>
+        
+        {/* Description */}
+        <Text 
+          color="gray.600" 
+          fontSize="sm" 
+          noOfLines={2} 
+          mb={4}
+          flex="1"
         >
-          {room.name}
+          {description || 'No description provided for this room.'}
         </Text>
-
-        <Stack mt={2} spacing={1}>
-          <Flex align="center">
-            <FaMoneyBillWave color="#38A169" />
-            <Text ml={2} fontSize="md" fontWeight="bold" color="green.500">
-              {formatter.format(room.rate)} <Box as="span" fontSize="sm" fontWeight="normal" color="gray.500">{getRentalTypeLabel(rentalTypeName)}</Box>
-            </Text>
-          </Flex>
+        
+        {/* Features */}
+        <Stack spacing={2} mt="auto">
+          {/* Only show capacity for non-meeting rooms */}
+          <HStack>
+            {!isMeetingRoom && (
+              <Flex align="center">
+                <MdPerson />
+                <Text ml={1} fontSize="sm">{getRoomCapacityText(room)}</Text>
+              </Flex>
+            )}
+            
+            {rentalType && (
+              <Flex align="center" ml={3}>
+                <MdTimer />
+                <Text ml={1} fontSize="sm">
+                  {rentalType.name === 'harian' ? 'Harian' : 'Bulanan'}
+                </Text>
+              </Flex>
+            )}
+          </HStack>
           
-          <Flex align="center">
-            <FaUsers color="#4A5568" />
-            <Text ml={2} fontSize="sm">
-              Capacity: {room.capacity} {room.capacity > 1 ? 'persons' : 'person'}
-            </Text>
-          </Flex>
-        </Stack>
-
-        <Flex mt={4} justify="space-between" align="center">
-          <Tooltip label={room.description || 'No description available'}>
-            <Text noOfLines={1} fontSize="sm" color="gray.500">
-              {room.description || 'No description available'}
-            </Text>
-          </Tooltip>
+          {/* Occupancy information for dorms */}
+          {occupancyStatus && classification?.name !== 'ruang_rapat' && (
+            <Tooltip 
+              label={`${occupancyStatus.occupied_slots} out of ${occupancyStatus.capacity} beds occupied`} 
+              hasArrow
+            >
+              <Box>
+                <Flex align="center" justify="space-between" mt={1}>
+                  <Flex align="center">
+                    <MdHotel />
+                    <Text ml={1} fontSize="sm">Occupancy:</Text>
+                  </Flex>
+                  <Text fontSize="sm" fontWeight="medium">
+                    {occupancyStatus.occupied_slots}/{occupancyStatus.capacity}
+                  </Text>
+                </Flex>
+                <Progress 
+                  value={occupancyStatus.occupancy_percentage} 
+                  size="xs" 
+                  colorScheme={
+                    occupancyStatus.occupancy_percentage >= 100 ? "red" :
+                    occupancyStatus.occupancy_percentage > 50 ? "orange" : "green"
+                  }
+                  mt={1}
+                  borderRadius="full"
+                />
+              </Box>
+            </Tooltip>
+          )}
           
-          <Button
-            as={RouterLink}
-            to={`/tenant/rooms/${room.room_id}`}
-            colorScheme="brand"
+          <HStack>
+            {hasAC && (
+              <Badge colorScheme="blue" variant="subtle">AC</Badge>
+            )}
+            {hasBathroom && (
+              <Badge colorScheme="green" variant="subtle">Private Bathroom</Badge>
+            )}
+          </HStack>
+          
+          <Button 
+            mt={4} 
+            colorScheme="blue" 
+            onClick={onClick} 
             size="sm"
           >
             View Details
           </Button>
-        </Flex>
+        </Stack>
       </Box>
     </Box>
   );
 };
-
-// Helper function to get room image based on classification
-function getRoomImage(classification) {
-  const classType = getStringValue(classification);
-    
-  switch(classType.toLowerCase()) {
-    case 'perempuan':
-      return 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3';
-    case 'laki_laki':
-      return 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3';
-    case 'vip':
-      return 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3';
-    case 'ruang_rapat':
-      return 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?ixlib=rb-4.0.3';
-    default:
-      return 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?ixlib=rb-4.0.3';
-  }
-}
 
 export default RoomCard;

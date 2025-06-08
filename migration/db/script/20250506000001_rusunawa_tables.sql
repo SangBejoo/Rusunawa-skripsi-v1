@@ -325,6 +325,9 @@ INSERT INTO rental_types (name) VALUES
     ('bulanan')
 ON CONFLICT (name) DO NOTHING;
 
+-- Update room rates to match specified pricing
+DELETE FROM room_rates; -- Clear existing rates
+
 -- Insert standard rates
 INSERT INTO room_rates (classification_id, rental_type_id, rate) VALUES
     -- Female students (mahasiswi/perempuan)
@@ -339,15 +342,33 @@ INSERT INTO room_rates (classification_id, rental_type_id, rate) VALUES
     ((SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 100000),
      
-    -- Non-students (non_mahasiswa)
+    -- Non-students (VIP)
     ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 500000),
     ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 150000),
      
-    -- Meeting rooms (ruang_rapat)
+    -- Meeting rooms (ruang_rapat) - only daily rate
     ((SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 500000);
+
+-- Update any existing rooms with new capacities
+UPDATE rooms 
+SET capacity = 
+    CASE 
+        WHEN classification_id = (SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat') 
+        THEN NULL -- Meeting rooms have no capacity
+        ELSE 4 -- All other rooms have capacity of 4
+    END;
+
+-- Set default capacity for new rooms
+ALTER TABLE rooms 
+    DROP CONSTRAINT IF EXISTS set_capacity_defaults,
+    ADD CONSTRAINT set_capacity_defaults 
+        CHECK (
+            (classification_id = (SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat') AND capacity IS NULL) OR
+            (classification_id != (SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat') AND capacity = 4)
+        );
 
 -- Insert room features
 INSERT INTO room_features (name, description) VALUES
@@ -478,37 +499,40 @@ CREATE TABLE IF NOT EXISTS payment_links (
 -- Insert the pre-generated payment links
 INSERT INTO payment_links 
 (classification_id, rental_type_id, order_id, payment_link_id, url) VALUES
--- Female students (perempuan)
+-- Female students (perempuan) - harian
 ((SELECT classification_id FROM room_classifications WHERE name = 'perempuan'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
- 'ORD-KMH-202506', 'INV-KMH-202506', 'https://app.midtrans.com/payment-links/INV-KMH-202506'),
- 
+ 'ORD-HRS-2', 'INV-HRS-2', 'https://app.midtrans.com/payment-links/INV-HRS-2'),
+
+-- Female students (perempuan) - bulanan
 ((SELECT classification_id FROM room_classifications WHERE name = 'perempuan'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
- 'ORD-KMH-202505', 'INV-KMH-202505', 'https://app.midtrans.com/payment-links/INV-KMH-202505'),
- 
--- Male students (laki_laki)
+ 'ORD-BLS-2', 'INV-BLS-2', 'https://app.midtrans.com/payment-links/INV-BLS-2'),
+
+-- Male students (laki_laki) - harian
 ((SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
- 'ORD-KMH-202502', 'INV-KMH-202502', 'https://app.midtrans.com/payment-links/INV-KMH-202502'),
- 
+ 'ORD-HRS-1', 'INV-HRS-1', 'https://app.midtrans.com/payment-links/INV-HRS-1'),
+
+-- Male students (laki_laki) - bulanan
 ((SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
- 'ORD-KMH-202503', 'INV-KMH-202503', 'https://app.midtrans.com/payment-links/INV-KMH-202503'),
- 
--- VIP (non mahasiswa)
+ 'ORD-BLS-1', 'INV-BLS-1', 'https://app.midtrans.com/payment-links/INV-BLS-1'),
+
+-- VIP (non mahasiswa) - harian
 ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
- 'ORD-KMNH-202502', 'INV-KMNH-202502', 'https://app.midtrans.com/payment-links/INV-KMNH-202502'),
- 
+ 'ORD-HRU-1', 'INV-HRU-1', 'https://app.midtrans.com/payment-links/INV-HRU-1'),
+
+-- VIP (non mahasiswa) - bulanan
 ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 
- 'ORD-KMNH-202501', 'INV-KMNH-202501', 'https://app.midtrans.com/payment-links/INV-KMNH-202501'),
- 
--- Meeting room (ruang_rapat)
+ 'ORD-BLU-1', 'INV-BLU-1', 'https://app.midtrans.com/payment-links/INV-BLU-1'),
+
+-- Meeting room (ruang_rapat) - harian
 ((SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'), 
  (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 
- 'ORD-RR-20250715', 'INV-RR-20250715', 'https://app.midtrans.com/payment-links/INV-RR-20250715')
+ 'ORD-HRR-1', 'INV-HRR-1', 'https://app.midtrans.com/payment-links/INV-HRR-1')
 ON CONFLICT (classification_id, rental_type_id, is_active) DO 
 UPDATE SET 
     order_id = EXCLUDED.order_id,

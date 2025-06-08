@@ -57,7 +57,26 @@ func (u *TenantAuthUsecase) TenantLogin(ctx context.Context, email, password str
 	}
 
 	// Check if the tenant's email is verified
-	if !tenant.IsVerified {
+	// First check tenant's direct verification status
+	isVerified := tenant.IsVerified
+
+	// If not verified directly, check verification table as fallback
+	if !isVerified {
+		// Query the verification table to check if any verification record exists
+		verification, err := u.emailVerificationRepo.GetLatestVerificationByEmail(ctx, email)
+		if err == nil && verification != nil && verification.IsVerified {
+			// We found a verified email in verification table, update tenant record
+			isVerified = true
+			// Update tenant's verification status for future logins
+			err := u.tenantRepo.UpdateVerificationStatus(ctx, tenant.ID, true)
+			if err != nil {
+				// Just log the error, don't block login
+				log.Printf("Failed to update tenant verification status: %v", err)
+			}
+		}
+	}
+
+	if !isVerified {
 		return nil, "", errors.New("email not verified, please check your email for verification link")
 	}
 

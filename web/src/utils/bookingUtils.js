@@ -23,35 +23,35 @@ export const safeFormatDate = (date) => {
   }
 };
 
-// Create a booking payload with safe date handling
+// Create booking request payload with safety measures for dates
 export const createBookingPayload = (tenantId, roomId, startDate, endDate) => {
-  // Validate required fields
-  if (!tenantId) {
-    throw new Error('Tenant ID is required');
-  }
+  // Validate inputs
+  if (!tenantId) throw new Error('Tenant ID is required');
+  if (!roomId) throw new Error('Room ID is required');
+  if (!startDate) throw new Error('Start date is required');
+  if (!endDate) throw new Error('End date is required');
+
+  // Convert tenant ID to number if it's a string
+  const numericTenantId = typeof tenantId === 'string' ? parseInt(tenantId, 10) : tenantId;
   
-  if (!roomId) {
-    throw new Error('Room ID is required');
-  }
-  
-  // Safely format dates
-  const formattedStartDate = safeFormatDate(startDate);
-  const formattedEndDate = safeFormatDate(endDate);
-  
-  // Validate dates
-  if (!formattedStartDate) {
-    throw new Error('Valid check-in date is required');
-  }
-  
-  if (!formattedEndDate) {
-    throw new Error('Valid check-out date is required');
-  }
-  
+  // Convert room ID to number if it's a string
+  const numericRoomId = typeof roomId === 'string' ? parseInt(roomId, 10) : roomId;
+
+  // Format dates as ISO strings if they're Date objects
+  const formattedStartDate = startDate instanceof Date ? 
+    startDate.toISOString() : 
+    new Date(startDate).toISOString();
+
+  const formattedEndDate = endDate instanceof Date ? 
+    endDate.toISOString() : 
+    new Date(endDate).toISOString();
+
+  // Return the formatted payload
   return {
-    tenant_id: tenantId,
-    room_id: parseInt(roomId, 10),
-    start_date: formattedStartDate,
-    end_date: formattedEndDate
+    tenant_id: numericTenantId,
+    room_id: numericRoomId,
+    check_in_date: formattedStartDate,
+    check_out_date: formattedEndDate
   };
 };
 
@@ -83,366 +83,140 @@ export const isValidBookingId = (bookingId) => {
   return true;
 };
 
-// Validate date selection for booking
-export const validateDateRange = (startDate, endDate) => {
+// Get booking detail URL safely
+export const getBookingDetailUrl = (bookingId, prefixWithTenant = true) => {
+  if (!isValidBookingId(bookingId)) {
+    console.error('Invalid booking ID for URL generation:', bookingId);
+    return prefixWithTenant ? '/tenant/bookings' : '/bookings';
+  }
+  
+  return `${prefixWithTenant ? '/tenant' : ''}/bookings/${bookingId}`;
+};
+
+// Validate date range for booking
+export const validateDateRange = (startDateStr, endDateStr) => {
   const errors = {};
   
-  if (!startDate) {
-    errors.startDate = 'Check-in date is required';
+  if (!startDateStr) {
+    errors.startDate = 'Start date is required';
+    return errors;
+  }
+
+  if (!endDateStr) {
+    errors.endDate = 'End date is required';
+    return errors;
   }
   
-  if (!endDate) {
-    errors.endDate = 'Check-out date is required';
+  // Parse dates
+  const startDate = new Date(startDateStr);
+  const endDate = new Date(endDateStr);
+  
+  // Check for invalid dates
+  if (isNaN(startDate.getTime())) {
+    errors.startDate = 'Invalid start date';
   }
   
-  if (startDate && endDate) {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+  if (isNaN(endDate.getTime())) {
+    errors.endDate = 'Invalid end date';
+  }
+  
+  // If both dates are valid, check date range logic
+  if (!errors.startDate && !errors.endDate) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     
-    if (isNaN(start.getTime())) {
-      errors.startDate = 'Invalid check-in date';
+    startDate.setHours(0, 0, 0, 0);
+    endDate.setHours(0, 0, 0, 0);
+    
+    // Start date can't be in the past
+    if (startDate < today) {
+      errors.startDate = 'Start date cannot be in the past';
     }
     
-    if (isNaN(end.getTime())) {
-      errors.endDate = 'Invalid check-out date';
-    }
-    
-    if (!errors.startDate && !errors.endDate) {
-      if (start >= end) {
-        errors.endDate = 'Check-out date must be after check-in date';
-      }
-      
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      
-      if (start < today) {
-        errors.startDate = 'Check-in date cannot be in the past';
-      }
+    // End date can't be before start date
+    if (endDate <= startDate) {
+      errors.endDate = 'End date must be after start date';
     }
   }
   
   return errors;
 };
 
-// Generate a safe booking URL
-export const getBookingDetailUrl = (bookingId, isAdmin = false) => {
-  if (!isValidBookingId(bookingId)) {
-    console.error('Invalid booking ID encountered for URL generation:', bookingId);
-    // Default to the list page if ID is invalid
-    return isAdmin ? '/admin/bookings' : '/tenant/bookings';
+// Calculate booking price
+export const calculateBookingPrice = (room, startDate, endDate) => {
+  if (!room || !room.rate || !startDate || !endDate) {
+    return 0;
+  }
+
+  // Parse dates if they're strings
+  const start = typeof startDate === 'string' ? new Date(startDate) : startDate;
+  const end = typeof endDate === 'string' ? new Date(endDate) : endDate;
+  
+  // Validate dates
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    return 0;
   }
   
-  const baseUrl = isAdmin ? '/admin/bookings/' : '/tenant/bookings/';
-  return `${baseUrl}${bookingId}`;
+  // Calculate duration based on rental type
+  if (room.rental_type === 'harian' || room.rentalType === 'harian') {
+    // Daily rate: count days
+    const daysDiff = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+    return Math.max(1, daysDiff) * parseFloat(room.rate);
+  } else {
+    // Monthly rate: count months
+    const startMonth = start.getMonth() + start.getFullYear() * 12;
+    const endMonth = end.getMonth() + end.getFullYear() * 12;
+    const monthsDiff = endMonth - startMonth;
+    return Math.max(1, monthsDiff || 1) * parseFloat(room.rate);
+  }
 };
 
 /**
- * Formats API booking response to ensure consistent structure
- * @param {Object} response - API response data
- * @returns {Object} Formatted booking response
+ * Format booking response data for consistent usage in the app
+ * @param {Object} booking - Booking data from API
+ * @returns {Object} Formatted booking data
  */
-export const formatBookingResponse = (response) => {
-  if (!response) {
-    console.error('Empty booking response');
-    return response;
+export const formatBookingResponse = (booking) => {
+  if (!booking) return null;
+  
+  // Make a copy of the booking object to prevent mutations
+  const formatted = { ...booking };
+  
+  // Parse dates if they're strings
+  if (typeof formatted.check_in === 'string') {
+    formatted.check_in_date = new Date(formatted.check_in);
   }
+  
+  if (typeof formatted.check_out === 'string') {
+    formatted.check_out_date = new Date(formatted.check_out);
+  }
+  
+  if (typeof formatted.created_at === 'string') {
+    formatted.created_at_date = new Date(formatted.created_at);
+  }
+  
+  // Ensure nested objects are available
+  if (!formatted.tenant) {
+    formatted.tenant = {};
+  }
+  
+  if (!formatted.room) {
+    formatted.room = {};
+  }
+  
+  if (!formatted.invoice) {
+    formatted.invoice = {};
+  }
+  
+  return formatted;
+};
 
-  // Log received response for debugging
-  console.log('formatBookingResponse: Processing response:', JSON.stringify(response, null, 2));
-  
-  // Handle different response structures
-  let formattedResponse = { ...response };
-  
-  // If response has a 'booking' field, use that directly
-  if (response.booking) {
-    const booking = { ...response.booking };
-    
-    // Format dates
-    if (booking.startDate) booking.startDate = safeFormatDate(booking.startDate);
-    if (booking.endDate) booking.endDate = safeFormatDate(booking.endDate);
-    if (booking.createdAt) booking.createdAt = safeFormatDate(booking.createdAt);
-    if (booking.updatedAt) booking.updatedAt = safeFormatDate(booking.updatedAt);
-    
-    // Ensure proper ID fields
-    if (!booking.bookingId && booking.id) {
-      booking.bookingId = booking.id;
-    }
-    
-    // Process room data if available
-    if (booking.room) {
-      if (!booking.room.roomId && booking.room.id) {
-        booking.room.roomId = booking.room.id;
-      }
-      
-      // Ensure classification and rentalType are objects
-      if (typeof booking.room.classification === 'string') {
-        booking.room.classification = {
-          name: booking.room.classification,
-          classificationId: booking.room.classificationId || 0
-        };
-      } else if (!booking.room.classification) {
-        booking.room.classification = {
-          name: 'unknown',
-          classificationId: booking.room.classificationId || 0
-        };
-      }
-      
-      if (typeof booking.room.rentalType === 'string') {
-        booking.room.rentalType = {
-          name: booking.room.rentalType,
-          rentalTypeId: booking.room.rentalTypeId || 0
-        };
-      } else if (!booking.room.rentalType) {
-        booking.room.rentalType = {
-          name: 'unknown',
-          rentalTypeId: booking.room.rentalTypeId || 0
-        };
-      }
-      
-      // Ensure room has amenities array
-      if (!booking.room.amenities) {
-        booking.room.amenities = [];
-      }
-      
-      // Format room dates
-      if (booking.room.createdAt) booking.room.createdAt = safeFormatDate(booking.room.createdAt);
-      if (booking.room.updatedAt) booking.room.updatedAt = safeFormatDate(booking.room.updatedAt);
-    }
-    
-    // Process tenant data if available
-    if (booking.tenant) {
-      console.log('Processing tenant data for single booking:', JSON.stringify(booking.tenant, null, 2));
-      
-      // Ensure proper tenant ID
-      if (!booking.tenant.tenantId && booking.tenant.id) {
-        booking.tenant.tenantId = booking.tenant.id;
-      } else if (!booking.tenant.tenantId && booking.tenant.tenant_id) {
-        booking.tenant.tenantId = booking.tenant.tenant_id;
-      }
-      
-      // Map the user's fullName to tenant.name with enhanced fallback logic
-      if (booking.tenant.user && booking.tenant.user.fullName) {
-        console.log('Using tenant.user.fullName:', booking.tenant.user.fullName);
-        booking.tenant.name = booking.tenant.user.fullName;
-      } else if (booking.tenant.full_name) {
-        console.log('Using tenant.full_name:', booking.tenant.full_name);
-        booking.tenant.name = booking.tenant.full_name;
-      } else if (booking.tenant.name) {
-        console.log('Tenant already has name:', booking.tenant.name);
-        // Name already exists, keep it
-      } else {
-        // Last resort - try to find any name-like field or set to a default
-        console.warn('No tenant name found, searching alternative fields');
-        const nameFields = ['displayName', 'username', 'firstName', 'lastName'];
-        let nameFound = false;
-        
-        for (const field of nameFields) {
-          if (booking.tenant[field]) {
-            booking.tenant.name = booking.tenant[field];
-            console.log(`Using tenant.${field} as name:`, booking.tenant[field]);
-            nameFound = true;
-            break;
-          }
-        }
-        
-        if (!nameFound && booking.tenant.user) {
-          // Try the same fields in the user object
-          for (const field of nameFields) {
-            if (booking.tenant.user[field]) {
-              booking.tenant.name = booking.tenant.user[field];
-              console.log(`Using tenant.user.${field} as name:`, booking.tenant.user[field]);
-              nameFound = true;
-              break;
-            }
-          }
-        }
-        
-        if (!nameFound) {
-          console.warn('Setting default tenant name to "Tenant #" + tenantId');
-          booking.tenant.name = `Tenant #${booking.tenant.tenantId || 'Unknown'}`;
-        }
-      }
-      
-      // Add tenant's email with enhanced fallback logic
-      if (booking.tenant.user && booking.tenant.user.email) {
-        booking.tenant.email = booking.tenant.user.email;
-      } else if (!booking.tenant.email && booking.tenant.user_email) {
-        booking.tenant.email = booking.tenant.user_email;
-      }
-      
-      console.log('Final tenant name set to:', booking.tenant.name);
-      
-      // Ensure user object exists
-      if (!booking.tenant.user) {
-        booking.tenant.user = {
-          userId: booking.tenant.userId || 0,
-          fullName: booking.tenant.name || 'Unknown',
-          email: booking.tenant.email || '',
-          roleId: booking.tenant.roleId || 0,
-          role: {
-            roleId: booking.tenant.roleId || 0,
-            name: booking.tenant.roleName || 'user'
-          }
-        };
-      } else {
-        // Ensure user fields are properly named
-        if (!booking.tenant.user.userId && booking.tenant.user.id) {
-          booking.tenant.user.userId = booking.tenant.user.id;
-        }
-        
-        if (!booking.tenant.user.fullName && booking.tenant.user.name) {
-          booking.tenant.user.fullName = booking.tenant.user.name;
-        }
-        
-        if (!booking.tenant.user.role) {
-          booking.tenant.user.role = {
-            roleId: booking.tenant.user.roleId || 0,
-            name: booking.tenant.user.roleName || 'user'
-          };
-        }
-      }
-      
-      // Ensure tenant type object exists
-      if (!booking.tenant.tenantType) {
-        booking.tenant.tenantType = {
-          typeId: booking.tenant.typeId || 1,
-          name: booking.tenant.type || 'unknown'
-        };
-      }
-      
-      // Format tenant dates
-      if (booking.tenant.createdAt) booking.tenant.createdAt = safeFormatDate(booking.tenant.createdAt);
-      if (booking.tenant.updatedAt) booking.tenant.updatedAt = safeFormatDate(booking.tenant.updatedAt);
-      
-      // Format user dates if they exist
-      if (booking.tenant.user) {
-        if (booking.tenant.user.createdAt) booking.tenant.user.createdAt = safeFormatDate(booking.tenant.user.createdAt);
-        if (booking.tenant.user.updatedAt) booking.tenant.user.updatedAt = safeFormatDate(booking.tenant.user.updatedAt);
-      }
-    }
-    
-    // Ensure approvals array exists and is formatted
-    if (!booking.approvals) {
-      booking.approvals = [];
-    } else {
-      booking.approvals = booking.approvals.map(approval => {
-        // Format approval dates
-        if (approval.actedAt) approval.actedAt = safeFormatDate(approval.actedAt);
-        
-        // Ensure approval ID fields
-        if (!approval.approvalId && approval.id) {
-          approval.approvalId = approval.id;
-        }
-        
-        // Format approver if available
-        if (approval.approver) {
-          if (!approval.approver.userId && approval.approver.id) {
-            approval.approver.userId = approval.approver.id;
-          }
-          
-          if (!approval.approver.fullName && approval.approver.name) {
-            approval.approver.fullName = approval.approver.name;
-          }
-          
-          if (!approval.approver.role) {
-            approval.approver.role = {
-              roleId: approval.approver.roleId || 0,
-              name: approval.approver.roleName || approval.approver.role || 'user'
-            };
-          }
-          
-          // Format approver dates
-          if (approval.approver.createdAt) approval.approver.createdAt = safeFormatDate(approval.approver.createdAt);
-          if (approval.approver.updatedAt) approval.approver.updatedAt = safeFormatDate(approval.approver.updatedAt);
-        }
-        
-        return approval;
-      });
-    }
-    
-    // Update booking in response
-    formattedResponse.booking = booking;
-  } else if (Array.isArray(response.bookings)) {
-    // Handle array of bookings (list view)
-    const formattedBookings = response.bookings.map(booking => {
-      // Apply same formatting as above for each booking
-      const formattedBooking = { ...booking };
-      
-      // Format dates
-      if (formattedBooking.startDate) formattedBooking.startDate = safeFormatDate(formattedBooking.startDate);
-      if (formattedBooking.endDate) formattedBooking.endDate = safeFormatDate(formattedBooking.endDate);
-      if (formattedBooking.createdAt) formattedBooking.createdAt = safeFormatDate(formattedBooking.createdAt);
-      if (formattedBooking.updatedAt) formattedBooking.updatedAt = safeFormatDate(formattedBooking.updatedAt);
-      
-      // Ensure bookingId exists
-      if (!formattedBooking.bookingId && formattedBooking.id) {
-        formattedBooking.bookingId = formattedBooking.id;
-      }
-      
-      // Map tenant name and email for list views as well
-      if (formattedBooking.tenant) {
-        console.log('Processing tenant data:', JSON.stringify(formattedBooking.tenant, null, 2));
-        
-        // Set tenant name from multiple possible sources in order of preference
-        if (formattedBooking.tenant.user && formattedBooking.tenant.user.fullName) {
-          console.log('Using tenant.user.fullName:', formattedBooking.tenant.user.fullName);
-          formattedBooking.tenant.name = formattedBooking.tenant.user.fullName;
-        } else if (formattedBooking.tenant.full_name) {
-          console.log('Using tenant.full_name:', formattedBooking.tenant.full_name);
-          formattedBooking.tenant.name = formattedBooking.tenant.full_name;
-        } else if (formattedBooking.tenant.name) {
-          console.log('Tenant already has name:', formattedBooking.tenant.name);
-          // Name already exists, keep it
-        } else {
-          // Last resort - try to find any name-like field or set to a default
-          console.warn('No tenant name found, searching alternative fields');
-          const nameFields = ['displayName', 'username', 'firstName', 'lastName'];
-          let nameFound = false;
-          
-          for (const field of nameFields) {
-            if (formattedBooking.tenant[field]) {
-              formattedBooking.tenant.name = formattedBooking.tenant[field];
-              console.log(`Using tenant.${field} as name:`, formattedBooking.tenant[field]);
-              nameFound = true;
-              break;
-            }
-          }
-          
-          if (!nameFound && formattedBooking.tenant.user) {
-            // Try the same fields in the user object
-            for (const field of nameFields) {
-              if (formattedBooking.tenant.user[field]) {
-                formattedBooking.tenant.name = formattedBooking.tenant.user[field];
-                console.log(`Using tenant.user.${field} as name:`, formattedBooking.tenant.user[field]);
-                nameFound = true;
-                break;
-              }
-            }
-          }
-          
-          if (!nameFound) {
-            console.warn('Setting default tenant name to "Tenant #" + tenantId');
-            formattedBooking.tenant.name = `Tenant #${formattedBooking.tenant.tenantId || 'Unknown'}`;
-          }
-        }
-        
-        // Set tenant email similarly
-        if (formattedBooking.tenant.user && formattedBooking.tenant.user.email) {
-          formattedBooking.tenant.email = formattedBooking.tenant.user.email;
-        } else if (!formattedBooking.tenant.email && formattedBooking.tenant.user_email) {
-          formattedBooking.tenant.email = formattedBooking.tenant.user_email;
-        }
-        
-        console.log('Final tenant name set to:', formattedBooking.tenant.name);
-      } else {
-        console.warn('No tenant data found for booking:', formattedBooking.bookingId || 'unknown ID');
-      }
-      
-      return formattedBooking;
-    });
-    
-    formattedResponse.bookings = formattedBookings;
-  }
-  
-  return formattedResponse;
+export default {
+  calculateBookingPrice,
+  createBookingPayload,
+  getBookingDetailUrl,
+  isValidBookingId,
+  safeFormatDate,
+  validateDateRange,
+  formatBookingResponse
 };

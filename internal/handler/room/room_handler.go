@@ -12,11 +12,16 @@ import (
 )
 
 // GetRoom retrieves a room by ID
+// Update GetRoom to include the required includeOccupants parameter
 func (h *roomHandler) GetRoom(ctx context.Context, req *base.GetRoomRequest) (*base.GetRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetRoom", "handler")
 	defer span.End()
 
-	room, err := h.roomUsecase.GetRoom(ctx, int(req.RoomId))
+	// Convert proto int32 to int
+	roomID := int(req.RoomId)
+
+	// Get room with details including occupants
+	room, err := h.roomUsecase.GetRoom(ctx, roomID, true) // true to include occupants
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Room not found: %v", err)
@@ -31,7 +36,7 @@ func (h *roomHandler) GetRoom(ctx context.Context, req *base.GetRoomRequest) (*b
 	}, nil
 }
 
-// GetRooms retrieves a list of rooms with optional filters
+// GetRooms retrieves a list of rooms with pagination and filtering
 func (h *roomHandler) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (*base.GetRoomsResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetRooms", "handler")
 	defer span.End()
@@ -49,25 +54,33 @@ func (h *roomHandler) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (
 	}
 
 	// Use optional filters (empty string means no filter)
-	classification := req.Classification
-	rentalType := req.RentalType
+	// Prepare parameters for usecase
+	params := &entity.RoomQueryParams{
+		Classification: req.Classification,
+		RentalType:     req.RentalType,
+		Page:           page,
+		Limit:          limit,
+	}
 
-	rooms, total, err := h.roomUsecase.GetRooms(
-		ctx,
-		classification,
-		rentalType,
-		page,
-		limit,
-	)
+	// Also include occupants in the room list
+	includeOccupants := true
+	params.IncludeOccupants = &includeOccupants
+
+	// Get rooms with all details including occupants
+	rooms, total, err := h.roomUsecase.GetRooms(ctx, params)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
 	}
 
-	roomsList := entity.RoomList(rooms)
+	// Convert room entities to proto
+	protoRooms := make([]*base.Room, len(rooms))
+	for i, room := range rooms {
+		protoRooms[i] = room.ToProto()
+	}
 
 	return &base.GetRoomsResponse{
-		Rooms:      roomsList.ToProto(),
+		Rooms:      protoRooms,
 		TotalCount: int32(total),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
@@ -76,28 +89,37 @@ func (h *roomHandler) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (
 	}, nil
 }
 
-// GetRoomsByGender retrieves rooms filtered by tenant gender
+// GetRoomsByGender retrieves rooms filtered by gender
 func (h *roomHandler) GetRoomsByGender(ctx context.Context, req *base.GetRoomsByGenderRequest) (*base.GetRoomsResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetRoomsByGender", "handler")
 	defer span.End()
 
-	rooms, total, err := h.roomUsecase.GetRoomsByGender(
-		ctx,
-		req.Gender,
-		req.Classification,
-		req.RentalType,
-		int(req.Page),
-		int(req.Limit),
-	)
+	if req.Gender == "" {
+		return nil, status.Error(codes.InvalidArgument, "gender is required")
+	}
+
+	// Parse request params into query params
+	params := &entity.RoomQueryParams{
+		Page:   int(req.Page),
+		Limit:  int(req.Limit),
+		Gender: req.Gender,
+	}
+
+	// Get rooms by gender
+	rooms, total, err := h.roomUsecase.GetRooms(ctx, params)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
 	}
 
-	roomsList := entity.RoomList(rooms)
+	// Convert room entities to proto
+	protoRooms := make([]*base.Room, len(rooms))
+	for i, room := range rooms {
+		protoRooms[i] = room.ToProto()
+	}
 
 	return &base.GetRoomsResponse{
-		Rooms:      roomsList.ToProto(),
+		Rooms:      protoRooms,
 		TotalCount: int32(total),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
@@ -367,8 +389,8 @@ func (h *roomHandler) AddRoomAmenities(ctx context.Context, req *base.AddRoomAme
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to add room amenities: %v", err)
 	}
 
-	// Get updated room with new amenities
-	room, err := h.roomUsecase.GetRoom(ctx, int(req.RoomId))
+	// Get updated room with new amenities - add the missing 'includeOccupants' parameter
+	room, err := h.roomUsecase.GetRoom(ctx, int(req.RoomId), false)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Failed to retrieve updated room: %v", err)
@@ -460,4 +482,99 @@ func (h *roomHandler) GetAvailableFeatures(ctx context.Context, req *base.GetAva
 	}, nil
 }
 
-// Helper methods to get names from IDs
+// Comment out or remove GetRoomFeatures method
+/*
+func (h *roomHandler) GetRoomFeatures(ctx context.Context, req *base.GetRoomFeaturesRequest) (*base.GetRoomFeaturesResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomFeatures", "handler")
+	defer span.End()
+
+	features, err := h.roomUsecase.GetRoomFeatures(ctx, int(req.RoomId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get room features: %v", err)
+	}
+
+	var protoFeatures []*base.RoomFeature
+	for _, feature := range features {
+		protoFeatures = append(protoFeatures, &base.RoomFeature{
+			FeatureId:   int32(feature.ID),
+			Name:        feature.Name,
+			Description: feature.Description,
+		})
+	}
+
+	return &base.GetRoomFeaturesResponse{
+		Features: protoFeatures,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room features retrieved successfully",
+		},
+	}, nil
+}
+*/
+
+// Comment out or remove GetRoomClassificationName method
+/*
+func (h *roomHandler) GetRoomClassificationName(ctx context.Context, req *base.GetRoomClassificationNameRequest) (*base.GetRoomClassificationNameResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomClassificationName", "handler")
+	defer span.End()
+
+	classification, err := h.roomUsecase.GetRoomClassificationName(ctx, int(req.ClassificationId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Room classification not found: %v", err)
+	}
+
+	return &base.GetRoomClassificationNameResponse{
+		Name: classification.Name,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room classification name retrieved successfully",
+		},
+	}, nil
+}
+*/
+
+// Comment out or remove GetRentalTypeName method
+/*
+func (h *roomHandler) GetRentalTypeName(ctx context.Context, req *base.GetRentalTypeNameRequest) (*base.GetRentalTypeNameResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRentalTypeName", "handler")
+	defer span.End()
+
+	rentalType, err := h.roomUsecase.GetRentalTypeName(ctx, int(req.RentalTypeId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Rental type not found: %v", err)
+	}
+
+	return &base.GetRentalTypeNameResponse{
+		Name: rentalType.Name,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Rental type name retrieved successfully",
+		},
+	}, nil
+}
+*/
+
+// Comment out or remove GetRoomFeatureName method
+/*
+func (h *roomHandler) GetRoomFeatureName(ctx context.Context, req *base.GetRoomFeatureNameRequest) (*base.GetRoomFeatureNameResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomFeatureName", "handler")
+	defer span.End()
+
+	feature, err := h.roomUsecase.GetRoomFeatureName(ctx, int(req.FeatureId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Room feature not found: %v", err)
+	}
+
+	return &base.GetRoomFeatureNameResponse{
+		Name: feature.Name,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room feature name retrieved successfully",
+		},
+	}, nil
+}
+*/

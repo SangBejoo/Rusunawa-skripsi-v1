@@ -5,124 +5,140 @@ import {
   Container,
   FormControl,
   FormLabel,
+  FormErrorMessage,
   Heading,
   Input,
   VStack,
   Text,
   Alert,
   AlertIcon,
-  Link as ChakraLink,
   useColorModeValue,
-  Flex
+  Flex,
+  Link as ChakraLink,
+  Icon
 } from '@chakra-ui/react';
+import { ArrowBackIcon } from '@chakra-ui/icons';
+import { FaEnvelope } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
-import tenantAuthService from '../../services/tenantAuthService';
+import { useTenantAuth } from '../../context/tenantAuthContext';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   
-  const bgColor = useColorModeValue('gray.50', 'gray.800');
+  const { requestPasswordReset } = useTenantAuth();
+  
   const boxBgColor = useColorModeValue('white', 'gray.700');
-  const inputBgColor = useColorModeValue('white', 'gray.700');
-
+  const pageBgColor = useColorModeValue('gray.50', 'gray.800');
+  
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // Reset error state
     setError('');
-    setIsLoading(true);
-
+    
+    // Form validation
+    if (!email.trim()) {
+      setError('Email is required');
+      return;
+    }
+    
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+    
     try {
-      await tenantAuthService.forgotPassword(email);
+      setIsLoading(true);
+      await requestPasswordReset(email);
       setIsSubmitted(true);
     } catch (err) {
-      setError('Failed to process your request. Please try again later.');
+      console.error('Password reset request error:', err);
+      setError(err.message || 'Failed to request password reset. Please try again later.');
     } finally {
       setIsLoading(false);
     }
   };
-
+  
+  if (isSubmitted) {
+    return (
+      <Flex minH="100vh" align="center" justify="center" bg={pageBgColor}>
+        <Container maxW="lg" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
+          <Box p={8} bg={boxBgColor} boxShadow="lg" borderRadius="xl" textAlign="center">
+            <VStack spacing={6}>
+              <Icon as={FaEnvelope} boxSize={12} color="brand.500" />
+              
+              <Heading size="lg">Check Your Email</Heading>
+              
+              <Text>
+                We've sent a password reset link to <strong>{email}</strong>.
+                Please check your inbox and follow the instructions to reset your password.
+              </Text>
+              
+              <Alert status="info" borderRadius="md">
+                <AlertIcon />
+                If you don't see the email, check your spam folder or try again in a few minutes.
+              </Alert>
+              
+              <Button as={Link} to="/tenant/login" leftIcon={<ArrowBackIcon />} colorScheme="brand" mt={4}>
+                Return to Login
+              </Button>
+            </VStack>
+          </Box>
+        </Container>
+      </Flex>
+    );
+  }
+  
   return (
-    <Flex
-      minH={'100vh'}
-      align={'center'}
-      justify={'center'}
-      bg={bgColor}
-    >
+    <Flex minH="100vh" align="center" justify="center" bg={pageBgColor}>
       <Container maxW="md" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
-        <Box
-          py="8"
-          px={{ base: '4', sm: '10' }}
-          bg={boxBgColor}
-          boxShadow={'lg'}
-          borderRadius={'xl'}
-        >
-          <VStack spacing="6">
-            <Heading as="h1" size="xl">
-              Forgot Password
-            </Heading>
+        <Box p={8} bg={boxBgColor} boxShadow="lg" borderRadius="xl">
+          <VStack spacing={6} align="stretch">
+            <Heading textAlign="center" size="lg">Forgot Your Password?</Heading>
+            <Text textAlign="center" color="gray.500">
+              Enter your email address and we'll send you a link to reset your password.
+            </Text>
             
-            {isSubmitted ? (
-              <Box textAlign="center">
-                <Alert status="success" borderRadius="md" mb={4}>
-                  <AlertIcon />
-                  Password reset link has been sent to your email.
-                </Alert>
-                <Text mb={4}>
-                  Please check your inbox and follow the instructions to reset your password.
-                </Text>
-                <Button as={Link} to="/tenant/login" colorScheme="brand" width="full">
-                  Return to Login
-                </Button>
-              </Box>
-            ) : (
-              <>
-                <Text textAlign="center">
-                  Enter your email address and we'll send you a link to reset your password.
-                </Text>
-                
-                {error && (
-                  <Alert status="error" borderRadius="md">
-                    <AlertIcon />
-                    {error}
-                  </Alert>
-                )}
-                
-                <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-                  <VStack spacing="5" align="flex-start">
-                    <FormControl isRequired>
-                      <FormLabel htmlFor="email">Email Address</FormLabel>
-                      <Input
-                        id="email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        bg={inputBgColor}
-                      />
-                    </FormControl>
-                    
-                    <Button
-                      type="submit"
-                      colorScheme="brand"
-                      size="lg"
-                      fontSize="md"
-                      isLoading={isLoading}
-                      width="full"
-                    >
-                      Reset Password
-                    </Button>
-                  </VStack>
-                </form>
-                
-                <Text align="center">
-                  Remember your password?{' '}
-                  <ChakraLink as={Link} to="/tenant/login" color="brand.500">
-                    Sign in
-                  </ChakraLink>
-                </Text>
-              </>
+            {error && (
+              <Alert status="error" borderRadius="md">
+                <AlertIcon />
+                {error}
+              </Alert>
             )}
+            
+            <form onSubmit={handleSubmit}>
+              <VStack spacing={6} align="flex-start">
+                <FormControl isRequired>
+                  <FormLabel htmlFor="email">Email</FormLabel>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="your.email@example.com"
+                  />
+                </FormControl>
+                
+                <Button
+                  type="submit"
+                  colorScheme="brand"
+                  size="lg"
+                  fontSize="md"
+                  width="full"
+                  isLoading={isLoading}
+                  loadingText="Submitting..."
+                >
+                  Reset Password
+                </Button>
+                
+                <ChakraLink as={Link} to="/tenant/login" alignSelf="center" display="flex" alignItems="center">
+                  <ArrowBackIcon mr={1} /> Back to Login
+                </ChakraLink>
+              </VStack>
+            </form>
           </VStack>
         </Box>
       </Container>

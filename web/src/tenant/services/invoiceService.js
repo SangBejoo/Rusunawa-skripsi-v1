@@ -1,91 +1,118 @@
-import api from '../../utils/api';
-import { toInteger } from '../components/helpers/typeConverters';
+import axios from 'axios';
+import { API_BASE_URL } from '../../config/apiConfig';
+import tenantAuthService from './tenantAuthService';
 
+const API_URL = `${API_BASE_URL}/v1/invoices`;
+
+/**
+ * Service for handling invoice-related operations
+ */
 const invoiceService = {
-  // Get invoice details
-  async getInvoice(invoiceId) {
+  /**
+   * Get an invoice by ID
+   * @param {number} invoiceId - The invoice ID
+   * @returns {Promise<Object>} The invoice data
+   */
+  getInvoice: async (invoiceId) => {
     try {
-      // Convert ID to number to match proto expectations
-      const numericInvoiceId = toInteger(invoiceId);
+      // Add authorization header if logged in
+      const token = tenantAuthService.getToken();
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       
-      const response = await api.get(`/v1/invoices/${numericInvoiceId}`);
+      const response = await axios.get(`${API_URL}/${invoiceId}`, config);
       return response.data;
     } catch (error) {
       console.error(`Error fetching invoice ${invoiceId}:`, error);
-      throw error;
+      throw error.response?.data || { message: 'Failed to fetch invoice details' };
     }
   },
 
-  // Get tenant's invoices
-  async getTenantInvoices(tenantId, status = null, page = 1, limit = 10) {
+  /**
+   * Get invoices for the current tenant
+   * @param {Object} params - Query parameters for filtering
+   * @returns {Promise<Object>} The tenant's invoices
+   */
+  getTenantInvoices: async (params = {}) => {
     try {
-      // Convert ID to number to match proto expectations
-      const numericTenantId = toInteger(tenantId);
-      
-      const params = { page, limit };
-      if (status) {
-        params.status = status;
+      // Get current tenant ID
+      const tenant = tenantAuthService.getCurrentTenant();
+      if (!tenant) {
+        throw new Error('No authenticated tenant found');
       }
       
-      const response = await api.get(`/v1/tenants/${numericTenantId}/invoices`, { params });
+      // Add authorization header
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      const response = await axios.get(
+        `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/invoices`, 
+        { ...config, params }
+      );
+      
       return response.data;
     } catch (error) {
-      console.error(`Error fetching invoices for tenant ${tenantId}:`, error);
-      throw error;
+      console.error('Error fetching tenant invoices:', error);
+      throw error.response?.data || { message: 'Failed to fetch tenant invoices' };
     }
   },
 
-  // Upload payment receipt for an invoice
-  async uploadPaymentReceipt(invoiceId, file, notes = '') {
+  /**
+   * Update an invoice's status
+   * @param {number} invoiceId - The invoice ID
+   * @param {string} status - The new status
+   * @param {string} midtransPaymentId - Optional Midtrans payment ID
+   * @returns {Promise<Object>} The update response
+   */
+  updateInvoiceStatus: async (invoiceId, status, midtransPaymentId = null) => {
     try {
-      // Convert ID to number to match proto expectations
-      const numericInvoiceId = toInteger(invoiceId);
+      // Add authorization header
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
       
-      // Create form data for file upload
-      const formData = new FormData();
-      formData.append('invoice_id', numericInvoiceId);
-      formData.append('content', file);
-      formData.append('file_name', file.name);
-      formData.append('file_type', file.type);
-      formData.append('notes', notes);
+      const paidAt = status === 'paid' ? new Date().toISOString() : null;
+      const payload = { status, midtransPaymentId, paidAt };
       
-      const response = await api.post(`/v1/invoices/${numericInvoiceId}/receipt`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
-      });
+      const response = await axios.put(
+        `${API_URL}/${invoiceId}/status`, 
+        payload, 
+        config
+      );
+      
       return response.data;
     } catch (error) {
-      console.error(`Error uploading payment receipt for invoice ${invoiceId}:`, error);
-      throw error;
+      console.error(`Error updating status for invoice ${invoiceId}:`, error);
+      throw error.response?.data || { message: 'Failed to update invoice status' };
     }
   },
 
-  // Generate an invoice for a booking
-  async generateInvoiceWithPaymentLink(bookingId, methodId = 1) {
+  /**
+   * Upload a payment receipt for an invoice
+   * @param {number} invoiceId - The invoice ID
+   * @param {Object} receiptData - The receipt data including file content
+   * @returns {Promise<Object>} The upload response
+   */
+  uploadReceipt: async (invoiceId, receiptData) => {
     try {
-      // Convert IDs to numbers to match proto expectations
-      const numericBookingId = toInteger(bookingId);
-      const numericMethodId = toInteger(methodId);
+      // Add authorization header
+      const token = tenantAuthService.getToken();
+      const config = { 
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        } 
+      };
       
-      const response = await api.post(`/v1/bookings/${numericBookingId}/generate-invoice`, {
-        method_id: numericMethodId
-      });
+      // For JSON-formatted request:
+      const response = await axios.post(
+        `${API_URL}/${invoiceId}/receipt`,
+        receiptData,
+        config
+      );
+      
       return response.data;
     } catch (error) {
-      console.error(`Error generating invoice for booking ${bookingId}:`, error);
-      throw error;
-    }
-  },
-
-  // Get payment methods
-  async getPaymentMethods() {
-    try {
-      const response = await api.get('/v1/payment-methods');
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching payment methods:', error);
-      throw error;
+      console.error(`Error uploading receipt for invoice ${invoiceId}:`, error);
+      throw error.response?.data || { message: 'Failed to upload receipt' };
     }
   }
 };

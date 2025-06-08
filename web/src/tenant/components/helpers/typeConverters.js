@@ -87,79 +87,238 @@ export const toInteger = (value, defaultValue = 0) => {
   return defaultValue;
 };
 
-// Format currency values
-export const formatCurrency = (amount, currency = 'IDR') => {
-  const numericAmount = toNumber(amount);
+/**
+ * Type converter utilities for consistently formatting data
+ */
+
+/**
+ * Format a number as currency in IDR
+ * @param {number} amount - The amount to format
+ * @param {string} locale - The locale to use for formatting (default: 'id-ID')
+ * @param {string} currency - The currency code (default: 'IDR')
+ * @returns {string} Formatted currency string
+ */
+export const formatCurrency = (amount, locale = 'id-ID', currency = 'IDR') => {
+  if (amount === null || amount === undefined) return 'Rp 0';
   
   try {
-    return new Intl.NumberFormat('id-ID', {
+    // Format the number using Intl.NumberFormat
+    const formatter = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: currency,
-      minimumFractionDigits: 0
-    }).format(numericAmount);
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    });
+    
+    return formatter.format(amount);
   } catch (error) {
     console.error('Error formatting currency:', error);
-    return `Rp ${numericAmount.toLocaleString('id-ID')}`;
+    return `Rp ${amount}`;
   }
 };
 
-// Format date values
-export const formatDate = (date, options = {}) => {
-  const dateObj = toDate(date);
-  if (!dateObj) return '';
+/**
+ * Format a number with thousand separators
+ * @param {number} number - The number to format
+ * @param {string} locale - The locale to use for formatting (default: 'id-ID')
+ * @returns {string} Formatted number string
+ */
+export const formatNumber = (number, locale = 'id-ID') => {
+  if (number === null || number === undefined) return '0';
   
   try {
-    return dateObj.toLocaleDateString('id-ID', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      ...options
-    });
+    // Format the number using Intl.NumberFormat
+    const formatter = new Intl.NumberFormat(locale);
+    return formatter.format(number);
   } catch (error) {
-    console.error('Error formatting date:', error);
-    return dateObj.toLocaleDateString('id-ID');
+    console.error('Error formatting number:', error);
+    return `${number}`;
   }
 };
 
-// Helper to adapt backend enums to frontend display strings
-export const adaptEnumToDisplay = (value, mapping) => {
-  return mapping[value] || value;
+/**
+ * Capitalize the first letter of each word in a string
+ * @param {string} str - The string to capitalize
+ * @returns {string} Capitalized string
+ */
+export const capitalizeEachWord = (str) => {
+  if (!str) return '';
+  
+  return str.toLowerCase().replace(/(?:^|\s)\S/g, (a) => a.toUpperCase());
 };
 
-// Predefined mappings for common enums
+/**
+ * Format a booking status code to a display-friendly string
+ * @param {string} status - The booking status code
+ * @returns {string} Formatted status string
+ */
+export const formatBookingStatus = (status) => {
+  if (!status) return 'Unknown';
+  
+  const statusMap = {
+    'pending': 'Pending',
+    'approved': 'Approved',
+    'rejected': 'Rejected',
+    'cancelled': 'Cancelled',
+    'checked_in': 'Checked In',
+    'checked_out': 'Checked Out',
+    'completed': 'Completed'
+  };
+  
+  return statusMap[status.toLowerCase()] || capitalizeEachWord(status);
+};
+
+/**
+ * Format a payment status code to a display-friendly string
+ * @param {string} status - The payment status code
+ * @returns {string} Formatted status string
+ */
+export const formatPaymentStatus = (status) => {
+  if (!status) return 'Unknown';
+  
+  const statusMap = {
+    'pending': 'Pending',
+    'paid': 'Paid',
+    'failed': 'Failed',
+    'refunded': 'Refunded',
+    'waiting_approval': 'Waiting Approval'
+  };
+  
+  return statusMap[status.toLowerCase()] || capitalizeEachWord(status);
+};
+
+/**
+ * Format a room classification code to a display-friendly string
+ * @param {string} classification - The room classification code
+ * @returns {string} Formatted classification string
+ */
+export const formatRoomClassification = (classification) => {
+  if (!classification) return 'Unknown';
+  
+  const classificationMap = {
+    'perempuan': 'Female Students',
+    'laki_laki': 'Male Students',
+    'VIP': 'VIP Room',
+    'ruang_rapat': 'Meeting Room'
+  };
+  
+  return classificationMap[classification] || capitalizeEachWord(classification);
+};
+
+/**
+ * Format a rental type code to a display-friendly string
+ * @param {string} rentalType - The rental type code
+ * @returns {string} Formatted rental type string
+ */
+export const formatRentalType = (rentalType) => {
+  if (!rentalType) return 'Unknown';
+  
+  const rentalTypeMap = {
+    'harian': 'Daily',
+    'bulanan': 'Monthly'
+  };
+  
+  return rentalTypeMap[rentalType.toLowerCase()] || capitalizeEachWord(rentalType);
+};
+
+/**
+ * Get a color scheme based on booking status
+ * @param {string} status - The booking status
+ * @returns {string} Color scheme name
+ */
+export const getStatusColor = (status) => {
+  if (!status) return 'gray';
+  
+  const colorMap = {
+    'pending': 'yellow',
+    'approved': 'green',
+    'rejected': 'red',
+    'cancelled': 'gray',
+    'checked_in': 'teal',
+    'checked_out': 'blue',
+    'completed': 'purple',
+    'paid': 'green',
+    'failed': 'red',
+    'refunded': 'orange',
+    'waiting_approval': 'orange'
+  };
+  
+  return colorMap[status.toLowerCase()] || 'gray';
+};
+
+/**
+ * Status display mapping
+ */
 export const statusDisplayMap = {
-  'pending': 'Pending',
-  'approved': 'Approved',
-  'rejected': 'Rejected',
-  'cancelled': 'Cancelled',
-  'completed': 'Completed',
-  'paid': 'Paid',
-  'failed': 'Failed',
-  'refunded': 'Refunded',
-  'expired': 'Expired',
-  'waiting_approval': 'Waiting Approval'
+  'pending': {
+    text: 'Pending',
+    color: 'yellow',
+    icon: 'FaClock'
+  },
+  'approved': {
+    text: 'Approved',
+    color: 'green',
+    icon: 'FaCheckCircle'
+  },
+  'rejected': {
+    text: 'Rejected',
+    color: 'red',
+    icon: 'FaTimesCircle'
+  },
+  'cancelled': {
+    text: 'Cancelled',
+    color: 'gray',
+    icon: 'FaTimesCircle'
+  },
+  'checked_in': {
+    text: 'Checked In',
+    color: 'teal',
+    icon: 'FaUserClock'
+  },
+  'checked_out': {
+    text: 'Checked Out',
+    color: 'blue',
+    icon: 'FaSignOutAlt'
+  },
+  'completed': {
+    text: 'Completed',
+    color: 'purple',
+    icon: 'FaCheck'
+  },
+  'paid': {
+    text: 'Paid',
+    color: 'green',
+    icon: 'FaCheck'
+  },
+  'failed': {
+    text: 'Failed',
+    color: 'red',
+    icon: 'FaTimes'
+  },
+  'refunded': {
+    text: 'Refunded',
+    color: 'orange',
+    icon: 'FaUndo'
+  },
+  'waiting_approval': {
+    text: 'Waiting Approval',
+    color: 'orange',
+    icon: 'FaClock'
+  }
 };
 
-export const roomTypeDisplayMap = {
-  'perempuan': 'Female Students',
-  'laki_laki': 'Male Students',
-  'VIP': 'VIP Room',
-  'ruang_rapat': 'Meeting Room'
-};
-
-export const rentalTypeDisplayMap = {
-  'harian': 'Daily',
-  'bulanan': 'Monthly'
-};
-
-export const tenantTypeDisplayMap = {
-  'mahasiswa': 'Student',
-  'non_mahasiswa': 'Non-Student',
-  '1': 'Student', // Using type_id
-  '2': 'Non-Student' // Using type_id
-};
-
-export const genderDisplayMap = {
-  'L': 'Male',
-  'P': 'Female'
+export default {
+  formatCurrency,
+  formatNumber,
+  capitalizeEachWord,
+  formatBookingStatus,
+  formatPaymentStatus,
+  formatRoomClassification,
+  formatRentalType,
+  getStatusColor,
+  toDate,
+  toISOString,
+  toInteger,
+  toNumber,
+  statusDisplayMap
 };
