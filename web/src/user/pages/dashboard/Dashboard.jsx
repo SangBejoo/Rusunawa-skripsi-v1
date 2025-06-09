@@ -9,57 +9,171 @@ import {
   StatNumber,
   StatHelpText,
   StatArrow,
-  StatGroup,
   Text,
   Icon,
   Stack,
   Divider,
   useColorModeValue,
+  Spinner,
+  Alert,
+  AlertIcon,
+  Button,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  useToast, // Add this import
 } from '@chakra-ui/react';
-import { FiUsers, FiCalendar, FiDollarSign, FiHome } from 'react-icons/fi';
+import { FiUsers, FiCalendar, FiDollarSign, FiHome, FiChevronDown, FiDownload } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import { RevenueChart } from '../../components/dashboard/RevenueChart';
 import { OccupancyChart } from '../../components/dashboard/OccupancyChart';
 import { PendingApprovalsTable } from '../../components/dashboard/PendingApprovalsTable';
+import DashboardFilters from '../../components/dashboard/DashboardFilters';
+import analyticsService from '../../services/analyticsService';
 
 const Dashboard = () => {
+  const [dateRange, setDateRange] = useState('30days');
   const [stats, setStats] = useState({
     totalBookings: 0,
     activeBookings: 0,
     occupancyRate: 0,
     totalRevenue: 0,
+    revenueGrowth: 0,
     pendingApprovals: 0,
     tenantCount: 0,
     availableRooms: 0,
   });
+  const [revenueData, setRevenueData] = useState([]);
+  const [occupancyData, setOccupancyData] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const toast = useToast(); // Add this line to define toast
 
+  // Fetch dashboard data whenever date range changes
   useEffect(() => {
-    // Fetch dashboard statistics
-    // This would be replaced with actual API calls
-    const fetchStats = async () => {
-      try {
-        // Mock data for demonstration
-        setStats({
-          totalBookings: 156,
-          activeBookings: 42,
-          occupancyRate: 78,
-          totalRevenue: 25600,
-          revenueGrowth: 12.5,
-          pendingApprovals: 7,
-          tenantCount: 95,
-          availableRooms: 23,
-        });
-      } catch (error) {
-        console.error("Failed to fetch dashboard stats:", error);
-      }
-    };
+    fetchDashboardData();
+  }, [dateRange]);
 
-    fetchStats();
-  }, []);
+  const fetchDashboardData = async () => {
+    setLoading(true);
+    try {
+      // Fetch general dashboard stats
+      const dashboardStats = await analyticsService.getDashboardStats(dateRange);
+      setStats({
+        totalBookings: dashboardStats.bookings?.total || 0,
+        activeBookings: dashboardStats.bookings?.active || 0,
+        occupancyRate: dashboardStats.rooms?.occupancyRate || 0,
+        totalRevenue: dashboardStats.revenue?.total || 0,
+        revenueGrowth: dashboardStats.revenue?.growth || 0,
+        pendingApprovals: dashboardStats.pendingApprovals?.total || 0,
+        tenantCount: dashboardStats.tenants?.total || 0,
+        availableRooms: dashboardStats.rooms?.available || 0,
+      });
+
+      // Fetch revenue data for chart
+      const revenue = await analyticsService.getRevenueData(dateRange);
+      setRevenueData(revenue.data || []);
+
+      // Fetch occupancy data for chart
+      const occupancy = await analyticsService.getOccupancyData(dateRange);
+      setOccupancyData(occupancy.data || []);
+
+      // Fetch pending approvals
+      const approvals = await analyticsService.getPendingApprovals();
+      setPendingApprovals(approvals.data || []);
+
+      setError(null);
+    } catch (err) {
+      console.error("Failed to fetch dashboard stats:", err);
+      setError("Failed to load dashboard data. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDateRangeChange = (newRange) => {
+    setDateRange(newRange);
+  };
+
+  const handleExport = (format) => {
+    analyticsService.exportDashboardData(dateRange, format)
+      .then((response) => {
+        // Create a download link
+        const url = window.URL.createObjectURL(new Blob([response]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `dashboard-report-${dateRange}.${format}`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      })
+      .catch((err) => {
+        console.error("Failed to export dashboard data:", err);
+        toast({
+          title: "Export Failed",
+          description: "Could not export dashboard data. Please try again.",
+          status: "error",
+          duration: 3000,
+          isClosable: true,
+        });
+      });
+  };
+
+  if (loading && !revenueData.length) {
+    return (
+      <AdminLayout>
+        <Flex justify="center" align="center" height="50vh">
+          <Spinner size="xl" thickness="4px" color="blue.500" />
+        </Flex>
+      </AdminLayout>
+    );
+  }
+
+  if (error && !revenueData.length) {
+    return (
+      <AdminLayout>
+        <Alert status="error" mb={5}>
+          <AlertIcon />
+          {error}
+        </Alert>
+        <Button onClick={fetchDashboardData} colorScheme="blue">
+          Retry
+        </Button>
+      </AdminLayout>
+    );
+  }
 
   return (
     <AdminLayout>
-      <Heading mb={5} size="lg">Dashboard</Heading>
+      <Flex justify="space-between" align="center" mb={6}>
+        <Heading size="lg">Dashboard</Heading>
+        
+        <Menu>
+          <MenuButton as={Button} rightIcon={<FiChevronDown />} size="sm">
+            <Flex align="center">
+              <Icon as={FiDownload} mr={2} />
+              Export
+            </Flex>
+          </MenuButton>
+          <MenuList>
+            <MenuItem onClick={() => handleExport('pdf')}>
+              Export as PDF
+            </MenuItem>
+            <MenuItem onClick={() => handleExport('excel')}>
+              Export as Excel
+            </MenuItem>
+          </MenuList>
+        </Menu>
+      </Flex>
+      
+      {/* Filters */}
+      <DashboardFilters 
+        dateRange={dateRange} 
+        onDateRangeChange={handleDateRangeChange} 
+        onRefresh={fetchDashboardData}
+      />
       
       {/* Stats Cards */}
       <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={5} mb={8}>
@@ -88,8 +202,8 @@ const Dashboard = () => {
           accentColor="orange.500"
           helperText={
             <>
-              <StatArrow type="increase" />
-              {stats.revenueGrowth}%
+              <StatArrow type={stats.revenueGrowth >= 0 ? "increase" : "decrease"} />
+              {Math.abs(stats.revenueGrowth)}%
             </>
           }
         />
@@ -99,11 +213,11 @@ const Dashboard = () => {
       <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={8} mb={8}>
         <Box bg="white" p={5} shadow="sm" borderRadius="lg">
           <Heading size="md" mb={4}>Revenue Overview</Heading>
-          <RevenueChart />
+          <RevenueChart data={revenueData} />
         </Box>
         <Box bg="white" p={5} shadow="sm" borderRadius="lg">
           <Heading size="md" mb={4}>Occupancy Rate</Heading>
-          <OccupancyChart occupancyRate={stats.occupancyRate} />
+          <OccupancyChart occupancyRate={stats.occupancyRate} data={occupancyData} />
         </Box>
       </SimpleGrid>
       
@@ -123,7 +237,7 @@ const Dashboard = () => {
             {stats.pendingApprovals} awaiting action
           </Box>
         </Flex>
-        <PendingApprovalsTable />
+        <PendingApprovalsTable items={pendingApprovals} />
       </Box>
     </AdminLayout>
   );

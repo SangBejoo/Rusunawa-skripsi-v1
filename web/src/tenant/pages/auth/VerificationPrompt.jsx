@@ -40,26 +40,24 @@ const VerificationPrompt = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  
-  // If the user is already authenticated AND verified, they shouldn't be on this page
+    // If the user is already authenticated AND verified, they shouldn't be on this page
   useEffect(() => {
     // Only redirect if the user is authenticated AND we KNOW they're verified
     // AND they didn't just come from registration (don't interfere with registration flow)
     if (isAuthenticated && tenant?.isVerified && !location.state?.fromRegistration) {
-      navigate('/tenant/dashboard');
+      navigate('/dashboard');
     }
   }, [isAuthenticated, tenant, navigate, location.state]);
-  
-  // Check if user is already verified via localStorage and redirect if necessary
+    // Check if user is already verified via localStorage and redirect if necessary
   useEffect(() => {
     const isVerified = localStorage.getItem('email_verified') === 'true';
     
     if (isVerified) {
       // If already verified, redirect to login or dashboard
       if (isAuthenticated) {
-        navigate('/tenant/dashboard'); 
+        navigate('/dashboard'); 
       } else {
-        navigate('/tenant/login', { 
+        navigate('/login', { 
           state: { 
             verificationSuccess: true,
             message: 'Your email has been verified. Please log in.'
@@ -77,8 +75,7 @@ const VerificationPrompt = () => {
       setEmail(tenant.email);
     }
   }, [location.state, tenant, isAuthenticated]);
-  
-  // Check if user is already verified and redirect if necessary
+    // Check if user is already verified and redirect if necessary
   useEffect(() => {
     // First check if we have a tenant in context with verified status
     if (tenant && tenant.isVerified === true) {
@@ -89,7 +86,7 @@ const VerificationPrompt = () => {
         duration: 3000,
         isClosable: true,
       });
-      navigate('/tenant/dashboard');
+      navigate('/dashboard');
       return;
     }
     
@@ -107,7 +104,7 @@ const VerificationPrompt = () => {
               duration: 3000,
               isClosable: true,
             });
-            navigate('/tenant/dashboard');
+            navigate('/dashboard');
           }
         })
         .catch(err => {
@@ -115,8 +112,7 @@ const VerificationPrompt = () => {
         });
     }
   }, [tenant, isAuthenticated, navigate, toast]);
-  
-  // Submit verification token
+    // Submit verification token
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -131,24 +127,31 @@ const VerificationPrompt = () => {
     try {
       const response = await tenantAuthService.verifyEmail({ token: verificationToken });
       
-      // Check if verification was successful
-      if (response.status === 'success' || response.message?.toLowerCase().includes('success')) {
+      // Check if verification was successful or if email was already verified
+      if (response.status === 'success' || 
+          response.message?.toLowerCase().includes('success') ||
+          response.alreadyVerified) {
+        
         // Store verification status
         localStorage.setItem('email_verified', 'true');
         
+        const message = response.alreadyVerified ? 
+          'Your email was already verified. You can now login.' :
+          'Your account is now fully activated. You can now login.';
+        
         toast({
           title: 'Email verified successfully!',
-          description: 'Your account is now fully activated. You can now login.',
+          description: message,
           status: 'success',
           duration: 5000,
           isClosable: true,
         });
         
         // Redirect to login with success message
-        navigate('/tenant/login', { 
+        navigate('/login', { 
           state: { 
             verificationSuccess: true,
-            message: 'Email verified successfully. You can now log in.'
+            message: message
           } 
         });
       } else {

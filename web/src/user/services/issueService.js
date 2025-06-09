@@ -1,88 +1,172 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../../config/apiConfig';
-import authService from './authService';
+import { createApiClient, handleApiError } from '../utils/apiHelper';
 
-const API_URL = `${API_BASE_URL}/v1/issues`;
+// Create API client
+const api = createApiClient();
 
 /**
- * Service for handling issue management operations for admin
+ * Get all issues with optional filtering
+ * @param {Object} params - Query parameters for filtering
+ * @returns {Promise} - List of issues
  */
-const issueService = {
-  /**
-   * Get a list of issues with optional filtering
-   * @param {Object} params - Query parameters for filtering
-   * @returns {Promise<Object>} The issues response
-   */
-  getIssues: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(API_URL, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching issues:', error);
-      throw error.response?.data || { message: 'Failed to fetch issues' };
-    }
-  },
-
-  /**
-   * Get issue details by ID
-   * @param {number} issueId - The issue ID
-   * @returns {Promise<Object>} The issue details
-   */
-  getIssue: async (issueId) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/${issueId}`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching issue ${issueId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch issue details' };
-    }
-  },
-
-  /**
-   * Update an issue's status
-   * @param {number} issueId - The issue ID
-   * @param {string} status - The new status
-   * @returns {Promise<Object>} The updated issue
-   */
-  updateIssueStatus: async (issueId, status) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.put(`${API_URL}/${issueId}/status`, { status }, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error updating status for issue ${issueId}:`, error);
-      throw error.response?.data || { message: 'Failed to update issue status' };
-    }
-  },
-
-  /**
-   * Get issue image
-   * @param {number} issueId - The issue ID
-   * @returns {Promise<Object>} Issue image data
-   */
-  getIssueImage: async (issueId) => {
-    try {
-      const token = authService.getToken();
-      const config = { 
-        headers: { Authorization: `Bearer ${token}` },
-        responseType: 'arraybuffer'  // Important for image data
-      };
-      
-      const response = await axios.get(`${API_URL}/${issueId}/image`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching image for issue ${issueId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch issue image' };
-    }
+const getIssues = async (params = {}) => {
+  try {
+    const response = await api.get('/issues', { params });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
   }
+};
+
+/**
+ * Get issue by ID
+ * @param {number} id - Issue ID
+ * @returns {Promise} - Issue details
+ */
+const getIssueById = async (id) => {
+  try {
+    const response = await api.get(`/issues/${id}`);
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Create new issue
+ * @param {Object} issueData - Issue data
+ * @returns {Promise} - Created issue data
+ */
+const createIssue = async (issueData) => {
+  try {
+    const response = await api.post('/issues', issueData);
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Update issue status
+ * @param {number} id - Issue ID
+ * @param {string} status - New issue status
+ * @param {string} comment - Optional status change comment
+ * @returns {Promise} - Updated issue data
+ */
+const updateIssueStatus = async (id, status, comment = '') => {
+  try {
+    const response = await api.put(`/issues/${id}/status`, { status, comment });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Add comment to issue
+ * @param {number} issueId - Issue ID
+ * @param {string} content - Comment content
+ * @returns {Promise} - Added comment data
+ */
+const addComment = async (issueId, content) => {
+  try {
+    const response = await api.post(`/issues/${issueId}/comments`, { content });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Upload issue image
+ * @param {number} issueId - Issue ID
+ * @param {File} imageFile - Image file
+ * @returns {Promise} - Upload response
+ */
+const uploadIssueImage = async (issueId, imageFile) => {
+  try {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+    
+    const response = await api.post(`/issues/${issueId}/images`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    });
+    
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Get tenant issues
+ * @param {number} tenantId - Tenant ID
+ * @returns {Promise} - List of tenant's issues
+ */
+const getTenantIssues = async (tenantId, params = {}) => {
+  try {
+    const response = await api.get(`/tenants/${tenantId}/issues`, { params });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Get room issues
+ * @param {number} roomId - Room ID
+ * @returns {Promise} - List of room issues
+ */
+const getRoomIssues = async (roomId, params = {}) => {
+  try {
+    const response = await api.get(`/rooms/${roomId}/issues`, { params });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Get issue categories
+ * @returns {Promise} - List of issue categories
+ */
+const getIssueCategories = async () => {
+  try {
+    const response = await api.get('/issues/categories');
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Delete an issue (admin only)
+ * @param {number} issueId - Issue ID
+ * @returns {Promise} - Deletion response
+ */
+const deleteIssue = async (issueId) => {
+  try {
+    const response = await api.delete(`/issues/${issueId}`);
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+const issueService = {
+  getIssues,
+  getIssueById,
+  createIssue,
+  updateIssueStatus,
+  addComment,
+  uploadIssueImage,
+  getTenantIssues,
+  getRoomIssues,
+  getIssueCategories,
+  deleteIssue
 };
 
 export default issueService;

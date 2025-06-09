@@ -46,6 +46,7 @@ import roomService from '../../services/roomService';
 // Corrected import path assuming imageUtils.js is in src/tenant/utils/
 import { defaultImages, getDefaultRoomImage } from '../../utils/imageUtils'; 
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { isRoomAvailable } from '../../utils/roomUtils';
 
 // Import helper functions from formatters.js (assuming it's in src/utils/)
 import { 
@@ -74,6 +75,8 @@ const RoomDetail = () => {
   const [bookingDates, setBookingDates] = useState({ startDate: '', endDate: ''});
   const [dateErrors, setDateErrors] = useState({});
   const [canBookRoom, setCanBookRoom] = useState(false);
+  const [roomAvailability, setRoomAvailability] = useState([]);
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   
   const bgColor = useColorModeValue('white', 'gray.800'); 
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -84,9 +87,18 @@ const RoomDetail = () => {
     setBookingDates(dates);
   };
   const handleBookNow = () => { onOpen(); };
-  const proceedToBooking = () => { 
+  const proceedToBooking = async () => { 
     onClose(); 
-    navigate(`/tenant/rooms/${roomId}/book?startDate=${bookingDates.startDate}&endDate=${bookingDates.endDate}`);
+    
+    // First check if room is available
+    const isAvailable = await checkRoomAvailability(
+      new Date(bookingDates.startDate), 
+      new Date(bookingDates.endDate)
+    );
+    
+    if (isAvailable) {
+      navigate(`/tenant/rooms/${roomId}/book?startDate=${bookingDates.startDate}&endDate=${bookingDates.endDate}`);
+    }
   };
   
   const renderRoomFeatures = () => <Text>Room features go here...</Text>;
@@ -130,44 +142,47 @@ const RoomDetail = () => {
     setError(null);
   };
 
-  const checkAvailability = async () => {
-    if (!startDate || !endDate) {
-      setError('Please select both check-in and check-out dates.');
-      return;
-    }
-    setCheckingAvailability(true);
-    setError(null);
+  // Check room availability directly instead of booking availability
+  const checkRoomAvailability = async (startDate, endDate) => {
+    if (!roomId || !startDate || !endDate) return;
+    
+    setIsCheckingAvailability(true);
+    
     try {
-      const response = await roomService.checkAvailability(roomId, startDate, endDate);
-      setIsAvailable(response.is_available);
-      if (!response.is_available) {
+      const response = await roomService.getRoomAvailability(
+        roomId, 
+        startDate.toISOString(), 
+        endDate.toISOString()
+      );
+      
+      setRoomAvailability(response.availability || []);
+      
+      // Use the utility function to check if room is available
+      const isAvailable = isRoomAvailable(room, startDate, endDate, response.availability);
+      
+      if (!isAvailable) {
         toast({
-          title: 'Room Not Available',
+          title: 'Room not available',
           description: 'This room is not available for the selected dates.',
-          status: 'warning',
-          duration: 5000,
-          isClosable: true,
-        });
-      } else {
-        toast({
-          title: 'Room Available',
-          description: 'This room is available for booking!',
-          status: 'success',
-          duration: 5000,
-          isClosable: true,
+          status: 'error',
+          duration: 3000,
+          isClosable: true
         });
       }
-    } catch (err) {
-      setError('Failed to check availability. Please try again.');
+      
+      return isAvailable;
+    } catch (error) {
+      console.error('Error checking room availability:', error);
       toast({
         title: 'Error',
-        description: 'Failed to check availability. Please try again.',
+        description: 'Failed to check room availability.',
         status: 'error',
-        duration: 5000,
-        isClosable: true,
+        duration: 3000,
+        isClosable: true
       });
+      return false;
     } finally {
-      setCheckingAvailability(false);
+      setIsCheckingAvailability(false);
     }
   };
 

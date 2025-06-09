@@ -193,7 +193,6 @@ const tenantAuthService = {
       throw error.response?.data || { message: 'Password reset failed' };
     }
   },
-
   /**
    * Verify tenant email with verification token
    * @param {Object} data - The verification data
@@ -227,6 +226,19 @@ const tenantAuthService = {
         // that falls out of the range of 2xx
         console.error('Error response:', error.response.data);
         console.error('Error status:', error.response.status);
+        
+        // Check if the error is because the email is already verified
+        if (error.response.status === 500 && 
+            error.response.data?.message?.includes('already verified')) {
+          console.log("Email is already verified - setting verified status");
+          localStorage.setItem('email_verified', 'true');
+          return { 
+            status: 'success', 
+            message: 'Email is already verified',
+            alreadyVerified: true
+          };
+        }
+        
         return { status: 'error', message: error.response.data.message || 'Verification failed' };
       } else if (error.request) {
         // The request was made but no response was received

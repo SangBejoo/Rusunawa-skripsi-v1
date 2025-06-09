@@ -30,18 +30,16 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
   
   // Reference to store the interval ID
   let intervalId = null;
-
   useEffect(() => {
     // Define the function to check payment status
-    const checkPaymentStatus = async () => {
-      try {
+    const checkPaymentStatus = async () => {      try {
         if (!orderId) {
-          setError("Missing order ID. Cannot check payment status.");
+          setError("Missing transaction ID. Cannot check payment status.");
           setLoading(false);
           return;
         }
-
-        console.log("Checking payment status for order:", orderId);
+        
+        console.log("Checking payment status for transaction:", orderId);
         const response = await paymentService.checkMidtransPaymentStatus(orderId);
         
         if (response && response.payment) {
@@ -61,7 +59,7 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
             });
             
             // Notify parent component if provided
-            if (onComplete) onComplete('success', response.payment);
+            if (onComplete) onComplete({status: 'success', payment: response.payment});
           } else if (response.payment.status === 'failed') {
             setStatus('failed');
             if (intervalId) clearInterval(intervalId);
@@ -75,7 +73,7 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
             });
             
             // Notify parent component if provided
-            if (onComplete) onComplete('failed', response.payment);
+            if (onComplete) onComplete({status: 'failed', payment: response.payment});
           }
         }
         
@@ -95,18 +93,16 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
       if (intervalId) clearInterval(intervalId);
     };
   }, [orderId, invoiceId, onComplete]);
-
   // Handle manual return to bookings
   const handleReturn = () => {
-    navigate('/tenant/bookings');
+    navigate('/bookings');
   };
-
   // Handle viewing invoice
   const handleViewInvoice = () => {
     if (invoiceId) {
-      navigate(`/tenant/invoices/${invoiceId}`);
+      navigate(`/invoices/${invoiceId}`);
     } else {
-      navigate('/tenant/invoices');
+      navigate('/invoices');
     }
   };
 

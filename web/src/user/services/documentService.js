@@ -1,154 +1,152 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../../config/apiConfig';
-import authService from './authService';
+import { createApiClient, handleApiError } from '../utils/apiHelper';
 
-const API_URL = `${API_BASE_URL}/v1/documents`;
+// Create API client
+const api = createApiClient();
 
 /**
- * Service for handling document-related operations for admin
+ * Get tenant documents
+ * @param {number} tenantId - Tenant ID
+ * @param {Object} params - Query parameters
+ * @returns {Promise} - List of tenant documents
  */
-const documentService = {
-  /**
-   * Get all documents with specified status
-   * @param {string} status - Document status (pending, approved, rejected)
-   * @returns {Promise<Object>} Documents data
-   */
-  getDocumentsByStatus: async (status) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/by-status/${status}`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching ${status} documents:`, error);
-      throw error.response?.data || { message: `Failed to fetch ${status} documents` };
-    }
-  },
-
-  /**
-   * Get pending documents that require approval
-   * @returns {Promise<Object>} Pending documents data
-   */
-  getPendingDocuments: async () => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/pending`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching pending documents:', error);
-      throw error.response?.data || { message: 'Failed to fetch pending documents' };
-    }
-  },
-
-  /**
-   * Get a specific document by ID
-   * @param {number} documentId - The document ID
-   * @returns {Promise<Object>} Document data
-   */
-  getDocument: async (documentId) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/${documentId}`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching document ${documentId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch document' };
-    }
-  },
-
-  /**
-   * Review/approve a document
-   * @param {number} documentId - The document ID
-   * @param {Object} reviewData - Review data (status, notes)
-   * @returns {Promise<Object>} Review response
-   */
-  reviewDocument: async (documentId, reviewData) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.post(
-        `${API_URL}/${documentId}/review`,
-        reviewData,
-        config
-      );
-      
-      return response.data;
-    } catch (error) {
-      console.error(`Error reviewing document ${documentId}:`, error);
-      throw error.response?.data || { message: 'Failed to review document' };
-    }
-  },
-
-  /**
-   * Batch approve multiple documents
-   * @param {Array<number>} documentIds - Array of document IDs to approve
-   * @returns {Promise<Object>} Batch approval response
-   */
-  batchApproveDocuments: async (documentIds) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.post(
-        `${API_URL}/batch-approve`,
-        { document_ids: documentIds },
-        config
-      );
-      
-      return response.data;
-    } catch (error) {
-      console.error('Error batch approving documents:', error);
-      throw error.response?.data || { message: 'Failed to batch approve documents' };
-    }
-  },
-
-  /**
-   * Get document image
-   * @param {number} documentId - The document ID
-   * @returns {Promise<Object>} Document image data
-   */
-  getDocumentImage: async (documentId) => {
-    try {
-      const token = authService.getToken();
-      const config = { 
-        headers: { Authorization: `Bearer ${token}` },
-        responseType: 'arraybuffer'  // Important for image data
-      };
-      
-      const response = await axios.get(`${API_URL}/${documentId}/image`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching image for document ${documentId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch document image' };
-    }
-  },
-
-  /**
-   * Get document thumbnail
-   * @param {number} documentId - The document ID
-   * @returns {Promise<Object>} Document thumbnail data
-   */
-  getDocumentThumbnail: async (documentId) => {
-    try {
-      const token = authService.getToken();
-      const config = { 
-        headers: { Authorization: `Bearer ${token}` },
-        responseType: 'arraybuffer'  // Important for image data
-      };
-      
-      const response = await axios.get(`${API_URL}/${documentId}/thumbnail`, config);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching thumbnail for document ${documentId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch document thumbnail' };
-    }
+const getTenantDocuments = async (tenantId, params = {}) => {
+  try {
+    const response = await api.get(`/tenants/${tenantId}/documents`, { params });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
   }
+};
+
+/**
+ * Get document by ID
+ * @param {number} documentId - Document ID
+ * @returns {Promise} - Document details
+ */
+const getDocumentById = async (documentId) => {
+  try {
+    const response = await api.get(`/documents/${documentId}`);
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Upload document
+ * @param {number} tenantId - Tenant ID
+ * @param {Object} documentData - Document metadata
+ * @param {File} file - Document file
+ * @returns {Promise} - Uploaded document data
+ */
+const uploadDocument = async (tenantId, documentData, file) => {
+  try {
+    const formData = new FormData();
+    
+    // Add document metadata
+    Object.keys(documentData).forEach(key => {
+      formData.append(key, documentData[key]);
+    });
+    
+    // Add file
+    formData.append('file', file);
+    
+    const response = await api.post(`/tenants/${tenantId}/documents`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    });
+    
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Approve document
+ * @param {number} documentId - Document ID
+ * @param {string} comment - Approval comment
+ * @returns {Promise} - Approval response
+ */
+const approveDocument = async (documentId, comment = '') => {
+  try {
+    const response = await api.post(`/documents/${documentId}/approve`, { comment });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Reject document
+ * @param {number} documentId - Document ID
+ * @param {string} reason - Rejection reason
+ * @returns {Promise} - Rejection response
+ */
+const rejectDocument = async (documentId, reason) => {
+  try {
+    const response = await api.post(`/documents/${documentId}/reject`, { reason });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Download document
+ * @param {number} documentId - Document ID
+ * @returns {Promise} - Binary document data
+ */
+const downloadDocument = async (documentId) => {
+  try {
+    const response = await api.get(`/documents/${documentId}/download`, {
+      responseType: 'blob'
+    });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Get document types
+ * @returns {Promise} - List of document types
+ */
+const getDocumentTypes = async () => {
+  try {
+    const response = await api.get(`/document-types`);
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+/**
+ * Get all documents
+ * @param {Object} params - Query parameters
+ * @returns {Promise} - List of documents
+ */
+const getAllDocuments = async (params = {}) => {
+  try {
+    const response = await api.get('/documents', { params });
+    return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+const documentService = {
+  getTenantDocuments,
+  getDocumentById,
+  uploadDocument,
+  approveDocument,
+  rejectDocument,
+  downloadDocument,
+  getDocumentTypes,
+  getAllDocuments
 };
 
 export default documentService;

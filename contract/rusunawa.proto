@@ -17,6 +17,14 @@ message MessageStatusResponse {
     string status = 2;
 }
 
+message ImageMetadata {
+    int32 width = 1;
+    int32 height = 2;
+    string format = 3;
+    int32 size_bytes = 4;
+    bool has_thumbnail = 5;
+}
+
 // ===================================================================
 // Base Service
 // ===================================================================
@@ -488,17 +496,26 @@ message GetDocumentsResponse {
 
 message GetDocumentImageRequest {
     int32 document_id = 1;
+    string format = 2;       // Optional: "jpeg", "webp", "png"
+    string encoding = 3;     // Optional: "binary", "base64" 
+    int32 max_width = 4;     // Optional: resize if larger than this
+    int32 max_height = 5;    // Optional: resize if larger than this
 }
 
 message GetDocumentThumbnailRequest {
     int32 document_id = 1;
-    int32 size = 2;  // Optional desired size for thumbnail
+    int32 size = 2;           // Optional desired max size for thumbnail
+    string format = 3;        // Optional: "jpeg", "webp", "png"
+    string encoding = 4;      // Optional: "binary", "base64"
 }
 
 message DocumentImageResponse {
     bytes content = 1;
     string file_type = 2;
     MessageStatusResponse status = 3;
+    // Add new fields
+    string content_encoding = 4;    // "binary" or "base64"
+    ImageMetadata metadata = 5;
 }
 
 // ===================================================================
@@ -822,12 +839,19 @@ message UpdateIssueStatusResponse {
 // New messages for GetIssueImage
 message GetIssueImageRequest {
     int32 issue_id = 1;
+    string format = 2;       // Optional: "jpeg", "webp", "png"
+    string encoding = 3;     // Optional: "binary", "base64"
+    int32 max_width = 4;     // Optional: resize if larger than this
+    int32 max_height = 5;    // Optional: resize if larger than this
 }
 
 message IssueImageResponse {
     bytes image_content = 1;
     string file_type = 2;
     MessageStatusResponse status = 3;
+    // Add new fields
+    string content_encoding = 4;    // "binary" or "base64"
+    ImageMetadata metadata = 5;
 }
 
 // ===================================================================
@@ -1043,291 +1067,8 @@ message DashboardSummaryResponse {
 }
 
 // ===================================================================
-// Payment & Invoice Service
+// Payment & Invoice Service 
 // ===================================================================
-service PaymentService {
-    // Create a new payment
-    rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse){};
-    
-    // Get payment details by ID
-    rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse){};
-    
-    // Get all payments with optional filters
-    rpc GetPayments(GetPaymentsRequest) returns (GetPaymentsResponse){};
-    
-    // Get payments for a specific tenant
-    rpc GetTenantPayments(GetTenantPaymentsRequest) returns (GetPaymentsResponse){};
-    
-    // Get payments for a specific booking
-    rpc GetBookingPayments(GetBookingPaymentsRequest) returns (GetPaymentsResponse){};
-    
-    // Update payment status (for admin verification of manual payments)
-    rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (UpdatePaymentStatusResponse){};
-    
-    // Upload payment proof for manual payments
-    rpc UploadPaymentProof(UploadPaymentProofRequest) returns (UploadPaymentProofResponse){};
-    
-    // Check payment status from Midtrans
-    rpc CheckMidtransPaymentStatus(CheckMidtransStatusRequest) returns (CheckMidtransStatusResponse){};
-    
-    // Generate invoice
-    rpc GenerateInvoice(GenerateInvoiceRequest) returns (GenerateInvoiceResponse){};
-    
-    // Get invoice details
-    rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse){};
-    
-    // Handle Midtrans notification callback (for server-side implementation)
-    rpc HandleMidtransCallback(MidtransCallbackRequest) returns (MessageStatusResponse){};
-    
-    // Get payment statistics summary
-    rpc GetPaymentStatistics(PaymentStatisticsRequest) returns (PaymentStatisticsResponse){};
-    
-    // Get midtrans payment URL for specific booking and payment type
-    rpc GetMidtransPaymentLink(MidtransPaymentLinkRequest) returns (MidtransPaymentLinkResponse){};
-    
-    // Generate invoice automatically for a booking
-    rpc GenerateInvoiceForBooking(GenerateInvoiceForBookingRequest) returns (GenerateInvoiceResponse){};
-}
-
-// Payment Service Messages
-message CreatePaymentRequest {
-    int32 booking_id = 1;
-    string payment_method = 2; // "manual" or "midtrans"
-    double amount = 3;
-}
-
-message CreatePaymentResponse {
-    Payment payment = 1;
-    string payment_url = 2; // For Midtrans, URL to payment page
-    MessageStatusResponse status = 3;
-}
-
-message GetPaymentRequest {
-    int32 payment_id = 1;
-}
-
-message GetPaymentResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetPaymentsRequest {
-    string status = 1; // "pending", "completed", "failed", "all"
-    string payment_method = 2; // "manual", "midtrans", "all"
-    google.protobuf.Timestamp start_date = 3;
-    google.protobuf.Timestamp end_date = 4;
-    int32 page = 5;
-    int32 limit = 6;
-}
-
-message GetPaymentsResponse {
-    repeated Payment payments = 1;
-    int32 total_count = 2;
-    MessageStatusResponse status = 3;
-}
-
-message GetTenantPaymentsRequest {
-    int32 tenant_id = 1;
-    string status = 2; // "pending", "completed", "failed", "all"
-    int32 page = 3;
-    int32 limit = 4;
-}
-
-message GetBookingPaymentsRequest {
-    int32 booking_id = 1;
-    string status = 2; // "pending", "completed", "failed", "all"
-}
-
-message UpdatePaymentStatusRequest {
-    int32 payment_id = 1;
-    string status = 2; // "verified", "rejected", etc.
-    string notes = 3;
-    int32 verified_by = 4; // User ID of admin verifying payment
-}
-
-message UpdatePaymentStatusResponse {
-    Payment payment = 1;
-    MessageStatusResponse status = 2;
-}
-
-message UploadPaymentProofRequest {
-    int32 payment_id = 1;
-    string file_name = 2;
-    string file_type = 3; // Mime type (e.g., "image/jpeg")
-    bytes content = 4; // Binary content of image file
-    string notes = 5;
-    google.protobuf.Timestamp transfer_date = 6;
-    string bank_name = 7;
-    string account_number = 8;
-    string account_holder_name = 9;
-}
-
-message UploadPaymentProofResponse {
-    PaymentProof payment_proof = 1;
-    MessageStatusResponse status = 2;
-}
-
-message CheckMidtransStatusRequest {
-    string transaction_id = 1; // Midtrans transaction ID
-}
-
-message CheckMidtransStatusResponse {
-    string status = 1;
-    string payment_type = 2;
-    google.protobuf.Timestamp transaction_time = 3;
-    double gross_amount = 4;
-    MidtransPaymentDetail payment_detail = 5;
-    MessageStatusResponse response_status = 6;
-}
-
-message GenerateInvoiceRequest {
-    int32 booking_id = 1;
-}
-
-message GenerateInvoiceResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message GetInvoiceRequest {
-    int32 invoice_id = 1;
-}
-
-message GetInvoiceResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message MidtransCallbackRequest {
-    string transaction_id = 1;
-    string order_id = 2;
-    string status_code = 3;
-    string status_message = 4;
-    string transaction_status = 5;
-    string fraud_status = 6;
-    string payment_type = 7;
-    double gross_amount = 8;
-    google.protobuf.Timestamp transaction_time = 9;
-    string signature_key = 10;
-}
-
-message PaymentStatisticsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-    string group_by = 3; // "daily", "weekly", "monthly"
-}
-
-message PaymentStatisticsResponse {
-    repeated PaymentStatisticData statistics = 1;
-    double total_amount = 2;
-    double verified_amount = 3;
-    double pending_amount = 4;
-    int32 total_transactions = 5;
-    MessageStatusResponse status = 6;
-}
-
-message MidtransPaymentLinkRequest {
-    int32 booking_id = 1;
-    string tenant_type = 2;    // "mahasiswa_putra", "mahasiswa_putri", "non_mahasiswa", "ruang_rapat"
-    string rental_period = 3;  // "harian", "bulanan"
-}
-
-message MidtransPaymentLinkResponse {
-    string payment_url = 1;
-    string order_id = 2;
-    MessageStatusResponse status = 3;
-}
-
-message GenerateInvoiceForBookingRequest {
-    int32 booking_id = 1;
-    bool send_notification = 2;
-}
-
-// Entity Messages
-message Payment {
-    int32 payment_id = 1;
-    int32 booking_id = 2;
-    int32 tenant_id = 3;
-    int32 invoice_id = 4;
-    double amount = 5;
-    string status = 6;            // "pending", "verified", "failed", "refunded"
-    string payment_method = 7;    // "manual", "midtrans"
-    string payment_channel = 8;   // "bank_transfer", "credit_card", "gopay", etc.
-    string transaction_id = 9;    // External transaction ID (e.g., Midtrans)
-    string payment_url = 10;      // Payment URL for Midtrans
-    google.protobuf.Timestamp payment_date = 11;
-    google.protobuf.Timestamp verified_at = 12;
-    int32 verified_by = 13;
-    string notes = 14;
-    google.protobuf.Timestamp created_at = 15;
-    google.protobuf.Timestamp updated_at = 16;
-    PaymentProof proof = 17;      // For manual payments
-    Invoice invoice = 18;
-    Booking booking = 19;
-    Tenant tenant = 20;
-    User verifier = 21;
-}
-
-message PaymentProof {
-    int32 proof_id = 1;
-    int32 payment_id = 2;
-    string file_url = 3;
-    string file_name = 4;
-    string file_type = 5;
-    bytes image_content = 6;      // Base64 encoded image content
-    string thumbnail_url = 7;
-    string bank_name = 8;
-    string account_number = 9;
-    string account_holder_name = 10;
-    google.protobuf.Timestamp transfer_date = 11;
-    string notes = 12;
-    google.protobuf.Timestamp uploaded_at = 13;
-}
-
-message Invoice {
-    int32 invoice_id = 1;
-    int32 booking_id = 2;
-    int32 tenant_id = 3;
-    string invoice_number = 4;
-    double total_amount = 5;
-    string status = 6;  // "unpaid", "partially_paid", "paid"
-    google.protobuf.Timestamp issue_date = 7;
-    google.protobuf.Timestamp due_date = 8;
-    google.protobuf.Timestamp paid_date = 9;
-    string notes = 10;
-    google.protobuf.Timestamp created_at = 11;
-    repeated InvoiceItem items = 12;
-    Booking booking = 13;
-    Tenant tenant = 14;
-}
-
-message InvoiceItem {
-    int32 item_id = 1;
-    int32 invoice_id = 2;
-    string description = 3;
-    int32 quantity = 4;
-    double unit_price = 5;
-    double total = 6;
-}
-
-message MidtransPaymentDetail {
-    string payment_type = 1;
-    string bank = 2;         // For bank transfers
-    string va_number = 3;    // Virtual account number
-    string bill_key = 4;     // For certain payment methods
-    string biller_code = 5;  // For certain payment methods
-    string card_type = 6;    // For credit card payments
-}
-
-message PaymentStatisticData {
-    string period = 1;
-    double total_amount = 2;
-    double verified_amount = 3;
-    double pending_amount = 4;
-    int32 transaction_count = 5;
-    string payment_method = 6;
-}
-
 // ===================================================================
 // Core Entity Messages
 // ===================================================================
@@ -1412,7 +1153,6 @@ message Booking {
     Room room = 10;
     repeated BookingApproval approvals = 11;
     Tenant tenant = 12;
-    // New fields for payment integration
     string payment_status = 13;  // "unpaid", "partially_paid", "paid"
     repeated Payment payments = 14;
     Invoice invoice = 15;
@@ -1574,4 +1314,390 @@ message RoomOccupant {
     google.protobuf.Timestamp check_out = 7;
     string status = 8;
     string payment_status = 9;  // "unpaid", "partially_paid", "paid"
+}
+
+
+// ===================================================================
+// Payment Service
+// ===================================================================
+service PaymentService {
+    rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse){};
+    rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse){};
+    rpc GetPayments(GetPaymentsRequest) returns (GetPaymentsResponse){};
+    rpc GetTenantPayments(GetTenantPaymentsRequest) returns (GetPaymentsResponse){};
+    rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (UpdatePaymentStatusResponse){};
+    rpc DeletePayment(DeletePaymentRequest) returns (MessageStatusResponse){};
+    
+    // Manual payment with proof upload
+    rpc UploadPaymentProof(UploadPaymentProofRequest) returns (UploadPaymentProofResponse){};
+    rpc GetPaymentProof(GetPaymentProofRequest) returns (GetPaymentProofResponse){};
+    rpc VerifyPayment(VerifyPaymentRequest) returns (VerifyPaymentResponse){};
+    
+    // Invoice management
+    rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse){};
+    rpc GetInvoices(GetInvoicesRequest) returns (GetInvoicesResponse){};
+    rpc GetTenantInvoices(GetTenantInvoicesRequest) returns (GetInvoicesResponse){};
+    rpc GenerateInvoice(GenerateInvoiceRequest) returns (GenerateInvoiceResponse){};
+    rpc SendInvoiceReminder(SendInvoiceReminderRequest) returns (MessageStatusResponse){};
+}
+
+// Payment Service Messages
+message CreatePaymentRequest {
+    int32 booking_id = 1;
+    int32 tenant_id = 2;
+    int32 invoice_id = 3;
+    double amount = 4;
+    string payment_method = 5; // "manual" or "midtrans"
+    string payment_channel = 6; // e.g., "bank_transfer", "credit_card", etc.
+    string notes = 7;
+}
+
+message CreatePaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentRequest {
+    int32 payment_id = 1;
+}
+
+message GetPaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentsRequest {
+    string status = 1;
+    google.protobuf.Timestamp start_date = 2;
+    google.protobuf.Timestamp end_date = 3;
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+message GetPaymentsResponse {
+    repeated Payment payments = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetTenantPaymentsRequest {
+    int32 tenant_id = 1;
+    string status = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message UpdatePaymentStatusRequest {
+    int32 payment_id = 1;
+    string status = 2;
+    int32 verified_by = 3;
+    string notes = 4;
+}
+
+message UpdatePaymentStatusResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeletePaymentRequest {
+    int32 payment_id = 1;
+}
+
+message UploadPaymentProofRequest {
+    int32 payment_id = 1;
+    string file_name = 2;
+    string file_type = 3;
+    bytes content = 4;
+    string bank_name = 5;
+    string account_number = 6;
+    string account_holder_name = 7;
+    google.protobuf.Timestamp transfer_date = 8;
+    string notes = 9;
+}
+
+message UploadPaymentProofResponse {
+    PaymentProof proof = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetPaymentProofRequest {
+    int32 payment_id = 1;
+    string format = 2;       // Optional: "jpeg", "webp", "png" 
+    string encoding = 3;     // Optional: "binary", "base64"
+    int32 max_width = 4;     // Optional: resize if larger than this
+    int32 max_height = 5;    // Optional: resize if larger than this
+}
+
+message GetPaymentProofResponse {
+    PaymentProof proof = 1;
+    bytes image_content = 2;
+    MessageStatusResponse status = 3;
+    // Add new fields
+    string content_encoding = 4;    // "binary" or "base64"
+    ImageMetadata metadata = 5;
+}
+
+message VerifyPaymentRequest {
+    int32 payment_id = 1;
+    bool approved = 2;
+    int32 verified_by = 3;
+    string notes = 4;
+}
+
+message VerifyPaymentResponse {
+    Payment payment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetInvoiceRequest {
+    int32 invoice_id = 1;
+}
+
+message GetInvoiceResponse {
+    Invoice invoice = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetInvoicesRequest {
+    string status = 1;
+    google.protobuf.Timestamp start_date = 2;
+    google.protobuf.Timestamp end_date = 3;
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+message GetInvoicesResponse {
+    repeated Invoice invoices = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetTenantInvoicesRequest {
+    int32 tenant_id = 1;
+    string status = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message GenerateInvoiceRequest {
+    int32 booking_id = 1;
+    google.protobuf.Timestamp due_date = 2;
+    string notes = 3;
+}
+
+message GenerateInvoiceResponse {
+    Invoice invoice = 1;
+    MessageStatusResponse status = 2;
+}
+
+message SendInvoiceReminderRequest {
+    int32 invoice_id = 1;
+    string custom_message = 2;
+}
+
+// ===================================================================
+// Midtrans Payment Service
+// ===================================================================
+service MidtransService {
+    rpc InitiatePayment(InitiatePaymentRequest) returns (InitiatePaymentResponse){};
+    rpc HandleCallback(HandleCallbackRequest) returns (HandleCallbackResponse){};
+    rpc CheckPaymentStatus(CheckPaymentStatusRequest) returns (CheckPaymentStatusResponse){};
+    rpc GenerateSnapToken(GenerateSnapTokenRequest) returns (GenerateSnapTokenResponse){};
+    rpc GetPaymentLinks(GetPaymentLinksRequest) returns (GetPaymentLinksResponse){};
+    rpc CreatePaymentLink(CreatePaymentLinkRequest) returns (CreatePaymentLinkResponse){};
+    rpc UpdatePaymentLink(UpdatePaymentLinkRequest) returns (UpdatePaymentLinkResponse){};
+}
+
+// Midtrans Service Messages
+message InitiatePaymentRequest {
+    int32 booking_id = 1;
+    int32 invoice_id = 2;
+    double amount = 3;
+    string payment_type = 4;  // credit_card, bank_transfer, etc.
+    string customer_details = 5;
+    string order_id = 6;
+    repeated PaymentItem items = 7;
+}
+
+message InitiatePaymentResponse {
+    string transaction_id = 1;
+    string payment_url = 2;
+    string token = 3;
+    string redirect_url = 4;
+    MessageStatusResponse status = 5;
+}
+
+message HandleCallbackRequest {
+    string transaction_id = 1;
+    string order_id = 2;
+    string status_code = 3;
+    string transaction_status = 4;
+    string payment_type = 5;
+    double gross_amount = 6;
+    google.protobuf.Timestamp transaction_time = 7;
+    string signature_key = 8;
+}
+
+message HandleCallbackResponse {
+    bool success = 1;
+    Payment updated_payment = 2;
+    MessageStatusResponse status = 3;
+}
+
+message CheckPaymentStatusRequest {
+    string order_id = 1;
+}
+
+message CheckPaymentStatusResponse {
+    string transaction_status = 1;
+    string fraud_status = 2;
+    double amount = 3;
+    string payment_type = 4;
+    google.protobuf.Timestamp transaction_time = 5;
+    MessageStatusResponse status = 6;
+}
+
+message GenerateSnapTokenRequest {
+    int32 booking_id = 1;
+    int32 invoice_id = 2;
+    CustomerDetails customer_details = 3;
+}
+
+message GenerateSnapTokenResponse {
+    string token = 1;
+    string redirect_url = 2;
+    MessageStatusResponse status = 3;
+}
+
+message PaymentItem {
+    string id = 1;
+    string name = 2;
+    double price = 3;
+    int32 quantity = 4;
+}
+
+message CustomerDetails {
+    string first_name = 1;
+    string last_name = 2;
+    string email = 3;
+    string phone = 4;
+    string address = 5;
+    string city = 6;
+    string postal_code = 7;
+    string country = 8;
+}
+
+message GetPaymentLinksRequest {
+    string tenant_type = 1;
+    string rental_type = 2;
+}
+
+message GetPaymentLinksResponse {
+    repeated PaymentLink payment_links = 1;
+    MessageStatusResponse status = 2;
+}
+
+message CreatePaymentLinkRequest {
+    string tenant_type = 1;
+    string rental_type = 2;
+    string payment_link = 3;
+    string link_code = 4;
+}
+
+message CreatePaymentLinkResponse {
+    PaymentLink payment_link = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdatePaymentLinkRequest {
+    int32 link_id = 1;
+    string tenant_type = 2;
+    string rental_type = 3;
+    string payment_link = 4;
+    string link_code = 5;
+}
+
+message UpdatePaymentLinkResponse {
+    PaymentLink payment_link = 1;
+    MessageStatusResponse status = 2;
+}
+
+// ===================================================================
+// New Entity Messages for Payment System
+// ===================================================================
+message Payment {
+    int32 payment_id = 1;
+    int32 booking_id = 2;
+    int32 tenant_id = 3;
+    int32 invoice_id = 4;
+    double amount = 5;
+    string status = 6; // pending, verified, failed, refunded, expired
+    string payment_method = 7; // manual, midtrans
+    string payment_channel = 8;
+    string transaction_id = 9;
+    string payment_url = 10;
+    google.protobuf.Timestamp payment_date = 11;
+    google.protobuf.Timestamp verified_at = 12;
+    int32 verified_by = 13;
+    User verifier = 14;
+    string notes = 15;
+    google.protobuf.Timestamp created_at = 16;
+    google.protobuf.Timestamp updated_at = 17;
+    PaymentProof proof = 18;
+}
+
+message PaymentProof {
+    int32 proof_id = 1;
+    int32 payment_id = 2;
+    string file_url = 3;
+    string file_name = 4;
+    string file_type = 5;
+    string thumbnail_url = 6;
+    string bank_name = 7;
+    string account_number = 8;
+    string account_holder_name = 9;
+    google.protobuf.Timestamp transfer_date = 10;
+    string notes = 11;
+    google.protobuf.Timestamp uploaded_at = 12;
+}
+
+message Invoice {
+    int32 invoice_id = 1;
+    int32 booking_id = 2;
+    int32 tenant_id = 3;
+    string invoice_number = 4;
+    double total_amount = 5;
+    string status = 6;  // unpaid, partially_paid, paid
+    google.protobuf.Timestamp issue_date = 7;
+    google.protobuf.Timestamp due_date = 8;
+    google.protobuf.Timestamp paid_date = 9;
+    string notes = 10;
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+    string payment_method = 13;
+    string midtrans_payment_id = 14;
+    string receipt_url = 15;
+    Booking booking = 16;
+    Tenant tenant = 17;
+    repeated InvoiceItem items = 18;
+}
+
+message InvoiceItem {
+    int32 item_id = 1;
+    int32 invoice_id = 2;
+    string description = 3;
+    int32 quantity = 4;
+    double unit_price = 5;
+    double total = 6;
+    google.protobuf.Timestamp created_at = 7;
+}
+
+message PaymentLink {
+    int32 link_id = 1;
+    string tenant_type = 2;
+    string rental_type = 3;
+    string payment_link = 4;
+    string link_code = 5;
+    google.protobuf.Timestamp created_at = 6;
+    google.protobuf.Timestamp updated_at = 7;
 }

@@ -27,6 +27,37 @@ type Room struct {
 	Occupants []*RoomOccupant `json:"occupants"`
 }
 
+// RoomOccupant represents an occupant of a room
+type RoomOccupant struct {
+	BookingID     int       `json:"booking_id"`
+	TenantID      int       `json:"tenant_id"`
+	Name          string    `json:"name"`
+	Email         string    `json:"email"`
+	Gender        string    `json:"gender"`
+	CheckIn       time.Time `json:"check_in"`
+	CheckOut      time.Time `json:"check_out"`
+	Status        string    `json:"status"`
+	PaymentStatus string    `json:"payment_status"` // "unpaid", "partially_paid", "paid"
+}
+
+// ToProto converts a RoomOccupant entity to a RoomOccupant proto message
+func (ro *RoomOccupant) ToProto() *base.RoomOccupant {
+	if ro == nil {
+		return nil
+	}
+	return &base.RoomOccupant{
+		BookingId:     int32(ro.BookingID),
+		TenantId:      int32(ro.TenantID),
+		Name:          ro.Name,
+		Email:         ro.Email,
+		Gender:        ro.Gender,
+		CheckIn:       timestamppb.New(ro.CheckIn),
+		CheckOut:      timestamppb.New(ro.CheckOut),
+		Status:        ro.Status,
+		PaymentStatus: ro.PaymentStatus,
+	}
+}
+
 // RoomFeature represents a feature that can be added to rooms
 type RoomFeature struct {
 	ID          int    `db:"feature_id"`

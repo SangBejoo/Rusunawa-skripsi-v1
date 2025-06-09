@@ -40,6 +40,9 @@
     },
     {
       "name": "PaymentService"
+    },
+    {
+      "name": "MidtransService"
     }
   ],
   "consumes": [
@@ -656,49 +659,8 @@
         ]
       }
     },
-    "/v1/bookings/{bookingId}/auto-invoice": {
+    "/v1/bookings/{bookingId}/generate-invoice": {
       "post": {
-        "summary": "Generate invoice automatically for a booking",
-        "operationId": "PaymentService_GenerateInvoiceForBooking",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGenerateInvoiceResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "bookingId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/PaymentServiceGenerateInvoiceForBookingBody"
-            }
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/bookings/{bookingId}/invoice": {
-      "post": {
-        "summary": "Generate invoice",
         "operationId": "PaymentService_GenerateInvoice",
         "responses": {
           "200": {
@@ -764,45 +726,6 @@
         ],
         "tags": [
           "BookingService"
-        ]
-      }
-    },
-    "/v1/bookings/{bookingId}/payments": {
-      "get": {
-        "summary": "Get payments for a specific booking",
-        "operationId": "PaymentService_GetBookingPayments",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPaymentsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "bookingId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "status",
-            "description": "\"pending\", \"completed\", \"failed\", \"all\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "PaymentService"
         ]
       }
     },
@@ -1089,6 +1012,160 @@
             "required": true,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/image/{format}": {
+      "get": {
+        "summary": "Document image rendering endpoints",
+        "operationId": "TenantDocumentService_GetDocumentImage2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/image/{format}/{encoding}": {
+      "get": {
+        "summary": "Document image rendering endpoints",
+        "operationId": "TenantDocumentService_GetDocumentImage3",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -1162,11 +1239,184 @@
           },
           {
             "name": "size",
-            "description": "Optional desired size for thumbnail",
+            "description": "Optional desired max size for thumbnail",
             "in": "query",
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/thumbnail/{size}": {
+      "get": {
+        "operationId": "TenantDocumentService_GetDocumentThumbnail2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "size",
+            "description": "Optional desired max size for thumbnail",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/thumbnail/{size}/{format}": {
+      "get": {
+        "operationId": "TenantDocumentService_GetDocumentThumbnail3",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "size",
+            "description": "Optional desired max size for thumbnail",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/documents/{documentId}/thumbnail/{size}/{format}/{encoding}": {
+      "get": {
+        "operationId": "TenantDocumentService_GetDocumentThumbnail4",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseDocumentImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "size",
+            "description": "Optional desired max size for thumbnail",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
           }
         ],
         "tags": [
@@ -1227,9 +1477,67 @@
         ]
       }
     },
+    "/v1/invoices": {
+      "get": {
+        "operationId": "PaymentService_GetInvoices",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetInvoicesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
     "/v1/invoices/{invoiceId}": {
       "get": {
-        "summary": "Get invoice details",
+        "summary": "Invoice management",
         "operationId": "PaymentService_GetInvoice",
         "responses": {
           "200": {
@@ -1252,6 +1560,45 @@
             "required": true,
             "type": "integer",
             "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
+    "/v1/invoices/{invoiceId}/send-reminder": {
+      "post": {
+        "operationId": "PaymentService_SendInvoiceReminder",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PaymentServiceSendInvoiceReminderBody"
+            }
           }
         ],
         "tags": [
@@ -1403,6 +1750,237 @@
         ]
       }
     },
+    "/v1/midtrans/callback": {
+      "post": {
+        "operationId": "MidtransService_HandleCallback",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseHandleCallbackResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseHandleCallbackRequest"
+            }
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
+    "/v1/midtrans/initiate": {
+      "post": {
+        "operationId": "MidtransService_InitiatePayment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseInitiatePaymentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseInitiatePaymentRequest"
+            }
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
+    "/v1/midtrans/payment-links": {
+      "get": {
+        "operationId": "MidtransService_GetPaymentLinks",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetPaymentLinksResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantType",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "rentalType",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      },
+      "post": {
+        "operationId": "MidtransService_CreatePaymentLink",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseCreatePaymentLinkResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseCreatePaymentLinkRequest"
+            }
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
+    "/v1/midtrans/payment-links/{linkId}": {
+      "put": {
+        "operationId": "MidtransService_UpdatePaymentLink",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUpdatePaymentLinkResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/MidtransServiceUpdatePaymentLinkBody"
+            }
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
+    "/v1/midtrans/snap-token": {
+      "post": {
+        "operationId": "MidtransService_GenerateSnapToken",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGenerateSnapTokenResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseGenerateSnapTokenRequest"
+            }
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
+    "/v1/midtrans/status/{orderId}": {
+      "get": {
+        "operationId": "MidtransService_CheckPaymentStatus",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseCheckPaymentStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "MidtransService"
+        ]
+      }
+    },
     "/v1/notifications": {
       "get": {
         "operationId": "NotificationService_GetNotifications",
@@ -1543,7 +2121,6 @@
     },
     "/v1/payments": {
       "get": {
-        "summary": "Get all payments with optional filters",
         "operationId": "PaymentService_GetPayments",
         "responses": {
           "200": {
@@ -1562,14 +2139,6 @@
         "parameters": [
           {
             "name": "status",
-            "description": "\"pending\", \"completed\", \"failed\", \"all\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "paymentMethod",
-            "description": "\"manual\", \"midtrans\", \"all\"",
             "in": "query",
             "required": false,
             "type": "string"
@@ -1608,7 +2177,6 @@
         ]
       },
       "post": {
-        "summary": "Create a new payment",
         "operationId": "PaymentService_CreatePayment",
         "responses": {
           "200": {
@@ -1639,153 +2207,8 @@
         ]
       }
     },
-    "/v1/payments/midtrans/callback": {
-      "post": {
-        "summary": "Handle Midtrans notification callback (for server-side implementation)",
-        "operationId": "PaymentService_HandleMidtransCallback",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseMessageStatusResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseMidtransCallbackRequest"
-            }
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/payments/midtrans/link": {
-      "post": {
-        "summary": "Get midtrans payment URL for specific booking and payment type",
-        "operationId": "PaymentService_GetMidtransPaymentLink",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseMidtransPaymentLinkResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseMidtransPaymentLinkRequest"
-            }
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/payments/midtrans/{transactionId}/status": {
-      "get": {
-        "summary": "Check payment status from Midtrans",
-        "operationId": "PaymentService_CheckMidtransPaymentStatus",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseCheckMidtransStatusResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "transactionId",
-            "description": "Midtrans transaction ID",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
-    "/v1/payments/statistics": {
-      "get": {
-        "summary": "Get payment statistics summary",
-        "operationId": "PaymentService_GetPaymentStatistics",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/basePaymentStatisticsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "startDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "endDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "groupBy",
-            "description": "\"daily\", \"weekly\", \"monthly\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
     "/v1/payments/{paymentId}": {
       "get": {
-        "summary": "Get payment details by ID",
         "operationId": "PaymentService_GetPayment",
         "responses": {
           "200": {
@@ -1813,11 +2236,99 @@
         "tags": [
           "PaymentService"
         ]
+      },
+      "delete": {
+        "operationId": "PaymentService_DeletePayment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
       }
     },
     "/v1/payments/{paymentId}/proof": {
+      "get": {
+        "operationId": "PaymentService_GetPaymentProof",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetPaymentProofResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      },
       "post": {
-        "summary": "Upload payment proof for manual payments",
+        "summary": "Manual payment with proof upload",
         "operationId": "PaymentService_UploadPaymentProof",
         "responses": {
           "200": {
@@ -1855,9 +2366,130 @@
         ]
       }
     },
+    "/v1/payments/{paymentId}/proof/{format}": {
+      "get": {
+        "operationId": "PaymentService_GetPaymentProof2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetPaymentProofResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}/proof/{format}/{encoding}": {
+      "get": {
+        "operationId": "PaymentService_GetPaymentProof3",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetPaymentProofResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
     "/v1/payments/{paymentId}/status": {
       "put": {
-        "summary": "Update payment status (for admin verification of manual payments)",
         "operationId": "PaymentService_UpdatePaymentStatus",
         "responses": {
           "200": {
@@ -1887,6 +2519,45 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/PaymentServiceUpdatePaymentStatusBody"
+            }
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}/verify": {
+      "post": {
+        "operationId": "PaymentService_VerifyPayment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseVerifyPaymentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PaymentServiceVerifyPaymentBody"
             }
           }
         ],
@@ -2990,6 +3661,57 @@
         ]
       }
     },
+    "/v1/tenants/{tenantId}/invoices": {
+      "get": {
+        "operationId": "PaymentService_GetTenantInvoices",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetInvoicesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "PaymentService"
+        ]
+      }
+    },
     "/v1/tenants/{tenantId}/location": {
       "put": {
         "operationId": "TenantService_UpdateTenantLocation",
@@ -3068,54 +3790,8 @@
         ]
       }
     },
-    "/v1/tenants/{tenantId}/payment-history": {
-      "get": {
-        "operationId": "TenantService_GetTenantPaymentHistory",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetTenantPaymentHistoryResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "tenantId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          }
-        ],
-        "tags": [
-          "TenantService"
-        ]
-      }
-    },
     "/v1/tenants/{tenantId}/payments": {
       "get": {
-        "summary": "Get payments for a specific tenant",
         "operationId": "PaymentService_GetTenantPayments",
         "responses": {
           "200": {
@@ -3141,7 +3817,6 @@
           },
           {
             "name": "status",
-            "description": "\"pending\", \"completed\", \"failed\", \"all\"",
             "in": "query",
             "required": false,
             "type": "string"
@@ -3693,6 +4368,23 @@
         }
       }
     },
+    "MidtransServiceUpdatePaymentLinkBody": {
+      "type": "object",
+      "properties": {
+        "tenantType": {
+          "type": "string"
+        },
+        "rentalType": {
+          "type": "string"
+        },
+        "paymentLink": {
+          "type": "string"
+        },
+        "linkCode": {
+          "type": "string"
+        }
+      }
+    },
     "NotificationServiceMarkAllNotificationsAsReadBody": {
       "type": "object"
     },
@@ -3700,13 +4392,22 @@
       "type": "object"
     },
     "PaymentServiceGenerateInvoiceBody": {
-      "type": "object"
-    },
-    "PaymentServiceGenerateInvoiceForBookingBody": {
       "type": "object",
       "properties": {
-        "sendNotification": {
-          "type": "boolean"
+        "dueDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "PaymentServiceSendInvoiceReminderBody": {
+      "type": "object",
+      "properties": {
+        "customMessage": {
+          "type": "string"
         }
       }
     },
@@ -3714,16 +4415,14 @@
       "type": "object",
       "properties": {
         "status": {
-          "type": "string",
-          "description": "\"verified\", \"rejected\", etc."
-        },
-        "notes": {
           "type": "string"
         },
         "verifiedBy": {
           "type": "integer",
-          "format": "int32",
-          "title": "User ID of admin verifying payment"
+          "format": "int32"
+        },
+        "notes": {
+          "type": "string"
         }
       }
     },
@@ -3734,20 +4433,11 @@
           "type": "string"
         },
         "fileType": {
-          "type": "string",
-          "title": "Mime type (e.g., \"image/jpeg\")"
+          "type": "string"
         },
         "content": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary content of image file"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "transferDate": {
-          "type": "string",
-          "format": "date-time"
+          "format": "byte"
         },
         "bankName": {
           "type": "string"
@@ -3756,6 +4446,28 @@
           "type": "string"
         },
         "accountHolderName": {
+          "type": "string"
+        },
+        "transferDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "PaymentServiceVerifyPaymentBody": {
+      "type": "object",
+      "properties": {
+        "approved": {
+          "type": "boolean"
+        },
+        "verifiedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "notes": {
           "type": "string"
         }
       }
@@ -4097,8 +4809,7 @@
         },
         "paymentStatus": {
           "type": "string",
-          "description": "\"unpaid\", \"partially_paid\", \"paid\"",
-          "title": "New fields for payment integration"
+          "title": "\"unpaid\", \"partially_paid\", \"paid\""
         },
         "payments": {
           "type": "array",
@@ -4193,11 +4904,18 @@
         }
       }
     },
-    "baseCheckMidtransStatusResponse": {
+    "baseCheckPaymentStatusResponse": {
       "type": "object",
       "properties": {
-        "status": {
+        "transactionStatus": {
           "type": "string"
+        },
+        "fraudStatus": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "number",
+          "format": "double"
         },
         "paymentType": {
           "type": "string"
@@ -4206,14 +4924,7 @@
           "type": "string",
           "format": "date-time"
         },
-        "grossAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "paymentDetail": {
-          "$ref": "#/definitions/baseMidtransPaymentDetail"
-        },
-        "responseStatus": {
+        "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
@@ -4281,6 +4992,34 @@
         }
       }
     },
+    "baseCreatePaymentLinkRequest": {
+      "type": "object",
+      "properties": {
+        "tenantType": {
+          "type": "string"
+        },
+        "rentalType": {
+          "type": "string"
+        },
+        "paymentLink": {
+          "type": "string"
+        },
+        "linkCode": {
+          "type": "string"
+        }
+      }
+    },
+    "baseCreatePaymentLinkResponse": {
+      "type": "object",
+      "properties": {
+        "paymentLink": {
+          "$ref": "#/definitions/basePaymentLink"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseCreatePaymentRequest": {
       "type": "object",
       "properties": {
@@ -4288,13 +5027,28 @@
           "type": "integer",
           "format": "int32"
         },
-        "paymentMethod": {
-          "type": "string",
-          "title": "\"manual\" or \"midtrans\""
+        "tenantId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "invoiceId": {
+          "type": "integer",
+          "format": "int32"
         },
         "amount": {
           "type": "number",
           "format": "double"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "title": "\"manual\" or \"midtrans\""
+        },
+        "paymentChannel": {
+          "type": "string",
+          "description": "e.g., \"bank_transfer\", \"credit_card\", etc."
+        },
+        "notes": {
+          "type": "string"
         }
       },
       "title": "Payment Service Messages"
@@ -4304,10 +5058,6 @@
       "properties": {
         "payment": {
           "$ref": "#/definitions/basePayment"
-        },
-        "paymentUrl": {
-          "type": "string",
-          "title": "For Midtrans, URL to payment page"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4363,6 +5113,35 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseCustomerDetails": {
+      "type": "object",
+      "properties": {
+        "firstName": {
+          "type": "string"
+        },
+        "lastName": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "postalCode": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
         }
       }
     },
@@ -4514,6 +5293,14 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        },
+        "contentEncoding": {
+          "type": "string",
+          "description": "\"binary\" or \"base64\"",
+          "title": "Add new fields"
+        },
+        "metadata": {
+          "$ref": "#/definitions/baseImageMetadata"
         }
       }
     },
@@ -4575,6 +5362,36 @@
       "properties": {
         "invoice": {
           "$ref": "#/definitions/baseInvoice"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGenerateSnapTokenRequest": {
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "invoiceId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "customerDetails": {
+          "$ref": "#/definitions/baseCustomerDetails"
+        }
+      }
+    },
+    "baseGenerateSnapTokenResponse": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "redirectUrl": {
+          "type": "string"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -4701,6 +5518,25 @@
         }
       }
     },
+    "baseGetInvoicesResponse": {
+      "type": "object",
+      "properties": {
+        "invoices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseInvoice"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseGetIssueResponse": {
       "type": "object",
       "properties": {
@@ -4747,6 +5583,44 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetPaymentLinksResponse": {
+      "type": "object",
+      "properties": {
+        "paymentLinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/basePaymentLink"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetPaymentProofResponse": {
+      "type": "object",
+      "properties": {
+        "proof": {
+          "$ref": "#/definitions/basePaymentProof"
+        },
+        "imageContent": {
+          "type": "string",
+          "format": "byte"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        },
+        "contentEncoding": {
+          "type": "string",
+          "description": "\"binary\" or \"base64\"",
+          "title": "Add new fields"
+        },
+        "metadata": {
+          "$ref": "#/definitions/baseImageMetadata"
         }
       }
     },
@@ -4979,6 +5853,129 @@
         }
       }
     },
+    "baseHandleCallbackRequest": {
+      "type": "object",
+      "properties": {
+        "transactionId": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "statusCode": {
+          "type": "string"
+        },
+        "transactionStatus": {
+          "type": "string"
+        },
+        "paymentType": {
+          "type": "string"
+        },
+        "grossAmount": {
+          "type": "number",
+          "format": "double"
+        },
+        "transactionTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signatureKey": {
+          "type": "string"
+        }
+      }
+    },
+    "baseHandleCallbackResponse": {
+      "type": "object",
+      "properties": {
+        "success": {
+          "type": "boolean"
+        },
+        "updatedPayment": {
+          "$ref": "#/definitions/basePayment"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseImageMetadata": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "height": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "format": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "hasThumbnail": {
+          "type": "boolean"
+        }
+      }
+    },
+    "baseInitiatePaymentRequest": {
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "invoiceId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "amount": {
+          "type": "number",
+          "format": "double"
+        },
+        "paymentType": {
+          "type": "string",
+          "description": "credit_card, bank_transfer, etc."
+        },
+        "customerDetails": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/basePaymentItem"
+          }
+        }
+      },
+      "title": "Midtrans Service Messages"
+    },
+    "baseInitiatePaymentResponse": {
+      "type": "object",
+      "properties": {
+        "transactionId": {
+          "type": "string"
+        },
+        "paymentUrl": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        },
+        "redirectUrl": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseInvoice": {
       "type": "object",
       "properties": {
@@ -5003,7 +6000,7 @@
         },
         "status": {
           "type": "string",
-          "title": "\"unpaid\", \"partially_paid\", \"paid\""
+          "title": "unpaid, partially_paid, paid"
         },
         "issueDate": {
           "type": "string",
@@ -5024,18 +6021,31 @@
           "type": "string",
           "format": "date-time"
         },
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseInvoiceItem"
-          }
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paymentMethod": {
+          "type": "string"
+        },
+        "midtransPaymentId": {
+          "type": "string"
+        },
+        "receiptUrl": {
+          "type": "string"
         },
         "booking": {
           "$ref": "#/definitions/baseBooking"
         },
         "tenant": {
           "$ref": "#/definitions/baseTenant"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseInvoiceItem"
+          }
         }
       }
     },
@@ -5064,6 +6074,10 @@
         "total": {
           "type": "number",
           "format": "double"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
@@ -5129,6 +6143,14 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        },
+        "contentEncoding": {
+          "type": "string",
+          "description": "\"binary\" or \"base64\"",
+          "title": "Add new fields"
+        },
+        "metadata": {
+          "$ref": "#/definitions/baseImageMetadata"
         }
       }
     },
@@ -5180,102 +6202,6 @@
         }
       },
       "title": "===================================================================\nCommon Messages\n==================================================================="
-    },
-    "baseMidtransCallbackRequest": {
-      "type": "object",
-      "properties": {
-        "transactionId": {
-          "type": "string"
-        },
-        "orderId": {
-          "type": "string"
-        },
-        "statusCode": {
-          "type": "string"
-        },
-        "statusMessage": {
-          "type": "string"
-        },
-        "transactionStatus": {
-          "type": "string"
-        },
-        "fraudStatus": {
-          "type": "string"
-        },
-        "paymentType": {
-          "type": "string"
-        },
-        "grossAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "transactionTime": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "signatureKey": {
-          "type": "string"
-        }
-      }
-    },
-    "baseMidtransPaymentDetail": {
-      "type": "object",
-      "properties": {
-        "paymentType": {
-          "type": "string"
-        },
-        "bank": {
-          "type": "string",
-          "title": "For bank transfers"
-        },
-        "vaNumber": {
-          "type": "string",
-          "title": "Virtual account number"
-        },
-        "billKey": {
-          "type": "string",
-          "title": "For certain payment methods"
-        },
-        "billerCode": {
-          "type": "string",
-          "title": "For certain payment methods"
-        },
-        "cardType": {
-          "type": "string",
-          "title": "For credit card payments"
-        }
-      }
-    },
-    "baseMidtransPaymentLinkRequest": {
-      "type": "object",
-      "properties": {
-        "bookingId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "tenantType": {
-          "type": "string",
-          "title": "\"mahasiswa_putra\", \"mahasiswa_putri\", \"non_mahasiswa\", \"ruang_rapat\""
-        },
-        "rentalPeriod": {
-          "type": "string",
-          "title": "\"harian\", \"bulanan\""
-        }
-      }
-    },
-    "baseMidtransPaymentLinkResponse": {
-      "type": "object",
-      "properties": {
-        "paymentUrl": {
-          "type": "string"
-        },
-        "orderId": {
-          "type": "string"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
     },
     "baseNotification": {
       "type": "object",
@@ -5400,23 +6326,20 @@
         },
         "status": {
           "type": "string",
-          "title": "\"pending\", \"verified\", \"failed\", \"refunded\""
+          "title": "pending, verified, failed, refunded, expired"
         },
         "paymentMethod": {
           "type": "string",
-          "title": "\"manual\", \"midtrans\""
+          "title": "manual, midtrans"
         },
         "paymentChannel": {
-          "type": "string",
-          "description": "\"bank_transfer\", \"credit_card\", \"gopay\", etc."
+          "type": "string"
         },
         "transactionId": {
-          "type": "string",
-          "title": "External transaction ID (e.g., Midtrans)"
+          "type": "string"
         },
         "paymentUrl": {
-          "type": "string",
-          "title": "Payment URL for Midtrans"
+          "type": "string"
         },
         "paymentDate": {
           "type": "string",
@@ -5430,6 +6353,9 @@
           "type": "integer",
           "format": "int32"
         },
+        "verifier": {
+          "$ref": "#/definitions/baseUser"
+        },
         "notes": {
           "type": "string"
         },
@@ -5442,23 +6368,58 @@
           "format": "date-time"
         },
         "proof": {
-          "$ref": "#/definitions/basePaymentProof",
-          "title": "For manual payments"
-        },
-        "invoice": {
-          "$ref": "#/definitions/baseInvoice"
-        },
-        "booking": {
-          "$ref": "#/definitions/baseBooking"
-        },
-        "tenant": {
-          "$ref": "#/definitions/baseTenant"
-        },
-        "verifier": {
-          "$ref": "#/definitions/baseUser"
+          "$ref": "#/definitions/basePaymentProof"
         }
       },
-      "title": "Entity Messages"
+      "title": "===================================================================\nNew Entity Messages for Payment System\n==================================================================="
+    },
+    "basePaymentItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number",
+          "format": "double"
+        },
+        "quantity": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "basePaymentLink": {
+      "type": "object",
+      "properties": {
+        "linkId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "tenantType": {
+          "type": "string"
+        },
+        "rentalType": {
+          "type": "string"
+        },
+        "paymentLink": {
+          "type": "string"
+        },
+        "linkCode": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
     },
     "basePaymentProof": {
       "type": "object",
@@ -5479,11 +6440,6 @@
         },
         "fileType": {
           "type": "string"
-        },
-        "imageContent": {
-          "type": "string",
-          "format": "byte",
-          "title": "Base64 encoded image content"
         },
         "thumbnailUrl": {
           "type": "string"
@@ -5507,64 +6463,6 @@
         "uploadedAt": {
           "type": "string",
           "format": "date-time"
-        }
-      }
-    },
-    "basePaymentStatisticData": {
-      "type": "object",
-      "properties": {
-        "period": {
-          "type": "string"
-        },
-        "totalAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "verifiedAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "pendingAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "transactionCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "paymentMethod": {
-          "type": "string"
-        }
-      }
-    },
-    "basePaymentStatisticsResponse": {
-      "type": "object",
-      "properties": {
-        "statistics": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/basePaymentStatisticData"
-          }
-        },
-        "totalAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "verifiedAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "pendingAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "totalTransactions": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -6298,6 +7196,17 @@
         }
       }
     },
+    "baseUpdatePaymentLinkResponse": {
+      "type": "object",
+      "properties": {
+        "paymentLink": {
+          "$ref": "#/definitions/basePaymentLink"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseUpdatePaymentStatusResponse": {
       "type": "object",
       "properties": {
@@ -6378,7 +7287,7 @@
     "baseUploadPaymentProofResponse": {
       "type": "object",
       "properties": {
-        "paymentProof": {
+        "proof": {
           "$ref": "#/definitions/basePaymentProof"
         },
         "status": {
@@ -6418,7 +7327,7 @@
           "$ref": "#/definitions/baseRole"
         }
       },
-      "title": "===================================================================\nCore Entity Messages\n==================================================================="
+      "title": "===================================================================\nPayment \u0026 Invoice Service \n===================================================================\n===================================================================\nCore Entity Messages\n==================================================================="
     },
     "baseValidateStudentInfoResponse": {
       "type": "object",
@@ -6450,6 +7359,17 @@
       "properties": {
         "token": {
           "type": "string"
+        }
+      }
+    },
+    "baseVerifyPaymentResponse": {
+      "type": "object",
+      "properties": {
+        "payment": {
+          "$ref": "#/definitions/basePayment"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },

@@ -31,6 +31,7 @@ import {
   ModalBody,
   ModalCloseButton,
   useToast,
+  Spinner
 } from '@chakra-ui/react';
 import { 
   FiSearch, 
@@ -44,76 +45,16 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import AdminLayout from '../../components/layout/AdminLayout';
-
-// Sample data for payments
-const samplePayments = [
-  {
-    id: 1,
-    invoiceId: 101,
-    tenant: { id: 201, name: 'John Doe' },
-    amount: 350000,
-    paymentMethod: 'midtrans',
-    paymentChannel: 'bank_transfer',
-    status: 'success',
-    transactionId: 'MID-TRX-123456',
-    paymentDate: '2023-07-10T14:30:00Z',
-    receiptUrl: 'https://via.placeholder.com/150',
-  },
-  {
-    id: 2,
-    invoiceId: 102,
-    tenant: { id: 202, name: 'Jane Smith' },
-    amount: 350000,
-    paymentMethod: 'manual_upload',
-    paymentChannel: 'bank_transfer',
-    status: 'waiting_approval',
-    transactionId: 'MAN-TRX-123457',
-    paymentDate: '2023-07-12T10:15:00Z',
-    receiptUrl: 'https://via.placeholder.com/150',
-  },
-  {
-    id: 3,
-    invoiceId: 103,
-    tenant: { id: 203, name: 'Michael Brown' },
-    amount: 750000,
-    paymentMethod: 'midtrans',
-    paymentChannel: 'credit_card',
-    status: 'pending',
-    transactionId: 'MID-TRX-123458',
-    paymentDate: '2023-07-15T09:45:00Z',
-    receiptUrl: '',
-  },
-  {
-    id: 4,
-    invoiceId: 104,
-    tenant: { id: 204, name: 'Robert Johnson' },
-    amount: 300000,
-    paymentMethod: 'manual_upload',
-    paymentChannel: 'bank_transfer',
-    status: 'failed',
-    transactionId: 'MAN-TRX-123459',
-    paymentDate: '2023-07-18T16:20:00Z',
-    receiptUrl: 'https://via.placeholder.com/150',
-  },
-  {
-    id: 5,
-    invoiceId: 105,
-    tenant: { id: 205, name: 'Sarah Williams' },
-    amount: 500000,
-    paymentMethod: 'midtrans',
-    paymentChannel: 'gopay',
-    status: 'success',
-    transactionId: 'MID-TRX-123460',
-    paymentDate: '2023-07-20T11:30:00Z',
-    receiptUrl: '',
-  },
-];
+import paymentService from '../../services/paymentService';
+import { Pagination } from '../../components/common/Pagination';
 
 const PaymentsList = () => {
   const [payments, setPayments] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   
@@ -121,47 +62,38 @@ const PaymentsList = () => {
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   
-  // Fetch payments (simulated)
+  // Fetch payments from API
   useEffect(() => {
     const fetchPayments = async () => {
       setLoading(true);
       try {
-        // This would be an API call in a real application
-        setTimeout(() => {
-          setPayments(samplePayments);
-          setLoading(false);
-        }, 500);
+        const params = {
+          page: currentPage,
+          limit: 10,
+          status: statusFilter || undefined,
+          paymentMethod: methodFilter || undefined,
+          search: searchText || undefined
+        };
+        
+        const response = await paymentService.getPayments(params);
+        setPayments(response.data || []);
+        setTotalPages(response.metadata?.totalPages || 1);
       } catch (error) {
         console.error('Error fetching payments:', error);
         toast({
           title: 'Error',
-          description: 'Failed to load payments',
+          description: error.message || 'Failed to load payments',
           status: 'error',
           duration: 3000,
           isClosable: true,
         });
+      } finally {
         setLoading(false);
       }
     };
     
     fetchPayments();
-  }, [toast]);
-  
-  // Filter payments based on search and filters
-  const filteredPayments = payments.filter(payment => {
-    // Search text filter (tenant name, transaction ID)
-    const matchesSearch = 
-      payment.tenant.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      payment.transactionId.toLowerCase().includes(searchText.toLowerCase());
-    
-    // Status filter
-    const matchesStatus = statusFilter ? payment.status === statusFilter : true;
-    
-    // Method filter
-    const matchesMethod = methodFilter ? payment.paymentMethod === methodFilter : true;
-    
-    return matchesSearch && matchesStatus && matchesMethod;
-  });
+  }, [toast, currentPage, statusFilter, methodFilter, searchText]);
   
   const handleViewPayment = (id) => {
     navigate(`/admin/payments/${id}`);
@@ -172,36 +104,64 @@ const PaymentsList = () => {
     onOpen();
   };
   
-  const handleApprovePayment = (id) => {
-    // This would call an API to approve the payment
-    const updatedPayments = payments.map(payment => 
-      payment.id === id ? { ...payment, status: 'success' } : payment
-    );
-    setPayments(updatedPayments);
-    
-    toast({
-      title: 'Payment approved',
-      description: `Payment #${id} has been approved.`,
-      status: 'success',
-      duration: 3000,
-      isClosable: true,
-    });
+  const handleApprovePayment = async (id) => {
+    try {
+      await paymentService.approvePayment(id);
+      
+      // Update local state
+      setPayments(prevPayments => 
+        prevPayments.map(payment => 
+          payment.id === id ? { ...payment, status: 'success' } : payment
+        )
+      );
+      
+      toast({
+        title: 'Payment approved',
+        description: `Payment #${id} has been approved.`,
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Error approving payment:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to approve payment',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    }
   };
   
-  const handleRejectPayment = (id) => {
-    // This would call an API to reject the payment
-    const updatedPayments = payments.map(payment => 
-      payment.id === id ? { ...payment, status: 'failed' } : payment
-    );
-    setPayments(updatedPayments);
-    
-    toast({
-      title: 'Payment rejected',
-      description: `Payment #${id} has been rejected.`,
-      status: 'error',
-      duration: 3000,
-      isClosable: true,
-    });
+  const handleRejectPayment = async (id) => {
+    try {
+      await paymentService.rejectPayment(id);
+      
+      // Update local state
+      setPayments(prevPayments => 
+        prevPayments.map(payment => 
+          payment.id === id ? { ...payment, status: 'failed' } : payment
+        )
+      );
+      
+      toast({
+        title: 'Payment rejected',
+        description: `Payment #${id} has been rejected.`,
+        status: 'info',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Error rejecting payment:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to reject payment',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    }
   };
   
   const getStatusColor = (status) => {
@@ -317,11 +277,12 @@ const PaymentsList = () => {
               {loading ? (
                 <Tr>
                   <Td colSpan={8} textAlign="center" py={4}>
-                    Loading payments...
+                    <Spinner size="md" color="blue.500" />
+                    <Text mt={2}>Loading payments...</Text>
                   </Td>
                 </Tr>
-              ) : filteredPayments.length > 0 ? (
-                filteredPayments.map(payment => (
+              ) : payments.length > 0 ? (
+                payments.map(payment => (
                   <Tr key={payment.id}>
                     <Td>#{payment.id}</Td>
                     <Td>{payment.tenant.name}</Td>
@@ -391,13 +352,24 @@ const PaymentsList = () => {
               ) : (
                 <Tr>
                   <Td colSpan={8} textAlign="center" py={4}>
-                    No payments found matching the filters.
+                    <Text>No payments found matching the filters.</Text>
                   </Td>
                 </Tr>
               )}
             </Tbody>
           </Table>
         </Box>
+        
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <Flex justify="flex-end" mt={4}>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          </Flex>
+        )}
         
         {/* Receipt Modal */}
         <Modal isOpen={isOpen} onClose={onClose} size="lg">

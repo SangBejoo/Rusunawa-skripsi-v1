@@ -56,11 +56,9 @@ const Login = () => {
   const location = useLocation();
   const toast = useToast();
   const { login, isAuthenticated } = useTenantAuth();
-  
-  // Get the redirect destination from state, or default to dashboard
-  const from = location.state?.from?.pathname || '/tenant/dashboard';
-  
-  // Check if redirected from email verification
+    // Get the redirect destination from state, or default to dashboard
+  const from = location.state?.from?.pathname || '/dashboard';
+    // Check if redirected from email verification
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const verified = params.get('verified');
@@ -80,7 +78,7 @@ const Login = () => {
     
     // Redirect if already authenticated
     if (isAuthenticated) {
-      navigate('/tenant/dashboard');
+      navigate('/dashboard');
     }
   }, [location, isAuthenticated, navigate, toast]);
   
@@ -99,8 +97,7 @@ const Login = () => {
       navigate(location.pathname, { replace: true });
     }
   }, [location, toast, navigate]);
-  
-  // Add a new effect that checks for verification status directly
+    // Add a new effect that checks for verification status directly
   useEffect(() => {
     // Check if the user has verified their email (from localStorage)
     const isEmailVerified = localStorage.getItem('email_verified') === 'true';
@@ -118,7 +115,7 @@ const Login = () => {
           
           if (result.success) {
             // Email is already verified, redirect to the intended destination
-            navigate(from, { replace: true });
+            navigate('/dashboard', { replace: true });
           }
         } catch (err) {
           // Silent failure is ok here - user will need to log in manually
@@ -138,8 +135,7 @@ const Login = () => {
     const val = name === 'rememberMe' ? checked : value;
     setFormData(prev => ({ ...prev, [name]: val }));
   };
-  
-  // Handle form submission
+    // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -163,12 +159,12 @@ const Login = () => {
         if (isEffectivelyVerified) {
           // Force the verification status in localStorage for future
           localStorage.setItem('email_verified', 'true');
-          navigate(from, { replace: true });
+          navigate('/dashboard', { replace: true });
           return;
         }
         
         // Otherwise redirect to verification prompt
-        navigate('/tenant/verification-prompt', { 
+        navigate('/verification-prompt', { 
           state: { 
             email: formData.email,
             from: from 
@@ -307,9 +303,8 @@ const Login = () => {
                     </InputGroup>
                     <FormErrorMessage>{errors.password}</FormErrorMessage>
                   </FormControl>
-                  
-                  <HStack justify="flex-end" width="100%">
-                    <Link as={RouterLink} to="/tenant/forgot-password" color="brand.500">
+                    <HStack justify="flex-end" width="100%">
+                    <Link as={RouterLink} to="/forgot-password" color="brand.500">
                       Forgot password?
                     </Link>
                   </HStack>
@@ -326,20 +321,18 @@ const Login = () => {
                   </Button>
                   
                   <Divider />
-                  
-                  <Text textAlign="center">
+                    <Text textAlign="center">
                     Don't have an account yet?{' '}
-                    <Link as={RouterLink} to="/tenant/register" color="brand.500" fontWeight="semibold">
+                    <Link as={RouterLink} to="/register" color="brand.500" fontWeight="semibold">
                       Register Now
                     </Link>
                   </Text>
                 </VStack>
               </CardBody>
             </Card>
-            
-            {/* Link to homepage (displayed only on mobile) */}
+              {/* Link to homepage (displayed only on mobile) */}
             <Box display={{ base: 'block', md: 'none' }} textAlign="center" mt={4}>
-              <Link as={RouterLink} to="/tenant" color="brand.500">
+              <Link as={RouterLink} to="/" color="brand.500">
                 ← Back to Home
               </Link>
             </Box>

@@ -3,207 +3,117 @@
  */
 
 /**
- * Format date into standard display format
- * @param {string|Date} date - The date to format
- * @param {boolean} includeTime - Whether to include time in the output
+ * Format a date to locale string
+ * @param {Date|string} date - Date to format
  * @returns {string} Formatted date string
  */
-export const formatDate = (date, includeTime = false) => {
-  if (!date) {
-    return '-';
-  }
-
-  try {
-    const dateObj = new Date(date);
-    
-    // Check if date is valid
-    if (isNaN(dateObj.getTime())) {
-      return '-';
-    }
-    
-    const options = {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    };
-    
-    if (includeTime) {
-      options.hour = 'numeric';
-      options.minute = 'numeric';
-    }
-    
-    return dateObj.toLocaleDateString('en-US', options);
-  } catch (err) {
-    console.error('Error formatting date:', err);
-    return '-';
-  }
+export const formatDate = (date) => {
+  if (!date) return 'N/A';
+  
+  const dateObj = new Date(date);
+  
+  // Check if date is valid
+  if (isNaN(dateObj.getTime())) return 'Invalid date';
+  
+  return dateObj.toLocaleDateString('id-ID', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
 };
 
 /**
- * Format date in a short format (e.g., "Jun 15, 2023")
- * @param {string|Date} date - The date to format
- * @returns {string} Formatted date string
+ * Format a date to locale string with time
+ * @param {Date|string} date - Date to format
+ * @returns {string} Formatted date and time string
  */
-export const formatShortDate = (date) => {
-  if (!date) {
-    return '-';
-  }
-
-  try {
-    const dateObj = new Date(date);
-    
-    // Check if date is valid
-    if (isNaN(dateObj.getTime())) {
-      return '-';
-    }
-    
-    const options = {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    };
-    
-    return dateObj.toLocaleDateString('en-US', options);
-  } catch (err) {
-    console.error('Error formatting date:', err);
-    return '-';
-  }
+export const formatDateTime = (date) => {
+  if (!date) return 'N/A';
+  
+  const dateObj = new Date(date);
+  
+  // Check if date is valid
+  if (isNaN(dateObj.getTime())) return 'Invalid date';
+  
+  return dateObj.toLocaleDateString('id-ID', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 };
 
 /**
- * Format date range for display
- * @param {string|Date} startDate - Start date
- * @param {string|Date} endDate - End date
- * @returns {string} Formatted date range string
+ * Format time from date
+ * @param {Date|string} date - Date to extract time from
+ * @returns {string} Formatted time string
  */
-export const formatDateRange = (startDate, endDate) => {
-  if (!startDate || !endDate) {
-    return '-';
-  }
-
-  try {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    
-    // Check if dates are valid
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return '-';
-    }
-    
-    // If same month and year
-    if (
-      start.getMonth() === end.getMonth() &&
-      start.getFullYear() === end.getFullYear()
-    ) {
-      return `${start.getDate()} - ${end.getDate()} ${start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`;
-    }
-    
-    // If different month but same year
-    if (start.getFullYear() === end.getFullYear()) {
-      return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
-    }
-    
-    // If different years
-    return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
-    
-  } catch (err) {
-    console.error('Error formatting date range:', err);
-    return '-';
-  }
+export const formatTime = (date) => {
+  if (!date) return 'N/A';
+  
+  const dateObj = new Date(date);
+  
+  // Check if date is valid
+  if (isNaN(dateObj.getTime())) return 'Invalid time';
+  
+  return dateObj.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 };
 
 /**
- * Calculate number of nights between two dates
- * @param {string|Date} startDate - Check-in date
- * @param {string|Date} endDate - Check-out date
- * @returns {number} Number of nights
+ * Calculate days difference between two dates
+ * @param {Date|string} startDate - Start date
+ * @param {Date|string} endDate - End date
+ * @returns {number} Number of days
  */
-export const calculateNights = (startDate, endDate) => {
-  if (!startDate || !endDate) {
-    return 0;
-  }
-
-  try {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    
-    // Check if dates are valid
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return 0;
-    }
-    
-    // Calculate difference in days
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    return diffDays;
-  } catch (err) {
-    console.error('Error calculating nights:', err);
-    return 0;
-  }
+export const getDaysDifference = (startDate, endDate) => {
+  if (!startDate || !endDate) return 0;
+  
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  
+  // Check if dates are valid
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
+  
+  // Calculate difference in days
+  const diffTime = Math.abs(end - start);
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  
+  return diffDays;
 };
 
 /**
- * Calculate number of months between two dates
- * @param {string|Date} startDate - Start date
- * @param {string|Date} endDate - End date
- * @returns {number} Number of months
+ * Check if a date is in the past
+ * @param {Date|string} date - Date to check
+ * @returns {boolean} True if date is in the past
  */
-export const calculateMonths = (startDate, endDate) => {
-  if (!startDate || !endDate) {
-    return 0;
-  }
-
-  try {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    
-    // Check if dates are valid
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return 0;
-    }
-    
-    // Calculate months difference
-    const monthDiff = (end.getFullYear() - start.getFullYear()) * 12 + 
-                     (end.getMonth() - start.getMonth());
-    
-    // If end day is earlier than start day, subtract 1 month
-    const adjustForDay = end.getDate() < start.getDate() ? -1 : 0;
-    
-    // Ensure at least 1 month is returned
-    return Math.max(1, monthDiff + adjustForDay);
-  } catch (err) {
-    console.error('Error calculating months:', err);
-    return 0;
-  }
-};
-
-/**
- * Get today's date in ISO format (YYYY-MM-DD)
- * @returns {string} Today's date in ISO format
- */
-export const getTodayISO = () => {
+export const isPastDate = (date) => {
+  if (!date) return false;
+  
+  const dateObj = new Date(date);
   const today = new Date();
-  return today.toISOString().split('T')[0];
+  
+  // Set time to midnight for comparison
+  today.setHours(0, 0, 0, 0);
+  
+  return dateObj < today;
 };
 
 /**
- * Get a future date in ISO format (YYYY-MM-DD)
- * @param {number} days - Number of days in the future
- * @returns {string} Future date in ISO format
+ * Format date for input fields (YYYY-MM-DD)
+ * @param {Date|string} date - Date to format
+ * @returns {string} Formatted date string
  */
-export const getFutureDateISO = (days = 1) => {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().split('T')[0];
-};
-
-export default {
-  formatDate,
-  formatShortDate,
-  formatDateRange,
-  calculateNights,
-  calculateMonths,
-  getTodayISO,
-  getFutureDateISO,
+export const formatDateForInput = (date) => {
+  if (!date) return '';
+  
+  const dateObj = new Date(date);
+  
+  // Check if date is valid
+  if (isNaN(dateObj.getTime())) return '';
+  
+  return dateObj.toISOString().split('T')[0];
 };

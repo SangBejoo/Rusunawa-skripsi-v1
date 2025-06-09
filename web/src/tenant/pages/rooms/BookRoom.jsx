@@ -14,6 +14,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import roomService from '../../services/roomService';
 import bookingService from '../../services/bookingService';
+import { isRoomAvailable } from '../../utils/roomUtils';
 
 const steps = [
   { title: 'Room Details', description: 'Check room information', icon: FaInfo },
@@ -30,7 +31,7 @@ const BookRoom = () => {
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [availability, setAvailability] = useState([]);
+  const [roomAvailability, setRoomAvailability] = useState([]);
   const [bookingDates, setBookingDates] = useState({
     startDate: '',
     endDate: ''
@@ -44,59 +45,62 @@ const BookRoom = () => {
 
   // Fetch room details when component loads
   useEffect(() => {
-    const fetchRoomData = async () => {
+    const fetchRoomDetails = async () => {
       setLoading(true);
+      setError(null);
+      
       try {
-        const response = await roomService.getRoom(roomId);
+        // Fetch room details
+        const roomResponse = await roomService.getRoom(roomId);
+        setRoom(roomResponse.room);
         
-        // Handle potential response structure differences
-        const roomData = response.room || response;
-        setRoom(roomData);
+        // Get query parameters for dates if available
+        const params = new URLSearchParams(window.location.search);
+        const startParam = params.get('startDate');
+        const endParam = params.get('endDate');
         
-        // Try to fetch availability data
-        try {
-          const today = new Date();
-          const threeMonthsLater = new Date(today.setMonth(today.getMonth() + 3));
-          const availabilityData = await roomService.getRoomAvailability(
-            roomId, 
-            new Date(), 
-            threeMonthsLater
+        if (startParam && endParam) {
+          setBookingDates({
+            startDate: startParam,
+            endDate: endParam
+          });
+          
+          // Calculate price based on dates
+          if (roomResponse.room) {
+            calculateTotalPrice(
+              roomResponse.room, 
+              new Date(startParam), 
+              new Date(endParam)
+            );
+          }
+          
+          // Fetch room availability for the date range
+          const availabilityResponse = await roomService.getRoomAvailability(
+            roomId,
+            startParam,
+            endParam
           );
-          setAvailability(availabilityData.availability || []);
-        } catch (availabilityError) {
-          console.warn("Could not fetch availability data:", availabilityError);
-          // Continue without availability data - we'll handle this in the UI
+          
+          setRoomAvailability(availabilityResponse.availability || []);
         }
-        
-        setError(null);
       } catch (err) {
         console.error("Error fetching room details:", err);
-        setError("Failed to load room details. The server might be unavailable or the room doesn't exist.");
-        // If we're in development, use mock data
-        if (process.env.NODE_ENV === 'development') {
-          setRoom({
-            roomId: parseInt(roomId),
-            name: `Room ${roomId}`,
-            classification: "Standard Room",
-            rentalType: "bulanan",
-            rate: 750000,
-            capacity: 4,
-            description: "A comfortable room with basic amenities.",
-            amenities: [
-              { feature: { name: "Single Bed", description: "Comfortable single bed" }, quantity: 1 },
-              { feature: { name: "Air Conditioning", description: "AC unit" }, quantity: 1 },
-              { feature: { name: "Wardrobe", description: "Storage for clothes" }, quantity: 1 },
-              { feature: { name: "Study Desk", description: "Desk for studying" }, quantity: 1 }
-            ]
-          });
-        }
+        setError(err.message || "Failed to load room details");
+        
+        toast({
+          title: "Error",
+          description: err.message || "Failed to load room details",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+        });
       } finally {
         setLoading(false);
       }
     };
-
-    fetchRoomData();
-  }, [roomId]);
+    
+    fetchRoomDetails();
+  }, [roomId, toast]);
 
   // Calculate amount when dates change
   useEffect(() => {
@@ -104,6 +108,22 @@ const BookRoom = () => {
       calculateAmount();
     }
   }, [room, bookingDates]);
+
+  const calculateTotalPrice = (room, startDate, endDate) => {
+    if (!room || !startDate || !endDate) return 0;
+    
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    
+    // Calculate number of days
+    const daysDiff = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+    
+    // For monthly rentals, convert to months (assuming 30 days per month for simplicity)
+    const isMonthly = room.rental_type?.name === 'bulanan';
+    const multiplier = isMonthly ? Math.ceil(daysDiff / 30) : daysDiff;
+    
+    return room.rate * multiplier;
+  };
 
   const calculateAmount = () => {
     if (!room || !bookingDates.startDate || !bookingDates.endDate) return;
@@ -140,10 +160,10 @@ const BookRoom = () => {
 
   const isDateAvailable = (date) => {
     // If no availability data, assume available
-    if (!availability || availability.length === 0) return true;
+    if (!roomAvailability || roomAvailability.length === 0) return true;
     
     const dateToCheck = new Date(date);
-    const foundDate = availability.find(a => 
+    const foundDate = roomAvailability.find(a => 
       new Date(a.date).toDateString() === dateToCheck.toDateString()
     );
     
@@ -196,6 +216,23 @@ const BookRoom = () => {
     setActiveStep(prev => Math.max(prev - 1, 0));
   };
 
+  const checkRoomAvailability = () => {
+    if (!room || !bookingDates.startDate || !bookingDates.endDate) return false;
+    
+    const isAvailable = isRoomAvailable(
+      room, 
+      new Date(bookingDates.startDate), 
+      new Date(bookingDates.endDate), 
+      roomAvailability
+    );
+    
+    if (!isAvailable) {
+      setError("The room is not available for the selected dates.");
+    }
+    
+    return isAvailable;
+  };
+
   const handleSubmitBooking = async () => {
     if (!tenant) {
       toast({
@@ -217,6 +254,18 @@ const BookRoom = () => {
         checkInDate: new Date(bookingDates.startDate).toISOString(),
         checkOutDate: new Date(bookingDates.endDate).toISOString()
       };
+      
+      // Check room availability before submitting
+      if (!checkRoomAvailability()) {
+        toast({
+          title: "Room Unavailable",
+          description: "This room is not available for the selected dates.",
+          status: "error",
+          duration: 5000,
+          isClosable: true
+        });
+        return;
+      }
       
       const response = await bookingService.createBooking(bookingData);
       
@@ -363,7 +412,7 @@ const BookRoom = () => {
                 </FormControl>
               </SimpleGrid>
               
-              {availability.length === 0 && (
+              {roomAvailability.length === 0 && (
                 <Alert status="warning" mt={4}>
                   <AlertIcon />
                   Availability data couldn't be loaded. Some dates may not be available.

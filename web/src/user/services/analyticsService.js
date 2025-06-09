@@ -1,136 +1,131 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../../config/apiConfig';
-import authService from './authService';
 
-const API_URL = `${API_BASE_URL}/v1/analytics`;
+// Create axios instance for analytics-related API calls
+const api = axios.create({
+  baseURL: `${API_BASE_URL}/v1/analytics`,
+  headers: {
+    'Content-Type': 'application/json'
+  }
+});
 
 /**
- * Service for handling analytics operations for admin dashboard
+ * Get dashboard statistics
+ * @returns {Promise} - Dashboard statistics data
  */
-const analyticsService = {
-  /**
-   * Get dashboard summary statistics
-   * @returns {Promise<Object>} Dashboard summary data
-   */
-  getDashboardSummary: async () => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/dashboard-summary`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching dashboard summary:', error);
-      throw error.response?.data || { message: 'Failed to fetch dashboard summary' };
-    }
-  },
-
-  /**
-   * Get revenue analytics
-   * @param {Object} params - Query parameters (timeRange, startDate, endDate)
-   * @returns {Promise<Object>} Revenue data
-   */
-  getRevenueAnalytics: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(`${API_URL}/revenue`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching revenue analytics:', error);
-      throw error.response?.data || { message: 'Failed to fetch revenue analytics' };
-    }
-  },
-
-  /**
-   * Get occupancy analytics
-   * @param {Object} params - Query parameters (timeRange, startDate, endDate)
-   * @returns {Promise<Object>} Occupancy data
-   */
-  getOccupancyAnalytics: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(`${API_URL}/occupancy`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching occupancy analytics:', error);
-      throw error.response?.data || { message: 'Failed to fetch occupancy analytics' };
-    }
-  },
-
-  /**
-   * Get booking trends analytics
-   * @param {Object} params - Query parameters (timeRange, startDate, endDate)
-   * @returns {Promise<Object>} Booking trends data
-   */
-  getBookingTrends: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(`${API_URL}/booking-trends`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching booking trends:', error);
-      throw error.response?.data || { message: 'Failed to fetch booking trends' };
-    }
-  },
-
-  /**
-   * Get revenue forecasting
-   * @param {Object} params - Query parameters (months)
-   * @returns {Promise<Object>} Forecast data
-   */
-  getRevenueForecast: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(`${API_URL}/revenue-forecast`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching revenue forecast:', error);
-      throw error.response?.data || { message: 'Failed to fetch revenue forecast' };
-    }
-  },
-
-  /**
-   * Get popular rooms analytics
-   * @param {Object} params - Query parameters
-   * @returns {Promise<Object>} Popular rooms data
-   */
-  getPopularRooms: async (params = {}) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` }, params };
-      
-      const response = await axios.get(`${API_URL}/popular-rooms`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching popular rooms:', error);
-      throw error.response?.data || { message: 'Failed to fetch popular rooms data' };
-    }
-  },
-
-  /**
-   * Get tenant demographics analytics
-   * @returns {Promise<Object>} Demographics data
-   */
-  getTenantDemographics: async () => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_URL}/tenant-demographics`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching tenant demographics:', error);
-      throw error.response?.data || { message: 'Failed to fetch tenant demographics' };
-    }
+const getDashboardStats = async () => {
+  try {
+    const response = await api.get('/dashboard');
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
   }
+};
+
+/**
+ * Get revenue data
+ * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
+ * @returns {Promise} - Revenue data
+ */
+const getRevenueData = async (timeRange = '6months') => {
+  try {
+    const response = await api.get('/revenue', { params: { timeRange } });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get occupancy data
+ * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
+ * @returns {Promise} - Occupancy data
+ */
+const getOccupancyData = async (timeRange = '6months') => {
+  try {
+    const response = await api.get('/occupancy', { params: { timeRange } });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get booking statistics
+ * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
+ * @returns {Promise} - Booking statistics
+ */
+const getBookingStats = async (timeRange = '6months') => {
+  try {
+    const response = await api.get('/bookings', { params: { timeRange } });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get tenant statistics
+ * @returns {Promise} - Tenant statistics
+ */
+const getTenantStats = async () => {
+  try {
+    const response = await api.get('/tenants');
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get room type distribution
+ * @returns {Promise} - Room type distribution data
+ */
+const getRoomTypeDistribution = async () => {
+  try {
+    const response = await api.get('/rooms/distribution');
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get pending approvals count
+ * @returns {Promise} - Pending approvals statistics
+ */
+const getPendingApprovals = async () => {
+  try {
+    const response = await api.get('/pending-approvals');
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get issue statistics
+ * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
+ * @returns {Promise} - Issue statistics
+ */
+const getIssueStats = async (timeRange = '6months') => {
+  try {
+    const response = await api.get('/issues', { params: { timeRange } });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+const analyticsService = {
+  getDashboardStats,
+  getRevenueData,
+  getOccupancyData,
+  getBookingStats,
+  getTenantStats,
+  getRoomTypeDistribution,
+  getPendingApprovals,
+  getIssueStats
 };
 
 export default analyticsService;

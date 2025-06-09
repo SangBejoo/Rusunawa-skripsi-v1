@@ -28,8 +28,8 @@ import {
 } from '@chakra-ui/react';
 import { FiArrowLeft, FiCheck, FiX, FiDownload } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
+import paymentService from '../../services/paymentService';
 
-// Placeholder component - implement actual API integration later
 const PaymentDetail = () => {
   const { paymentId } = useParams();
   const navigate = useNavigate();
@@ -44,39 +44,37 @@ const PaymentDetail = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    // Simulated API call
-    setTimeout(() => {
-      // Mock data for development
-      const mockPayment = {
-        id: paymentId,
-        invoiceId: 201,
-        amount: 350000,
-        paymentMethod: 'Bank Transfer',
-        status: 'waiting_approval',
-        paymentDate: '2023-08-10T14:30:00Z',
-        receiptUrl: 'https://via.placeholder.com/500x700',
-        tenant: {
-          id: 101,
-          name: 'John Doe',
-          email: 'john@example.com'
-        },
-        booking: {
-          id: 301,
-          roomName: 'Room 101',
-          checkInDate: '2023-08-15',
-          checkOutDate: '2023-09-15'
-        }
-      };
-      
-      setPayment(mockPayment);
-      setIsLoading(false);
-    }, 1000);
-  }, [paymentId]);
+    const fetchPaymentDetails = async () => {
+      setIsLoading(true);
+      try {
+        const response = await paymentService.getPaymentById(paymentId);
+        setPayment(response.data);
+        setError(null);
+      } catch (error) {
+        console.error(`Error fetching payment ${paymentId}:`, error);
+        setError(error.message || 'Failed to load payment details');
+        toast({
+          title: 'Error',
+          description: 'Failed to load payment details',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    
+    fetchPaymentDetails();
+  }, [paymentId, toast]);
 
-  const handleApprovePayment = () => {
+  const handleApprovePayment = async () => {
     setIsSubmitting(true);
-    // Simulated API call
-    setTimeout(() => {
+    try {
+      await paymentService.approvePayment(paymentId);
+      
+      setPayment(prev => ({...prev, status: 'success'}));
+      
       toast({
         title: "Payment approved",
         description: "The payment has been successfully approved.",
@@ -84,13 +82,23 @@ const PaymentDetail = () => {
         duration: 3000,
         isClosable: true,
       });
-      setPayment({...payment, status: 'success'});
+      
       setIsApproveModalOpen(false);
+    } catch (error) {
+      console.error('Error approving payment:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to approve payment',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
       setIsSubmitting(false);
-    }, 1000);
+    }
   };
 
-  const handleRejectPayment = () => {
+  const handleRejectPayment = async () => {
     if (!rejectionReason.trim()) {
       toast({
         title: "Error",
@@ -103,8 +111,11 @@ const PaymentDetail = () => {
     }
     
     setIsSubmitting(true);
-    // Simulated API call
-    setTimeout(() => {
+    try {
+      await paymentService.rejectPayment(paymentId, rejectionReason);
+      
+      setPayment(prev => ({...prev, status: 'failed'}));
+      
       toast({
         title: "Payment rejected",
         description: "The payment has been rejected.",
@@ -112,10 +123,20 @@ const PaymentDetail = () => {
         duration: 3000,
         isClosable: true,
       });
-      setPayment({...payment, status: 'failed'});
+      
       setIsRejectModalOpen(false);
+    } catch (error) {
+      console.error('Error rejecting payment:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to reject payment',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
       setIsSubmitting(false);
-    }, 1000);
+    }
   };
 
   if (isLoading) {

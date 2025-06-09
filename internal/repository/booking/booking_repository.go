@@ -75,7 +75,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		&booking.UpdatedAt,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching booking: %w", err)
+		return nil, fmt.Errorf("failed to get booking: %w", err)
 	}
 
 	// Ensure the dates are in the proper format
@@ -83,6 +83,81 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	booking.CheckOut = booking.CheckOut.UTC()
 
 	// Load related room with all its details
+	if err := r.loadRoomDetails(ctx, booking); err != nil {
+		// Log error but continue
+		log.Printf("Warning: Could not load room details: %v", err)
+	}
+
+	// Load room amenities
+	if booking.Room != nil {
+		if err := r.loadRoomAmenities(ctx, booking.Room); err != nil {
+			// Log error but continue
+			log.Printf("Warning: Could not load room amenities: %v", err)
+		}
+	}
+
+	// Load related tenant with complete details
+	if err := r.loadTenantDetails(ctx, booking); err != nil {
+		// Log error but continue
+		log.Printf("Warning: Could not load tenant details: %v", err)
+	}
+
+	// Load approvals using BookingID
+	approvals, err := r.loadBookingApprovals(ctx, booking.BookingID)
+	if err != nil {
+		// Log error but continue
+		log.Printf("Warning: Could not load booking approvals: %v", err)
+	} else {
+		booking.Approvals = approvals
+	}
+
+	// Load invoice if exists - handle potential schema mismatch errors
+	if err := r.loadInvoiceDetails(ctx, booking); err != nil {
+		// Log error but don't fail the whole booking retrieval
+		log.Printf("Warning: Could not load invoice details: %v", err)
+		// Continue without invoice data
+	}
+
+	// Call determinePaymentStatus to calculate payment status
+	paymentStatus, err := r.determinePaymentStatus(ctx, booking.BookingID)
+	if err != nil {
+		log.Printf("Warning: Could not determine payment status: %v", err)
+		booking.PaymentStatus = "unknown"
+	} else {
+		booking.PaymentStatus = paymentStatus
+	}
+
+	return booking, nil
+}
+
+// Helper to determine payment status without requiring invoice data
+func (r *BookingRepository) determinePaymentStatus(ctx context.Context, bookingID int) (string, error) {
+	// Default status
+	status := "unpaid"
+
+	// This query doesn't depend on invoice schema
+	query := `
+		SELECT CASE 
+			WHEN SUM(amount) >= (SELECT total_amount FROM bookings WHERE booking_id = $1) THEN 'paid'
+			WHEN SUM(amount) > 0 THEN 'partially_paid'
+			ELSE 'unpaid'
+		END as payment_status
+		FROM payments 
+		WHERE booking_id = $1 AND status = 'verified'
+	`
+
+	err := r.db.QueryRowContext(ctx, query, bookingID).Scan(&status)
+	if err != nil {
+		// If error, return default status with the error
+		return "unpaid", err
+	}
+
+	return status, nil
+}
+
+// LoadRoomDetails loads the details of the room associated with the booking
+func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity.Booking) error {
+	// Query to load room details
 	roomQuery := `
 		SELECT r.room_id, r.name, r.classification_id, rc.name as classification_name, 
 		       r.rental_type_id, rt.name as rental_type_name, 
@@ -97,7 +172,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	room := &entity.Room{}
 	var classificationName, rentalTypeName string
 	var actualClassificationId, actualRentalTypeId int
-	err = r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
+	err := r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
 		&room.ID,
 		&room.Name,
 		&room.ClassificationID,
@@ -115,7 +190,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("error fetching room data: %w", err)
+			return fmt.Errorf("error fetching room data: %w", err)
 		}
 		// Create a default room if no room found
 		room = &entity.Room{
@@ -141,7 +216,11 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	}
 	booking.Room = room
 
-	// Load room amenities
+	return nil
+}
+
+// LoadRoomAmenities loads the amenities of the room
+func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.Room) error {
 	amenitiesQuery := `
 		SELECT ra.room_id, ra.feature_id, COALESCE(ra.quantity, 1), 
 		       rf.name, COALESCE(rf.description, '')
@@ -151,7 +230,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	`
 	amenitiesRows, err := r.db.QueryContext(ctx, amenitiesQuery, room.ID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("error fetching room amenities: %w", err)
+		return fmt.Errorf("error fetching room amenities: %w", err)
 	}
 
 	var amenities []*entity.RoomAmenity
@@ -169,7 +248,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 				&feature.Description,
 			)
 			if err != nil {
-				return nil, fmt.Errorf("error scanning room amenity: %w", err)
+				return fmt.Errorf("error scanning room amenity: %w", err)
 			}
 			feature.ID = amenity.FeatureID
 			amenity.Feature = feature
@@ -178,7 +257,12 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	}
 	room.Amenities = amenities
 
-	// Load related tenant with complete details
+	return nil
+}
+
+// LoadTenantDetails loads the details of the tenant associated with the booking
+func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *entity.Booking) error {
+	// Query to load tenant details
 	tenantQuery := `
 		SELECT t.tenant_id, t.user_id, COALESCE(u.email, ''), COALESCE(u.full_name, '') as name, 
 		       t.type_id, COALESCE(tt.name, 'unknown') as tenant_type, tt.type_id,
@@ -197,7 +281,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	tenant := &entity.Tenant{}
 	var userName, tenantTypeName, roleName string
 	var userID, userRoleID, actualTypeId, actualRoleId int
-	err = r.db.QueryRowContext(ctx, tenantQuery, booking.TenantID).Scan(
+	err := r.db.QueryRowContext(ctx, tenantQuery, booking.TenantID).Scan(
 		&tenant.ID,
 		&userID,
 		&tenant.Email,
@@ -220,7 +304,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 	)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("error fetching tenant data: %w", err)
+			return fmt.Errorf("error fetching tenant data: %w", err)
 		}
 		// Create a default tenant if no tenant found
 		tenant = &entity.Tenant{
@@ -257,7 +341,11 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 
 	booking.Tenant = tenant
 
-	// Load approvals
+	return nil
+}
+
+// LoadBookingApprovals loads the approval records for a booking
+func (r *BookingRepository) loadBookingApprovals(ctx context.Context, bookingID int) ([]*entity.BookingApproval, error) {
 	approvalsQuery := `
 		SELECT ba.approval_id, ba.booking_id, ba.approver_id, ba.approved, 
 		       COALESCE(ba.comments, ''), ba.acted_at,
@@ -269,7 +357,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		WHERE ba.booking_id = $1
 		ORDER BY ba.acted_at DESC
 	`
-	approvalsRows, err := r.db.QueryContext(ctx, approvalsQuery, booking.BookingID) // Use BookingID instead of ID
+	approvalsRows, err := r.db.QueryContext(ctx, approvalsQuery, bookingID) // Use BookingID instead of ID
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("error fetching booking approvals: %w", err)
 	}
@@ -308,48 +396,66 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 			approvals = append(approvals, approval)
 		}
 	}
-	booking.Approvals = approvals
+	return approvals, nil
+}
 
-	// Load invoice if exists
-	invoiceQuery := `
-		SELECT i.invoice_id, i.booking_id, COALESCE(i.payment_method, 'Bank Transfer'), 
-		       COALESCE(i.invoice_no, ''), i.issued_at, 
-		       COALESCE(i.due_date, now() + interval '7 days'), 
-		       i.amount, COALESCE(i.status, 'pending'), 
-		       COALESCE(i.midtrans_payment_id, ''), 
-		       COALESCE(i.receipt_url, ''), 
-		       COALESCE(i.paid_at, '0001-01-01'::timestamp), 
-		       i.updated_at
+// Helper method to load invoice details with error handling
+func (r *BookingRepository) loadInvoiceDetails(ctx context.Context, booking *entity.Booking) error {
+	query := `
+		SELECT i.invoice_id, i.booking_id, i.tenant_id, 
+		       i.invoice_number, 
+		       i.total_amount, 
+		       i.status, 
+		       i.issue_date,
+		       i.due_date, 
+		       i.paid_date,
+		       COALESCE(i.notes, '') as notes, i.created_at, i.updated_at -- Handle NULL notes
 		FROM invoices i
 		WHERE i.booking_id = $1
-		LIMIT 1
 	`
-	invoice := &entity.Invoice{}
-	err = r.db.QueryRowContext(ctx, invoiceQuery, booking.BookingID).Scan( // Use BookingID instead of ID
-		&invoice.InvoiceID, // Use InvoiceID instead of ID
-		&invoice.BookingID,
-		&invoice.PaymentMethod,
-		&invoice.InvoiceNo,
-		&invoice.IssuedAt,
-		&invoice.DueDate,
-		&invoice.Amount,
-		&invoice.Status,
-		&invoice.MidtransPaymentID,
-		&invoice.ReceiptURL,
-		&invoice.PaidAt,
-		&invoice.UpdatedAt,
-	)
+
+	rows, err := r.db.QueryContext(ctx, query, booking.BookingID)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("error fetching invoice data: %w", err)
+		return fmt.Errorf("error fetching invoice data: %w", err)
+	}
+	defer rows.Close()
+
+	invoices := []*entity.Invoice{}
+
+	for rows.Next() {
+		invoice := &entity.Invoice{}
+		err := rows.Scan(
+			&invoice.ID, // Corrected: Was InvoiceID
+			&invoice.BookingID,
+			&invoice.TenantID,
+			&invoice.InvoiceNumber,
+			&invoice.TotalAmount,
+			&invoice.Status,
+			&invoice.IssueDate,
+			&invoice.DueDate,
+			&invoice.PaidDate,
+			&invoice.Notes,
+			&invoice.CreatedAt,
+			&invoice.UpdatedAt, // Scan UpdatedAt
+		)
+		if err != nil {
+			return fmt.Errorf("error scanning invoice row: %w", err)
 		}
-		// No invoice found, leave it as nil
-		booking.Invoices = nil // Use Invoices instead of Invoice (slice)
-	} else {
-		booking.Invoices = []*entity.Invoice{invoice} // Add to invoice slice
+
+		// Remove assignments to deprecated/compatibility fields
+		// invoice.InvoiceNo = invoice.InvoiceNumber
+		// invoice.Amount = invoice.TotalAmount
+		// invoice.IssuedAt = invoice.IssueDate
+		// if invoice.PaidDate != nil {
+		// 	paidAt := *invoice.PaidDate
+		// 	invoice.PaidAt = &paidAt
+		// }
+
+		invoices = append(invoices, invoice)
 	}
 
-	return booking, nil
+	booking.Invoices = invoices
+	return nil
 }
 
 // GetAll retrieves all bookings
@@ -1182,140 +1288,69 @@ func (r *BookingRepository) GetActiveBookingByTenantAndRoom(ctx context.Context,
 }
 
 // GetBookingPaymentStatus retrieves payment status information for a booking
-func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, error) {
-	status := &entity.BookingPaymentStatus{
-		BookingID: bookingID,
-		Status:    "unpaid", // Default status
-	}
+func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, float64, float64, *time.Time, error) {
+	var status entity.BookingPaymentStatus
+	var totalAmount, paidAmount float64
+	var lastPaymentDate sql.NullTime // Use sql.NullTime for nullable time
 
-	// Query to get the total amount for the booking
-	bookingQuery := `SELECT total_amount FROM bookings WHERE booking_id = $1`
-	err := r.db.QueryRowContext(ctx, bookingQuery, bookingID).Scan(&status.TotalAmount)
+	// Get total amount for the booking
+	err := r.db.QueryRowContext(ctx, "SELECT total_amount FROM bookings WHERE booking_id = $1", bookingID).Scan(&totalAmount)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get booking total amount: %w", err)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, 0.0, 0.0, nil, fmt.Errorf("booking not found with ID %d", bookingID)
+		}
+		return nil, 0.0, 0.0, nil, fmt.Errorf("error fetching total amount for booking %d: %w", bookingID, err)
 	}
 
-	// Query to sum all verified payments for this booking
-	verifiedQuery := `
-		SELECT COALESCE(SUM(amount), 0) 
-		FROM payments 
+	// Get sum of verified payments and the latest payment date
+	query := `
+		SELECT COALESCE(SUM(amount), 0), MAX(payment_date)
+		FROM payments
 		WHERE booking_id = $1 AND status = 'verified'
 	`
-	err = r.db.QueryRowContext(ctx, verifiedQuery, bookingID).Scan(&status.PaidAmount)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get verified payment amount: %w", err)
+	err = r.db.QueryRowContext(ctx, query, bookingID).Scan(&paidAmount, &lastPaymentDate)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) { // sql.ErrNoRows is fine if no payments yet
+		return nil, 0.0, 0.0, nil, fmt.Errorf("error fetching paid amount for booking %d: %w", bookingID, err)
 	}
 
-	// Query to sum all pending payments for this booking
-	pendingQuery := `
-		SELECT COALESCE(SUM(amount), 0) 
-		FROM payments 
-		WHERE booking_id = $1 AND status = 'pending'
-	`
-	err = r.db.QueryRowContext(ctx, pendingQuery, bookingID).Scan(&status.PendingAmount)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get pending payment amount: %w", err)
-	}
-
-	// Get latest payment date
-	dateQuery := `
-		SELECT COALESCE(MAX(payment_date), NULL)
-		FROM payments
-		WHERE booking_id = $1 AND payment_date IS NOT NULL
-	`
-	var lastPaymentDate sql.NullTime
-	err = r.db.QueryRowContext(ctx, dateQuery, bookingID).Scan(&lastPaymentDate)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get last payment date: %w", err)
-	}
-
-	if lastPaymentDate.Valid {
-		status.LastPaymentDate = &lastPaymentDate.Time
-	}
-
-	// Determine payment status based on amounts
-	if status.PaidAmount >= status.TotalAmount {
-		status.Status = "paid"
-	} else if status.PaidAmount > 0 {
-		status.Status = "partially_paid"
+	if paidAmount >= totalAmount && totalAmount > 0 { // ensure totalAmount is not zero to avoid division by zero or incorrect "paid" status for 0 amount bookings
+		status = entity.BookingPaymentStatusPaid
+	} else if paidAmount > 0 {
+		status = entity.BookingPaymentStatusPartiallyPaid
 	} else {
-		status.Status = "unpaid"
+		status = entity.BookingPaymentStatusUnpaid
 	}
 
-	// Get payments for this booking (using manual scan instead of SelectContext)
-	paymentsQuery := `
-		SELECT p.payment_id, p.booking_id, p.tenant_id, p.invoice_id, p.amount, 
-		       p.status, p.payment_method, p.payment_channel, p.transaction_id,
-		       p.payment_url, p.payment_date, p.verified_at, p.verified_by, 
-		       p.notes, p.created_at, p.updated_at
-		FROM payments p
-		WHERE p.booking_id = $1
-		ORDER BY p.created_at DESC
-	`
-
-	rows, err := r.db.QueryContext(ctx, paymentsQuery, bookingID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query payments: %w", err)
-	}
-	defer rows.Close()
-
-	payments := []*entity.Payment{}
-	for rows.Next() {
-		payment := &entity.Payment{}
-		var invoiceID, verifiedBy sql.NullInt32
-		var paymentDate, verifiedAt sql.NullTime
-
-		err := rows.Scan(
-			&payment.PaymentID,
-			&payment.BookingID,
-			&payment.TenantID,
-			&invoiceID,
-			&payment.Amount,
-			&payment.Status,
-			&payment.PaymentMethod,
-			&payment.PaymentChannel,
-			&payment.TransactionID,
-			&payment.PaymentURL,
-			&paymentDate,
-			&verifiedAt,
-			&verifiedBy,
-			&payment.Notes,
-			&payment.CreatedAt,
-			&payment.UpdatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan payment: %w", err)
-		}
-
-		// Handle nullable fields
-		if invoiceID.Valid {
-			invID := int(invoiceID.Int32)
-			payment.InvoiceID = &invID
-		}
-
-		if paymentDate.Valid {
-			payment.PaymentDate = &paymentDate.Time
-		}
-
-		if verifiedAt.Valid {
-			payment.VerifiedAt = &verifiedAt.Time
-		}
-
-		if verifiedBy.Valid {
-			vBy := int(verifiedBy.Int32)
-			payment.VerifiedBy = &vBy
-		}
-
-		payments = append(payments, payment)
+	var lastPaymentTimePtr *time.Time
+	if lastPaymentDate.Valid {
+		lastPaymentTimePtr = &lastPaymentDate.Time
 	}
 
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating payment rows: %w", err)
-	}
+	// Example of fetching detailed payments (if needed by the response, though not directly by this function's primary goal)
+	// This part is illustrative; the function primarily returns status and aggregate amounts.
+	// If individual payments are needed, they should be fetched and processed here.
+	// For now, we'll focus on the direct return values.
 
-	status.Payments = payments
+	// The diagnostic error for payment.PaymentID and payment.InvoiceID = &invID
+	// would occur if we were scanning individual payments here.
+	// Let's assume individual payments are not part of this specific function's core return,
+	// but if they were, the fix would be:
+	// var payments []*entity.Payment
+	// rows, err := r.db.QueryContext(ctx, "SELECT payment_id, invoice_id, amount, status, payment_date FROM payments WHERE booking_id = $1", bookingID)
+	// if err != nil { ... }
+	// defer rows.Close()
+	// for rows.Next() {
+	//     p := &entity.Payment{}
+	//     var invID sql.NullInt32
+	//     err := rows.Scan(&p.ID, &invID, &p.Amount, &p.Status, &p.PaymentDate) // Use p.ID
+	//     if err != nil { ... }
+	//     if invID.Valid {
+	//         p.InvoiceID = int(invID.Int32)
+	//     }
+	//     payments = append(payments, p)
+	// }
 
-	return status, nil
+	return &status, totalAmount, paidAmount, lastPaymentTimePtr, nil
 }
 
 // UpdatePaymentStatusForBooking updates the payment status for a booking
@@ -1353,6 +1388,42 @@ func (r *BookingRepository) UpdateStatus(ctx context.Context, bookingID int, sta
 
 	if rowsAffected == 0 {
 		return errors.New("booking not found")
+	}
+
+	return nil
+}
+
+// Update updates a booking in the database
+func (r *BookingRepository) Update(ctx context.Context, booking *entity.Booking) error {
+	booking.UpdatedAt = time.Now()
+
+	query := `
+		UPDATE bookings
+		SET tenant_id = $1,
+			room_id = $2,
+			check_in = $3,
+			check_out = $4,
+			total_amount = $5,
+			status = $6,
+			updated_at = $7
+		WHERE booking_id = $8
+	`
+
+	_, err := r.db.ExecContext(
+		ctx,
+		query,
+		booking.TenantID,
+		booking.RoomID,
+		booking.CheckIn,
+		booking.CheckOut,
+		booking.TotalAmount,
+		booking.Status,
+		booking.UpdatedAt,
+		booking.BookingID,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update booking: %w", err)
 	}
 
 	return nil

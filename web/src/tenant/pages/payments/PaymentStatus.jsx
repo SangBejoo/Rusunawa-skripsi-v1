@@ -16,22 +16,23 @@ const PaymentStatus = () => {
   const params = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  
-  // Extract query parameters
+    // Extract query parameters
   const queryParams = new URLSearchParams(location.search);
   const orderId = queryParams.get('order_id');
+  const transactionId = queryParams.get('transaction_id');
   const transactionStatus = queryParams.get('transaction_status');
   const statusCode = queryParams.get('status_code');
   const invoiceId = params.invoiceId;
   
   // If direct navigation without query params but we have invoiceId,
-  // extract orderId from URL params instead
-  const [orderIdToUse, setOrderIdToUse] = useState(orderId || params.orderId);
-  
-  useEffect(() => {
-    // If no order_id in query params or URL params, try to get from state
-    if (!orderIdToUse && location.state?.orderId) {
-      setOrderIdToUse(location.state.orderId);
+  // extract transaction ID from URL params instead
+  const [transactionIdToUse, setTransactionIdToUse] = useState(transactionId || orderId || params.transactionId);
+    useEffect(() => {
+    // If no transaction_id in query params or URL params, try to get from state
+    if (!transactionIdToUse && location.state?.transactionId) {
+      setTransactionIdToUse(location.state.transactionId);
+    } else if (!transactionIdToUse && location.state?.orderId) {
+      setTransactionIdToUse(location.state.orderId);
     }
     
     // If we have transaction_status in URL, show appropriate toast
@@ -65,8 +66,7 @@ const PaymentStatus = () => {
         duration: 5000,
         isClosable: true,
       });
-    }
-  }, [transactionStatus, orderIdToUse, location.state, toast]);
+    }  }, [transactionStatus, transactionIdToUse, location.state, toast]);
   
   // Handle completion of status checking
   const handleStatusCheckComplete = (result) => {
@@ -84,7 +84,7 @@ const PaymentStatus = () => {
   };
   
   // If we don't have required data, show error
-  if (!orderIdToUse && !transactionStatus) {
+  if (!transactionIdToUse && !transactionStatus) {
     return (
       <TenantLayout>
         <Container maxW="container.md" py={8}>
@@ -94,11 +94,10 @@ const PaymentStatus = () => {
             </Heading>
             <Text color={'gray.500'}>
               We couldn't find the payment information needed to check your status.
-            </Text>
-            <Button
+            </Text>            <Button
               colorScheme="brand"
               mt={6}
-              onClick={() => navigate('/tenant/bookings')}
+              onClick={() => navigate('/bookings')}
             >
               Go to My Bookings
             </Button>
@@ -107,14 +106,13 @@ const PaymentStatus = () => {
       </TenantLayout>
     );
   }
-  
-  return (
+    return (
     <TenantLayout>
       <Container maxW="container.md" py={8}>
         <Heading size="lg" mb={6}>Payment Status</Heading>
         
         <MidtransCallback 
-          orderId={orderIdToUse}
+          orderId={transactionIdToUse}
           invoiceId={invoiceId}
           onComplete={handleStatusCheckComplete}
         />

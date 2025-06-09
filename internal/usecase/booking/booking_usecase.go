@@ -9,6 +9,7 @@ import (
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
+	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment" // Import payment repository
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 )
@@ -19,6 +20,7 @@ type BookingUsecase struct {
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
 	tenantRepo          *tenantRepo.TenantRepository
 	roomUsecase         *roomUsecase.RoomUsecase
+	paymentRepo         *paymentRepo.PaymentRepository // Added paymentRepo field
 }
 
 // NewBookingUsecase creates a new booking usecase
@@ -27,12 +29,14 @@ func NewBookingUsecase(
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository,
 	roomUsecase *roomUsecase.RoomUsecase,
 	tenantRepo *tenantRepo.TenantRepository,
+	paymentRepo *paymentRepo.PaymentRepository, // Added paymentRepo parameter
 ) *BookingUsecase {
 	return &BookingUsecase{
 		bookingRepo:         bookingRepo,
 		bookingApprovalRepo: bookingApprovalRepo,
 		roomUsecase:         roomUsecase,
 		tenantRepo:          tenantRepo,
+		paymentRepo:         paymentRepo, // Initialize paymentRepo
 	}
 }
 
@@ -268,26 +272,28 @@ func (u *BookingUsecase) GetRoomBookings(ctx context.Context, roomID int) ([]*en
 }
 
 // GetBookingPaymentStatus retrieves the payment status for a booking
-func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, error) {
-	// Validate booking ID
-	if bookingID <= 0 {
-		return nil, fmt.Errorf("invalid booking ID")
-	}
-
-	// Get booking payment status from repository
-	paymentStatus, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
+func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, float64, float64, *time.Time, []*entity.Payment, error) {
+	// Correctly assign all 5 return values from the repository call
+	paymentStatus, totalAmount, paidAmount, lastPaymentDate, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get booking payment status: %w", err)
+		return nil, 0.0, 0.0, nil, nil, fmt.Errorf("failed to get booking payment status from repository: %w", err)
 	}
 
-	// Update booking payment status if needed
-	err = u.bookingRepo.UpdatePaymentStatusForBooking(ctx, bookingID, paymentStatus.Status)
+	// Fetch individual payments for the booking
+	valPayments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
 	if err != nil {
-		// Log error but don't fail the request
-		fmt.Printf("failed to update booking payment status: %v", err)
+		// Log or handle error, but might proceed with status and amounts
+		log.Printf("Warning: could not fetch individual payments for booking %d: %v", bookingID, err)
+		return paymentStatus, totalAmount, paidAmount, lastPaymentDate, nil, nil
 	}
 
-	return paymentStatus, nil
+	// Convert []entity.Payment to []*entity.Payment
+	ptrPayments := make([]*entity.Payment, len(valPayments))
+	for i := range valPayments {
+		ptrPayments[i] = &valPayments[i]
+	}
+
+	return paymentStatus, totalAmount, paidAmount, lastPaymentDate, ptrPayments, nil
 }
 
 // GetCurrentAndUpcomingBookingsByTenant retrieves current and upcoming bookings for a tenant.

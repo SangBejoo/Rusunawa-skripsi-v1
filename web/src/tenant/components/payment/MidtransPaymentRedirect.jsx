@@ -20,7 +20,7 @@ import paymentService from '../../services/paymentService';
  * 
  * @param {Object} props Component props
  * @param {string} props.paymentUrl Midtrans payment URL
- * @param {string} props.orderId Midtrans order ID
+ * @param {string} props.orderId Midtrans order ID or transaction ID
  * @param {number} props.invoiceId Invoice ID
  * @param {Function} props.onCancel Callback when user cancels
  * @param {Function} props.onComplete Callback when payment is completed
@@ -69,35 +69,34 @@ const MidtransPaymentRedirect = ({ paymentUrl, orderId, invoiceId, onCancel, onC
       return () => clearTimeout(timer);
     }
   }, [paymentUrl, toast]);
-
   // Handle checking payment status
   const handleCheckStatus = () => {
     setCheckingStatus(true);
     
-    // Navigate to the payment status page
-    if (orderId && invoiceId) {
-      navigate(`/tenant/payments/status/${invoiceId}?order_id=${orderId}`);
-    } else if (orderId) {
-      navigate(`/tenant/payments/status?order_id=${orderId}`);
+    // Extract transaction ID if needed
+    let transactionId = orderId;
+    
+    // Try to extract transaction ID from payment URL if not provided
+    if (!transactionId && paymentUrl) {
+      // Payment URLs might contain the transaction ID in different formats
+      // Example: https://app.midtrans.com/payment-links/xxx or https://app.sandbox.midtrans.com/snap/v2/vtweb/xxx
+      const urlTransactionIdMatch = paymentUrl.match(/\/([^/]+)$/);
+      transactionId = urlTransactionIdMatch ? urlTransactionIdMatch[1] : null;
+    }
+      // Navigate to the payment status page
+    if (transactionId && invoiceId) {
+      navigate(`/payments/status/${invoiceId}?transaction_id=${transactionId}`);
+    } else if (transactionId) {
+      navigate(`/payments/status?transaction_id=${transactionId}`);
     } else {
-      // If we don't have orderId, we'll need to get it from the payment URL
-      const urlOrderIdMatch = paymentUrl.match(/\/([^/]+)$/);
-      const extractedOrderId = urlOrderIdMatch ? urlOrderIdMatch[1] : null;
-      
-      if (extractedOrderId && invoiceId) {
-        navigate(`/tenant/payments/status/${invoiceId}?order_id=${extractedOrderId}`);
-      } else if (extractedOrderId) {
-        navigate(`/tenant/payments/status?order_id=${extractedOrderId}`);
-      } else {
-        toast({
-          title: 'Error',
-          description: 'Could not determine payment details for status check.',
-          status: 'error',
-          duration: 5000,
-          isClosable: true,
-        });
-        setCheckingStatus(false);
-      }
+      toast({
+        title: 'Error',
+        description: 'Could not determine payment details for status check.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+      setCheckingStatus(false);
     }
   };
 

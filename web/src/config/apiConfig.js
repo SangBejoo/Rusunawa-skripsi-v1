@@ -1,47 +1,35 @@
-// API configuration for the application
+/**
+ * API configuration file
+ * Contains the base URL and other API-related settings
+ */
 
-// Base API URL from environment variable
-export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8001';
+// API base URL - configurable per environment
+export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000/api';
 
-// Complete API URL with version
-export const API_URL = `${API_BASE_URL}/v1`;
+// Default headers for API requests
+export const DEFAULT_HEADERS = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json'
+};
 
-// API endpoints
-export const ENDPOINTS = {
-  auth: {
-    tenant: `${API_URL}/tenant/auth`,
-    admin: `${API_URL}/auth`
+// Default timeout for API requests (in milliseconds)
+export const API_TIMEOUT = 30000;
+
+// API endpoints for different resources
+export const API_ENDPOINTS = {
+  AUTH: {
+    LOGIN: '/v1/auth/login',
+    REGISTER: '/v1/auth/register',
+    FORGOT_PASSWORD: '/v1/auth/forgot-password',
+    RESET_PASSWORD: '/v1/auth/reset-password',
+    VERIFY_TOKEN: '/v1/auth/verify-token'
   },
-  rooms: `${API_URL}/rooms`,
-  bookings: `${API_URL}/bookings`,
-  tenants: `${API_URL}/tenants`,
-  payments: `${API_URL}/payments`,
-  invoices: `${API_URL}/invoices`
-};
-
-// Timeouts (in milliseconds)
-export const DEFAULT_TIMEOUT = 30000; // 30 seconds
-
-// Other API configuration
-export const API_CONFIG = {
-  headers: {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json'
-  }
-};
-
-// Log API configuration on startup (only in development)
-if (process.env.NODE_ENV === 'development') {
-  console.info('API Configuration:', {
-    BASE_URL: API_BASE_URL,
-    FULL_URL: API_URL,
-  });
-}
-
-export default {
-  API_BASE_URL,
-  API_URL,
-  ENDPOINTS,
-  DEFAULT_TIMEOUT,
-  API_CONFIG
+  USERS: '/v1/users',
+  TENANTS: '/v1/tenants',
+  ROOMS: '/v1/rooms',
+  BOOKINGS: '/v1/bookings',
+  PAYMENTS: '/v1/payments',
+  DOCUMENTS: '/v1/documents',
+  ISSUES: '/v1/issues',
+  ANALYTICS: '/v1/analytics'
 };

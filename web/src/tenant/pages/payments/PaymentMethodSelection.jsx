@@ -7,7 +7,7 @@ import {
   ModalContent, ModalHeader, ModalBody, ModalCloseButton
 } from '@chakra-ui/react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FaCheck, FaArrowLeft, FaCreditCard, FaMobileAlt, FaStore, FaWallet } from 'react-icons/fa';
+import { FaCheck, FaArrowLeft, FaCreditCard, FaMobileAlt, FaStore, FaWallet, FaMoneyBillWave, FaGlobe } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import PaymentSummary from '../../components/payment/PaymentSummary';
 import MidtransPaymentRedirect from '../../components/payment/MidtransPaymentRedirect';
@@ -34,6 +34,7 @@ const PaymentMethodSelection = () => {
     fetchData();
   }, [bookingId]);
 
+  // Refactored fetchData to properly integrate with backend
   const fetchData = async () => {
     try {
       setLoading(true);
@@ -54,20 +55,54 @@ const PaymentMethodSelection = () => {
       
       setBooking(bookingResponse.booking);
       
-      // Fetch payment methods
+      // Fetch payment methods from backend
       const methodsResponse = await paymentService.getPaymentMethods();
-      setPaymentMethods(methodsResponse.methods || []);
       
-      // Set default payment method if available
-      if (methodsResponse.methods && methodsResponse.methods.length > 0) {
-        setSelectedMethod(methodsResponse.methods[0].methodId.toString());
+      // Ensure proper structure of payment methods
+      if (!methodsResponse.methods || !Array.isArray(methodsResponse.methods)) {
+        console.warn("Payment methods response format unexpected:", methodsResponse);
+        setPaymentMethods([]);
+      } else {
+        // Format payment methods for display
+        const formattedMethods = methodsResponse.methods.map(method => ({
+          methodId: method.methodId?.toString() || method.id?.toString(),
+          name: method.name,
+          description: method.description,
+          icon: getPaymentMethodIcon(method.name),
+          enabled: method.enabled ?? true
+        }));
+        
+        setPaymentMethods(formattedMethods);
+        
+        // Set default payment method if available
+        if (formattedMethods.length > 0) {
+          // Find first enabled method
+          const defaultMethod = formattedMethods.find(m => m.enabled);
+          if (defaultMethod) {
+            setSelectedMethod(defaultMethod.methodId);
+          }
+        }
       }
-      
     } catch (err) {
       console.error('Error fetching data:', err);
       setError(err.message || 'Failed to load payment information');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Helper function to get icons for payment methods
+  const getPaymentMethodIcon = (methodName) => {
+    const methodNameLower = methodName?.toLowerCase();
+    
+    if (methodNameLower?.includes('manual') || methodNameLower?.includes('transfer')) {
+      return FaMoneyBillWave;
+    } else if (methodNameLower?.includes('credit') || methodNameLower?.includes('card')) {
+      return FaCreditCard;
+    } else if (methodNameLower?.includes('midtrans')) {
+      return FaGlobe;
+    } else {
+      return FaMoneyBillWave; // Default icon
     }
   };
 
@@ -115,62 +150,34 @@ const PaymentMethodSelection = () => {
         isClosable: true,
       });
       
-      // Parse out the invoice ID from the response
-      let invoiceId = response.invoice?.invoiceId;
+      // Get payment method details
+      const methodDetails = paymentMethods.find(m => m.methodId === selectedMethod);
+      const isManualPayment = methodDetails?.name?.toLowerCase().includes('manual');
       
-      // If invoiceId is 0, try to use the invoiceNo to extract the ID
-      if (!invoiceId || invoiceId === 0) {
-        const invoiceNo = response.invoice?.invoiceNo;
-        if (invoiceNo) {
-          // Try to parse ID from invoice number (e.g., "INV-1-1749382135" => 1)
-          const matches = invoiceNo.match(/INV-(\d+)-/);
-          if (matches && matches[1]) {
-            invoiceId = parseInt(matches[1], 10);
-            console.log(`Extracted invoice ID ${invoiceId} from invoice number ${invoiceNo}`);
-          }
-        }
-      }
+      // Parse invoice ID from the response
+      const invoiceId = response.invoice?.invoiceId || response.invoice_id;
       
-      // As a last resort, try to use the booking ID if we still don't have an invoice ID
-      if (!invoiceId && bookingId) {
-        // For manual payments, we can proceed with just the booking ID
-        if (parseInt(selectedMethod) === 2) {
-          console.log("Using booking ID for manual payment:", bookingId);
-          
-          // Redirect to manual payment page with the booking ID
-          navigate(`/bookings/${bookingId}/manual-payment`);
-          return;
-        }
-      }
-      
-      // Handle based on payment method
-      if (parseInt(selectedMethod) === 2) {
-        // Manual payment
+      if (isManualPayment) {
         if (invoiceId) {
-          navigate(`/invoices/${invoiceId}/manual-payment`);
+          // For manual payments, redirect to manual payment page with invoice ID
+          navigate(`/tenant/invoices/${invoiceId}/manual-payment`);
         } else {
-          console.log("Invoice ID not found in response:", response);
-          toast({
-            title: "Warning",
-            description: "Invoice created but ID not found. Redirecting to bookings.",
-            status: "warning",
-            duration: 5000,
-            isClosable: true,
-          });
-          
-          // Fallback to bookings list
-          navigate("/tenant/bookings");
+          // Fallback to using booking ID
+          navigate(`/tenant/bookings/${booking.bookingId}/manual-payment`);
         }
       } else {
-        // Online payment via Midtrans
-        // Store payment URL for the modal
-        const paymentUrl = response.paymentLink?.url || response.payment_url;
+        // For online payments
+        const paymentUrl = response.payment_url || response.paymentLink?.url;
         
         if (paymentUrl) {
           setMidtransUrl(paymentUrl);
-          onOpen(); // Open the Midtrans payment modal
+          
+          if (invoiceId) {
+            setGeneratedInvoiceId(invoiceId);
+          }
+          
+          onOpen(); // Open the payment modal
         } else {
-          console.error("Payment URL not found in response:", response);
           toast({
             title: 'Error',
             description: 'Failed to get payment URL. Please try again.',
@@ -180,7 +187,6 @@ const PaymentMethodSelection = () => {
           });
         }
       }
-      
     } catch (err) {
       console.error('Error processing payment:', err);
       toast({
@@ -194,7 +200,6 @@ const PaymentMethodSelection = () => {
       setProcessing(false);
     }
   };
-
   // Handle Midtrans payment completion
   const handlePaymentComplete = () => {
     onClose();
@@ -205,8 +210,21 @@ const PaymentMethodSelection = () => {
       duration: 5000,
       isClosable: true,
     });
-    // Navigate back to booking details
-    navigate(`/tenant/bookings/${booking.bookingId}`);
+    
+    // Try to extract transaction ID from payment URL
+    let transactionId = null;
+    if (midtransUrl) {
+      const urlTransactionIdMatch = midtransUrl.match(/\/([^/]+)$/);
+      transactionId = urlTransactionIdMatch ? urlTransactionIdMatch[1] : null;
+    }
+    
+    // Navigate to payment status page if we have a transaction ID
+    if (transactionId) {
+      navigate(`/payments/status?transaction_id=${transactionId}`);
+    } else {
+      // Otherwise, navigate back to booking details
+      navigate(`/bookings/${booking.bookingId}`);
+    }
   };
 
   // Handle cancellation of Midtrans payment
@@ -234,12 +252,11 @@ const PaymentMethodSelection = () => {
   if (error) {
     return (
       <TenantLayout>
-        <Container maxW="container.md" py={8}>
-          <VStack spacing={4} align="stretch">
+        <Container maxW="container.md" py={8}>      <VStack spacing={4} align="stretch">
             <Button 
               leftIcon={<FaArrowLeft />} 
               variant="outline" 
-              onClick={() => navigate('/tenant/bookings')}
+              onClick={() => navigate('/bookings')}
             >
               Back to Bookings
             </Button>
@@ -261,11 +278,10 @@ const PaymentMethodSelection = () => {
   return (
     <TenantLayout>
       <Container maxW="container.md" py={8}>
-        <VStack spacing={8} align="stretch">
-          <Button 
+        <VStack spacing={8} align="stretch">          <Button 
             leftIcon={<FaArrowLeft />} 
             variant="outline" 
-            onClick={() => navigate(`/tenant/bookings/${booking.bookingId}`)}
+            onClick={() => navigate(`/bookings/${booking.bookingId}`)}
             alignSelf="flex-start"
           >
             Back to Booking

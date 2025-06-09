@@ -1,36 +1,42 @@
 import React from 'react';
-import { Route, Routes, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 
-// Auth pages
+// Auth components
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
+import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
+import PrivateRoute from './components/auth/PrivateRoute';
 
-// Admin pages
+// Dashboard
 import Dashboard from './pages/dashboard/Dashboard';
 
-// Tenant management
+// Tenants
 import TenantsList from './pages/tenants/TenantsList';
 import TenantDetail from './pages/tenants/TenantDetail';
+import CreateTenant from './pages/tenants/CreateTenant';
+import EditTenant from './pages/tenants/EditTenant';
 
-// Room management 
+// Rooms
 import RoomList from './pages/rooms/RoomList';
 import CreateRoom from './pages/rooms/CreateRoom';
 import AdminRoomDetail from './pages/rooms/AdminRoomDetail';
 import EditRoom from './pages/rooms/EditRoom';
 
-// Booking management
+// Bookings
 import BookingsList from './pages/bookings/BookingsList';
 import BookingDetail from './pages/bookings/BookingDetail';
+import CreateBooking from './pages/bookings/CreateBooking';
 
-// Payment management
+// Payments
 import PaymentsList from './pages/payments/PaymentsList';
 import PaymentDetail from './pages/payments/PaymentDetail';
 
-// Issue management
+// Issues
 import IssuesList from './pages/issues/IssuesList';
 import IssueDetail from './pages/issues/IssueDetail';
+import CreateIssue from './pages/issues/CreateIssue';
 
 // Analytics
 import Analytics from './pages/analytics/Analytics';
@@ -38,141 +44,224 @@ import Analytics from './pages/analytics/Analytics';
 // Settings
 import Settings from './pages/settings/Settings';
 
-// Auth components 
-import { AuthProvider, useAuth } from './context/authContext';
-import PrivateRoute from './components/auth/PrivateRoute';
-import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
-
-// Simple component that uses the useAuth hook to determine redirect
-const DefaultRedirect = () => {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <Navigate to="/admin/dashboard" replace /> : <Navigate to="/admin/login" replace />;
-};
-
 const UserRoutes = () => {
   return (
-    <AuthProvider>
-      <Routes>
-        {/* Public Routes - accessible without authentication */}
-        <Route path="/login" element={
+    <Routes>
+      {/* Public routes - accessible without authentication */}
+      <Route 
+        path="/admin/login" 
+        element={
           <PublicOnlyRoute>
             <Login />
           </PublicOnlyRoute>
-        } />
-        
-        {/* Registration route - make this accessible without authentication guards */}
-        <Route path="/register" element={<Register />} />
-        
-        <Route path="/forgot-password" element={
+        } 
+      />
+      <Route 
+        path="/admin/register" 
+        element={
+          <PublicOnlyRoute>
+            <Register />
+          </PublicOnlyRoute>
+        } 
+      />
+      <Route 
+        path="/admin/forgot-password" 
+        element={
           <PublicOnlyRoute>
             <ForgotPassword />
           </PublicOnlyRoute>
-        } />
-        
-        <Route path="/reset-password" element={
+        } 
+      />
+      <Route 
+        path="/admin/reset-password" 
+        element={
           <PublicOnlyRoute>
             <ResetPassword />
           </PublicOnlyRoute>
-        } />
+        } 
+      />
 
-        {/* Protected Routes */}
-        <Route path="/dashboard" element={
+      {/* Protected routes - require authentication */}
+      {/* Dashboard */}
+      <Route 
+        path="/admin/dashboard" 
+        element={
           <PrivateRoute>
             <Dashboard />
           </PrivateRoute>
-        } />
-        
-        {/* Tenant Routes */}
-        <Route path="/tenants" element={
+        } 
+      />
+
+      {/* Tenants */}
+      <Route 
+        path="/admin/tenants" 
+        element={
           <PrivateRoute>
             <TenantsList />
           </PrivateRoute>
-        } />
-        <Route path="/tenants/:id" element={
+        } 
+      />
+      <Route 
+        path="/admin/tenants/:tenantId" 
+        element={
           <PrivateRoute>
             <TenantDetail />
           </PrivateRoute>
-        } />
-        
-        {/* Room Routes */}
-        <Route path="/rooms" element={
+        } 
+      />
+      <Route 
+        path="/admin/tenants/new" 
+        element={
+          <PrivateRoute>
+            <CreateTenant />
+          </PrivateRoute>
+        } 
+      />
+      <Route 
+        path="/admin/tenants/:tenantId/edit" 
+        element={
+          <PrivateRoute>
+            <EditTenant />
+          </PrivateRoute>
+        } 
+      />
+
+      {/* Rooms */}
+      <Route 
+        path="/admin/rooms" 
+        element={
           <PrivateRoute>
             <RoomList />
           </PrivateRoute>
-        } />
-        <Route path="/rooms/create" element={
+        } 
+      />
+      <Route 
+        path="/admin/rooms/new" 
+        element={
           <PrivateRoute>
             <CreateRoom />
           </PrivateRoute>
-        } />
-        <Route path="/rooms/:roomId" element={
+        } 
+      />
+      <Route 
+        path="/admin/rooms/:roomId" 
+        element={
           <PrivateRoute>
             <AdminRoomDetail />
           </PrivateRoute>
-        } />
-        <Route path="/rooms/:roomId/edit" element={
+        } 
+      />
+      <Route 
+        path="/admin/rooms/:roomId/edit" 
+        element={
           <PrivateRoute>
             <EditRoom />
           </PrivateRoute>
-        } />
-        
-        {/* Booking Routes */}
-        <Route path="/bookings" element={
+        } 
+      />
+
+      {/* Bookings */}
+      <Route 
+        path="/admin/bookings" 
+        element={
           <PrivateRoute>
             <BookingsList />
           </PrivateRoute>
-        } />
-        <Route path="/bookings/:bookingId" element={
+        } 
+      />
+      <Route 
+        path="/admin/bookings/:bookingId" 
+        element={
           <PrivateRoute>
             <BookingDetail />
           </PrivateRoute>
-        } />
-        
-        {/* Payment Routes */}
-        <Route path="/payments" element={
+        } 
+      />
+      <Route 
+        path="/admin/bookings/new" 
+        element={
+          <PrivateRoute>
+            <CreateBooking />
+          </PrivateRoute>
+        } 
+      />
+
+      {/* Payments */}
+      <Route 
+        path="/admin/payments" 
+        element={
           <PrivateRoute>
             <PaymentsList />
           </PrivateRoute>
-        } />
-        <Route path="/payments/:paymentId" element={
+        } 
+      />
+      <Route 
+        path="/admin/payments/:paymentId" 
+        element={
           <PrivateRoute>
             <PaymentDetail />
           </PrivateRoute>
-        } />
-        
-        {/* Issue Routes */}
-        <Route path="/issues" element={
+        } 
+      />
+
+      {/* Issues */}
+      <Route 
+        path="/admin/issues" 
+        element={
           <PrivateRoute>
             <IssuesList />
           </PrivateRoute>
-        } />
-        <Route path="/issues/:issueId" element={
+        } 
+      />
+      <Route 
+        path="/admin/issues/:issueId" 
+        element={
           <PrivateRoute>
             <IssueDetail />
           </PrivateRoute>
-        } />
-        
-        {/* Analytics */}
-        <Route path="/analytics" element={
+        } 
+      />
+      <Route 
+        path="/admin/issues/new" 
+        element={
+          <PrivateRoute>
+            <CreateIssue />
+          </PrivateRoute>
+        } 
+      />
+
+      {/* Analytics */}
+      <Route 
+        path="/admin/analytics" 
+        element={
           <PrivateRoute>
             <Analytics />
           </PrivateRoute>
-        } />
-        
-        {/* Settings */}
-        <Route path="/settings" element={
+        } 
+      />
+
+      {/* Settings */}
+      <Route 
+        path="/admin/settings" 
+        element={
           <PrivateRoute>
             <Settings />
           </PrivateRoute>
-        } />
-        
-        {/* Default route - redirect based on auth state */}
-        <Route path="/" element={<DefaultRedirect />} />
-        
-        {/* Fallback for any other routes */}
-        <Route path="*" element={<DefaultRedirect />} />
-      </Routes>
-    </AuthProvider>
+        } 
+      />
+
+      {/* Redirect from /admin to /admin/dashboard */}
+      <Route 
+        path="/admin" 
+        element={<Navigate to="/admin/dashboard" replace />} 
+      />
+      
+      {/* Default redirect for unmatched routes */}
+      <Route 
+        path="*" 
+        element={<Navigate to="/admin/login" replace />} 
+      />
+    </Routes>
   );
 };
 

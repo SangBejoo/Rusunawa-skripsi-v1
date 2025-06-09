@@ -27,6 +27,8 @@ import {
 } from '@chakra-ui/react';
 import { FiArrowLeft, FiCheck, FiX, FiUser, FiCalendar, FiHome, FiClock } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
+import bookingService from '../../services/bookingService';
+import { sendBookingApprovalNotification } from '../../utils/notificationHelper';
 
 // This is a placeholder component - implement actual API integration later
 const BookingDetail = () => {
@@ -73,26 +75,70 @@ const BookingDetail = () => {
     }, 1000);
   }, [bookingId]);
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     setIsSubmitting(true);
-    // Simulated API call
-    setTimeout(() => {
+    try {
+      const response = await bookingService.updateBookingStatus(bookingId, 'approved');
+      
+      // Send notification to tenant
+      if (response.data?.tenant?.id) {
+        await sendBookingApprovalNotification(
+          bookingId, 
+          response.data.tenant.id, 
+          true
+        );
+      }
+      
       toast({
         title: "Booking approved",
         status: "success",
         duration: 3000,
         isClosable: true,
       });
+      
       setBooking({...booking, status: "approved"});
       setIsApprovalModalOpen(false);
+    } catch (error) {
+      toast({
+        title: "Error approving booking",
+        description: error.message,
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
       setIsSubmitting(false);
-    }, 1000);
+    }
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
+    if (!rejectionReason.trim()) {
+      toast({
+        title: "Rejection reason is required",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+    
     setIsSubmitting(true);
-    // Simulated API call
-    setTimeout(() => {
+    try {
+      const response = await bookingService.updateBookingStatus(
+        bookingId, 
+        'rejected', 
+        rejectionReason
+      );
+      
+      // Send notification to tenant
+      if (response.data?.tenant?.id) {
+        await sendBookingApprovalNotification(
+          bookingId, 
+          response.data.tenant.id, 
+          false
+        );
+      }
+      
       toast({
         title: "Booking rejected",
         status: "info",
@@ -101,8 +147,17 @@ const BookingDetail = () => {
       });
       setBooking({...booking, status: "rejected"});
       setIsRejectionModalOpen(false);
+    } catch (error) {
+      toast({
+        title: "Error rejecting booking",
+        description: error.message,
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
       setIsSubmitting(false);
-    }, 1000);
+    }
   };
 
   if (isLoading) {

@@ -1,229 +1,261 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
+  Button,
+  Container,
+  Flex,
   Heading,
+  Input,
+  InputGroup,
+  InputLeftElement,
+  Select,
   Table,
   Thead,
   Tbody,
   Tr,
   Th,
   Td,
-  Button,
-  Input,
-  InputGroup,
-  InputLeftElement,
-  HStack,
   Badge,
+  IconButton,
   Menu,
   MenuButton,
   MenuList,
   MenuItem,
-  IconButton,
+  HStack,
   Text,
-  useColorModeValue,
-  Flex,
-  Select,
-  useToast
+  useToast,
+  Spinner,
+  Alert,
+  AlertIcon,
 } from '@chakra-ui/react';
 import { 
-  SearchIcon, 
-  ChevronDownIcon, 
-  AddIcon 
-} from '@chakra-ui/icons';
-import { FiMoreVertical, FiEye, FiEdit, FiTrash2 } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
+  FiSearch, 
+  FiPlus, 
+  FiMoreVertical, 
+  FiEye, 
+  FiEdit, 
+  FiTrash2,
+  FiCheckCircle,
+  FiFilter
+} from 'react-icons/fi';
+import { Link, useNavigate } from 'react-router-dom';
 import AdminLayout from '../../components/layout/AdminLayout';
+import tenantService from '../../services/tenantService';
 import { Pagination } from '../../components/common/Pagination';
-
-// Mock data - replace with API call in production
-const mockTenants = [
-  {
-    id: 1,
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    phone: '+62 812-3456-7890',
-    type: 'mahasiswa',
-    gender: 'L',
-    verificationStatus: 'verified',
-    joinDate: '2023-04-15',
-  },
-  {
-    id: 2,
-    name: 'Jane Smith',
-    email: 'jane.smith@example.com',
-    phone: '+62 823-4567-8901',
-    type: 'mahasiswa',
-    gender: 'P',
-    verificationStatus: 'verified',
-    joinDate: '2023-05-20',
-  },
-  {
-    id: 3,
-    name: 'Robert Johnson',
-    email: 'robert@example.com',
-    phone: '+62 834-5678-9012',
-    type: 'non_mahasiswa',
-    gender: 'L',
-    verificationStatus: 'pending',
-    joinDate: '2023-06-05',
-  },
-  {
-    id: 4,
-    name: 'Emily Davis',
-    email: 'emily@example.com',
-    phone: '+62 845-6789-0123',
-    type: 'mahasiswa',
-    gender: 'P',
-    verificationStatus: 'verified',
-    joinDate: '2023-03-10',
-  },
-  {
-    id: 5,
-    name: 'Michael Wilson',
-    email: 'michael@example.com',
-    phone: '+62 856-7890-1234',
-    type: 'non_mahasiswa',
-    gender: 'L',
-    verificationStatus: 'verified',
-    joinDate: '2023-02-28',
-  },
-];
 
 const TenantsList = () => {
   const [tenants, setTenants] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filters, setFilters] = useState({
+    tenantType: '',
+    gender: '',
+    status: ''
+  });
+  const [pagination, setPagination] = useState({
+    currentPage: 1,
+    totalPages: 1,
+    totalItems: 0
+  });
+  
   const navigate = useNavigate();
   const toast = useToast();
-
-  // Fetch tenants (simulation)
+  
   useEffect(() => {
-    const fetchTenants = async () => {
-      setLoading(true);
-      try {
-        // In a real app, this would be an API call with pagination
-        // const response = await axios.get('/api/tenants', { 
-        //   params: { page: currentPage, type: typeFilter, search: searchQuery } 
-        // });
-        // setTenants(response.data.tenants);
-        // setTotalPages(response.data.totalPages);
-        
-        // Simulating API response with mock data
-        setTimeout(() => {
-          let filteredTenants = [...mockTenants];
-          
-          if (searchQuery) {
-            filteredTenants = filteredTenants.filter(tenant => 
-              tenant.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-              tenant.email.toLowerCase().includes(searchQuery.toLowerCase())
-            );
-          }
-          
-          if (typeFilter !== 'all') {
-            filteredTenants = filteredTenants.filter(tenant => 
-              tenant.type === typeFilter
-            );
-          }
-          
-          setTenants(filteredTenants);
-          setTotalPages(Math.ceil(filteredTenants.length / 10));
-          setLoading(false);
-        }, 500);
-      } catch (error) {
-        console.error("Failed to fetch tenants:", error);
-        toast({
-          title: "Error",
-          description: "Failed to load tenants",
-          status: "error",
-          duration: 3000,
-          isClosable: true,
-        });
-        setLoading(false);
-      }
-    };
-
     fetchTenants();
-  }, [searchQuery, typeFilter, currentPage, toast]);
-
-  const handleViewTenant = (id) => {
-    navigate(`/admin/tenants/${id}`);
-  };
+  }, [pagination.currentPage, filters]);
   
-  const handleEditTenant = (id) => {
-    navigate(`/admin/tenants/${id}/edit`);
-  };
-  
-  const handleDeleteTenant = (id) => {
-    // Implement delete confirmation modal here
-    if (window.confirm("Are you sure you want to delete this tenant?")) {
-      // Delete tenant API call would go here
+  const fetchTenants = async () => {
+    setLoading(true);
+    try {
+      const params = {
+        page: pagination.currentPage,
+        limit: 10,
+        ...filters
+      };
+      
+      if (searchTerm) {
+        params.search = searchTerm;
+      }
+      
+      const response = await tenantService.getTenants(params);
+      setTenants(response.data || []);
+      setPagination({
+        currentPage: response.metadata?.current_page || 1,
+        totalPages: response.metadata?.total_pages || 1,
+        totalItems: response.metadata?.total_items || 0
+      });
+      
+      setError(null);
+    } catch (err) {
+      console.error('Error fetching tenants:', err);
+      setError(err.message || 'Failed to fetch tenants');
       toast({
-        title: "Tenant deleted",
-        description: `Tenant ID ${id} has been deleted`,
-        status: "success",
+        title: 'Error',
+        description: err.message || 'Failed to fetch tenants',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  const handleSearch = (e) => {
+    e.preventDefault();
+    fetchTenants();
+  };
+  
+  const handleFilterChange = (e) => {
+    const { name, value } = e.target;
+    setFilters(prev => ({
+      ...prev,
+      [name]: value
+    }));
+    
+    // Reset to first page when filters change
+    setPagination(prev => ({
+      ...prev,
+      currentPage: 1
+    }));
+  };
+  
+  const handlePageChange = (page) => {
+    setPagination(prev => ({
+      ...prev,
+      currentPage: page
+    }));
+  };
+  
+  const handleVerifyTenant = async (tenantId) => {
+    try {
+      await tenantService.verifyTenant(tenantId);
+      
+      // Update the tenant in the local state
+      setTenants(prev => 
+        prev.map(tenant => 
+          tenant.id === tenantId ? { ...tenant, isVerified: true } : tenant
+        )
+      );
+      
+      toast({
+        title: 'Tenant Verified',
+        description: 'Tenant has been successfully verified',
+        status: 'success',
         duration: 3000,
         isClosable: true,
       });
-      
-      // Filter out the deleted tenant locally
-      setTenants(tenants.filter(tenant => tenant.id !== id));
+    } catch (err) {
+      console.error('Error verifying tenant:', err);
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to verify tenant',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     }
   };
-
+  
+  const handleViewTenant = (tenantId) => {
+    navigate(`/admin/tenants/${tenantId}`);
+  };
+  
+  const handleEditTenant = (tenantId) => {
+    navigate(`/admin/tenants/${tenantId}/edit`);
+  };
+  
   return (
     <AdminLayout>
-      <Box>
-        <Flex justify="space-between" align="center" mb={5}>
-          <Heading size="lg">Tenants Management</Heading>
-          <Button
-            leftIcon={<AddIcon />}
-            colorScheme="brand"
-            onClick={() => navigate('/admin/tenants/new')}
+      <Container maxW="container.xl" py={8}>
+        <Flex justify="space-between" align="center" mb={6}>
+          <Heading size="lg">Tenant Management</Heading>
+          <Button 
+            as={Link} 
+            to="/admin/tenants/new" 
+            colorScheme="blue"
+            leftIcon={<FiPlus />}
           >
             Add Tenant
           </Button>
         </Flex>
         
-        {/* Filters */}
+        {/* Search and Filters */}
         <Flex 
           direction={{ base: "column", md: "row" }} 
           mb={6} 
           gap={4} 
-          justify="space-between"
+          align="end"
         >
-          <InputGroup maxW={{ md: "320px" }}>
-            <InputLeftElement pointerEvents="none">
-              <SearchIcon color="gray.300" />
-            </InputLeftElement>
-            <Input
-              placeholder="Search by name or email"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              bg="white"
-            />
-          </InputGroup>
+          <Box flex="1">
+            <form onSubmit={handleSearch}>
+              <InputGroup>
+                <InputLeftElement pointerEvents="none">
+                  <FiSearch color="gray.300" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search tenants by name or nim..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  bg="white"
+                />
+              </InputGroup>
+            </form>
+          </Box>
           
           <HStack spacing={4}>
             <Select
+              placeholder="Tenant Type"
+              name="tenantType"
+              value={filters.tenantType}
+              onChange={handleFilterChange}
               bg="white"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              maxW="200px"
+              w={{ base: "full", md: "auto" }}
             >
-              <option value="all">All Types</option>
-              <option value="mahasiswa">Students</option>
-              <option value="non_mahasiswa">Non-Students</option>
+              <option value="mahasiswa">Student (Mahasiswa)</option>
+              <option value="non_mahasiswa">Non-Student</option>
+            </Select>
+            
+            <Select
+              placeholder="Gender"
+              name="gender"
+              value={filters.gender}
+              onChange={handleFilterChange}
+              bg="white"
+              w={{ base: "full", md: "auto" }}
+            >
+              <option value="L">Male (Laki-laki)</option>
+              <option value="P">Female (Perempuan)</option>
+            </Select>
+            
+            <Select
+              placeholder="Status"
+              name="status"
+              value={filters.status}
+              onChange={handleFilterChange}
+              bg="white"
+              w={{ base: "full", md: "auto" }}
+            >
+              <option value="verified">Verified</option>
+              <option value="unverified">Unverified</option>
             </Select>
           </HStack>
         </Flex>
         
+        {/* Error Alert */}
+        {error && (
+          <Alert status="error" mb={6}>
+            <AlertIcon />
+            {error}
+          </Alert>
+        )}
+        
         {/* Tenants Table */}
-        <Box
-          bg="white"
-          shadow="sm"
+        <Box 
+          bg="white" 
+          shadow="sm" 
           borderRadius="lg"
           overflowX="auto"
         >
@@ -231,9 +263,9 @@ const TenantsList = () => {
             <Thead bg="gray.50">
               <Tr>
                 <Th>Name</Th>
-                <Th>Email</Th>
-                <Th>Phone</Th>
+                <Th>Contact</Th>
                 <Th>Type</Th>
+                <Th>Gender</Th>
                 <Th>Status</Th>
                 <Th>Actions</Th>
               </Tr>
@@ -241,43 +273,46 @@ const TenantsList = () => {
             <Tbody>
               {loading ? (
                 <Tr>
-                  <Td colSpan={6} textAlign="center" py={4}>
-                    Loading...
+                  <Td colSpan={6} textAlign="center" py={10}>
+                    <Spinner size="lg" color="blue.500" />
+                    <Text mt={2}>Loading tenants...</Text>
                   </Td>
                 </Tr>
-              ) : tenants.length === 0 ? (
-                <Tr>
-                  <Td colSpan={6} textAlign="center" py={4}>
-                    No tenants found
-                  </Td>
-                </Tr>
-              ) : (
-                tenants.map((tenant) => (
+              ) : tenants.length > 0 ? (
+                tenants.map(tenant => (
                   <Tr key={tenant.id}>
                     <Td>
-                      <Text fontWeight="medium">{tenant.name}</Text>
-                      <Text fontSize="sm" color="gray.600">
-                        {tenant.gender === 'L' ? 'Male' : 'Female'}
+                      <Box>
+                        <Text fontWeight="medium">{tenant.name}</Text>
+                        {tenant.nim && (
+                          <Text fontSize="sm" color="gray.500">
+                            NIM: {tenant.nim}
+                          </Text>
+                        )}
+                      </Box>
+                    </Td>
+                    <Td>
+                      <Text>{tenant.email}</Text>
+                      <Text fontSize="sm" color="gray.500">
+                        {tenant.phone}
                       </Text>
                     </Td>
-                    <Td>{tenant.email}</Td>
-                    <Td>{tenant.phone}</Td>
                     <Td>
-                      <Badge
-                        colorScheme={tenant.type === 'mahasiswa' ? 'blue' : 'purple'}
-                        borderRadius="full"
-                        px={2}
-                      >
-                        {tenant.type === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                      <Badge colorScheme={tenant.tenantType === 'mahasiswa' ? 'green' : 'purple'}>
+                        {tenant.tenantType === 'mahasiswa' ? 'Student' : 'Non-Student'}
                       </Badge>
                     </Td>
                     <Td>
-                      <Badge
-                        colorScheme={tenant.verificationStatus === 'verified' ? 'green' : 'orange'}
-                        borderRadius="full"
-                        px={2}
+                      <Badge colorScheme={tenant.gender === 'L' ? 'blue' : 'pink'}>
+                        {tenant.gender === 'L' ? 'Male' : 'Female'}
+                      </Badge>
+                    </Td>
+                    <Td>
+                      <Badge 
+                        colorScheme={tenant.isVerified ? 'green' : 'orange'}
+                        variant={tenant.isVerified ? 'solid' : 'outline'}
                       >
-                        {tenant.verificationStatus}
+                        {tenant.isVerified ? 'Verified' : 'Unverified'}
                       </Badge>
                     </Td>
                     <Td>
@@ -287,47 +322,56 @@ const TenantsList = () => {
                           icon={<FiMoreVertical />}
                           variant="ghost"
                           size="sm"
-                          aria-label="Actions"
                         />
                         <MenuList>
                           <MenuItem 
                             icon={<FiEye />} 
                             onClick={() => handleViewTenant(tenant.id)}
                           >
-                            View Profile
+                            View Details
                           </MenuItem>
                           <MenuItem 
-                            icon={<FiEdit />}
+                            icon={<FiEdit />} 
                             onClick={() => handleEditTenant(tenant.id)}
                           >
                             Edit
                           </MenuItem>
-                          <MenuItem 
-                            icon={<FiTrash2 />}
-                            color="red.500"
-                            onClick={() => handleDeleteTenant(tenant.id)}
-                          >
-                            Delete
-                          </MenuItem>
+                          {!tenant.isVerified && (
+                            <MenuItem 
+                              icon={<FiCheckCircle />} 
+                              color="green.500"
+                              onClick={() => handleVerifyTenant(tenant.id)}
+                            >
+                              Verify Tenant
+                            </MenuItem>
+                          )}
                         </MenuList>
                       </Menu>
                     </Td>
                   </Tr>
                 ))
+              ) : (
+                <Tr>
+                  <Td colSpan={6} textAlign="center" py={10}>
+                    <Text>No tenants found</Text>
+                  </Td>
+                </Tr>
               )}
             </Tbody>
           </Table>
         </Box>
         
         {/* Pagination */}
-        <Flex justify="flex-end" mt={4}>
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-          />
-        </Flex>
-      </Box>
+        {pagination.totalPages > 1 && (
+          <Flex justify="center" mt={6}>
+            <Pagination
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={handlePageChange}
+            />
+          </Flex>
+        )}
+      </Container>
     </AdminLayout>
   );
 };

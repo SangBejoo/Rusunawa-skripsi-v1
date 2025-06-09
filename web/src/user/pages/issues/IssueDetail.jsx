@@ -20,55 +20,17 @@ import {
   CardBody,
   Avatar,
   useColorModeValue,
-  useToast
+  useToast,
+  Spinner,
+  Alert,
+  AlertIcon
 } from '@chakra-ui/react';
 import { FiArrowLeft, FiMessageSquare, FiSend, FiCheck, FiX, FiImage } from 'react-icons/fi';
 import { useNavigate, useParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import AdminLayout from '../../components/layout/AdminLayout';
-
-// Mock data for a specific issue
-const mockIssue = {
-  id: 1,
-  tenant: {
-    id: 101,
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    phone: '+62 812-3456-7890'
-  },
-  room: {
-    id: 201,
-    name: 'Room 101',
-    building: 'Building A'
-  },
-  category: 'maintenance',
-  description: 'Water leak in bathroom. The faucet is dripping continuously and there appears to be water accumulating on the floor. This has been ongoing for the past 2 days.',
-  status: 'open',
-  priority: 'high',
-  createdAt: '2023-07-12T14:30:00Z',
-  images: [
-    'https://via.placeholder.com/500?text=Water+Leak+1',
-    'https://via.placeholder.com/500?text=Water+Leak+2'
-  ],
-  comments: [
-    {
-      id: 1,
-      userId: 102,
-      userName: 'Admin User',
-      userRole: 'admin',
-      content: 'Maintenance team has been notified. Someone will check by tomorrow.',
-      createdAt: '2023-07-12T16:45:00Z'
-    },
-    {
-      id: 2,
-      userId: 101,
-      userName: 'John Doe',
-      userRole: 'tenant',
-      content: 'Thank you. Please let me know when they will arrive.',
-      createdAt: '2023-07-12T17:20:00Z'
-    }
-  ]
-};
+import issueService from '../../services/issueService';
+import { sendIssueStatusNotification } from '../../utils/notificationHelper';
 
 const IssueDetail = () => {
   const { issueId } = useParams();
@@ -76,24 +38,24 @@ const IssueDetail = () => {
   const toast = useToast();
   const [issue, setIssue] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [comment, setComment] = useState('');
   const [updating, setUpdating] = useState(false);
   const [status, setStatus] = useState('');
   const [selectedImage, setSelectedImage] = useState(null);
   
-  // Fetch issue data (simulated)
+  // Fetch issue data
   useEffect(() => {
     const fetchIssue = async () => {
       setLoading(true);
       try {
-        // This would be an API call in a real application
-        setTimeout(() => {
-          setIssue(mockIssue);
-          setStatus(mockIssue.status);
-          setLoading(false);
-        }, 500);
+        const response = await issueService.getIssueById(issueId);
+        setIssue(response.data);
+        setStatus(response.data.status);
+        setError(null);
       } catch (error) {
         console.error(`Error fetching issue ${issueId}:`, error);
+        setError(error.message || 'Failed to fetch issue details');
         toast({
           title: 'Error',
           description: 'Failed to fetch issue details',
@@ -101,6 +63,7 @@ const IssueDetail = () => {
           duration: 3000,
           isClosable: true,
         });
+      } finally {
         setLoading(false);
       }
     };
@@ -108,46 +71,56 @@ const IssueDetail = () => {
     fetchIssue();
   }, [issueId, toast]);
   
-  const handleAddComment = () => {
+  const handleAddComment = async () => {
     if (!comment.trim()) return;
     
-    // In a real app, this would make an API call
-    const newComment = {
-      id: Date.now(),
-      userId: 102,
-      userName: 'Admin User',
-      userRole: 'admin',
-      content: comment,
-      createdAt: new Date().toISOString()
-    };
-    
-    setIssue(prev => ({
-      ...prev,
-      comments: [...prev.comments, newComment]
-    }));
-    
-    setComment('');
-    
-    toast({
-      title: 'Comment added',
-      description: 'Your comment has been added',
-      status: 'success',
-      duration: 2000,
-      isClosable: true
-    });
+    try {
+      const response = await issueService.addComment(issueId, comment);
+      
+      // Update the issue with the new comment
+      setIssue(prev => ({
+        ...prev,
+        comments: [...(prev.comments || []), response.data]
+      }));
+      
+      setComment('');
+      
+      toast({
+        title: 'Comment added',
+        description: 'Your comment has been added successfully',
+        status: 'success',
+        duration: 2000,
+        isClosable: true
+      });
+    } catch (error) {
+      console.error('Error adding comment:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to add comment',
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    }
   };
   
-  const handleStatusUpdate = () => {
+  const handleStatusUpdate = async () => {
+    if (status === issue.status) return;
+    
     setUpdating(true);
     
-    // In a real app, this would make an API call
-    setTimeout(() => {
+    try {
+      const response = await issueService.updateIssueStatus(issueId, status);
+      
       setIssue(prev => ({
         ...prev,
         status: status
       }));
       
-      setUpdating(false);
+      // Send notification to tenant
+      if (issue.tenant?.id) {
+        await sendIssueStatusNotification(issueId, issue.tenant.id, status);
+      }
       
       toast({
         title: 'Status updated',
@@ -156,7 +129,19 @@ const IssueDetail = () => {
         duration: 3000,
         isClosable: true
       });
-    }, 500);
+    } catch (error) {
+      console.error('Error updating issue status:', error);
+      setStatus(issue.status); // Reset to original status
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to update issue status',
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    } finally {
+      setUpdating(false);
+    }
   };
   
   const getStatusColor = (status) => {
@@ -191,8 +176,27 @@ const IssueDetail = () => {
     return (
       <AdminLayout>
         <Box textAlign="center" py={10}>
-          Loading issue details...
+          <Spinner size="xl" color="blue.500" />
+          <Text mt={4}>Loading issue details...</Text>
         </Box>
+      </AdminLayout>
+    );
+  }
+  
+  if (error) {
+    return (
+      <AdminLayout>
+        <Alert status="error" borderRadius="md" mb={5}>
+          <AlertIcon />
+          {error}
+        </Alert>
+        <Button 
+          leftIcon={<FiArrowLeft />}
+          onClick={() => navigate('/admin/issues')}
+          colorScheme="blue"
+        >
+          Back to Issues
+        </Button>
       </AdminLayout>
     );
   }
@@ -201,7 +205,18 @@ const IssueDetail = () => {
     return (
       <AdminLayout>
         <Box textAlign="center" py={10}>
-          Issue not found
+          <Alert status="error">
+            <AlertIcon />
+            Issue not found
+          </Alert>
+          <Button
+            mt={4}
+            leftIcon={<FiArrowLeft />}
+            onClick={() => navigate('/admin/issues')}
+            colorScheme="blue"
+          >
+            Back to Issues
+          </Button>
         </Box>
       </AdminLayout>
     );
@@ -254,6 +269,7 @@ const IssueDetail = () => {
                   size="sm"
                   onClick={handleStatusUpdate}
                   isLoading={updating}
+                  isDisabled={status === issue.status}
                 >
                   Update
                 </Button>
@@ -270,15 +286,17 @@ const IssueDetail = () => {
                   py={1}
                   mt={1}
                 >
-                  {issue.status.replace('_', ' ').charAt(0).toUpperCase() + 
-                   issue.status.replace('_', ' ').slice(1)}
+                  {issue.status?.replace('_', ' ').charAt(0).toUpperCase() + 
+                   issue.status?.replace('_', ' ').slice(1) || 'Unknown'}
                 </Badge>
               </Box>
             </Box>
             
             <Box>
               <Text fontSize="sm" fontWeight="bold" color="gray.500">Created On</Text>
-              <Text>{format(new Date(issue.createdAt), 'PPpp')}</Text>
+              <Text>
+                {issue.createdAt ? format(new Date(issue.createdAt), 'PPpp') : 'Unknown date'}
+              </Text>
               
               <Text fontSize="sm" fontWeight="bold" color="gray.500" mt={3}>Priority</Text>
               <Badge 
@@ -288,7 +306,7 @@ const IssueDetail = () => {
                 py={1}
                 mt={1}
               >
-                {issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1)}
+                {issue.priority?.charAt(0).toUpperCase() + issue.priority?.slice(1) || 'Unknown'}
               </Badge>
             </Box>
           </Flex>
@@ -297,14 +315,14 @@ const IssueDetail = () => {
           
           <Box mb={5}>
             <Text fontSize="sm" fontWeight="bold" color="gray.500">Issue Description</Text>
-            <Text mt={2}>{issue.description}</Text>
+            <Text mt={2}>{issue.description || 'No description provided'}</Text>
           </Box>
           
           <Divider my={4} />
           
           <Box mb={5}>
             <Text fontSize="sm" fontWeight="bold" color="gray.500" mb={3}>Issue Images</Text>
-            {issue.images.length > 0 ? (
+            {issue.images && issue.images.length > 0 ? (
               <Flex wrap="wrap" gap={4}>
                 {issue.images.map((image, index) => (
                   <Box 
@@ -313,7 +331,7 @@ const IssueDetail = () => {
                     onClick={() => setSelectedImage(image)}
                   >
                     <Image 
-                      src={image} 
+                      src={image.url} 
                       alt={`Issue image ${index + 1}`} 
                       boxSize="100px"
                       objectFit="cover"
@@ -330,17 +348,17 @@ const IssueDetail = () => {
           <Box>
             <Text fontSize="sm" fontWeight="bold" color="gray.500" mb={2}>Tenant Information</Text>
             <Box p={4} bg="gray.50" borderRadius="md">
-              <Text fontWeight="medium">{issue.tenant.name}</Text>
-              <Text>{issue.tenant.email}</Text>
-              <Text>{issue.tenant.phone}</Text>
+              <Text fontWeight="medium">{issue.tenant?.name || 'Unknown tenant'}</Text>
+              <Text>{issue.tenant?.email || 'No email provided'}</Text>
+              <Text>{issue.tenant?.phone || 'No phone provided'}</Text>
             </Box>
           </Box>
           
           <Box mt={4}>
             <Text fontSize="sm" fontWeight="bold" color="gray.500" mb={2}>Room Information</Text>
             <Box p={4} bg="gray.50" borderRadius="md">
-              <Text fontWeight="medium">{issue.room.name}</Text>
-              <Text>{issue.room.building}</Text>
+              <Text fontWeight="medium">{issue.room?.name || 'Unknown room'}</Text>
+              <Text>{issue.room?.building || 'No building information'}</Text>
             </Box>
           </Box>
         </Box>
@@ -354,32 +372,40 @@ const IssueDetail = () => {
           <Heading size="md" mb={4}>Comments</Heading>
           
           <VStack spacing={4} align="stretch">
-            {issue.comments.map(comment => (
-              <Card key={comment.id} variant="outline">
-                <CardBody>
-                  <Flex mb={3}>
-                    <Avatar 
-                      size="sm" 
-                      name={comment.userName}
-                      bg={comment.userRole === 'admin' ? 'blue.500' : 'green.500'}
-                    />
-                    <Box ml={3}>
-                      <Text fontWeight="bold">{comment.userName}</Text>
-                      <Text fontSize="xs" color="gray.500">
-                        {format(new Date(comment.createdAt), 'PPp')}
-                      </Text>
-                    </Box>
-                    <Badge 
-                      ml="auto" 
-                      colorScheme={comment.userRole === 'admin' ? 'blue' : 'green'}
-                    >
-                      {comment.userRole}
-                    </Badge>
-                  </Flex>
-                  <Text>{comment.content}</Text>
-                </CardBody>
-              </Card>
-            ))}
+            {issue.comments && issue.comments.length > 0 ? (
+              issue.comments.map(comment => (
+                <Card key={comment.id} variant="outline">
+                  <CardBody>
+                    <Flex mb={3}>
+                      <Avatar 
+                        size="sm" 
+                        name={comment.userName || comment.user?.name || 'User'}
+                        bg={comment.userRole === 'admin' || comment.user?.role?.name === 'admin' ? 'blue.500' : 'green.500'}
+                      />
+                      <Box ml={3}>
+                        <Text fontWeight="bold">{comment.userName || comment.user?.name || 'Unknown user'}</Text>
+                        <Text fontSize="xs" color="gray.500">
+                          {comment.createdAt ? format(new Date(comment.createdAt), 'PPp') : 'Unknown date'}
+                        </Text>
+                      </Box>
+                      <Badge 
+                        ml="auto" 
+                        colorScheme={
+                          comment.userRole === 'admin' || comment.user?.role?.name === 'admin' ? 'blue' : 'green'
+                        }
+                      >
+                        {comment.userRole || comment.user?.role?.name || 'user'}
+                      </Badge>
+                    </Flex>
+                    <Text>{comment.content || comment.text || 'No content'}</Text>
+                  </CardBody>
+                </Card>
+              ))
+            ) : (
+              <Text color="gray.500" textAlign="center" py={4}>
+                No comments yet
+              </Text>
+            )}
           </VStack>
           
           <Box mt={6}>

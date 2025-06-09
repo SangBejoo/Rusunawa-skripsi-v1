@@ -23,7 +23,9 @@ import {
   Select,
   HStack,
   useToast,
-  useDisclosure,
+  Spinner,
+  Alert,
+  AlertIcon,
 } from '@chakra-ui/react';
 import { 
   FiSearch, 
@@ -36,82 +38,40 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import AdminLayout from '../../components/layout/AdminLayout';
-
-// Sample data for bookings
-const sampleBookings = [
-  {
-    id: 1,
-    tenant: { id: 101, name: 'John Doe' },
-    room: { id: 201, name: 'Room 101' },
-    checkIn: '2023-07-10',
-    checkOut: '2023-08-10',
-    totalAmount: 350000,
-    status: 'pending',
-    createdAt: '2023-07-05T10:30:00Z'
-  },
-  {
-    id: 2,
-    tenant: { id: 102, name: 'Jane Smith' },
-    room: { id: 202, name: 'Room 203' },
-    checkIn: '2023-07-12',
-    checkOut: '2023-08-12',
-    totalAmount: 350000,
-    status: 'approved',
-    createdAt: '2023-07-06T14:45:00Z'
-  },
-  {
-    id: 3,
-    tenant: { id: 103, name: 'Michael Brown' },
-    room: { id: 203, name: 'VIP Suite' },
-    checkIn: '2023-07-15',
-    checkOut: '2023-07-20',
-    totalAmount: 750000,
-    status: 'completed',
-    createdAt: '2023-07-08T09:20:00Z'
-  },
-  {
-    id: 4,
-    tenant: { id: 104, name: 'Robert Johnson' },
-    room: { id: 204, name: 'Room 305' },
-    checkIn: '2023-07-20',
-    checkOut: '2023-08-20',
-    totalAmount: 300000,
-    status: 'cancelled',
-    createdAt: '2023-07-10T11:15:00Z'
-  },
-  {
-    id: 5,
-    tenant: { id: 105, name: 'Sarah Williams' },
-    room: { id: 205, name: 'Meeting Room A' },
-    checkIn: '2023-07-25',
-    checkOut: '2023-07-25',
-    totalAmount: 500000,
-    status: 'pending',
-    createdAt: '2023-07-12T16:30:00Z'
-  }
-];
+import bookingService from '../../services/bookingService';
+import { Pagination } from '../../components/common/Pagination';
 
 const BookingsList = () => {
   const [bookings, setBookings] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   
   const navigate = useNavigate();
   const toast = useToast();
   
-  // Fetch bookings (simulated)
+  // Fetch bookings from API
   useEffect(() => {
     const fetchBookings = async () => {
       setLoading(true);
       try {
-        // This would be an API call in a real application
-        setTimeout(() => {
-          setBookings(sampleBookings);
-          setLoading(false);
-        }, 500);
+        const params = {
+          page: currentPage,
+          limit: 10,
+          status: statusFilter || undefined,
+          search: searchText || undefined
+        };
+        
+        const response = await bookingService.getBookings(params);
+        setBookings(response.data || []);
+        setTotalPages(response.metadata?.totalPages || 1);
+        setError(null);
       } catch (error) {
         console.error('Error fetching bookings:', error);
+        setError(error.message || 'Failed to load bookings');
         toast({
           title: 'Error',
           description: 'Failed to load bookings',
@@ -119,60 +79,76 @@ const BookingsList = () => {
           duration: 3000,
           isClosable: true,
         });
+      } finally {
         setLoading(false);
       }
     };
     
     fetchBookings();
-  }, [toast]);
-  
-  // Filter bookings based on search and filters
-  const filteredBookings = bookings.filter(booking => {
-    // Search text filter (tenant name, room name)
-    const matchesSearch = 
-      booking.tenant.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      booking.room.name.toLowerCase().includes(searchText.toLowerCase());
-    
-    // Status filter
-    const matchesStatus = statusFilter ? booking.status === statusFilter : true;
-    
-    return matchesSearch && matchesStatus;
-  });
+  }, [toast, currentPage, statusFilter, searchText]);
   
   const handleViewBooking = (id) => {
     navigate(`/admin/bookings/${id}`);
   };
   
-  const handleApproveBooking = (id) => {
-    // This would call an API to approve the booking
-    const updatedBookings = bookings.map(booking => 
-      booking.id === id ? { ...booking, status: 'approved' } : booking
-    );
-    setBookings(updatedBookings);
-    
-    toast({
-      title: 'Booking approved',
-      description: `Booking #${id} has been approved.`,
-      status: 'success',
-      duration: 3000,
-      isClosable: true,
-    });
+  const handleApproveBooking = async (id) => {
+    try {
+      await bookingService.updateBookingStatus(id, 'approved');
+      
+      // Update local state
+      setBookings(prevBookings => 
+        prevBookings.map(booking => 
+          booking.id === id ? { ...booking, status: 'approved' } : booking
+        )
+      );
+      
+      toast({
+        title: 'Booking approved',
+        description: `Booking #${id} has been approved.`,
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Error approving booking:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to approve booking',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    }
   };
   
-  const handleRejectBooking = (id) => {
-    // This would call an API to reject the booking
-    const updatedBookings = bookings.map(booking => 
-      booking.id === id ? { ...booking, status: 'cancelled' } : booking
-    );
-    setBookings(updatedBookings);
-    
-    toast({
-      title: 'Booking rejected',
-      description: `Booking #${id} has been rejected.`,
-      status: 'error',
-      duration: 3000,
-      isClosable: true,
-    });
+  const handleRejectBooking = async (id) => {
+    try {
+      await bookingService.updateBookingStatus(id, 'cancelled');
+      
+      // Update local state
+      setBookings(prevBookings => 
+        prevBookings.map(booking => 
+          booking.id === id ? { ...booking, status: 'cancelled' } : booking
+        )
+      );
+      
+      toast({
+        title: 'Booking rejected',
+        description: `Booking #${id} has been rejected.`,
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Error rejecting booking:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to reject booking',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    }
   };
   
   const getStatusColor = (status) => {
@@ -220,7 +196,6 @@ const BookingsList = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
             placeholder="All Statuses"
             maxW={{ md: "200px" }}
-            // leftIcon={<FiFilter />}
           >
             <option value="pending">Pending</option>
             <option value="approved">Approved</option>
@@ -228,6 +203,13 @@ const BookingsList = () => {
             <option value="cancelled">Cancelled</option>
           </Select>
         </Flex>
+        
+        {error && (
+          <Alert status="error" mb={5}>
+            <AlertIcon />
+            {error}
+          </Alert>
+        )}
         
         {/* Bookings Table */}
         <Box 
@@ -253,22 +235,23 @@ const BookingsList = () => {
               {loading ? (
                 <Tr>
                   <Td colSpan={8} textAlign="center" py={4}>
-                    Loading bookings...
+                    <Spinner size="md" color="blue.500" />
+                    <Text mt={2}>Loading bookings...</Text>
                   </Td>
                 </Tr>
-              ) : filteredBookings.length > 0 ? (
-                filteredBookings.map(booking => (
+              ) : bookings.length > 0 ? (
+                bookings.map(booking => (
                   <Tr key={booking.id}>
                     <Td>#{booking.id}</Td>
-                    <Td>{booking.tenant.name}</Td>
-                    <Td>{booking.room.name}</Td>
+                    <Td>{booking.tenant?.name}</Td>
+                    <Td>{booking.room?.name}</Td>
                     <Td>
-                      <Text>{format(new Date(booking.checkIn), 'MMM d, yyyy')}</Text>
+                      <Text>{format(new Date(booking.checkIn || booking.checkInDate), 'MMM d, yyyy')}</Text>
                       <Text fontSize="sm" color="gray.500">
-                        to {format(new Date(booking.checkOut), 'MMM d, yyyy')}
+                        to {format(new Date(booking.checkOut || booking.checkOutDate), 'MMM d, yyyy')}
                       </Text>
                     </Td>
-                    <Td>Rp {booking.totalAmount.toLocaleString()}</Td>
+                    <Td>Rp {booking.totalAmount?.toLocaleString()}</Td>
                     <Td>
                       <Badge 
                         colorScheme={getStatusColor(booking.status)} 
@@ -279,7 +262,7 @@ const BookingsList = () => {
                         {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
                       </Badge>
                     </Td>
-                    <Td>{format(new Date(booking.createdAt), 'MMM d, yyyy')}</Td>
+                    <Td>{booking.createdAt ? format(new Date(booking.createdAt), 'MMM d, yyyy') : '-'}</Td>
                     <Td>
                       <Menu>
                         <MenuButton
@@ -319,13 +302,24 @@ const BookingsList = () => {
               ) : (
                 <Tr>
                   <Td colSpan={8} textAlign="center" py={4}>
-                    No bookings found matching the filters.
+                    <Text>No bookings found matching the filters.</Text>
                   </Td>
                 </Tr>
               )}
             </Tbody>
           </Table>
         </Box>
+        
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <Flex justify="center" mt={4}>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          </Flex>
+        )}
       </Box>
     </AdminLayout>
   );

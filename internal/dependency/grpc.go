@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/init/infra"
-	"github.com/SangBejoo/Rusunawa/pkg/midtrans"
 	"github.com/SangBejoo/Rusunawa/util"
 	"google.golang.org/grpc"
 
@@ -16,6 +15,7 @@ import (
 	booking "github.com/SangBejoo/Rusunawa/internal/handler/booking"
 	documentHandler "github.com/SangBejoo/Rusunawa/internal/handler/document"
 	issueHandler "github.com/SangBejoo/Rusunawa/internal/handler/issue"
+	midtransHandler "github.com/SangBejoo/Rusunawa/internal/handler/midtrans"
 	notificationHandler "github.com/SangBejoo/Rusunawa/internal/handler/notification"
 	paymentHandler "github.com/SangBejoo/Rusunawa/internal/handler/payment"
 	tenantHandler "github.com/SangBejoo/Rusunawa/internal/handler/penyewa"
@@ -26,6 +26,7 @@ import (
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	documentRepo "github.com/SangBejoo/Rusunawa/internal/repository/document"
 	issueRepo "github.com/SangBejoo/Rusunawa/internal/repository/issue"
+	midtransRepo "github.com/SangBejoo/Rusunawa/internal/repository/midtrans"
 	notificationRepo "github.com/SangBejoo/Rusunawa/internal/repository/notification"
 	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
@@ -36,6 +37,7 @@ import (
 	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
 	documentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/document"
 	issueUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/issue"
+	midtransUc "github.com/SangBejoo/Rusunawa/internal/usecase/midtrans"
 	notificationUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/notification"
 	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 	tenantUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/penyewa"
@@ -43,6 +45,9 @@ import (
 	userUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/user"
 	"github.com/SangBejoo/Rusunawa/internal/util/email"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
+	"github.com/midtrans/midtrans-go"
+	"github.com/midtrans/midtrans-go/coreapi"
+	"github.com/midtrans/midtrans-go/snap"
 )
 
 func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
@@ -62,6 +67,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	paymentRepository := paymentRepo.NewPaymentRepository(repo.DB)
 	analyticsRepository := analyticsRepo.NewAnalyticsRepository(repo.DB)
 	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB)
+	midtransPaymentLinkRepository := midtransRepo.NewMidtransPaymentLinkRepository(repo.DB)
 
 	// Initialize JWT manager
 	jwtSecret := util.GetEnv("JWT_SECRET", "default-super-secret-key")
@@ -111,38 +117,60 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		*userRepository,   // Dereference to pass as value
 	)
 	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
-	
-	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository)
-	
+
+	bookingUc := bookingUsecase.NewBookingUsecase(
+		bookingRepository,
+		bookingApprovalRepository,
+		roomUc,
+		tenantRepository,
+		paymentRepository, // Add the missing payment repository parameter
+	)
+
 	// TODO: Implement InvoiceUsecase properly or remove this reference
 	// invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository, roomRepository, tenantRepository)
-	
+
 	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
-	
-	midtransLinkRepository := paymentRepo.NewMidtransPaymentLinkRepository(repo.DB)
 	// Initialize Midtrans configs and service
 	midtransConfig := config.NewMidtransConfig()
 	midtransConfig.LoadFromEnv()
-	midtransService := midtrans.NewMidtransService(midtransConfig, repo.DB)
-		// Initialize payment usecase
+
+	// Create Midtrans client
+	snapClient := snap.Client{}
+	snapClient.New(midtransConfig.ServerKey, midtrans.Sandbox)
+
+	coreAPIClient := coreapi.Client{}
+	coreAPIClient.New(midtransConfig.ServerKey, midtrans.Sandbox)
+
+	if midtransConfig.Environment == "production" {
+		snapClient.New(midtransConfig.ServerKey, midtrans.Production)
+		coreAPIClient.New(midtransConfig.ServerKey, midtrans.Production)
+	}
+
+	// Create a midtrans repository implementation
+	midtransRepo := midtransRepo.NewMidtransRepository(repo.DB)
+	// Initialize Midtrans usecase with proper dependencies
+	midtransUc := midtransUc.NewMidtransUsecase(
+		midtransRepo,
+		midtransPaymentLinkRepository,
+		paymentRepository,
+		invoiceRepository, // Add the invoice repository parameter
+		&snapClient,
+		&coreAPIClient,
+		midtransConfig)
+
+	// Initialize payment usecase with correct parameters
 	paymentUc := paymentUsecase.NewPaymentUsecase(
 		paymentRepository,
 		invoiceRepository,
-		midtransLinkRepository,
 		bookingRepository,
-		tenantRepository,
-		midtransConfig,
-	)
-
-	// Set Midtrans service for payment usecase
-	paymentUc.SetMidtransService(midtransService)
+		midtransUc) // Pass midtransUsecase instead of config and other unnecessary params
 
 	// TODO: Implement Webhook usecase properly
 	/*
-	webhookUc := paymentUsecase.NewWebhookUsecase(
-		&paymentRepo.WebhookPaymentAdapter{Repository: paymentRepository},
-		&paymentRepo.WebhookInvoiceAdapter{Repository: invoiceRepository},
-	)
+		webhookUc := paymentUsecase.NewWebhookUsecase(
+			&paymentRepo.WebhookPaymentAdapter{Repository: paymentRepository},
+			&paymentRepo.WebhookInvoiceAdapter{Repository: invoiceRepository},
+		)
 	*/
 	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
 	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository) // Initialize handlers
@@ -165,6 +193,13 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	userServiceAdapter := userHandler.NewUserServiceAdapter(userServer)
 	roomServiceAdapter := roomHandler.NewRoomServiceAdapter(roomServer)
 
+	// Create a gRPC adapter for the payment handler
+	paymentAdapter := paymentHandler.NewPaymentServiceAdapter(paymentServer)
+
+	// Create the midtrans handler and adapter
+	midtransHandlerInstance := midtransHandler.NewMidtransHandler(midtransUc)
+	midtransAdapter := midtransHandler.NewMidtransServiceAdapter(midtransHandlerInstance)
+
 	// Register services
 	base.RegisterBaseServer(server, baseServer)
 	base.RegisterAuthServer(server, authServer)
@@ -174,8 +209,9 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	base.RegisterTenantDocumentServiceServer(server, documentServer)
 	base.RegisterRoomServiceServer(server, roomServiceAdapter)
 	base.RegisterBookingServiceServer(server, bookingServer)
-	base.RegisterPaymentServiceServer(server, paymentServer)
+	base.RegisterPaymentServiceServer(server, paymentAdapter) // Register payment service with the adapter instead of HTTP handler
 	base.RegisterIssueServiceServer(server, issueServer)
 	base.RegisterAnalyticsServiceServer(server, analyticsServer)
 	base.RegisterNotificationServiceServer(server, notificationServer)
+	base.RegisterMidtransServiceServer(server, midtransAdapter)
 }

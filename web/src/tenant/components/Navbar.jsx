@@ -32,6 +32,7 @@ import {
 } from '@chakra-ui/icons';
 import { useTenantAuth } from '../context/tenantAuthContext';
 import logo from '../../assets/images/rusunawa-logo.png';
+import { FaMoneyBillWave, FaFileInvoice } from 'react-icons/fa';
 
 const NavBar = () => {
   const { isOpen, onToggle } = useDisclosure();
@@ -141,6 +142,16 @@ const NavBar = () => {
                 label="Profile" 
                 active={location.pathname.includes('/tenant/profile')} 
               />
+              <DesktopNavItem 
+                to="/tenant/payments/history"
+                label="Payment History"
+                active={location.pathname.includes('/tenant/payments/history')}
+              />
+              <DesktopNavItem 
+                to="/tenant/invoices/history"
+                label="Invoices"
+                active={location.pathname.includes('/tenant/invoices/history')}
+              />
             </>
           )}
           <DesktopNavItem 
@@ -243,6 +254,12 @@ const NavBar = () => {
                   <MenuItem as={Link} to="/tenant/bookings">
                     My Bookings
                   </MenuItem>
+                  <MenuItem as={Link} to="/tenant/payments/history">
+                    Payment History
+                  </MenuItem>
+                  <MenuItem as={Link} to="/tenant/invoices/history">
+                    Invoices
+                  </MenuItem>
                   <MenuDivider />
                   <MenuItem onClick={handleLogout}>Logout</MenuItem>
                 </MenuList>
@@ -327,6 +344,8 @@ const MobileNav = ({ isAuthenticated, handleLogout }) => {
         <>
           <MobileNavItem label="My Bookings" href="/tenant/bookings" />
           <MobileNavItem label="Profile" href="/tenant/profile" />
+          <MobileNavItem label="Payment History" href="/tenant/payments/history" />
+          <MobileNavItem label="Invoices" href="/tenant/invoices/history" />
         </>
       )}
       <MobileNavItem label="About" href="/tenant/about" />

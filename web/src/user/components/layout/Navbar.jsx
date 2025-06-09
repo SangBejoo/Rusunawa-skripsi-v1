@@ -18,30 +18,20 @@ import {
   useBreakpointValue,
   useDisclosure,
   HStack,
-  Badge,
 } from '@chakra-ui/react';
 import { 
   HamburgerIcon,
   CloseIcon,
-  BellIcon,
 } from '@chakra-ui/icons';
 import { FiChevronDown } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
+import NotificationCenter from '../notifications/NotificationCenter';
 
 const Navbar = ({ onSidebarOpen }) => {
   const { isOpen, onToggle } = useDisclosure();
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
-
-  // Notifications - this would normally come from your notifications system
-  const notifications = [
-    { id: 1, message: 'New booking: Room 101', isRead: false },
-    { id: 2, message: 'Payment approved', isRead: true },
-    { id: 3, message: 'New issue reported: #4392', isRead: false }
-  ];
-
-  const unreadCount = notifications.filter(n => !n.isRead).length;
 
   const handleLogout = () => {
     logout();
@@ -82,56 +72,9 @@ const Navbar = ({ onSidebarOpen }) => {
         </Text>
 
         <HStack spacing={3} alignItems={'center'}>
-          <Box position="relative" mr={2}>
-            <Menu>
-              <MenuButton
-                as={IconButton}
-                size="md"
-                variant="ghost"
-                aria-label="open notification"
-                icon={
-                  <>
-                    <BellIcon w={5} h={5} />
-                    {unreadCount > 0 && (
-                      <Badge
-                        position="absolute"
-                        top="-2px"
-                        right="-2px"
-                        fontSize="xs"
-                        colorScheme="red"
-                        borderRadius="full"
-                      >
-                        {unreadCount}
-                      </Badge>
-                    )}
-                  </>
-                }
-              />
-              <MenuList>
-                <MenuItem fontWeight="bold">Notifications</MenuItem>
-                <MenuDivider />
-                {notifications.map(notification => (
-                  <MenuItem key={notification.id}>
-                    <Flex align="center" width="full">
-                      {!notification.isRead && (
-                        <Box
-                          h="8px"
-                          w="8px"
-                          borderRadius="full"
-                          bg="brand.500"
-                          mr={2}
-                        />
-                      )}
-                      <Text flexGrow={1}>{notification.message}</Text>
-                    </Flex>
-                  </MenuItem>
-                ))}
-                <MenuDivider />
-                <MenuItem>View all notifications</MenuItem>
-              </MenuList>
-            </Menu>
-          </Box>
-
+          {/* Notification Center Component */}
+          <NotificationCenter />
+          
           <Menu>
             <MenuButton
               py={2}

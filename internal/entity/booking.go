@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"context"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -17,6 +18,16 @@ const (
 	BookingStatusRejected  BookingStatus = "rejected"
 	BookingStatusCancelled BookingStatus = "cancelled"
 	BookingStatusCompleted BookingStatus = "completed"
+)
+
+// BookingPaymentStatus represents the possible payment statuses for a booking
+type BookingPaymentStatus string
+
+// Define booking payment statuses
+const (
+	BookingPaymentStatusUnpaid        BookingPaymentStatus = "unpaid"
+	BookingPaymentStatusPartiallyPaid BookingPaymentStatus = "partially_paid"
+	BookingPaymentStatusPaid          BookingPaymentStatus = "paid"
 )
 
 // Booking represents a booking from the bookings table
@@ -42,6 +53,115 @@ type Booking struct {
 	Payments  []*Payment         `db:"-"` // Added payments relation
 }
 
+// First, let's define the Invoice type correctly
+type Invoice struct {
+	ID                int           `json:"invoice_id" db:"invoice_id"`
+	BookingID         int           `json:"booking_id" db:"booking_id"`
+	TenantID          int           `json:"tenant_id" db:"tenant_id"`
+	InvoiceNumber     string        `json:"invoice_number" db:"invoice_number"`
+	TotalAmount       float64       `json:"total_amount" db:"total_amount"`
+	Status            InvoiceStatus `json:"status" db:"status"`
+	IssueDate         time.Time     `json:"issue_date" db:"issue_date"`
+	DueDate           time.Time     `json:"due_date" db:"due_date"`
+	PaidDate          *time.Time    `json:"paid_date" db:"paid_date"`
+	Notes             string        `json:"notes" db:"notes"`
+	CreatedAt         time.Time     `json:"created_at" db:"created_at"`
+	UpdatedAt         time.Time     `json:"updated_at" db:"updated_at"`
+	PaymentMethod     string        `json:"payment_method" db:"payment_method"`
+	MidtransPaymentID *string       `json:"midtrans_payment_id,omitempty" db:"midtrans_payment_id"`
+	ReceiptURL        *string       `json:"receipt_url,omitempty" db:"receipt_url"`
+
+	// Relations
+	Tenant   *Tenant       `json:"tenant,omitempty"`
+	Items    []InvoiceItem `json:"items,omitempty"`
+	Payments []Payment     `json:"payments,omitempty"`
+}
+
+// ToProto converts an Invoice entity to an Invoice proto message
+func (inv *Invoice) ToProto() *base.Invoice {
+	if inv == nil {
+		return nil
+	}
+
+	protoInvoice := &base.Invoice{
+		InvoiceId:     int32(inv.ID),
+		BookingId:     int32(inv.BookingID),
+		TenantId:      int32(inv.TenantID),
+		InvoiceNumber: inv.InvoiceNumber,
+		TotalAmount:   inv.TotalAmount,
+		Status:        string(inv.Status), // Convert InvoiceStatus to string
+		Notes:         inv.Notes,
+		CreatedAt:     timestamppb.New(inv.CreatedAt),
+		UpdatedAt:     timestamppb.New(inv.UpdatedAt),
+		PaymentMethod: inv.PaymentMethod,
+	}
+
+	// Handle optional/nullable fields
+	if !inv.IssueDate.IsZero() {
+		protoInvoice.IssueDate = timestamppb.New(inv.IssueDate)
+	}
+
+	if !inv.DueDate.IsZero() {
+		protoInvoice.DueDate = timestamppb.New(inv.DueDate)
+	}
+
+	if inv.PaidDate != nil {
+		protoInvoice.PaidDate = timestamppb.New(*inv.PaidDate)
+	}
+
+	if inv.MidtransPaymentID != nil {
+		protoInvoice.MidtransPaymentId = *inv.MidtransPaymentID
+	}
+
+	if inv.ReceiptURL != nil {
+		protoInvoice.ReceiptUrl = *inv.ReceiptURL
+	}
+
+	// Add tenant relation if available
+	if inv.Tenant != nil {
+		protoInvoice.Tenant = inv.Tenant.ToProto()
+	}
+
+	// Add invoice items if available
+	if len(inv.Items) > 0 {
+		protoItems := make([]*base.InvoiceItem, 0, len(inv.Items))
+		for _, item := range inv.Items {
+			protoItems = append(protoItems, item.ToProto())
+		}
+		protoInvoice.Items = protoItems
+	}
+
+	return protoInvoice
+}
+
+// InvoiceItem represents a line item in an invoice
+type InvoiceItem struct {
+	ID          int       `json:"item_id" db:"item_id"`
+	InvoiceID   int       `json:"invoice_id" db:"invoice_id"`
+	Description string    `json:"description" db:"description"`
+	Quantity    int       `json:"quantity" db:"quantity"`
+	UnitPrice   float64   `json:"unit_price" db:"unit_price"`
+	Total       float64   `json:"total" db:"total"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at"`
+}
+
+// ToProto converts an InvoiceItem entity to an InvoiceItem proto message
+func (item *InvoiceItem) ToProto() *base.InvoiceItem {
+	if item == nil {
+		return nil
+	}
+
+	return &base.InvoiceItem{
+		ItemId:      int32(item.ID),
+		InvoiceId:   int32(item.InvoiceID),
+		Description: item.Description,
+		Quantity:    int32(item.Quantity),
+		UnitPrice:   item.UnitPrice,
+		Total:       item.Total,
+		CreatedAt:   timestamppb.New(item.CreatedAt),
+	}
+}
+
 // ToProto converts a Booking entity to a Booking proto message
 func (b *Booking) ToProto() *base.Booking {
 	if b == nil {
@@ -58,7 +178,7 @@ func (b *Booking) ToProto() *base.Booking {
 		Status:        string(b.Status),
 		CreatedAt:     timestamppb.New(b.CreatedAt),
 		UpdatedAt:     timestamppb.New(b.UpdatedAt),
-		PaymentStatus: b.PaymentStatus, // Added payment status
+		PaymentStatus: b.PaymentStatus,
 	}
 
 	// Add room if available
@@ -80,7 +200,7 @@ func (b *Booking) ToProto() *base.Booking {
 	}
 
 	// Add invoice if available (first one)
-	if len(b.Invoices) > 0 {
+	if len(b.Invoices) > 0 && b.Invoices[0] != nil {
 		protoBooking.Invoice = b.Invoices[0].ToProto()
 	}
 
@@ -241,4 +361,27 @@ func (ra *RoomAvailability) FromProto(proto *base.RoomAvailability) {
 	}
 
 	ra.IsAvailable = proto.IsAvailable
+}
+
+// BookingRepository defines the methods for booking data access
+// All methods accept context.Context as the first parameter
+// This matches the real repository implementation and enables proper mocking/testing
+type BookingRepository interface {
+	Create(ctx context.Context, booking *Booking) error
+	GetByID(ctx context.Context, id int) (*Booking, error)
+	// Add other methods as needed for your usecases
+}
+
+// InvoiceRepository defines the methods for invoice data access
+// All methods accept context.Context as the first parameter
+type InvoiceRepository interface {
+	CreateInvoice(ctx context.Context, invoice *Invoice) error
+	GetInvoiceByID(ctx context.Context, id int) (*Invoice, error)
+	GetInvoices(ctx context.Context, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByTenantID(ctx context.Context, tenantID int, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByTenantIDAndStatus(ctx context.Context, tenantID int, status InvoiceStatus, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByStatus(ctx context.Context, status InvoiceStatus, page, limit int) ([]Invoice, int, error)
+	UpdateInvoice(ctx context.Context, invoice *Invoice) error
+	AddInvoiceItem(ctx context.Context, item *InvoiceItem) error
+	GetInvoiceItems(ctx context.Context, invoiceID int) ([]InvoiceItem, error)
 }

@@ -26,11 +26,10 @@ export const getAuthHeader = () => {
  * @returns {boolean} True if user is admin
  */
 export const isUserAdmin = () => {
-  const user = localStorage.getItem('user');
-  if (!user) return false;
-  
   try {
-    const userData = JSON.parse(user);
+    // Get user data from localStorage
+    const userData = JSON.parse(localStorage.getItem('admin-user'));
+    
     const isAdmin = userData?.role?.name === 'admin' || 
            userData?.role?.name === 'super_admin' || 
            userData?.role?.name === 'wakil_direktorat';

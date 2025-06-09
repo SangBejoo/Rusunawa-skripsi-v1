@@ -1,58 +1,140 @@
 package entity
 
 import (
+	"context"
 	"time"
 
-	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	base "github.com/SangBejoo/Rusunawa/gen/proto"
 )
 
 // PaymentStatus represents the status of a payment
 type PaymentStatus string
 
-// Define payment statuses
-const (
-	PaymentStatusPending  PaymentStatus = "pending"
-	PaymentStatusVerified PaymentStatus = "verified"
-	PaymentStatusFailed   PaymentStatus = "failed"
-	PaymentStatusRefunded PaymentStatus = "refunded"
-	PaymentStatusExpired  PaymentStatus = "expired"
-)
-
-// PaymentMethod represents the payment method
+// Payment method types
 type PaymentMethod string
 
-// Define payment methods
+// Invoice status types
+type InvoiceStatus string
+
 const (
+	// Payment statuses
+	PaymentPending  PaymentStatus = "pending"
+	PaymentVerified PaymentStatus = "verified"
+	PaymentFailed   PaymentStatus = "failed"
+	PaymentRefunded PaymentStatus = "refunded"
+	PaymentExpired  PaymentStatus = "expired"
+
+	// Payment methods
 	PaymentMethodManual   PaymentMethod = "manual"
 	PaymentMethodMidtrans PaymentMethod = "midtrans"
+
+	// Invoice statuses
+	InvoiceUnpaid        InvoiceStatus = "unpaid"
+	InvoicePartiallyPaid InvoiceStatus = "partially_paid"
+	InvoicePaid          InvoiceStatus = "paid"
 )
 
 // Payment represents a payment transaction
 type Payment struct {
-	PaymentID      int           `db:"payment_id"`
-	BookingID      int           `db:"booking_id"`
-	TenantID       int           `db:"tenant_id"`
-	InvoiceID      *int          `db:"invoice_id"` // Can be null
-	Amount         float64       `db:"amount"`
-	Status         PaymentStatus `db:"status"`
-	PaymentMethod  PaymentMethod `db:"payment_method"`
-	PaymentChannel string        `db:"payment_channel"` // bank_transfer, credit_card, gopay, etc.
-	TransactionID  string        `db:"transaction_id"`  // External transaction ID (e.g., Midtrans)
-	PaymentURL     string        `db:"payment_url"`     // Payment URL for Midtrans
-	PaymentDate    *time.Time    `db:"payment_date"`    // When payment was made
-	VerifiedAt     *time.Time    `db:"verified_at"`     // When payment was verified
-	VerifiedBy     *int          `db:"verified_by"`     // User ID who verified the payment
-	Notes          string        `db:"notes"`
-	CreatedAt      time.Time     `db:"created_at"`
-	UpdatedAt      time.Time     `db:"updated_at"`
+	ID             int           `json:"payment_id" db:"payment_id"`
+	BookingID      int           `json:"booking_id" db:"booking_id"`
+	TenantID       int           `json:"tenant_id" db:"tenant_id"`
+	InvoiceID      int           `json:"invoice_id" db:"invoice_id"`
+	Amount         float64       `json:"amount" db:"amount"`
+	Status         PaymentStatus `json:"status" db:"status"`
+	PaymentMethod  PaymentMethod `json:"payment_method" db:"payment_method"`
+	PaymentChannel string        `json:"payment_channel" db:"payment_channel"`
+	TransactionID  string        `json:"transaction_id" db:"transaction_id"`
+	PaymentURL     string        `json:"payment_url" db:"payment_url"`
+	PaymentDate    *time.Time    `json:"payment_date" db:"payment_date"`
+	VerifiedAt     *time.Time    `json:"verified_at" db:"verified_at"`
+	VerifiedBy     *int          `json:"verified_by" db:"verified_by"`
+	Notes          string        `json:"notes" db:"notes"`
+	CreatedAt      time.Time     `json:"created_at" db:"created_at"`
+	UpdatedAt      time.Time     `json:"updated_at" db:"updated_at"`
+	Proof          *PaymentProof `json:"proof,omitempty"`
+	Verifier       *User         `json:"verifier,omitempty"`
+	Booking        *Booking      `json:"booking,omitempty"`
+	Tenant         *Tenant       `json:"tenant,omitempty"`
+	Invoice        *Invoice      `json:"invoice,omitempty"`
+}
 
-	// Relations
-	Proof    *PaymentProof `db:"-"`
-	Invoice  *Invoice      `db:"-"`
-	Booking  *Booking      `db:"-"`
-	Tenant   *Tenant       `db:"-"`
-	Verifier *User         `db:"-"`
+// PaymentProof represents proof of payment uploaded by tenants
+type PaymentProof struct {
+	ID                int        `json:"proof_id" db:"proof_id"`
+	PaymentID         int        `json:"payment_id" db:"payment_id"`
+	FileURL           string     `json:"file_url" db:"file_url"`
+	FileName          string     `json:"file_name" db:"file_name"`
+	FileType          string     `json:"file_type" db:"file_type"`
+	ThumbnailURL      string     `json:"thumbnail_url" db:"thumbnail_url"`
+	BankName          string     `json:"bank_name" db:"bank_name"`
+	AccountNumber     string     `json:"account_number" db:"account_number"`
+	AccountHolderName string     `json:"account_holder_name" db:"account_holder_name"`
+	TransferDate      *time.Time `json:"transfer_date" db:"transfer_date"`
+	Notes             string     `json:"notes" db:"notes"`
+	UploadedAt        time.Time  `json:"uploaded_at" db:"uploaded_at"`
+	// Image optimization fields
+	ImageFormat     string `json:"image_format,omitempty" db:"image_format"`
+	ImageSizeBytes  int    `json:"image_size_bytes,omitempty" db:"image_size_bytes"`
+	Base64Thumbnail string `json:"base64_thumbnail,omitempty" db:"base64_thumbnail"`
+}
+
+// PaymentRepository defines the methods for payment data access
+// Refactored: all methods now accept context.Context as the first parameter
+// This matches the real repository implementation and enables proper mocking/testing
+type PaymentRepository interface {
+	Create(ctx context.Context, payment *Payment) error
+	GetByID(ctx context.Context, id int) (*Payment, error)
+	GetAll(ctx context.Context, page, limit int) ([]Payment, int, error)
+	GetByStatus(ctx context.Context, status PaymentStatus, page, limit int) ([]Payment, int, error)
+	GetByTenantID(ctx context.Context, tenantID int, page, limit int) ([]Payment, int, error)
+	GetByBookingID(ctx context.Context, bookingID int) ([]Payment, error)
+	GetByInvoiceID(ctx context.Context, invoiceID int) ([]Payment, error)
+	Update(ctx context.Context, payment *Payment) error
+	Delete(ctx context.Context, id int) error
+
+	// Payment proof operations
+	CreateProof(ctx context.Context, proof *PaymentProof) error
+	GetProofByPaymentID(ctx context.Context, paymentID int) (*PaymentProof, error)
+	GetByTransactionID(ctx context.Context, transactionID string) (*Payment, error)
+	GetByTenantIDAndStatus(ctx context.Context, tenantID int, status PaymentStatus, page, limit int) ([]Payment, int, error)
+
+	// Invoice operations
+	CreateInvoice(ctx context.Context, invoice *Invoice) error
+	GetInvoiceByID(ctx context.Context, id int) (*Invoice, error)
+	GetInvoices(ctx context.Context, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByTenantID(ctx context.Context, tenantID int, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByTenantIDAndStatus(ctx context.Context, tenantID int, status InvoiceStatus, page, limit int) ([]Invoice, int, error)
+	GetInvoicesByStatus(ctx context.Context, status InvoiceStatus, page, limit int) ([]Invoice, int, error)
+	UpdateInvoice(ctx context.Context, invoice *Invoice) error
+
+	// Invoice items
+	AddInvoiceItem(ctx context.Context, item *InvoiceItem) error
+	GetInvoiceItems(ctx context.Context, invoiceID int) ([]InvoiceItem, error)
+}
+
+// PaymentService defines the business logic for payments
+type PaymentService interface {
+	CreatePayment(payment *Payment) error
+	GetPayment(id int) (*Payment, error)
+	GetPayments(status string, startDate, endDate *time.Time, page, limit int) ([]Payment, int, error)
+	GetTenantPayments(tenantID int, status string, page, limit int) ([]Payment, int, error)
+	UpdatePaymentStatus(id int, status string, verifiedBy int, notes string) (*Payment, error)
+	DeletePayment(id int) error
+
+	// Manual payment with proof upload
+	UploadPaymentProof(proof *PaymentProof, imageContent []byte) error
+	GetPaymentProof(paymentID int, format, encoding string, maxWidth, maxHeight int) (*PaymentProof, []byte, string, error)
+	VerifyPayment(id int, approved bool, verifiedBy int, notes string) (*Payment, error)
+
+	// Invoice management
+	GetInvoice(id int) (*Invoice, error)
+	GetInvoices(status string, startDate, endDate *time.Time, page, limit int) ([]Invoice, int, error)
+	GetTenantInvoices(tenantID int, status string, page, limit int) ([]Invoice, int, error)
+	GenerateInvoice(bookingID int, dueDate time.Time, notes string) (*Invoice, error)
+	SendInvoiceReminder(invoiceID int, customMessage string) error
 }
 
 // ToProto converts a Payment entity to a Payment proto message
@@ -62,9 +144,10 @@ func (p *Payment) ToProto() *base.Payment {
 	}
 
 	protoPayment := &base.Payment{
-		PaymentId:      int32(p.PaymentID),
+		PaymentId:      int32(p.ID),
 		BookingId:      int32(p.BookingID),
 		TenantId:       int32(p.TenantID),
+		InvoiceId:      int32(p.InvoiceID),
 		Amount:         p.Amount,
 		Status:         string(p.Status),
 		PaymentMethod:  string(p.PaymentMethod),
@@ -76,11 +159,7 @@ func (p *Payment) ToProto() *base.Payment {
 		UpdatedAt:      timestamppb.New(p.UpdatedAt),
 	}
 
-	// Handle nullable fields
-	if p.InvoiceID != nil {
-		protoPayment.InvoiceId = int32(*p.InvoiceID)
-	}
-
+	// Handle optional fields
 	if p.PaymentDate != nil {
 		protoPayment.PaymentDate = timestamppb.New(*p.PaymentDate)
 	}
@@ -93,21 +172,9 @@ func (p *Payment) ToProto() *base.Payment {
 		protoPayment.VerifiedBy = int32(*p.VerifiedBy)
 	}
 
-	// Add related entities if available
+	// Add relations
 	if p.Proof != nil {
 		protoPayment.Proof = p.Proof.ToProto()
-	}
-
-	if p.Invoice != nil {
-		protoPayment.Invoice = p.Invoice.ToProto()
-	}
-
-	if p.Booking != nil {
-		protoPayment.Booking = p.Booking.ToProto()
-	}
-
-	if p.Tenant != nil {
-		protoPayment.Tenant = p.Tenant.ToProto()
 	}
 
 	if p.Verifier != nil {
@@ -117,75 +184,6 @@ func (p *Payment) ToProto() *base.Payment {
 	return protoPayment
 }
 
-// FromProto populates a Payment entity from a Payment proto message
-func (p *Payment) FromProto(proto *base.Payment) {
-	if proto == nil {
-		return
-	}
-
-	p.PaymentID = int(proto.PaymentId)
-	p.BookingID = int(proto.BookingId)
-	p.TenantID = int(proto.TenantId)
-	p.Amount = proto.Amount
-	p.Status = PaymentStatus(proto.Status)
-	p.PaymentMethod = PaymentMethod(proto.PaymentMethod)
-	p.PaymentChannel = proto.PaymentChannel
-	p.TransactionID = proto.TransactionId
-	p.PaymentURL = proto.PaymentUrl
-	p.Notes = proto.Notes
-
-	// Handle invoice ID if present
-	if proto.InvoiceId > 0 {
-		invoiceID := int(proto.InvoiceId)
-		p.InvoiceID = &invoiceID
-	}
-
-	// Handle timestamps
-	if proto.CreatedAt != nil {
-		p.CreatedAt = proto.CreatedAt.AsTime()
-	}
-
-	if proto.UpdatedAt != nil {
-		p.UpdatedAt = proto.UpdatedAt.AsTime()
-	}
-
-	if proto.PaymentDate != nil {
-		paymentDate := proto.PaymentDate.AsTime()
-		p.PaymentDate = &paymentDate
-	}
-
-	if proto.VerifiedAt != nil {
-		verifiedAt := proto.VerifiedAt.AsTime()
-		p.VerifiedAt = &verifiedAt
-	}
-
-	// Handle verified by if present
-	if proto.VerifiedBy > 0 {
-		verifiedBy := int(proto.VerifiedBy)
-		p.VerifiedBy = &verifiedBy
-	}
-}
-
-// PaymentProof represents a proof of payment for manual payments
-type PaymentProof struct {
-	ProofID           int        `db:"proof_id"`
-	PaymentID         int        `db:"payment_id"`
-	FileURL           string     `db:"file_url"`
-	FileName          string     `db:"file_name"`
-	FileType          string     `db:"file_type"`
-	ImageContent      []byte     `db:"image_content"` // Base64 encoded image content
-	ThumbnailURL      string     `db:"thumbnail_url"`
-	BankName          string     `db:"bank_name"`
-	AccountNumber     string     `db:"account_number"`
-	AccountHolderName string     `db:"account_holder_name"`
-	TransferDate      *time.Time `db:"transfer_date"`
-	Notes             string     `db:"notes"`
-	UploadedAt        time.Time  `db:"uploaded_at"`
-
-	// Relations
-	Payment *Payment `db:"-"`
-}
-
 // ToProto converts a PaymentProof entity to a PaymentProof proto message
 func (pp *PaymentProof) ToProto() *base.PaymentProof {
 	if pp == nil {
@@ -193,12 +191,11 @@ func (pp *PaymentProof) ToProto() *base.PaymentProof {
 	}
 
 	protoProof := &base.PaymentProof{
-		ProofId:           int32(pp.ProofID),
+		ProofId:           int32(pp.ID),
 		PaymentId:         int32(pp.PaymentID),
 		FileUrl:           pp.FileURL,
 		FileName:          pp.FileName,
 		FileType:          pp.FileType,
-		ImageContent:      pp.ImageContent,
 		ThumbnailUrl:      pp.ThumbnailURL,
 		BankName:          pp.BankName,
 		AccountNumber:     pp.AccountNumber,
@@ -207,327 +204,10 @@ func (pp *PaymentProof) ToProto() *base.PaymentProof {
 		UploadedAt:        timestamppb.New(pp.UploadedAt),
 	}
 
+	// Handle optional fields
 	if pp.TransferDate != nil {
 		protoProof.TransferDate = timestamppb.New(*pp.TransferDate)
 	}
 
 	return protoProof
-}
-
-// FromProto populates a PaymentProof entity from a PaymentProof proto message
-func (pp *PaymentProof) FromProto(proto *base.PaymentProof) {
-	if proto == nil {
-		return
-	}
-
-	pp.ProofID = int(proto.ProofId)
-	pp.PaymentID = int(proto.PaymentId)
-	pp.FileURL = proto.FileUrl
-	pp.FileName = proto.FileName
-	pp.FileType = proto.FileType
-	pp.ImageContent = proto.ImageContent
-	pp.ThumbnailURL = proto.ThumbnailUrl
-	pp.BankName = proto.BankName
-	pp.AccountNumber = proto.AccountNumber
-	pp.AccountHolderName = proto.AccountHolderName
-	pp.Notes = proto.Notes
-
-	if proto.TransferDate != nil {
-		transferDate := proto.TransferDate.AsTime()
-		pp.TransferDate = &transferDate
-	}
-
-	if proto.UploadedAt != nil {
-		pp.UploadedAt = proto.UploadedAt.AsTime()
-	}
-}
-
-// InvoiceStatus represents the status of an invoice
-type InvoiceStatus string
-
-// Define invoice statuses
-const (
-	InvoiceStatusUnpaid        InvoiceStatus = "unpaid"
-	InvoiceStatusPartiallyPaid InvoiceStatus = "partially_paid"
-	InvoiceStatusPaid          InvoiceStatus = "paid"
-)
-
-// Invoice represents an invoice for a booking
-type Invoice struct {
-	InvoiceID         int           `db:"invoice_id"`
-	BookingID         int           `db:"booking_id"`
-	TenantID          int           `db:"tenant_id"`
-	InvoiceNumber     string        `db:"invoice_number"`
-	InvoiceNo         string        `db:"invoice_no"` // Compatibility field
-	TotalAmount       float64       `db:"total_amount"`
-	Amount            float64       `db:"amount"` // Compatibility field
-	Status            InvoiceStatus `db:"status"`
-	IssueDate         time.Time     `db:"issue_date"`
-	IssuedAt          time.Time     `db:"issued_at"` // Compatibility field
-	DueDate           time.Time     `db:"due_date"`
-	PaidDate          *time.Time    `db:"paid_date"`
-	PaidAt            *time.Time    `db:"paid_at"` // Compatibility field
-	Notes             string        `db:"notes"`
-	CreatedAt         time.Time     `db:"created_at"`
-	UpdatedAt         time.Time     `db:"updated_at"`          // Added UpdatedAt field
-	PaymentMethod     string        `db:"payment_method"`      // Added PaymentMethod field
-	MidtransPaymentID string        `db:"midtrans_payment_id"` // Added MidtransPaymentID field
-	ReceiptURL        string        `db:"receipt_url"`         // Added ReceiptURL field
-
-	// Relations
-	Items   []*InvoiceItem `db:"-"`
-	Booking *Booking       `db:"-"`
-	Tenant  *Tenant        `db:"-"`
-}
-
-// ToProto converts an Invoice entity to an Invoice proto message
-func (i *Invoice) ToProto() *base.Invoice {
-	if i == nil {
-		return nil
-	}
-
-	protoInvoice := &base.Invoice{
-		InvoiceId:     int32(i.InvoiceID),
-		BookingId:     int32(i.BookingID),
-		TenantId:      int32(i.TenantID),
-		InvoiceNumber: i.InvoiceNumber,
-		TotalAmount:   i.TotalAmount,
-		Status:        string(i.Status),
-		IssueDate:     timestamppb.New(i.IssueDate),
-		DueDate:       timestamppb.New(i.DueDate),
-		Notes:         i.Notes,
-		CreatedAt:     timestamppb.New(i.CreatedAt),
-	}
-
-	if i.PaidDate != nil {
-		protoInvoice.PaidDate = timestamppb.New(*i.PaidDate)
-	}
-
-	// Add invoice items if available
-	if len(i.Items) > 0 {
-		protoItems := make([]*base.InvoiceItem, len(i.Items))
-		for idx, item := range i.Items {
-			protoItems[idx] = item.ToProto()
-		}
-		protoInvoice.Items = protoItems
-	}
-
-	// Add related entities if available
-	if i.Booking != nil {
-		protoInvoice.Booking = i.Booking.ToProto()
-	}
-
-	if i.Tenant != nil {
-		protoInvoice.Tenant = i.Tenant.ToProto()
-	}
-
-	return protoInvoice
-}
-
-// FromProto populates an Invoice entity from an Invoice proto message
-func (i *Invoice) FromProto(proto *base.Invoice) {
-	if proto == nil {
-		return
-	}
-
-	i.InvoiceID = int(proto.InvoiceId)
-	i.BookingID = int(proto.BookingId)
-	i.TenantID = int(proto.TenantId)
-	i.InvoiceNumber = proto.InvoiceNumber
-	i.TotalAmount = proto.TotalAmount
-	i.Status = InvoiceStatus(proto.Status)
-	i.Notes = proto.Notes
-
-	// Handle timestamps
-	if proto.IssueDate != nil {
-		i.IssueDate = proto.IssueDate.AsTime()
-	}
-
-	if proto.DueDate != nil {
-		i.DueDate = proto.DueDate.AsTime()
-	}
-
-	if proto.CreatedAt != nil {
-		i.CreatedAt = proto.CreatedAt.AsTime()
-	}
-
-	if proto.PaidDate != nil {
-		paidDate := proto.PaidDate.AsTime()
-		i.PaidDate = &paidDate
-	}
-
-	// Handle invoice items if present
-	if len(proto.Items) > 0 {
-		i.Items = make([]*InvoiceItem, len(proto.Items))
-		for idx, protoItem := range proto.Items {
-			item := &InvoiceItem{}
-			item.FromProto(protoItem)
-			i.Items[idx] = item
-		}
-	}
-}
-
-// InvoiceItem represents an item on an invoice
-type InvoiceItem struct {
-	ItemID      int     `db:"item_id"`
-	InvoiceID   int     `db:"invoice_id"`
-	Description string  `db:"description"`
-	Quantity    int     `db:"quantity"`
-	UnitPrice   float64 `db:"unit_price"`
-	Total       float64 `db:"total"`
-
-	// Relations
-	Invoice *Invoice `db:"-"`
-}
-
-// ToProto converts an InvoiceItem entity to an InvoiceItem proto message
-func (ii *InvoiceItem) ToProto() *base.InvoiceItem {
-	if ii == nil {
-		return nil
-	}
-
-	return &base.InvoiceItem{
-		ItemId:      int32(ii.ItemID),
-		InvoiceId:   int32(ii.InvoiceID),
-		Description: ii.Description,
-		Quantity:    int32(ii.Quantity),
-		UnitPrice:   ii.UnitPrice,
-		Total:       ii.Total,
-	}
-}
-
-// FromProto populates an InvoiceItem entity from an InvoiceItem proto message
-func (ii *InvoiceItem) FromProto(proto *base.InvoiceItem) {
-	if proto == nil {
-		return
-	}
-
-	ii.ItemID = int(proto.ItemId)
-	ii.InvoiceID = int(proto.InvoiceId)
-	ii.Description = proto.Description
-	ii.Quantity = int(proto.Quantity)
-	ii.UnitPrice = proto.UnitPrice
-	ii.Total = proto.Total
-}
-
-// MidtransPaymentDetail represents details of a Midtrans payment
-type MidtransPaymentDetail struct {
-	PaymentType string `json:"payment_type"`
-	Bank        string `json:"bank"`        // For bank transfers
-	VANumber    string `json:"va_number"`   // Virtual account number
-	BillKey     string `json:"bill_key"`    // For certain payment methods
-	BillerCode  string `json:"biller_code"` // For certain payment methods
-	CardType    string `json:"card_type"`   // For credit card payments
-}
-
-// ToProto converts a MidtransPaymentDetail entity to a MidtransPaymentDetail proto message
-func (mpd *MidtransPaymentDetail) ToProto() *base.MidtransPaymentDetail {
-	if mpd == nil {
-		return nil
-	}
-
-	return &base.MidtransPaymentDetail{
-		PaymentType: mpd.PaymentType,
-		Bank:        mpd.Bank,
-		VaNumber:    mpd.VANumber,
-		BillKey:     mpd.BillKey,
-		BillerCode:  mpd.BillerCode,
-		CardType:    mpd.CardType,
-	}
-}
-
-// FromProto populates a MidtransPaymentDetail entity from a MidtransPaymentDetail proto message
-func (mpd *MidtransPaymentDetail) FromProto(proto *base.MidtransPaymentDetail) {
-	if proto == nil {
-		return
-	}
-
-	mpd.PaymentType = proto.PaymentType
-	mpd.Bank = proto.Bank
-	mpd.VANumber = proto.VaNumber
-	mpd.BillKey = proto.BillKey
-	mpd.BillerCode = proto.BillerCode
-	mpd.CardType = proto.CardType
-}
-
-// PaymentStatisticData holds aggregated payment statistics over a time period.
-type PaymentStatisticData struct {
-	// Period is the interval identifier (e.g., "2025-06-01", "2025-06", etc.)
-	Period           string  `json:"period"`
-	TotalAmount      float64 `json:"total_amount"`
-	VerifiedAmount   float64 `json:"verified_amount"`
-	PendingAmount    float64 `json:"pending_amount"`
-	TransactionCount int     `json:"transaction_count"`
-	PaymentMethod    string  `json:"payment_method"`
-}
-
-// ToProto converts a PaymentStatisticData entity to a PaymentStatisticData proto message
-func (psd *PaymentStatisticData) ToProto() *base.PaymentStatisticData {
-	if psd == nil {
-		return nil
-	}
-
-	return &base.PaymentStatisticData{
-		Period:           psd.Period,
-		TotalAmount:      psd.TotalAmount,
-		VerifiedAmount:   psd.VerifiedAmount,
-		PendingAmount:    psd.PendingAmount,
-		TransactionCount: int32(psd.TransactionCount),
-		PaymentMethod:    psd.PaymentMethod,
-	}
-}
-
-// FromProto populates a PaymentStatisticData entity from a PaymentStatisticData proto message
-func (psd *PaymentStatisticData) FromProto(proto *base.PaymentStatisticData) {
-	if proto == nil {
-		return
-	}
-
-	psd.Period = proto.Period
-	psd.TotalAmount = proto.TotalAmount
-	psd.VerifiedAmount = proto.VerifiedAmount
-	psd.PendingAmount = proto.PendingAmount
-	psd.TransactionCount = int(proto.TransactionCount)
-	psd.PaymentMethod = proto.PaymentMethod
-}
-
-// PaymentList represents a list of payments
-type PaymentList []*Payment
-
-// ToProto converts a PaymentList to a slice of proto Payment messages
-func (pl PaymentList) ToProto() []*base.Payment {
-	if pl == nil {
-		return nil
-	}
-
-	payments := make([]*base.Payment, len(pl))
-	for i, payment := range pl {
-		payments[i] = payment.ToProto()
-	}
-
-	return payments
-}
-
-// PaymentFilter represents filters that can be applied to payment queries
-type PaymentFilter struct {
-	Status        string     `json:"status"`
-	PaymentMethod string     `json:"payment_method"`
-	StartDate     *time.Time `json:"start_date,omitempty"`
-	EndDate       *time.Time `json:"end_date,omitempty"`
-}
-
-// GetStartDate returns the start date for filtering or a zero value if not specified
-func (f *PaymentFilter) GetStartDate() time.Time {
-	if f.StartDate != nil {
-		return *f.StartDate
-	}
-	return time.Time{} // Zero value for time.Time
-}
-
-// GetEndDate returns the end date for filtering or current time if not specified
-func (f *PaymentFilter) GetEndDate() time.Time {
-	if f.EndDate != nil {
-		return *f.EndDate
-	}
-	return time.Now() // Default to current time
 }

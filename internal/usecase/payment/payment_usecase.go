@@ -1,760 +1,549 @@
-package usecase
+package payment
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
-	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
-	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
-	"github.com/SangBejoo/Rusunawa/pkg/midtrans"
+	midtransUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/midtrans"
 )
 
-// PaymentUsecase manages payment operations
+// PaymentUsecase handles business logic for payments
+// Use interfaces for easier testing
 type PaymentUsecase struct {
-	paymentRepo      *paymentRepo.PaymentRepository
-	invoiceRepo      *paymentRepo.InvoiceRepository
-	midtransLinkRepo *paymentRepo.MidtransPaymentLinkRepository
-	bookingRepo      *bookingRepo.BookingRepository
-	tenantRepo       *tenantRepo.TenantRepository
-	midtransConfig   *config.MidtransConfig
-	midtransService  *midtrans.MidtransService
-}
-
-// GetTenantTenantTn implamentP payment.PaymentUsecase.
-func (u *PaymentUsecase) GetTenantPayments(ctx context.Context, tenantID int, status string, page int, limit int) ([]*entity.Payment, int, error) {
-	panic("unimplemented")
-}
-
-// HandleMidtransCallback implements payment.PaymentUsecase.
-func (u *PaymentUsecase) HandleMidtransCallback(ctx context.Context, callback *entity.MidtransCallback) error {
-	panic("unimplemented")
-}
-
-// UploadPaymentProof implements payment.PaymentUsecase.
-func (u *PaymentUsecase) UploadPaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
-	panic("unimplemented")
+	paymentRepo     entity.PaymentRepository
+	invoiceRepo     entity.InvoiceRepository
+	bookingRepo     entity.BookingRepository
+	midtransUsecase *midtransUsecase.MidtransUsecase
 }
 
 // NewPaymentUsecase creates a new payment usecase
 func NewPaymentUsecase(
-	paymentRepo *paymentRepo.PaymentRepository,
-	invoiceRepo *paymentRepo.InvoiceRepository,
-	midtransLinkRepo *paymentRepo.MidtransPaymentLinkRepository,
-	bookingRepo *bookingRepo.BookingRepository,
-	tenantRepo *tenantRepo.TenantRepository,
-	midtransConfig *config.MidtransConfig,
+	paymentRepo entity.PaymentRepository,
+	invoiceRepo entity.InvoiceRepository,
+	bookingRepo entity.BookingRepository,
+	midtransUsecase *midtransUsecase.MidtransUsecase,
 ) *PaymentUsecase {
 	return &PaymentUsecase{
-		paymentRepo:      paymentRepo,
-		invoiceRepo:      invoiceRepo,
-		midtransLinkRepo: midtransLinkRepo,
-		bookingRepo:      bookingRepo,
-		tenantRepo:       tenantRepo,
-		midtransConfig:   midtransConfig,
+		paymentRepo:     paymentRepo,
+		invoiceRepo:     invoiceRepo,
+		bookingRepo:     bookingRepo,
+		midtransUsecase: midtransUsecase,
 	}
 }
 
-// GenerateInvoice creates an invoice for a booking
-func (u *PaymentUsecase) GenerateInvoice(ctx context.Context, bookingID int) (*entity.Invoice, error) {
-	// Get booking details
+// CreatePayment creates a new payment
+func (u *PaymentUsecase) CreatePayment(ctx context.Context,
+	bookingID, tenantID, invoiceID int,
+	amount float64,
+	paymentMethod, paymentChannel, notes string) (*entity.Payment, error) {
+
+	// Validate payment amount
+	if amount <= 0 {
+		return nil, errors.New("payment amount must be greater than zero")
+	}
+
+	// Validate that booking exists
 	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching booking: %w", err)
+		return nil, fmt.Errorf("invalid booking ID: %w", err)
 	}
 
-	// Check if booking exists and is approved
-	if booking == nil {
-		return nil, errors.New("booking not found")
-	}
-	if booking.Status != entity.BookingStatusApproved {
-		return nil, errors.New("cannot generate invoice for non-approved booking")
+	// Validate that the tenant is the owner of the booking
+	if booking.TenantID != tenantID {
+		return nil, errors.New("tenant does not own this booking")
 	}
 
-	// Generate invoice number
-	// Format: INV-{YY}{MM}{DD}-{BookingID}
-	now := time.Now()
-	invoiceNumber := fmt.Sprintf("INV-%s-%d", now.Format("060102"), bookingID)
+	// If invoice ID is provided, validate that it exists and belongs to the booking
+	if invoiceID != 0 {
+		invoice, err := u.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid invoice ID: %w", err)
+		}
 
-	// Create invoice entity
-	invoice := &entity.Invoice{
-		BookingID:     bookingID,
-		TenantID:      booking.TenantID,
-		InvoiceNumber: invoiceNumber,
-		InvoiceNo:     invoiceNumber, // For compatibility
-		TotalAmount:   booking.TotalAmount,
-		Amount:        booking.TotalAmount, // For compatibility
-		Status:        entity.InvoiceStatusUnpaid,
-		IssueDate:     now,
-		IssuedAt:      now,                  // For compatibility
-		DueDate:       now.AddDate(0, 0, 7), // Due in 7 days
-		Notes:         "Payment for room booking",
-	}
-
-	// Save invoice to database
-	err = u.invoiceRepo.Create(ctx, invoice)
-	if err != nil {
-		return nil, fmt.Errorf("error creating invoice: %w", err)
-	}
-
-	// Add booking reference to invoice
-	invoice.Booking = booking
-
-	return invoice, nil
-}
-
-// GetInvoice retrieves an invoice by its ID
-func (u *PaymentUsecase) GetInvoice(ctx context.Context, invoiceID int) (*entity.Invoice, error) {
-	invoice, err := u.invoiceRepo.GetByID(ctx, invoiceID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Get associated booking information
-	booking, err := u.bookingRepo.GetByID(ctx, invoice.BookingID)
-	if err != nil {
-		// Don't fail the whole request if booking can't be found
-		// Just log the error and continue
-		fmt.Printf("Warning: could not fetch booking %d for invoice %d: %v\n",
-			invoice.BookingID, invoice.InvoiceID, err)
-	} else {
-		invoice.Booking = booking
-	}
-
-	// Get tenant information
-	tenant, err := u.tenantRepo.GetByID(ctx, invoice.TenantID)
-	if err != nil {
-		// Don't fail the whole request if tenant can't be found
-		fmt.Printf("Warning: could not fetch tenant %d for invoice %d: %v\n",
-			invoice.TenantID, invoice.InvoiceID, err)
-	} else {
-		invoice.Tenant = tenant
-	}
-
-	return invoice, nil
-}
-
-// GetInvoicesByBooking retrieves all invoices for a booking
-func (u *PaymentUsecase) GetInvoicesByBooking(ctx context.Context, bookingID int) ([]*entity.Invoice, error) {
-	return u.invoiceRepo.GetByBookingID(ctx, bookingID)
-}
-
-// GetTenantInvoices retrieves all invoices for a tenant
-func (u *PaymentUsecase) GetTenantInvoices(ctx context.Context, tenantID int, page, pageSize int) ([]*entity.Invoice, int, error) {
-	// Convert page to offset
-	offset := (page - 1) * pageSize
-	if offset < 0 {
-		offset = 0
-	}
-
-	invoices, total, err := u.invoiceRepo.GetByTenantID(ctx, tenantID, pageSize, offset)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	// For each invoice, try to get booking information
-	for _, invoice := range invoices {
-		booking, err := u.bookingRepo.GetByID(ctx, invoice.BookingID)
-		if err == nil && booking != nil {
-			invoice.Booking = booking
+		if invoice.BookingID != bookingID {
+			return nil, errors.New("invoice does not belong to this booking")
 		}
 	}
 
-	return invoices, total, nil
-}
-
-// CreatePayment creates a new payment record
-func (u *PaymentUsecase) CreatePayment(ctx context.Context, bookingID, tenantID int, amount float64,
-	method entity.PaymentMethod, channel string) (*entity.Payment, error) {
-
-	// Check if booking exists
-	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching booking: %w", err)
-	}
-	if booking == nil {
-		return nil, errors.New("booking not found")
-	}
-
-	// Create payment entity
+	// Create payment object
 	payment := &entity.Payment{
 		BookingID:      bookingID,
 		TenantID:       tenantID,
+		InvoiceID:      invoiceID,
 		Amount:         amount,
-		Status:         entity.PaymentStatusPending,
-		PaymentMethod:  method,
-		PaymentChannel: channel,
-		Notes:          fmt.Sprintf("Payment for booking #%d via %s", bookingID, channel),
-	}
-
-	// If payment method is Midtrans, get appropriate payment link
-	if method == entity.PaymentMethodMidtrans {
-		// Determine tenant type and rental type
-		var tenantType, rentalType string
-
-		// Get tenant information to determine tenant type
-		tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching tenant: %w", err)
-		}
-
-		// Map tenant type (simplify as needed)
-		switch strings.ToLower(tenant.TenantType) {
-		case "mahasiswa":
-			if strings.ToUpper(tenant.Gender) == "L" {
-				tenantType = "mahasiswa_putra"
-			} else {
-				tenantType = "mahasiswa_putri"
-			}
-		default:
-			tenantType = "non_mahasiswa"
-		}
-
-		// Determine rental type based on booking duration
-		days := int(booking.CheckOut.Sub(booking.CheckIn).Hours() / 24)
-		if days <= 7 {
-			rentalType = "harian"
-		} else {
-			rentalType = "bulanan"
-		}
-
-		// Get payment link
-		link, err := u.midtransLinkRepo.GetPaymentLink(ctx, tenantType, rentalType)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching payment link: %w", err)
-		}
-
-		// Set payment URL
-		payment.PaymentURL = link.PaymentURL
-	}
-
-	// Save payment to database
-	err = u.paymentRepo.Create(ctx, payment)
-	if err != nil {
-		return nil, fmt.Errorf("error creating payment: %w", err)
-	}
-
-	// Add booking reference to payment
-	payment.Booking = booking
-
-	return payment, nil
-}
-
-// CreateManualPayment creates a new manual payment record
-func (u *PaymentUsecase) CreateManualPayment(ctx context.Context, bookingID int, amount float64) (*entity.Payment, error) {
-	// Get booking information
-	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching booking: %w", err)
-	}
-	if booking == nil {
-		return nil, errors.New("booking not found")
-	}
-
-	// Create payment entity
-	payment := &entity.Payment{
-		BookingID:      bookingID,
-		TenantID:       booking.Tenant.ID, // Use ID from Tenant entity
-		Amount:         amount,
-		Status:         entity.PaymentStatusPending,
-		PaymentMethod:  entity.PaymentMethodManual,
-		PaymentChannel: "manual_upload",
-		Notes:          fmt.Sprintf("Manual payment for booking #%d", bookingID),
+		Status:         entity.PaymentStatus("pending"),
+		PaymentMethod:  entity.PaymentMethod(paymentMethod),
+		PaymentChannel: paymentChannel,
+		Notes:          notes,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
 	}
 
 	// Save payment to database
-	err = u.paymentRepo.Create(ctx, payment)
-	if err != nil {
+	if err := u.paymentRepo.Create(ctx, payment); err != nil {
 		return nil, fmt.Errorf("error creating payment: %w", err)
 	}
 
-	// Add booking reference to payment
-	payment.Booking = booking
+	// If this is a Midtrans payment, use midtrans usecase to initiate payment
+	if paymentMethod == "midtrans" && u.midtransUsecase != nil {
+		// Get tenant name for customer details
+		firstName := ""
+		if booking.Tenant != nil {
+			firstName = booking.Tenant.Name
+		}
+		lastName := ""
+
+		customerDetails := &entity.CustomerDetails{
+			FirstName:  firstName,
+			LastName:   lastName,
+			Email:      booking.Tenant.Email,
+			Phone:      booking.Tenant.Phone,
+			Address:    booking.Tenant.Address,
+			City:       "Jakarta", // Default city
+			PostalCode: "10000",   // Default postal code
+			Country:    "IDN",     // Default country
+		}
+
+		// Create payment items
+		var items []entity.PaymentItem
+		if invoiceID != 0 {
+			// If invoice provided, use invoice items
+			invoice, _ := u.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+			if invoice != nil && len(invoice.Items) > 0 {
+				for _, item := range invoice.Items {
+					items = append(items, entity.PaymentItem{
+						ID:       fmt.Sprintf("ITEM-%d", item.ID),
+						Name:     item.Description,
+						Price:    item.UnitPrice,
+						Quantity: item.Quantity,
+					})
+				}
+			} else {
+				// If no items, create a default one
+				items = []entity.PaymentItem{
+					{
+						ID:       fmt.Sprintf("INV-%d", invoiceID),
+						Name:     "Invoice Payment",
+						Price:    amount,
+						Quantity: 1,
+					},
+				}
+			}
+		} else {
+			// Create default item for booking payment
+			items = []entity.PaymentItem{
+				{
+					ID:       fmt.Sprintf("BOOKING-%d", bookingID),
+					Name:     "Booking Payment",
+					Price:    amount,
+					Quantity: 1,
+				},
+			}
+		}
+
+		// Initiate payment with Midtrans
+		midtransPayment, err := u.midtransUsecase.InitiatePayment(
+			ctx,
+			bookingID,
+			invoiceID,
+			amount,
+			paymentChannel,
+			customerDetails,
+			"", // Let Midtrans generate order ID
+			items,
+		)
+
+		if err != nil {
+			// Update payment status to failed
+			payment.Status = entity.PaymentStatus("failed")
+			payment.Notes = fmt.Sprintf("%s. Error: %s", notes, err.Error())
+			u.paymentRepo.Update(ctx, payment)
+
+			return nil, fmt.Errorf("error initiating Midtrans payment: %w", err)
+		}
+
+		// Update payment with Midtrans details
+		payment.TransactionID = midtransPayment.TransactionID
+		payment.PaymentURL = midtransPayment.PaymentURL
+
+		if err := u.paymentRepo.Update(ctx, payment); err != nil {
+			return nil, fmt.Errorf("error updating payment with Midtrans details: %w", err)
+		}
+	}
 
 	return payment, nil
 }
 
-// GetPayment retrieves a payment by its ID
+// GetPayment retrieves a payment by ID
 func (u *PaymentUsecase) GetPayment(ctx context.Context, paymentID int) (*entity.Payment, error) {
 	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("error retrieving payment: %w", err)
 	}
 
-	// Get associated booking information
-	booking, err := u.bookingRepo.GetByID(ctx, payment.BookingID)
-	if err == nil && booking != nil {
-		payment.Booking = booking
-	}
+	// If this is a Midtrans payment, check current status
+	if payment.PaymentMethod == entity.PaymentMethod("midtrans") && payment.Status == entity.PaymentStatus("pending") && u.midtransUsecase != nil {
+		if payment.TransactionID != "" {
+			// Check status from Midtrans
+			_, err := u.midtransUsecase.CheckPaymentStatus(ctx, payment.TransactionID)
+			if err != nil {
+				// Log error but continue
+				fmt.Printf("Error checking Midtrans status: %v\n", err)
+			}
 
-	// Get tenant information
-	tenant, err := u.tenantRepo.GetByID(ctx, payment.TenantID)
-	if err == nil && tenant != nil {
-		payment.Tenant = tenant
-	}
-
-	// Get payment proof if available
-	proof, err := u.paymentRepo.GetPaymentProof(ctx, paymentID)
-	if err == nil && proof != nil {
-		payment.Proof = proof
-	}
-
-	// Get invoice if available
-	if payment.InvoiceID != nil {
-		invoice, err := u.invoiceRepo.GetByID(ctx, *payment.InvoiceID)
-		if err == nil && invoice != nil {
-			payment.Invoice = invoice
+			// Refresh payment data after status check
+			payment, err = u.paymentRepo.GetByID(ctx, paymentID)
+			if err != nil {
+				return nil, fmt.Errorf("error retrieving refreshed payment: %w", err)
+			}
 		}
 	}
 
 	return payment, nil
 }
 
-// GetPaymentByID retrieves a payment by its ID (interface compatibility)
-func (u *PaymentUsecase) GetPaymentByID(ctx context.Context, paymentID int) (*entity.Payment, error) {
-	return u.GetPayment(ctx, paymentID)
+// GetPayments retrieves payments with optional status filter
+func (u *PaymentUsecase) GetPayments(ctx context.Context, status string, page, limit int) ([]entity.Payment, int, error) {
+	if status != "" {
+		return u.paymentRepo.GetByStatus(ctx, entity.PaymentStatus(status), page, limit)
+	}
+
+	return u.paymentRepo.GetAll(ctx, page, limit)
 }
 
-// GetBookingPayments retrieves all payments for a booking
-func (u *PaymentUsecase) GetBookingPayments(ctx context.Context, bookingID int, status string) ([]*entity.Payment, error) {
-	payments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
-	if err != nil {
-		return nil, err
-	}
-
-	// If status is not specified, return all payments
-	if status == "" {
-		return payments, nil
-	}
-
-	// Filter payments by status if specified
-	filteredPayments := make([]*entity.Payment, 0)
-	for _, payment := range payments {
-		if string(payment.Status) == status {
-			filteredPayments = append(filteredPayments, payment)
-		}
-	}
-
-	return filteredPayments, nil
-}
-
-// VerifyPayment marks a payment as verified
-func (u *PaymentUsecase) VerifyPayment(ctx context.Context, paymentID, verifierID int) error {
-	// Get payment information
-	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
-	if err != nil {
-		return err
-	}
-
-	// Check if payment is already verified
-	if payment.Status == entity.PaymentStatusVerified {
-		return errors.New("payment already verified")
-	}
-
-	// Mark payment as verified
-	err = u.paymentRepo.VerifyPayment(ctx, paymentID, verifierID)
-	if err != nil {
-		return err
-	}
-
-	// If payment is linked to an invoice, mark it as paid
-	if payment.InvoiceID != nil {
-		err = u.invoiceRepo.MarkAsPaid(ctx, *payment.InvoiceID, string(payment.PaymentMethod), payment.TransactionID)
+// GetTenantPayments retrieves payments for a specific tenant
+func (u *PaymentUsecase) GetTenantPayments(ctx context.Context, tenantID int, status string, page, limit int) ([]entity.Payment, int, error) {
+	if status != "" {
+		// Get payments filtered by status
+		payments, count, err := u.paymentRepo.GetByTenantIDAndStatus(ctx, tenantID, entity.PaymentStatus(status), page, limit)
 		if err != nil {
-			// Log the error but don't fail the whole operation
-			fmt.Printf("Warning: could not mark invoice %d as paid: %v\n", *payment.InvoiceID, err)
+			return nil, 0, fmt.Errorf("error retrieving tenant payments by status: %w", err)
 		}
+		return payments, count, nil
 	}
 
-	// Update booking payment status if needed
-	booking, err := u.bookingRepo.GetByID(ctx, payment.BookingID)
-	if err == nil && booking != nil {
-		// Get all payments for this booking
-		payments, err := u.paymentRepo.GetByBookingID(ctx, payment.BookingID)
-		if err == nil {
-			// Calculate total paid amount
-			var totalPaid float64
-			for _, p := range payments {
-				if p.Status == entity.PaymentStatusVerified {
-					totalPaid += p.Amount
-				}
-			}
-
-			// Determine payment status
-			var paymentStatus string
-			if totalPaid >= booking.TotalAmount {
-				paymentStatus = "paid"
-			} else if totalPaid > 0 {
-				paymentStatus = "partially_paid"
-			} else {
-				paymentStatus = "unpaid"
-			} // Update booking payment status
-			err = u.bookingRepo.UpdatePaymentStatusForBooking(ctx, payment.BookingID, paymentStatus)
-			if err != nil {
-				fmt.Printf("Warning: could not update booking %d payment status: %v\n", payment.BookingID, err)
-			}
-		}
+	// Get all tenant payments
+	payments, count, err := u.paymentRepo.GetByTenantID(ctx, tenantID, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("error retrieving tenant payments: %w", err)
 	}
 
-	return nil
+	return payments, count, nil
 }
 
 // UpdatePaymentStatus updates the status of a payment
-func (u *PaymentUsecase) UpdatePaymentStatus(ctx context.Context, paymentID int, status entity.PaymentStatus, notes string, verifierID *int) error {
-	if verifierID != nil && status == entity.PaymentStatusVerified {
-		return u.VerifyPayment(ctx, paymentID, *verifierID)
-	}
-	return u.paymentRepo.UpdateStatus(ctx, paymentID, status, notes)
-}
-
-// GetPendingPayments retrieves all pending payments (for admin dashboard)
-func (u *PaymentUsecase) GetPendingPayments(ctx context.Context, page, pageSize int) ([]*entity.Payment, int, error) {
-	// Convert page to offset
-	offset := (page - 1) * pageSize
-	if offset < 0 {
-		offset = 0
-	}
-
-	return u.paymentRepo.GetPendingPayments(ctx, pageSize, offset)
-}
-
-// SubmitPaymentProof submits proof for a manual payment
-func (u *PaymentUsecase) SubmitPaymentProof(ctx context.Context,
-	paymentID int, fileURL, fileName, fileType, thumbnailURL,
-	bankName, accountNumber, accountHolderName string,
-	transferDate *time.Time, notes string) error {
-
-	// Check if payment exists
+func (u *PaymentUsecase) UpdatePaymentStatus(ctx context.Context, paymentID int, status string, verifiedBy int, notes string) (*entity.Payment, error) {
+	// Get payment
 	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("error retrieving payment: %w", err)
 	}
 
-	// Check if payment method is manual
-	if payment.PaymentMethod != entity.PaymentMethodManual {
-		return errors.New("payment proof can only be submitted for manual payments")
+	// Validate status
+	validStatus := map[string]bool{
+		"pending":  true,
+		"verified": true,
+		"failed":   true,
+		"refunded": true,
+		"expired":  true,
 	}
 
-	// Create payment proof entity
+	if !validStatus[status] {
+		return nil, fmt.Errorf("invalid payment status: %s", status)
+	}
+
+	// Update status
+	payment.Status = entity.PaymentStatus(status)
+
+	// If setting to verified, set verified by and time
+	if status == "verified" {
+		now := time.Now()
+		payment.VerifiedAt = &now
+		payment.VerifiedBy = &verifiedBy
+
+		// If payment date not set, set it to now
+		if payment.PaymentDate == nil {
+			payment.PaymentDate = &now
+		}
+	}
+
+	// Update notes if provided
+	if notes != "" {
+		payment.Notes = notes
+	}
+
+	payment.UpdatedAt = time.Now()
+
+	// Save changes
+	if err := u.paymentRepo.Update(ctx, payment); err != nil {
+		return nil, fmt.Errorf("error updating payment: %w", err)
+	}
+
+	return payment, nil
+}
+
+// UploadPaymentProof uploads a proof of payment
+func (u *PaymentUsecase) UploadPaymentProof(ctx context.Context,
+	paymentID int,
+	fileName, fileType string,
+	content []byte,
+	bankName, accountNumber, accountHolderName string,
+	transferDate *time.Time,
+	notes string) (*entity.PaymentProof, error) {
+
+	// Validate payment exists
+	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid payment ID: %w", err)
+	}
+
+	// Create proof object
 	proof := &entity.PaymentProof{
 		PaymentID:         paymentID,
-		FileURL:           fileURL,
 		FileName:          fileName,
 		FileType:          fileType,
-		ThumbnailURL:      thumbnailURL,
 		BankName:          bankName,
 		AccountNumber:     accountNumber,
 		AccountHolderName: accountHolderName,
 		TransferDate:      transferDate,
 		Notes:             notes,
+		UploadedAt:        time.Now(),
 	}
 
-	// Save payment proof to database
-	return u.paymentRepo.SavePaymentProof(ctx, proof)
-}
+	// For now, we'll store the file in local storage
+	// In production, you would upload this to cloud storage and store the URL
 
-// GetMidtransPaymentLink retrieves a Midtrans payment link based on tenant type and rental type
-func (u *PaymentUsecase) GetMidtransPaymentLink(ctx context.Context, tenantType, rentalType string) (*entity.MidtransPaymentLink, error) {
-	return u.midtransLinkRepo.GetPaymentLink(ctx, tenantType, rentalType)
-}
+	// Generate a file URL (in production this would be a cloud storage URL)
+	fileURL := fmt.Sprintf("/uploads/payment-proofs/%d-%s", paymentID, fileName)
+	proof.FileURL = fileURL
 
-// ListMidtransPaymentLinks retrieves all Midtrans payment links
-func (u *PaymentUsecase) ListMidtransPaymentLinks(ctx context.Context) ([]*entity.MidtransPaymentLink, error) {
-	return u.midtransLinkRepo.ListPaymentLinks(ctx)
-}
-
-// CreateMidtransPaymentLink creates a new Midtrans payment link
-func (u *PaymentUsecase) CreateMidtransPaymentLink(ctx context.Context, tenantType, rentalType, paymentURL, linkCode string) (*entity.MidtransPaymentLink, error) {
-	// Create payment link entity
-	link := &entity.MidtransPaymentLink{
-		TenantType: tenantType,
-		RentalType: rentalType,
-		PaymentURL: paymentURL,
-		LinkCode:   linkCode,
+	// Create proof record
+	if err := u.paymentRepo.CreateProof(ctx, proof); err != nil {
+		return nil, fmt.Errorf("error saving payment proof: %w", err)
 	}
 
-	// Save payment link to database
-	err := u.midtransLinkRepo.CreatePaymentLink(ctx, link)
+	// Update payment to show proof was uploaded
+	if payment.Notes == "" {
+		payment.Notes = "Payment proof uploaded"
+	} else {
+		payment.Notes = payment.Notes + ". Payment proof uploaded"
+	}
+
+	payment.UpdatedAt = time.Now()
+	if err := u.paymentRepo.Update(ctx, payment); err != nil {
+		// Log error but continue
+		fmt.Printf("Error updating payment after proof upload: %v\n", err)
+	}
+
+	return proof, nil
+}
+
+// GetPaymentProof retrieves a payment proof
+func (u *PaymentUsecase) GetPaymentProof(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
+	proof, err := u.paymentRepo.GetProofByPaymentID(ctx, paymentID)
 	if err != nil {
-		return nil, fmt.Errorf("error creating payment link: %w", err)
+		return nil, fmt.Errorf("error retrieving payment proof: %w", err)
 	}
 
-	return link, nil
+	if proof == nil {
+		return nil, errors.New("no payment proof found")
+	}
+
+	return proof, nil
 }
 
-// UpdateMidtransPaymentLink updates an existing Midtrans payment link
-func (u *PaymentUsecase) UpdateMidtransPaymentLink(ctx context.Context, linkID int, paymentURL, linkCode string) error {
-	// Get existing payment link
-	link, err := u.midtransLinkRepo.GetPaymentLink(ctx, "", "")
+// VerifyPayment verifies a payment
+func (u *PaymentUsecase) VerifyPayment(ctx context.Context, paymentID int, approved bool, verifiedBy int, notes string) (*entity.Payment, error) {
+	// Get payment
+	payment, err := u.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("error retrieving payment: %w", err)
 	}
 
-	// Update fields
-	link.PaymentURL = paymentURL
-	link.LinkCode = linkCode
+	if payment.Status == entity.PaymentStatus("verified") && approved {
+		return nil, errors.New("payment already verified")
+	}
 
-	// Save changes to database
-	return u.midtransLinkRepo.UpdatePaymentLink(ctx, link)
+	// Update status based on approval
+	status := "verified"
+	if !approved {
+		status = "failed"
+	}
+
+	// Update verification details
+	now := time.Now()
+	payment.Status = entity.PaymentStatus(status)
+
+	if notes != "" {
+		if payment.Notes != "" {
+			payment.Notes = payment.Notes + ". " + notes
+		} else {
+			payment.Notes = notes
+		}
+	}
+
+	payment.UpdatedAt = now
+
+	// Save changes
+	if err := u.paymentRepo.Update(ctx, payment); err != nil {
+		return nil, fmt.Errorf("error updating payment: %w", err)
+	}
+
+	// If payment verified, update invoice if associated
+	if approved && payment.InvoiceID > 0 {
+		invoice, err := u.invoiceRepo.GetInvoiceByID(ctx, payment.InvoiceID)
+		if err == nil {
+			// Check if invoice is fully paid
+			payments, err := u.paymentRepo.GetByInvoiceID(ctx, invoice.ID)
+			if err == nil {
+				var totalPaid float64
+				for _, p := range payments {
+					if p.Status == entity.PaymentStatus("verified") {
+						totalPaid += p.Amount
+					}
+				}
+
+				// Update invoice status based on payment amount
+				if totalPaid >= invoice.TotalAmount {
+					invoice.Status = entity.InvoiceStatus("paid")
+					invoice.PaidDate = &now
+				} else if totalPaid > 0 {
+					invoice.Status = entity.InvoiceStatus("partially_paid")
+				} // Save invoice changes using context parameter
+				invoice.UpdatedAt = time.Now()
+				if err := u.invoiceRepo.UpdateInvoice(ctx, invoice); err != nil {
+					// Log error but continue
+					fmt.Printf("Error updating invoice status: %v\n", err)
+				}
+			}
+		}
+	}
+
+	return payment, nil
 }
 
-// DeleteMidtransPaymentLink deletes a Midtrans payment link
-func (u *PaymentUsecase) DeleteMidtransPaymentLink(ctx context.Context, linkID int) error {
-	return u.midtransLinkRepo.DeletePaymentLink(ctx, linkID)
+// GetInvoice retrieves an invoice by ID
+func (u *PaymentUsecase) GetInvoice(ctx context.Context, invoiceID int) (*entity.Invoice, error) {
+	invoice, err := u.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+	if err != nil {
+		return nil, fmt.Errorf("error retrieving invoice: %w", err)
+	}
+
+	// Get payments for this invoice
+	payments, err := u.paymentRepo.GetByInvoiceID(ctx, invoiceID)
+	if err == nil && len(payments) > 0 {
+		invoice.Payments = payments
+	}
+
+	return invoice, nil
 }
 
-// CreateMidtransPaymentWithLink creates a payment record and generates a Midtrans payment link
-func (u *PaymentUsecase) CreateMidtransPaymentWithLink(ctx context.Context, bookingID int, amount float64) (*entity.Payment, string, error) {
-	// Get booking details to get tenant information
+// GetInvoices retrieves all invoices with optional status filter
+func (u *PaymentUsecase) GetInvoices(ctx context.Context, status string, page, limit int) ([]entity.Invoice, int, error) {
+	if status != "" {
+		invoices, count, err := u.invoiceRepo.GetInvoicesByStatus(ctx, entity.InvoiceStatus(status), page, limit)
+		if err != nil {
+			return nil, 0, fmt.Errorf("error getting invoices by status: %w", err)
+		}
+		return invoices, count, nil
+	}
+
+	return u.invoiceRepo.GetInvoices(ctx, page, limit)
+}
+
+// GetTenantInvoices retrieves invoices for a specific tenant
+func (u *PaymentUsecase) GetTenantInvoices(ctx context.Context, tenantID int, status string, page, limit int) ([]entity.Invoice, int, error) {
+	if status != "" {
+		// Filter by status
+		invoices, count, err := u.invoiceRepo.GetInvoicesByTenantIDAndStatus(ctx, tenantID, entity.InvoiceStatus(status), page, limit)
+		if err != nil {
+			return nil, 0, fmt.Errorf("error retrieving tenant invoices by status: %w", err)
+		}
+		return invoices, count, nil
+	}
+
+	// Get all tenant invoices
+	invoices, count, err := u.invoiceRepo.GetInvoicesByTenantID(ctx, tenantID, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("error retrieving tenant invoices: %w", err)
+	}
+
+	return invoices, count, nil
+}
+
+// GenerateInvoice generates a new invoice for a booking
+func (u *PaymentUsecase) GenerateInvoice(ctx context.Context, bookingID int, dueDate time.Time, notes string) (*entity.Invoice, error) {
+	// Get booking
 	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
-		return nil, "", fmt.Errorf("error fetching booking: %w", err)
+		return nil, fmt.Errorf("error retrieving booking: %w", err)
 	}
 
-	if booking == nil {
-		return nil, "", errors.New("booking not found")
-	}
-	// Get tenant details for customer info
-	tenant, err := u.tenantRepo.GetByID(ctx, booking.TenantID)
-	if err != nil {
-		return nil, "", fmt.Errorf("error fetching tenant: %w", err)
-	}
-
-	// Generate unique order ID
-	orderID := strings.ReplaceAll(fmt.Sprintf("ORDER-%s-%d", time.Now().Format("20060102150405"), bookingID), "-", "")
-
-	// Create payment record first
-	payment := &entity.Payment{
-		BookingID:      bookingID,
-		TenantID:       tenant.ID,
-		Amount:         amount,
-		Status:         entity.PaymentStatusPending,
-		PaymentMethod:  entity.PaymentMethodMidtrans,
-		PaymentChannel: "payment_link",
-		TransactionID:  fmt.Sprintf("TRANS-%s", orderID),
-		PaymentURL:     "", // Will be updated with Midtrans link
-		Notes:          fmt.Sprintf("Midtrans payment for booking #%d", bookingID),
-		CreatedAt:      time.Now(),
-		UpdatedAt:      time.Now(),
-	}
-
-	// Save initial payment record
-	err = u.paymentRepo.Create(ctx, payment)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to create payment record: %w", err)
-	}
-
-	// Create Midtrans payment link record
+	// Generate invoice number (format: INV-YEAR-MONTH-BOOKING_ID)
 	now := time.Now()
-	paymentLink := &entity.MidtransPaymentLink{
-		OrderID:       orderID,
-		TransactionID: payment.TransactionID,
-		PaymentID:     payment.PaymentID,
+	invoiceNumber := fmt.Sprintf("INV-%d%02d-%d", now.Year(), now.Month(), bookingID)
+
+	// Create invoice
+	invoice := &entity.Invoice{
 		BookingID:     bookingID,
-		TenantID:      tenant.ID,
-		Amount:        amount,
-		CustomerName:  tenant.Name,
-		CustomerEmail: tenant.Email,
-		Description:   fmt.Sprintf("Payment for Booking #%d", bookingID),
-		TenantType:    tenant.TenantType,
-		RentalType:    getRentalType(booking),
-		Status:        "active",
-		ExpiryTime:    now.Add(24 * time.Hour),
+		TenantID:      booking.TenantID,
+		InvoiceNumber: invoiceNumber,
+		TotalAmount:   booking.TotalAmount,
+		Status:        entity.InvoiceStatus("unpaid"),
+		IssueDate:     now,
+		DueDate:       dueDate,
+		Notes:         notes,
+		PaymentMethod: "manual", // Default to manual payment
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
 
-	// Call Midtrans API to create transaction
-	midtransResp, err := u.midtransService.CreateTransaction(ctx, payment, tenant, booking)
-	if err != nil {
-		// If Midtrans API call fails, delete the payment record
-		_ = u.paymentRepo.DeleteByID(ctx, payment.PaymentID)
-		return nil, "", fmt.Errorf("failed to create Midtrans transaction: %w", err)
+	// Create invoice in database
+	if err := u.invoiceRepo.CreateInvoice(ctx, invoice); err != nil {
+		return nil, fmt.Errorf("error creating invoice: %w", err)
 	}
 
-	// Update payment link with Midtrans response
-	paymentLink.PaymentURL = midtransResp.RedirectURL
-
-	// Save payment link
-	err = u.midtransLinkRepo.CreatePaymentLink(ctx, paymentLink)
-	if err != nil {
-		// If we fail to save payment link, delete the payment record
-		_ = u.paymentRepo.DeleteByID(ctx, payment.PaymentID)
-		return nil, "", fmt.Errorf("failed to save payment link: %w", err)
+	// Add invoice item for the booking
+	item := &entity.InvoiceItem{
+		InvoiceID:   invoice.ID,
+		Description: fmt.Sprintf("Room booking from %s to %s", booking.CheckIn.Format("2006-01-02"), booking.CheckOut.Format("2006-01-02")),
+		Quantity:    1,
+		UnitPrice:   booking.TotalAmount,
+		Total:       booking.TotalAmount,
+		CreatedAt:   now,
 	}
 
-	// Update payment record with payment URL
-	payment.PaymentURL = midtransResp.RedirectURL
-	err = u.paymentRepo.Update(ctx, payment)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to update payment with URL: %w", err)
+	if err := u.invoiceRepo.AddInvoiceItem(ctx, item); err != nil {
+		// Log error but continue
+		fmt.Printf("Error adding invoice item: %v\n", err)
+	} else {
+		// Add item to invoice object
+		invoice.Items = append(invoice.Items, *item)
 	}
 
-	return payment, midtransResp.RedirectURL, nil
+	return invoice, nil
 }
 
-// Helper function to determine rental type from booking
-func getRentalType(booking *entity.Booking) string {
-	duration := booking.CheckOut.Sub(booking.CheckIn)
-	if duration.Hours() <= 24*7 { // 7 days or less
-		return "daily"
-	}
-	return "monthly"
-}
-
-// CheckMidtransStatus checks a payment's status with Midtrans
-func (u *PaymentUsecase) CheckMidtransStatus(ctx context.Context, transactionID string) (*entity.MidtransStatus, error) {
-	// Find payment by transaction ID
-	payment, err := u.paymentRepo.GetPaymentByTransactionID(ctx, transactionID)
+// GetByBookingID retrieves payments for a specific booking
+func (u *PaymentUsecase) GetByBookingID(ctx context.Context, bookingID int) ([]entity.Payment, error) {
+	payments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to find payment: %w", err)
+		return nil, fmt.Errorf("error retrieving payments for booking: %w", err)
 	}
 
-	// Initialize Midtrans status without TransactionID field
-	status := &entity.MidtransStatus{
-		Status:          string(payment.Status),
-		PaymentType:     payment.PaymentChannel,
-		GrossAmount:     payment.Amount,
-		TransactionTime: payment.UpdatedAt,
-	}
-
-	return status, nil
+	return payments, nil
 }
 
-// SetMidtransService sets the Midtrans service instance
-func (u *PaymentUsecase) SetMidtransService(service *midtrans.MidtransService) {
-	u.midtransService = service
-}
-
-// CreateMidtransPayment creates a new payment using Midtrans payment gateway
-func (u *PaymentUsecase) CreateMidtransPayment(ctx context.Context, bookingID int, amount float64) (*entity.Payment, error) {
-	// Create payment through Midtrans with link and return only the payment
-	payment, _, err := u.CreateMidtransPaymentWithLink(ctx, bookingID, amount)
-	return payment, err
-}
-
-// GetPaymentStatistics retrieves payment statistics for a given time period
-func (u *PaymentUsecase) GetPaymentStatistics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.PaymentStatisticData, error) {
-	stats := make([]*entity.PaymentStatisticData, 0)
-
-	// Get all payments within the date range
-	payments, err := u.paymentRepo.GetPaymentsByDateRange(ctx, startDate, endDate)
+// Function to add missing GetByTransactionID method
+func (u *PaymentUsecase) GetByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error) {
+	// Check if this method exists in the repository
+	payment, err := u.paymentRepo.GetByTransactionID(ctx, transactionID)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching payments: %w", err)
+		return nil, fmt.Errorf("error retrieving payment by transaction ID: %w", err)
 	}
 
-	// Group payments based on the groupBy parameter
-	groupedPayments := make(map[string][]*entity.Payment)
-	for _, payment := range payments {
-		var period string
-		switch strings.ToLower(groupBy) {
-		case "daily":
-			period = payment.CreatedAt.Format("2006-01-02")
-		case "monthly":
-			period = payment.CreatedAt.Format("2006-01")
-		case "yearly":
-			period = payment.CreatedAt.Format("2006")
-		default:
-			period = payment.CreatedAt.Format("2006-01-02") // Default to daily
-		}
-		groupedPayments[period] = append(groupedPayments[period], payment)
-	}
-
-	// Calculate statistics for each period
-	for period, periodPayments := range groupedPayments {
-		var totalAmount, verifiedAmount, pendingAmount float64
-		var transactionCount int
-		paymentMethods := make(map[string]int)
-
-		for _, payment := range periodPayments {
-			totalAmount += payment.Amount
-			transactionCount++
-
-			// Track payment methods
-			paymentMethods[string(payment.PaymentMethod)]++
-
-			// Track amounts by status
-			if payment.Status == entity.PaymentStatusVerified {
-				verifiedAmount += payment.Amount
-			} else if payment.Status == entity.PaymentStatusPending {
-				pendingAmount += payment.Amount
-			}
-		}
-
-		// Determine most used payment method
-		var mostUsedMethod string
-		maxCount := 0
-		for method, count := range paymentMethods {
-			if count > maxCount {
-				maxCount = count
-				mostUsedMethod = method
-			}
-		}
-
-		// Create statistics data
-		statData := &entity.PaymentStatisticData{
-			Period:           period,
-			TotalAmount:      totalAmount,
-			VerifiedAmount:   verifiedAmount,
-			PendingAmount:    pendingAmount,
-			TransactionCount: transactionCount,
-			PaymentMethod:    mostUsedMethod,
-		}
-		stats = append(stats, statData)
-	}
-
-	return stats, nil
-}
-
-// GetPayments retrieves payments with filtering and pagination
-func (u *PaymentUsecase) GetPayments(ctx context.Context, filter entity.PaymentFilter, page, limit int) ([]*entity.Payment, int, error) {
-	// Convert page to offset
-	offset := (page - 1) * limit
-	if offset < 0 {
-		offset = 0
-	}
-
-	// Get all payments within the date range
-	payments, err := u.paymentRepo.GetPaymentsByDateRange(ctx, filter.GetStartDate(), filter.GetEndDate())
-	if err != nil {
-		return nil, 0, fmt.Errorf("error fetching payments: %w", err)
-	}
-
-	// Apply filters
-	filteredPayments := make([]*entity.Payment, 0)
-	for _, payment := range payments {
-		// Filter by status if specified
-		if filter.Status != "" && filter.Status != "all" && string(payment.Status) != filter.Status {
-			continue
-		}
-
-		// Filter by payment method if specified
-		if filter.PaymentMethod != "" && filter.PaymentMethod != "all" && string(payment.PaymentMethod) != filter.PaymentMethod {
-			continue
-		}
-
-		filteredPayments = append(filteredPayments, payment)
-	}
-
-	// Get total count before pagination
-	totalCount := len(filteredPayments)
-
-	// Apply pagination
-	start := offset
-	end := offset + limit
-	if start >= len(filteredPayments) {
-		return []*entity.Payment{}, totalCount, nil
-	}
-	if end > len(filteredPayments) {
-		end = len(filteredPayments)
-	}
-
-	return filteredPayments[start:end], totalCount, nil
+	return payment, nil
 }

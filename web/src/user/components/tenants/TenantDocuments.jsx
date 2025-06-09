@@ -27,8 +27,11 @@ import {
   Spinner,
   IconButton,
   useColorModeValue,
+  Link,
 } from '@chakra-ui/react';
 import { FiEye, FiCheck, FiX, FiDownload } from 'react-icons/fi';
+import documentService from '../../services/documentService';
+import { sendDocumentApprovalNotification } from '../../utils/notificationHelper';
 
 /**
  * TenantDocuments component to display and manage tenant documents
@@ -38,13 +41,16 @@ import { FiEye, FiCheck, FiX, FiDownload } from 'react-icons/fi';
  * @param {Function} props.onReject Function to reject a document
  * @param {Function} props.onView Function to view a document (optional)
  * @param {boolean} props.isLoading Whether documents are loading
+ * @param {Function} props.refreshDocuments Function to refresh documents list
  */
 const TenantDocuments = ({ 
   documents = [], 
   onApprove, 
   onReject, 
   onView, 
-  isLoading = false 
+  isLoading = false,
+  refreshDocuments,
+  tenantId
 }) => {
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [reviewComment, setReviewComment] = useState('');
@@ -73,10 +79,39 @@ const TenantDocuments = ({
     setIsSubmitting(true);
     
     try {
-      if (reviewStatus === 'approved' && onApprove) {
-        await onApprove(selectedDoc.id, reviewComment);
-      } else if (reviewStatus === 'rejected' && onReject) {
-        await onReject(selectedDoc.id, reviewComment);
+      let response;
+      if (reviewStatus === 'approved') {
+        response = await documentService.approveDocument(selectedDoc.id, reviewComment);
+        
+        // Send notification if we have tenant ID
+        if (selectedDoc.tenantId) {
+          await sendDocumentApprovalNotification(
+            selectedDoc.id, 
+            selectedDoc.tenantId, 
+            true
+          );
+        }
+      } else if (reviewStatus === 'rejected') {
+        if (!reviewComment.trim()) {
+          toast({
+            title: "Reason required",
+            description: "Please provide a reason for rejection",
+            status: "error",
+            duration: 3000,
+          });
+          setIsSubmitting(false);
+          return;
+        }
+        response = await documentService.rejectDocument(selectedDoc.id, reviewComment);
+        
+        // Send notification if we have tenant ID
+        if (selectedDoc.tenantId) {
+          await sendDocumentApprovalNotification(
+            selectedDoc.id, 
+            selectedDoc.tenantId, 
+            false
+          );
+        }
       }
       
       toast({
@@ -90,6 +125,12 @@ const TenantDocuments = ({
       // Reset the form
       setReviewComment('');
       setReviewStatus('');
+      
+      // Refresh documents list
+      if (refreshDocuments) {
+        refreshDocuments();
+      }
+      
     } catch (error) {
       toast({
         title: "Error",
@@ -99,6 +140,32 @@ const TenantDocuments = ({
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+  
+  // Handle document download
+  const handleDownload = async (document) => {
+    try {
+      const blob = await documentService.downloadDocument(document.id);
+      
+      // Create download link and click it
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = document.fileName || `document-${document.id}`;
+      document.body.appendChild(link);
+      link.click();
+      
+      // Cleanup
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(link);
+    } catch (error) {
+      toast({
+        title: "Download failed",
+        description: error.message || "Failed to download document",
+        status: "error",
+        duration: 3000,
+      });
     }
   };
   
@@ -134,6 +201,9 @@ const TenantDocuments = ({
     switch (docType) {
       case 'ktp': return 'ID Card (KTP)';
       case 'surat_perjanjian': return 'Agreement Letter';
+      case 'pas_foto': return 'Passport Photo';
+      case 'ijazah': return 'Diploma/Certificate';
+      case 'surat_keterangan': return 'Reference Letter';
       default: return docType?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Unknown';
     }
   };
@@ -147,109 +217,116 @@ const TenantDocuments = ({
     );
   }
   
-  if (!documents || documents.length === 0) {
-    return (
-      <Box p={5} shadow="md" borderWidth="1px" borderRadius="md" bg={bgColor}>
+  return (
+    <Box p={5} shadow="md" borderWidth="1px" borderRadius="md" bg={bgColor}>
+      <Flex justify="space-between" align="center" mb={4}>
+        <Heading size="md">Tenant Documents</Heading>
+        {tenantId && (
+          <Button 
+            size="sm" 
+            colorScheme="blue"
+            onClick={() => {
+              // Navigate to upload document page or open upload modal
+              // This would be implemented based on your application flow
+            }}
+          >
+            Upload New Document
+          </Button>
+        )}
+      </Flex>
+      
+      {(!documents || documents.length === 0) ? (
         <Alert status="info" borderRadius="md">
           <AlertIcon />
           No documents have been uploaded by this tenant yet.
         </Alert>
-      </Box>
-    );
-  }
-  
-  return (
-    <Box p={5} shadow="md" borderWidth="1px" borderRadius="md" bg={bgColor}>
-      <Heading size="md" mb={4}>Tenant Documents</Heading>
-      
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={4}>
-        {documents.map(doc => (
-          <Box 
-            key={doc.id} 
-            borderWidth="1px" 
-            borderRadius="lg" 
-            overflow="hidden" 
-            bg={bgColor}
-            borderColor={borderColor}
-          >
-            {doc.isImage && doc.thumbnailUrl ? (
-              <Image 
-                src={doc.thumbnailUrl || doc.fileUrl} 
-                alt={doc.fileName}
-                objectFit="cover"
-                h="150px"
-                w="100%"
-              />
-            ) : (
-              <Flex 
-                h="100px" 
-                bg="gray.100" 
-                color="gray.500" 
-                align="center" 
-                justify="center"
-                fontSize="sm"
-              >
-                {doc.fileType || 'Document'}
-              </Flex>
-            )}
-            
-            <Stack p={4} spacing={2}>
-              <Flex justify="space-between" align="center">
-                <Text fontWeight="semibold" isTruncated>
-                  {getDocumentTypeName(doc.docType)}
-                </Text>
-                <Badge colorScheme={getStatusColor(doc.status)}>
-                  {doc.status}
-                </Badge>
-              </Flex>
-              
-              <Text fontSize="sm" color="gray.500" isTruncated>
-                {doc.fileName || `Uploaded: ${new Date(doc.uploadedAt).toLocaleDateString()}`}
-              </Text>
-              
-              <Flex justify="space-between" mt={2}>
-                <IconButton
-                  icon={<FiEye />}
-                  size="sm"
-                  aria-label="View document"
-                  onClick={() => openViewer(doc)}
+      ) : (
+        <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={4}>
+          {documents.map(doc => (
+            <Box 
+              key={doc.id} 
+              borderWidth="1px" 
+              borderRadius="lg" 
+              overflow="hidden" 
+              bg={bgColor}
+              borderColor={borderColor}
+            >
+              {doc.isImage && doc.thumbnailUrl ? (
+                <Image 
+                  src={doc.thumbnailUrl || doc.fileUrl} 
+                  alt={doc.fileName}
+                  objectFit="cover"
+                  h="150px"
+                  w="100%"
                 />
+              ) : (
+                <Flex 
+                  h="100px" 
+                  bg="gray.100" 
+                  color="gray.500" 
+                  align="center" 
+                  justify="center"
+                  fontSize="sm"
+                >
+                  {doc.fileType || 'Document'}
+                </Flex>
+              )}
+              
+              <Stack p={4} spacing={2}>
+                <Flex justify="space-between" align="center">
+                  <Text fontWeight="semibold" isTruncated>
+                    {getDocumentTypeName(doc.docType)}
+                  </Text>
+                  <Badge colorScheme={getStatusColor(doc.status)}>
+                    {doc.status}
+                  </Badge>
+                </Flex>
                 
-                {doc.status === 'pending' && (
-                  <ButtonGroup size="sm" variant="outline">
-                    <IconButton
-                      icon={<FiCheck />}
-                      colorScheme="green"
-                      aria-label="Approve"
-                      onClick={() => openReviewModal(doc)}
-                    />
-                    <IconButton
-                      icon={<FiX />}
-                      colorScheme="red"
-                      aria-label="Reject"
-                      onClick={() => openReviewModal(doc)}
-                    />
-                  </ButtonGroup>
-                )}
+                <Text fontSize="sm" color="gray.500" isTruncated>
+                  {doc.fileName || `Uploaded: ${new Date(doc.uploadedAt || doc.createdAt).toLocaleDateString()}`}
+                </Text>
                 
-                {doc.status !== 'pending' && (
+                <Flex justify="space-between" mt={2}>
                   <IconButton
-                    icon={<FiDownload />}
+                    icon={<FiEye />}
                     size="sm"
-                    variant="outline"
-                    colorScheme="blue"
-                    aria-label="Download"
-                    as="a"
-                    href={doc.fileUrl}
-                    download={doc.fileName}
-                    target="_blank"
+                    aria-label="View document"
+                    onClick={() => openViewer(doc)}
                   />
-                )}
-              </Flex>
-            </Stack>
-          </Box>
-        ))}
-      </SimpleGrid>
+                  
+                  {doc.status === 'pending' && (
+                    <ButtonGroup size="sm" variant="outline">
+                      <IconButton
+                        icon={<FiCheck />}
+                        colorScheme="green"
+                        aria-label="Approve"
+                        onClick={() => openReviewModal(doc)}
+                      />
+                      <IconButton
+                        icon={<FiX />}
+                        colorScheme="red"
+                        aria-label="Reject"
+                        onClick={() => openReviewModal(doc)}
+                      />
+                    </ButtonGroup>
+                  )}
+                  
+                  {doc.status !== 'pending' && (
+                    <IconButton
+                      icon={<FiDownload />}
+                      size="sm"
+                      variant="outline"
+                      colorScheme="blue"
+                      aria-label="Download"
+                      onClick={() => handleDownload(doc)}
+                    />
+                  )}
+                </Flex>
+              </Stack>
+            </Box>
+          ))}
+        </SimpleGrid>
+      )}
       
       {/* Document Review Modal */}
       <Modal isOpen={isOpen} onClose={onClose}>
@@ -276,10 +353,14 @@ const TenantDocuments = ({
                   </Select>
                 </FormControl>
                 
-                <FormControl>
-                  <FormLabel>Comments</FormLabel>
+                <FormControl isRequired={reviewStatus === 'rejected'}>
+                  <FormLabel>
+                    {reviewStatus === 'rejected' ? 'Reason for rejection' : 'Comments'}
+                  </FormLabel>
                   <Textarea 
-                    placeholder="Add comments (optional)"
+                    placeholder={reviewStatus === 'rejected' 
+                      ? "Please provide a reason for rejection (required)" 
+                      : "Add comments (optional)"}
                     value={reviewComment}
                     onChange={(e) => setReviewComment(e.target.value)}
                   />
@@ -295,6 +376,7 @@ const TenantDocuments = ({
               colorScheme={reviewStatus === 'approved' ? 'green' : 'red'} 
               onClick={handleReviewSubmit}
               isLoading={isSubmitting}
+              isDisabled={reviewStatus === 'rejected' && !reviewComment.trim()}
             >
               Submit
             </Button>
@@ -322,22 +404,18 @@ const TenantDocuments = ({
                 maxH="70vh"
                 mx="auto"
               />
-            ) : (
+            ) : selectedDoc ? (
               <Box p={10} textAlign="center">
-                <Text>This document cannot be previewed directly.</Text>
+                <Text mb={4}>This document cannot be previewed directly.</Text>
                 <Button 
-                  as="a"
-                  href={selectedDoc?.fileUrl}
-                  target="_blank"
-                  download={selectedDoc?.fileName}
+                  onClick={() => handleDownload(selectedDoc)}
                   leftIcon={<FiDownload />}
-                  mt={4}
                   colorScheme="blue"
                 >
                   Download Document
                 </Button>
               </Box>
-            )}
+            ) : null}
           </ModalBody>
           <ModalFooter>
             <Button onClick={viewerDisclosure.onClose}>Close</Button>

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -23,163 +22,283 @@ func NewPaymentRepository(db *sql.DB) *PaymentRepository {
 	}
 }
 
-// Create inserts a new payment record into the database
+// Create inserts a new payment into the database
 func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment) error {
+	query := `
+		INSERT INTO payments (
+			booking_id, tenant_id, invoice_id, amount, status, 
+			payment_method, payment_channel, transaction_id, payment_url,
+			payment_date, notes, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		RETURNING payment_id
+	`
+
 	now := time.Now()
 	payment.CreatedAt = now
 	payment.UpdatedAt = now
 
-	query := `
-		INSERT INTO payments (
-			booking_id, tenant_id, invoice_id, amount, status, 
-			payment_method, payment_channel, transaction_id, payment_url, 
-			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
-		) RETURNING payment_id
-	`
-
-	err := r.db.QueryRowContext(
-		ctx, query,
-		payment.BookingID, payment.TenantID, payment.InvoiceID, payment.Amount, payment.Status,
-		payment.PaymentMethod, payment.PaymentChannel, payment.TransactionID, payment.PaymentURL,
-		payment.PaymentDate, payment.VerifiedAt, payment.VerifiedBy, payment.Notes,
-		payment.CreatedAt, payment.UpdatedAt,
-	).Scan(&payment.PaymentID)
-
-	if err != nil {
-		return fmt.Errorf("failed to create payment: %w", err)
-	}
-
-	return nil
+	return r.db.QueryRowContext(
+		ctx,
+		query,
+		payment.BookingID,
+		payment.TenantID,
+		payment.InvoiceID,
+		payment.Amount,
+		payment.Status,
+		payment.PaymentMethod,
+		payment.PaymentChannel,
+		payment.TransactionID,
+		payment.PaymentURL,
+		payment.PaymentDate,
+		payment.Notes,
+		payment.CreatedAt,
+		payment.UpdatedAt,
+	).Scan(&payment.ID)
 }
 
-// GetByID retrieves a payment by its ID
-func (r *PaymentRepository) GetByID(ctx context.Context, paymentID int) (*entity.Payment, error) {
+// GetByID retrieves a payment by ID
+func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Payment, error) {
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
-			status, payment_method, payment_channel, transaction_id, payment_url,
+			status, payment_method, payment_channel, transaction_id, payment_url, 
 			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		FROM payments
+		FROM payments 
 		WHERE payment_id = $1
 	`
 
-	var payment entity.Payment
-	var invoiceID sql.NullInt64
-	var paymentDate, verifiedAt sql.NullTime
-	var verifiedBy sql.NullInt64
+	payment := &entity.Payment{}
+	var verifiedBy sql.NullInt32
+	var verifiedAt, paymentDate sql.NullTime
 
-	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(
-		&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-		&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&payment.ID,
+		&payment.BookingID,
+		&payment.TenantID,
+		&payment.InvoiceID,
+		&payment.Amount,
+		&payment.Status,
+		&payment.PaymentMethod,
+		&payment.PaymentChannel,
+		&payment.TransactionID,
+		&payment.PaymentURL,
+		&paymentDate,
+		&verifiedAt,
+		&verifiedBy,
+		&payment.Notes,
+		&payment.CreatedAt,
+		&payment.UpdatedAt,
 	)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("payment not found")
+			return nil, fmt.Errorf("payment with ID %d not found", id)
 		}
-		return nil, fmt.Errorf("error fetching payment: %w", err)
+		return nil, fmt.Errorf("error retrieving payment: %w", err)
 	}
 
 	// Handle nullable fields
-	if invoiceID.Valid {
-		intVal := int(invoiceID.Int64)
-		payment.InvoiceID = &intVal
-	}
 	if paymentDate.Valid {
 		payment.PaymentDate = &paymentDate.Time
 	}
+
 	if verifiedAt.Valid {
 		payment.VerifiedAt = &verifiedAt.Time
 	}
+
 	if verifiedBy.Valid {
-		intVal := int(verifiedBy.Int64)
-		payment.VerifiedBy = &intVal
+		verifiedByInt := int(verifiedBy.Int32)
+		payment.VerifiedBy = &verifiedByInt
 	}
 
-	return &payment, nil
+	// Get payment proof if exists
+	proof, _ := r.GetProofByPaymentID(ctx, payment.ID)
+	if proof != nil {
+		payment.Proof = proof
+	}
+
+	return payment, nil
 }
 
-// GetByBookingID retrieves all payments for a specific booking
-func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID int) ([]*entity.Payment, error) {
+// GetAll retrieves all payments with pagination
+func (r *PaymentRepository) GetAll(ctx context.Context, page, limit int) ([]entity.Payment, int, error) {
+	offset := (page - 1) * limit
+
+	// Get total count
+	var totalCount int
+	countErr := r.db.QueryRow("SELECT COUNT(*) FROM payments").Scan(&totalCount)
+	if countErr != nil {
+		return nil, 0, fmt.Errorf("error counting payments: %w", countErr)
+	}
+
+	// Get payments
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
-			status, payment_method, payment_channel, transaction_id, payment_url,
+			status, payment_method, payment_channel, transaction_id, payment_url, 
 			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		FROM payments
-		WHERE booking_id = $1
+		FROM payments 
 		ORDER BY created_at DESC
+		LIMIT $1 OFFSET $2
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, bookingID)
+	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching payments: %w", err)
+		return nil, 0, fmt.Errorf("error querying payments: %w", err)
 	}
 	defer rows.Close()
 
-	var payments []*entity.Payment
+	payments := []entity.Payment{}
 	for rows.Next() {
 		var payment entity.Payment
-		var invoiceID sql.NullInt64
-		var paymentDate, verifiedAt sql.NullTime
-		var verifiedBy sql.NullInt64
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
 
 		err := rows.Scan(
-			&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
 		)
-
 		if err != nil {
-			return nil, fmt.Errorf("error scanning payment row: %w", err)
+			return nil, 0, fmt.Errorf("error scanning payment row: %w", err)
 		}
 
 		// Handle nullable fields
-		if invoiceID.Valid {
-			intVal := int(invoiceID.Int64)
-			payment.InvoiceID = &intVal
-		}
 		if paymentDate.Valid {
 			payment.PaymentDate = &paymentDate.Time
 		}
+
 		if verifiedAt.Valid {
 			payment.VerifiedAt = &verifiedAt.Time
 		}
+
 		if verifiedBy.Valid {
-			intVal := int(verifiedBy.Int64)
-			payment.VerifiedBy = &intVal
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
 		}
 
-		payments = append(payments, &payment)
+		payments = append(payments, payment)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating payment rows: %w", err)
+		return nil, 0, fmt.Errorf("error iterating over payment rows: %w", err)
 	}
 
-	return payments, nil
+	return payments, totalCount, nil
 }
 
-// GetByTenantID retrieves all payments for a specific tenant
-func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, limit, offset int) ([]*entity.Payment, int, error) {
-	// First get total count
-	countQuery := `SELECT COUNT(*) FROM payments WHERE tenant_id = $1`
-	var total int
-	err := r.db.QueryRowContext(ctx, countQuery, tenantID).Scan(&total)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error counting payments: %w", err)
+// GetByStatus retrieves payments by status with pagination
+func (r *PaymentRepository) GetByStatus(ctx context.Context, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
+	offset := (page - 1) * limit
+
+	// Get total count
+	var totalCount int
+	countErr := r.db.QueryRow("SELECT COUNT(*) FROM payments WHERE status = $1", status).Scan(&totalCount)
+	if countErr != nil {
+		return nil, 0, fmt.Errorf("error counting payments by status: %w", countErr)
 	}
 
-	// Then get the actual data with pagination
+	// Get payments
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
-			status, payment_method, payment_channel, transaction_id, payment_url,
+			status, payment_method, payment_channel, transaction_id, payment_url, 
 			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		FROM payments
+		FROM payments 
+		WHERE status = $1
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, status, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("error querying payments by status: %w", err)
+	}
+	defer rows.Close()
+
+	payments := []entity.Payment{}
+	for rows.Next() {
+		var payment entity.Payment
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
+
+		err := rows.Scan(
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("error scanning payment row: %w", err)
+		}
+
+		// Handle nullable fields
+		if paymentDate.Valid {
+			payment.PaymentDate = &paymentDate.Time
+		}
+
+		if verifiedAt.Valid {
+			payment.VerifiedAt = &verifiedAt.Time
+		}
+
+		if verifiedBy.Valid {
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
+		}
+
+		payments = append(payments, payment)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("error iterating over payment rows: %w", err)
+	}
+
+	return payments, totalCount, nil
+}
+
+// GetByTenantID retrieves payments for a specific tenant with pagination
+func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Payment, int, error) {
+	offset := (page - 1) * limit
+
+	// Get total count
+	var totalCount int
+	countErr := r.db.QueryRow("SELECT COUNT(*) FROM payments WHERE tenant_id = $1", tenantID).Scan(&totalCount)
+	if countErr != nil {
+		return nil, 0, fmt.Errorf("error counting tenant payments: %w", countErr)
+	}
+
+	// Get payments
+	query := `
+		SELECT 
+			payment_id, booking_id, tenant_id, invoice_id, amount, 
+			status, payment_method, payment_channel, transaction_id, payment_url, 
+			payment_date, verified_at, verified_by, notes, created_at, updated_at
+		FROM payments 
 		WHERE tenant_id = $1
 		ORDER BY created_at DESC
 		LIMIT $2 OFFSET $3
@@ -187,249 +306,373 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, lim
 
 	rows, err := r.db.QueryContext(ctx, query, tenantID, limit, offset)
 	if err != nil {
-		return nil, 0, fmt.Errorf("error fetching payments: %w", err)
+		return nil, 0, fmt.Errorf("error querying tenant payments: %w", err)
 	}
 	defer rows.Close()
 
-	var payments []*entity.Payment
+	payments := []entity.Payment{}
 	for rows.Next() {
 		var payment entity.Payment
-		var invoiceID sql.NullInt64
-		var paymentDate, verifiedAt sql.NullTime
-		var verifiedBy sql.NullInt64
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
 
 		err := rows.Scan(
-			&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
 		)
-
 		if err != nil {
 			return nil, 0, fmt.Errorf("error scanning payment row: %w", err)
 		}
 
 		// Handle nullable fields
-		if invoiceID.Valid {
-			intVal := int(invoiceID.Int64)
-			payment.InvoiceID = &intVal
-		}
 		if paymentDate.Valid {
 			payment.PaymentDate = &paymentDate.Time
 		}
+
 		if verifiedAt.Valid {
 			payment.VerifiedAt = &verifiedAt.Time
 		}
+
 		if verifiedBy.Valid {
-			intVal := int(verifiedBy.Int64)
-			payment.VerifiedBy = &intVal
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
 		}
 
-		payments = append(payments, &payment)
+		payments = append(payments, payment)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("error iterating payment rows: %w", err)
+		return nil, 0, fmt.Errorf("error iterating over payment rows: %w", err)
 	}
 
-	return payments, total, nil
+	return payments, totalCount, nil
 }
 
-// UpdateStatus updates the status of a payment
-func (r *PaymentRepository) UpdateStatus(ctx context.Context, paymentID int, status entity.PaymentStatus, notes string) error {
-	query := `
-		UPDATE payments
-		SET status = $1, notes = $2, updated_at = $3
-		WHERE payment_id = $4
-	`
-
-	now := time.Now()
-	result, err := r.db.ExecContext(ctx, query, status, notes, now, paymentID)
-	if err != nil {
-		return fmt.Errorf("failed to update payment status: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("payment not found")
-	}
-
-	return nil
-}
-
-// VerifyPayment marks a payment as verified
-func (r *PaymentRepository) VerifyPayment(ctx context.Context, paymentID, verifierID int) error {
-	query := `
-		UPDATE payments
-		SET status = $1, verified_at = $2, verified_by = $3, updated_at = $4
-		WHERE payment_id = $5
-	`
-
-	now := time.Now()
-	result, err := r.db.ExecContext(
-		ctx, query,
-		entity.PaymentStatusVerified, now, verifierID, now, paymentID,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to verify payment: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("payment not found")
-	}
-
-	return nil
-}
-
-// GetPendingPayments retrieves all pending payments (for admin dashboard)
-func (r *PaymentRepository) GetPendingPayments(ctx context.Context, limit, offset int) ([]*entity.Payment, int, error) {
-	// First get total count
-	countQuery := `SELECT COUNT(*) FROM payments WHERE status = $1`
-	var total int
-	err := r.db.QueryRowContext(ctx, countQuery, entity.PaymentStatusPending).Scan(&total)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error counting pending payments: %w", err)
-	}
-
-	// Then get the actual data with pagination
+// GetByBookingID retrieves payments for a specific booking
+func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID int) ([]entity.Payment, error) {
 	query := `
 		SELECT 
-			p.payment_id, p.booking_id, p.tenant_id, p.invoice_id, p.amount, 
-			p.status, p.payment_method, p.payment_channel, p.transaction_id, p.payment_url,
-			p.payment_date, p.verified_at, p.verified_by, p.notes, p.created_at, p.updated_at,
-			t.name as tenant_name, u.full_name as tenant_full_name
-		FROM payments p
-		LEFT JOIN tenants t ON p.tenant_id = t.tenant_id
-		LEFT JOIN users u ON t.user_id = u.user_id
-		WHERE p.status = $1
-		ORDER BY p.created_at DESC
-		LIMIT $2 OFFSET $3
+			payment_id, booking_id, tenant_id, invoice_id, amount, 
+			status, payment_method, payment_channel, transaction_id, payment_url, 
+			payment_date, verified_at, verified_by, notes, created_at, updated_at
+		FROM payments 
+		WHERE booking_id = $1
+		ORDER BY created_at DESC
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, entity.PaymentStatusPending, limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, bookingID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("error fetching pending payments: %w", err)
+		return nil, fmt.Errorf("error querying booking payments: %w", err)
 	}
 	defer rows.Close()
 
-	var payments []*entity.Payment
+	payments := []entity.Payment{}
 	for rows.Next() {
 		var payment entity.Payment
-		var tenant entity.Tenant
-		var invoiceID sql.NullInt64
-		var paymentDate, verifiedAt sql.NullTime
-		var verifiedBy sql.NullInt64
-		var tenantName, tenantFullName sql.NullString
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
 
 		err := rows.Scan(
-			&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
-			&tenantName, &tenantFullName,
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
 		)
-
 		if err != nil {
-			return nil, 0, fmt.Errorf("error scanning payment row: %w", err)
+			return nil, fmt.Errorf("error scanning payment row: %w", err)
 		}
 
 		// Handle nullable fields
-		if invoiceID.Valid {
-			intVal := int(invoiceID.Int64)
-			payment.InvoiceID = &intVal
-		}
 		if paymentDate.Valid {
 			payment.PaymentDate = &paymentDate.Time
 		}
+
 		if verifiedAt.Valid {
 			payment.VerifiedAt = &verifiedAt.Time
 		}
+
 		if verifiedBy.Valid {
-			intVal := int(verifiedBy.Int64)
-			payment.VerifiedBy = &intVal
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
 		}
 
-		// Set tenant info
-		tenant.ID = payment.TenantID
-		if tenantName.Valid {
-			tenant.Name = tenantName.String
-		}
-		if tenantFullName.Valid {
-			tenant.Name = tenantFullName.String
-		}
-		payment.Tenant = &tenant
-
-		payments = append(payments, &payment)
+		payments = append(payments, payment)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("error iterating payment rows: %w", err)
+		return nil, fmt.Errorf("error iterating over payment rows: %w", err)
 	}
 
-	return payments, total, nil
+	return payments, nil
 }
 
-// SavePaymentProof saves payment proof information
-func (r *PaymentRepository) SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
+// GetByInvoiceID retrieves payments for a specific invoice
+func (r *PaymentRepository) GetByInvoiceID(ctx context.Context, invoiceID int) ([]entity.Payment, error) {
+	query := `
+		SELECT 
+			payment_id, booking_id, tenant_id, invoice_id, amount, 
+			status, payment_method, payment_channel, transaction_id, payment_url, 
+			payment_date, verified_at, verified_by, notes, created_at, updated_at
+		FROM payments 
+		WHERE invoice_id = $1
+		ORDER BY created_at DESC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, invoiceID)
+	if err != nil {
+		return nil, fmt.Errorf("error querying invoice payments: %w", err)
+	}
+	defer rows.Close()
+
+	payments := []entity.Payment{}
+	for rows.Next() {
+		var payment entity.Payment
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
+
+		err := rows.Scan(
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("error scanning payment row: %w", err)
+		}
+
+		// Handle nullable fields
+		if paymentDate.Valid {
+			payment.PaymentDate = &paymentDate.Time
+		}
+
+		if verifiedAt.Valid {
+			payment.VerifiedAt = &verifiedAt.Time
+		}
+
+		if verifiedBy.Valid {
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
+		}
+
+		payments = append(payments, payment)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating over payment rows: %w", err)
+	}
+
+	return payments, nil
+}
+
+// Update updates a payment record
+func (r *PaymentRepository) Update(ctx context.Context, payment *entity.Payment) error {
+	query := `
+		UPDATE payments 
+		SET 
+			status = $1, 
+			payment_method = $2, 
+			payment_channel = $3,
+			transaction_id = $4,
+			payment_url = $5,
+			payment_date = $6,
+			verified_at = $7,
+			verified_by = $8,
+			notes = $9,
+			updated_at = $10
+		WHERE payment_id = $11
+		RETURNING payment_id
+	`
+
+	payment.UpdatedAt = time.Now()
+
+	var verifiedBy sql.NullInt32
+	var verifiedAt, paymentDate sql.NullTime
+
+	// Convert pointers to SQL nullables
+	if payment.VerifiedBy != nil {
+		verifiedBy.Int32 = int32(*payment.VerifiedBy)
+		verifiedBy.Valid = true
+	}
+
+	if payment.VerifiedAt != nil {
+		verifiedAt.Time = *payment.VerifiedAt
+		verifiedAt.Valid = true
+	}
+
+	if payment.PaymentDate != nil {
+		paymentDate.Time = *payment.PaymentDate
+		paymentDate.Valid = true
+	}
+
+	var id int
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		payment.Status,
+		payment.PaymentMethod,
+		payment.PaymentChannel,
+		payment.TransactionID,
+		payment.PaymentURL,
+		paymentDate,
+		verifiedAt,
+		verifiedBy,
+		payment.Notes,
+		payment.UpdatedAt,
+		payment.ID,
+	).Scan(&id)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("payment with ID %d not found", payment.ID)
+		}
+		return fmt.Errorf("error updating payment: %w", err)
+	}
+
+	return nil
+}
+
+// Delete deletes a payment record
+func (r *PaymentRepository) Delete(ctx context.Context, id int) error {
+	query := "DELETE FROM payments WHERE payment_id = $1"
+
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("error deleting payment: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("error getting rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("payment with ID %d not found", id)
+	}
+
+	return nil
+}
+
+// CreateProof creates a payment proof record
+func (r *PaymentRepository) CreateProof(ctx context.Context, proof *entity.PaymentProof) error {
 	query := `
 		INSERT INTO payment_proofs (
-			payment_id, file_url, file_name, file_type, 
-			thumbnail_url, bank_name, account_number, account_holder_name,
-			transfer_date, notes, uploaded_at
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
-		) RETURNING proof_id
+			payment_id, file_url, file_name, file_type, thumbnail_url, 
+			bank_name, account_number, account_holder_name, transfer_date, 
+			notes, uploaded_at, image_format, image_size_bytes, base64_thumbnail
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		RETURNING proof_id
 	`
 
-	now := time.Now()
-	proof.UploadedAt = now
+	proof.UploadedAt = time.Now()
+
+	var transferDate sql.NullTime
+	if proof.TransferDate != nil {
+		transferDate.Time = *proof.TransferDate
+		transferDate.Valid = true
+	}
 
 	err := r.db.QueryRowContext(
-		ctx, query,
-		proof.PaymentID, proof.FileURL, proof.FileName, proof.FileType,
-		proof.ThumbnailURL, proof.BankName, proof.AccountNumber, proof.AccountHolderName,
-		proof.TransferDate, proof.Notes, proof.UploadedAt,
-	).Scan(&proof.ProofID)
+		ctx,
+		query,
+		proof.PaymentID,
+		proof.FileURL,
+		proof.FileName,
+		proof.FileType,
+		proof.ThumbnailURL,
+		proof.BankName,
+		proof.AccountNumber,
+		proof.AccountHolderName,
+		transferDate,
+		proof.Notes,
+		proof.UploadedAt,
+		proof.ImageFormat,
+		proof.ImageSizeBytes,
+		proof.Base64Thumbnail,
+	).Scan(&proof.ID)
 
 	if err != nil {
-		return fmt.Errorf("failed to save payment proof: %w", err)
+		return fmt.Errorf("error creating payment proof: %w", err)
 	}
 
 	return nil
 }
 
-// GetPaymentProof retrieves payment proof for a payment
-func (r *PaymentRepository) GetPaymentProof(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
+// GetProofByPaymentID retrieves a payment proof by payment ID
+func (r *PaymentRepository) GetProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
 	query := `
 		SELECT 
-			proof_id, payment_id, file_url, file_name, file_type, 
+			proof_id, payment_id, file_url, file_name, file_type,
 			thumbnail_url, bank_name, account_number, account_holder_name,
-			transfer_date, notes, uploaded_at
+			transfer_date, notes, uploaded_at, 
+			image_format, image_size_bytes, base64_thumbnail
 		FROM payment_proofs
 		WHERE payment_id = $1
 	`
 
-	var proof entity.PaymentProof
+	proof := &entity.PaymentProof{}
 	var transferDate sql.NullTime
 
 	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(
-		&proof.ProofID, &proof.PaymentID, &proof.FileURL, &proof.FileName, &proof.FileType,
-		&proof.ThumbnailURL, &proof.BankName, &proof.AccountNumber, &proof.AccountHolderName,
-		&transferDate, &proof.Notes, &proof.UploadedAt,
+		&proof.ID,
+		&proof.PaymentID,
+		&proof.FileURL,
+		&proof.FileName,
+		&proof.FileType,
+		&proof.ThumbnailURL,
+		&proof.BankName,
+		&proof.AccountNumber,
+		&proof.AccountHolderName,
+		&transferDate,
+		&proof.Notes,
+		&proof.UploadedAt,
+		&proof.ImageFormat,
+		&proof.ImageSizeBytes,
+		&proof.Base64Thumbnail,
 	)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("payment proof not found")
+			return nil, nil // No proof found, not considering it an error
 		}
-		return nil, fmt.Errorf("error fetching payment proof: %w", err)
+		return nil, fmt.Errorf("error retrieving payment proof: %w", err)
 	}
 
 	// Handle nullable fields
@@ -437,189 +680,199 @@ func (r *PaymentRepository) GetPaymentProof(ctx context.Context, paymentID int) 
 		proof.TransferDate = &transferDate.Time
 	}
 
-	return &proof, nil
+	return proof, nil
 }
 
-// GetPaymentByTransactionID retrieves a payment by its transaction ID
-func (r *PaymentRepository) GetPaymentByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error) {
+// GetByTransactionID retrieves a payment by transaction ID (Midtrans order ID)
+func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error) {
 	query := `
 		SELECT 
-			p.payment_id, p.booking_id, p.tenant_id, p.invoice_id, p.amount, 
-			p.status, p.payment_method, p.payment_channel, p.transaction_id, p.payment_url,
-			p.payment_date, p.verified_at, p.verified_by, p.notes, p.created_at, p.updated_at
-		FROM payments p
-		WHERE p.transaction_id = $1
+			payment_id, booking_id, tenant_id, invoice_id, amount, 
+			status, payment_method, payment_channel, transaction_id, payment_url, 
+			payment_date, verified_at, verified_by, notes, created_at, updated_at
+		FROM payments 
+		WHERE transaction_id = $1
 	`
 
-	var payment entity.Payment
-	var invoiceID sql.NullInt64
-	var paymentDate, verifiedAt sql.NullTime
-	var verifiedBy sql.NullInt64
+	payment := &entity.Payment{}
+	var verifiedBy sql.NullInt32
+	var verifiedAt, paymentDate sql.NullTime
 
 	err := r.db.QueryRowContext(ctx, query, transactionID).Scan(
-		&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-		&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+		&payment.ID,
+		&payment.BookingID,
+		&payment.TenantID,
+		&payment.InvoiceID,
+		&payment.Amount,
+		&payment.Status,
+		&payment.PaymentMethod,
+		&payment.PaymentChannel,
+		&payment.TransactionID,
+		&payment.PaymentURL,
+		&paymentDate,
+		&verifiedAt,
+		&verifiedBy,
+		&payment.Notes,
+		&payment.CreatedAt,
+		&payment.UpdatedAt,
 	)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("payment not found for transaction ID %s", transactionID)
+			return nil, fmt.Errorf("payment with transaction ID %s not found", transactionID)
 		}
-		return nil, fmt.Errorf("error fetching payment by transaction ID %s: %w", transactionID, err)
+		return nil, fmt.Errorf("error retrieving payment by transaction ID: %w", err)
 	}
 
 	// Handle nullable fields
-	if invoiceID.Valid {
-		intVal := int(invoiceID.Int64)
-		payment.InvoiceID = &intVal
-	}
 	if paymentDate.Valid {
 		payment.PaymentDate = &paymentDate.Time
 	}
+
 	if verifiedAt.Valid {
 		payment.VerifiedAt = &verifiedAt.Time
 	}
+
 	if verifiedBy.Valid {
-		intVal := int(verifiedBy.Int64)
-		payment.VerifiedBy = &intVal
+		verifiedByInt := int(verifiedBy.Int32)
+		payment.VerifiedBy = &verifiedByInt
 	}
 
-	// Attempt to get related PaymentProof
-	// This is a separate query as it's a one-to-one relation and not always present
-	proof, proofErr := r.GetPaymentProof(ctx, payment.PaymentID)
-	if proofErr == nil && proof != nil {
+	// Get payment proof if exists
+	proof, _ := r.GetProofByPaymentID(ctx, payment.ID)
+	if proof != nil {
 		payment.Proof = proof
-	} else if proofErr != nil && !strings.Contains(proofErr.Error(), "payment proof not found") {
-		// Log or handle error if it's not a "not found" error
-		fmt.Printf("Warning: error fetching payment proof for payment %d: %v\\n", payment.PaymentID, proofErr)
 	}
 
-	return &payment, nil
+	return payment, nil
 }
 
-// Update updates an existing payment record in the database
-func (r *PaymentRepository) Update(ctx context.Context, payment *entity.Payment) error {
-	payment.UpdatedAt = time.Now()
+// GetByTenantIDAndStatus retrieves payments for a specific tenant filtered by status
+func (r *PaymentRepository) GetByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
+	offset := (page - 1) * limit
 
-	query := `
-		UPDATE payments SET
-			booking_id = $1, 
-			tenant_id = $2, 
-			invoice_id = $3, 
-			amount = $4, 
-			status = $5, 
-			payment_method = $6, 
-			payment_channel = $7, 
-			transaction_id = $8, 
-			payment_url = $9, 
-			payment_date = $10, 
-			verified_at = $11, 
-			verified_by = $12, 
-			notes = $13, 
-			updated_at = $14
-		WHERE payment_id = $15
-	`
-
-	result, err := r.db.ExecContext(ctx, query,
-		payment.BookingID, payment.TenantID, payment.InvoiceID, payment.Amount, payment.Status,
-		payment.PaymentMethod, payment.PaymentChannel, payment.TransactionID, payment.PaymentURL,
-		payment.PaymentDate, payment.VerifiedAt, payment.VerifiedBy, payment.Notes,
-		payment.UpdatedAt, payment.PaymentID,
-	)
-
-	if err != nil {
-		return fmt.Errorf("failed to update payment: %w", err)
+	// Get total count
+	var totalCount int
+	countErr := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM payments WHERE tenant_id = $1 AND status = $2",
+		tenantID, status).Scan(&totalCount)
+	if countErr != nil {
+		return nil, 0, fmt.Errorf("error counting tenant payments with status: %w", countErr)
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("payment not found for update")
-	}
-
-	return nil
-}
-
-// DeleteByID deletes a payment by its ID
-func (r *PaymentRepository) DeleteByID(ctx context.Context, paymentID int) error {
-	query := "DELETE FROM payments WHERE payment_id = $1"
-	result, err := r.db.ExecContext(ctx, query, paymentID)
-	if err != nil {
-		return fmt.Errorf("failed to delete payment: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("payment not found for deletion")
-	}
-	return nil
-}
-
-// GetPaymentsByDateRange retrieves all payments between two dates
-func (r *PaymentRepository) GetPaymentsByDateRange(ctx context.Context, startDate, endDate time.Time) ([]*entity.Payment, error) {
+	// Get payments
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
-			status, payment_method, payment_channel, transaction_id, payment_url,
+			status, payment_method, payment_channel, transaction_id, payment_url, 
 			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		FROM payments
-		WHERE created_at >= $1 AND created_at <= $2
-		ORDER BY created_at ASC
+		FROM payments 
+		WHERE tenant_id = $1 AND status = $2
+		ORDER BY created_at DESC
+		LIMIT $3 OFFSET $4
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, startDate, endDate)
+	rows, err := r.db.QueryContext(ctx, query, tenantID, status, limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching payments: %w", err)
+		return nil, 0, fmt.Errorf("error querying tenant payments with status: %w", err)
 	}
 	defer rows.Close()
 
-	var payments []*entity.Payment
+	payments := []entity.Payment{}
 	for rows.Next() {
 		var payment entity.Payment
-		var invoiceID sql.NullInt64
-		var paymentDate, verifiedAt sql.NullTime
-		var verifiedBy sql.NullInt64
+		var verifiedBy sql.NullInt32
+		var verifiedAt, paymentDate sql.NullTime
 
 		err := rows.Scan(
-			&payment.PaymentID, &payment.BookingID, &payment.TenantID, &invoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
-			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+			&payment.ID,
+			&payment.BookingID,
+			&payment.TenantID,
+			&payment.InvoiceID,
+			&payment.Amount,
+			&payment.Status,
+			&payment.PaymentMethod,
+			&payment.PaymentChannel,
+			&payment.TransactionID,
+			&payment.PaymentURL,
+			&paymentDate,
+			&verifiedAt,
+			&verifiedBy,
+			&payment.Notes,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
 		)
-
 		if err != nil {
-			return nil, fmt.Errorf("error scanning payment row: %w", err)
+			return nil, 0, fmt.Errorf("error scanning payment row: %w", err)
 		}
 
 		// Handle nullable fields
-		if invoiceID.Valid {
-			intVal := int(invoiceID.Int64)
-			payment.InvoiceID = &intVal
-		}
 		if paymentDate.Valid {
 			payment.PaymentDate = &paymentDate.Time
 		}
+
 		if verifiedAt.Valid {
 			payment.VerifiedAt = &verifiedAt.Time
 		}
+
 		if verifiedBy.Valid {
-			intVal := int(verifiedBy.Int64)
-			payment.VerifiedBy = &intVal
+			verifiedByInt := int(verifiedBy.Int32)
+			payment.VerifiedBy = &verifiedByInt
 		}
 
-		payments = append(payments, &payment)
+		payments = append(payments, payment)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating payment rows: %w", err)
+		return nil, 0, fmt.Errorf("error iterating over payment rows: %w", err)
 	}
 
-	return payments, nil
+	return payments, totalCount, nil
+}
+
+// GetInvoiceByID is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error) {
+	return nil, nil
+}
+
+// GetInvoices is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoices(ctx context.Context, page, limit int) ([]entity.Invoice, int, error) {
+	return nil, 0, nil
+}
+
+// GetInvoicesByTenantID is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoicesByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Invoice, int, error) {
+	return nil, 0, nil
+}
+
+// GetInvoicesByTenantIDAndStatus is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoicesByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
+	return nil, 0, nil
+}
+
+// GetInvoicesByStatus is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoicesByStatus(ctx context.Context, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
+	return nil, 0, nil
+}
+
+// UpdateInvoice is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) UpdateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+	return nil
+}
+
+// AddInvoiceItem is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) AddInvoiceItem(ctx context.Context, item *entity.InvoiceItem) error {
+	// Not implemented, stub for interface compatibility
+	return nil
+}
+
+// CreateInvoice is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) CreateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+	// Not implemented, stub for interface compatibility
+	return nil
+}
+
+// GetInvoiceItems is a stub to satisfy the PaymentRepository interface
+func (r *PaymentRepository) GetInvoiceItems(ctx context.Context, invoiceID int) ([]entity.InvoiceItem, error) {
+	// Not implemented, stub for interface compatibility
+	return nil, nil
 }

@@ -1,134 +1,169 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../../config/apiConfig';
 
-const API_URL = `${API_BASE_URL}/v1/auth`;
+// Configure axios instance for auth requests
+const authApi = axios.create({
+  baseURL: `${API_BASE_URL}/v1/auth`,
+  headers: {
+    'Content-Type': 'application/json'
+  }
+});
 
 /**
- * Service for handling admin authentication operations
+ * Set auth token for API requests
+ * @param {string} token - JWT token
  */
-const authService = {
-  /**
-   * Login an admin with email and password
-   * @param {string} email - Admin email
-   * @param {string} password - Admin password
-   * @returns {Promise<Object>} The login response with admin data and token
-   */
-  login: async (email, password) => {
-    try {
-      const response = await axios.post(`${API_URL}/login`, { email, password });
-      
-      // Store token in local storage
-      if (response.data?.token) {
-        localStorage.setItem('admin-token', response.data.token);
-        localStorage.setItem('admin-user', JSON.stringify(response.data.user));
-      }
-      
-      return response.data;
-    } catch (error) {
-      console.error('Login error:', error);
-      throw error.response?.data || { message: 'Authentication failed' };
-    }
-  },
-
-  /**
-   * Register a new admin user (only available to super admins)
-   * @param {Object} userData - The user registration data
-   * @returns {Promise<Object>} The registration response
-   */
-  register: async (userData) => {
-    try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.post(`${API_URL}/register`, userData, config);
-      return response.data;
-    } catch (error) {
-      console.error('Registration error:', error);
-      throw error.response?.data || { message: 'Registration failed' };
-    }
-  },
-
-  /**
-   * Verify an authentication token
-   * @param {string} token - The authentication token
-   * @returns {Promise<Object>} The verification response
-   */
-  verifyToken: async (token) => {
-    try {
-      const response = await axios.post(`${API_URL}/verify-token`, { token });
-      return response.data;
-    } catch (error) {
-      console.error('Token verification error:', error);
-      throw error.response?.data || { message: 'Token verification failed' };
-    }
-  },
-
-  /**
-   * Request a password reset
-   * @param {string} email - The email for password reset
-   * @returns {Promise<Object>} The password reset response
-   */
-  forgotPassword: async (email) => {
-    try {
-      const response = await axios.post(`${API_URL}/forgot-password`, { email });
-      return response.data;
-    } catch (error) {
-      console.error('Password reset request error:', error);
-      throw error.response?.data || { message: 'Password reset request failed' };
-    }
-  },
-
-  /**
-   * Reset password with a token
-   * @param {string} token - The reset token
-   * @param {string} newPassword - The new password
-   * @returns {Promise<Object>} The password reset response
-   */
-  resetPassword: async (token, newPassword) => {
-    try {
-      const response = await axios.post(`${API_URL}/reset-password`, {
-        token,
-        newPassword
-      });
-      return response.data;
-    } catch (error) {
-      console.error('Password reset error:', error);
-      throw error.response?.data || { message: 'Password reset failed' };
-    }
-  },
-
-  /**
-   * Logout the current admin
-   */
-  logout: () => {
-    localStorage.removeItem('admin-token');
-    localStorage.removeItem('admin-user');
-  },
-
-  /**
-   * Get the current authenticated admin
-   * @returns {Object|null} The current admin or null if not authenticated
-   */
-  getCurrentUser: () => {
-    const user = localStorage.getItem('admin-user');
-    return user ? JSON.parse(user) : null;
-  },
-
-  /**
-   * Get the authentication token
-   * @returns {string|null} The authentication token or null if not authenticated
-   */
-  getToken: () => {
-    return localStorage.getItem('admin-token');
-  },
-
-  /**
-   * Check if an admin is authenticated
-   * @returns {boolean} True if authenticated, false otherwise
-   */
-  isAuthenticated: () => {
-    return !!localStorage.getItem('admin-token');
+const setAuthToken = (token) => {
+  if (token) {
+    authApi.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+  } else {
+    delete authApi.defaults.headers.common['Authorization'];
+    delete axios.defaults.headers.common['Authorization'];
   }
+};
+
+/**
+ * Login user with email and password
+ * @param {string} email - User email
+ * @param {string} password - User password
+ * @returns {Promise} - Login response with token and user data
+ */
+const login = async (email, password) => {
+  try {
+    const response = await authApi.post('/login', { email, password });
+    
+    // Store token and user data
+    if (response.data && response.data.token) {
+      localStorage.setItem('admin-token', response.data.token);
+      localStorage.setItem('admin-user', JSON.stringify(response.data.user));
+      setAuthToken(response.data.token);
+    }
+    
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Register new admin user
+ * @param {Object} userData - User registration data
+ * @returns {Promise} - Registration response
+ */
+const register = async (userData) => {
+  try {
+    const formattedData = {
+      name: userData.fullName,
+      email: userData.email,
+      password: userData.password,
+      role: 'admin'
+    };
+    
+    const response = await authApi.post('/register', formattedData);
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Logout user by removing stored tokens
+ */
+const logout = () => {
+  localStorage.removeItem('admin-token');
+  localStorage.removeItem('admin-user');
+  setAuthToken(null);
+};
+
+/**
+ * Send password reset email
+ * @param {string} email - User email
+ * @returns {Promise} - Password reset response
+ */
+const forgotPassword = async (email) => {
+  try {
+    const response = await authApi.post('/forgot-password', { email });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Reset user password with token
+ * @param {string} token - Reset token from email
+ * @param {string} newPassword - New password
+ * @returns {Promise} - Password reset response
+ */
+const resetPassword = async (token, newPassword) => {
+  try {
+    const response = await authApi.post('/reset-password', {
+      token,
+      newPassword
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Verify JWT token validity
+ * @returns {Promise} - Token verification response
+ */
+const verifyToken = async () => {
+  try {
+    const token = localStorage.getItem('admin-token');
+    if (!token) return { valid: false };
+    
+    const response = await authApi.post('/verify-token', { token });
+    return response.data;
+  } catch (error) {
+    logout(); // Clear invalid tokens
+    throw error.response ? error.response.data : error;
+  }
+};
+
+/**
+ * Get current authenticated user
+ * @returns {Object|null} - User data or null if not authenticated
+ */
+const getCurrentUser = () => {
+  try {
+    const userStr = localStorage.getItem('admin-user');
+    return userStr ? JSON.parse(userStr) : null;
+  } catch (error) {
+    console.error('Error parsing user data:', error);
+    return null;
+  }
+};
+
+/**
+ * Check if user has admin role
+ * @returns {boolean} - True if user is admin
+ */
+const isAdmin = () => {
+  try {
+    const user = getCurrentUser();
+    return user?.role?.name === 'admin' || 
+           user?.role?.name === 'super_admin' ||
+           user?.role?.name === 'wakil_direktorat';
+  } catch (e) {
+    return false;
+  }
+};
+
+const authService = {
+  login,
+  register,
+  logout,
+  forgotPassword,
+  resetPassword,
+  verifyToken,
+  getCurrentUser,
+  isAdmin,
+  setAuthToken
 };
 
 export default authService;

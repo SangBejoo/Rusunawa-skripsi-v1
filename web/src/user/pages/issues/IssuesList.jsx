@@ -23,6 +23,9 @@ import {
   HStack,
   Text,
   useToast,
+  Spinner,
+  Alert,
+  AlertIcon,
 } from '@chakra-ui/react';
 import { 
   FiSearch, 
@@ -37,60 +40,7 @@ import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import AdminLayout from '../../components/layout/AdminLayout';
 import { Pagination } from '../../components/common/Pagination';
-
-// Sample data for issues
-const sampleIssues = [
-  {
-    id: 1,
-    tenant: { id: 101, name: 'John Doe' },
-    room: { id: 201, name: 'Room 101' },
-    category: 'maintenance',
-    description: 'Water leak in bathroom',
-    status: 'open',
-    priority: 'high',
-    createdAt: '2023-07-12T14:30:00Z'
-  },
-  {
-    id: 2,
-    tenant: { id: 102, name: 'Jane Smith' },
-    room: { id: 202, name: 'Room 203' },
-    category: 'electrical',
-    description: 'Power outlet not working',
-    status: 'in_progress',
-    priority: 'medium',
-    createdAt: '2023-07-11T09:45:00Z'
-  },
-  {
-    id: 3,
-    tenant: { id: 103, name: 'Michael Brown' },
-    room: { id: 203, name: 'Room 305' },
-    category: 'furniture',
-    description: 'Broken chair needs replacement',
-    status: 'resolved',
-    priority: 'low',
-    createdAt: '2023-07-10T16:20:00Z'
-  },
-  {
-    id: 4,
-    tenant: { id: 104, name: 'Sarah Williams' },
-    room: { id: 204, name: 'Room 402' },
-    category: 'plumbing',
-    description: 'Sink is clogged',
-    status: 'open',
-    priority: 'medium',
-    createdAt: '2023-07-09T11:30:00Z'
-  },
-  {
-    id: 5,
-    tenant: { id: 105, name: 'Robert Johnson' },
-    room: { id: 205, name: 'Room 105' },
-    category: 'security',
-    description: 'Door lock is broken',
-    status: 'closed',
-    priority: 'high',
-    createdAt: '2023-07-08T13:15:00Z'
-  }
-];
+import issueService from '../../services/issueService';
 
 const IssuesList = () => {
   const [issues, setIssues] = useState([]);
@@ -101,23 +51,32 @@ const IssuesList = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   
   const navigate = useNavigate();
   const toast = useToast();
   
-  // Fetch issues (simulated)
+  // Fetch issues from the API
   useEffect(() => {
     const fetchIssues = async () => {
       setLoading(true);
       try {
-        // This would be an API call in a real application
-        setTimeout(() => {
-          setIssues(sampleIssues);
-          setTotalPages(Math.ceil(sampleIssues.length / 10));
-          setLoading(false);
-        }, 500);
+        const params = {
+          page: currentPage,
+          limit: 10,
+          status: statusFilter || undefined,
+          category: categoryFilter || undefined,
+          priority: priorityFilter || undefined,
+          search: searchText || undefined
+        };
+        
+        const response = await issueService.getIssues(params);
+        setIssues(response.data || []);
+        setTotalPages(response.metadata?.totalPages || 1);
+        setError(null);
       } catch (error) {
         console.error('Error fetching issues:', error);
+        setError(error.message || 'Failed to load issues');
         toast({
           title: 'Error',
           description: 'Failed to load issues',
@@ -125,51 +84,46 @@ const IssuesList = () => {
           duration: 3000,
           isClosable: true,
         });
+      } finally {
         setLoading(false);
       }
     };
     
     fetchIssues();
-  }, [toast]);
-  
-  // Filter issues based on search and filters
-  const filteredIssues = issues.filter(issue => {
-    // Search text filter (tenant name, room name, description)
-    const matchesSearch = 
-      issue.tenant.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      issue.room.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      issue.description.toLowerCase().includes(searchText.toLowerCase());
-    
-    // Status filter
-    const matchesStatus = statusFilter ? issue.status === statusFilter : true;
-    
-    // Category filter
-    const matchesCategory = categoryFilter ? issue.category === categoryFilter : true;
-    
-    // Priority filter
-    const matchesPriority = priorityFilter ? issue.priority === priorityFilter : true;
-    
-    return matchesSearch && matchesStatus && matchesCategory && matchesPriority;
-  });
+  }, [toast, currentPage, statusFilter, categoryFilter, priorityFilter, searchText]);
   
   const handleViewIssue = (id) => {
     navigate(`/admin/issues/${id}`);
   };
   
-  const handleUpdateStatus = (id, newStatus) => {
-    // This would call an API to update the issue status
-    const updatedIssues = issues.map(issue => 
-      issue.id === id ? { ...issue, status: newStatus } : issue
-    );
-    setIssues(updatedIssues);
-    
-    toast({
-      title: 'Status updated',
-      description: `Issue #${id} status set to ${newStatus.replace('_', ' ')}.`,
-      status: 'success',
-      duration: 3000,
-      isClosable: true,
-    });
+  const handleUpdateStatus = async (id, newStatus) => {
+    try {
+      await issueService.updateIssueStatus(id, newStatus);
+      
+      // Update the local state to reflect the change
+      setIssues(prevIssues => 
+        prevIssues.map(issue => 
+          issue.id === id ? { ...issue, status: newStatus } : issue
+        )
+      );
+      
+      toast({
+        title: 'Status updated',
+        description: `Issue #${id} status set to ${newStatus.replace('_', ' ')}.`,
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Error updating issue status:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to update issue status',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    }
   };
   
   const getStatusColor = (status) => {
@@ -227,7 +181,7 @@ const IssuesList = () => {
         break;
       default:
         color = 'gray';
-        displayName = category.charAt(0).toUpperCase() + category.slice(1);
+        displayName = category?.charAt(0).toUpperCase() + category?.slice(1) || 'Unknown';
     }
     
     return (
@@ -301,6 +255,13 @@ const IssuesList = () => {
           </HStack>
         </Flex>
         
+        {error && (
+          <Alert status="error" mb={5}>
+            <AlertIcon />
+            {error}
+          </Alert>
+        )}
+        
         {/* Issues Table */}
         <Box 
           bg="white" 
@@ -326,23 +287,26 @@ const IssuesList = () => {
               {loading ? (
                 <Tr>
                   <Td colSpan={9} textAlign="center" py={4}>
-                    Loading issues...
+                    <Spinner size="md" color="blue.500" mx="auto" my={4} />
+                    <Text>Loading issues...</Text>
                   </Td>
                 </Tr>
-              ) : filteredIssues.length > 0 ? (
-                filteredIssues.map(issue => (
+              ) : issues.length > 0 ? (
+                issues.map(issue => (
                   <Tr key={issue.id}>
                     <Td>#{issue.id}</Td>
-                    <Td>{issue.tenant.name}</Td>
-                    <Td>{issue.room.name}</Td>
-                    <Td>{issue.description}</Td>
+                    <Td>{issue.tenant?.name}</Td>
+                    <Td>{issue.room?.name}</Td>
+                    <Td maxW="300px" isTruncated title={issue.description}>
+                      {issue.description}
+                    </Td>
                     <Td>{getCategoryBadge(issue.category)}</Td>
                     <Td>
                       <Badge 
                         colorScheme={getPriorityColor(issue.priority)} 
                         variant="subtle"
                       >
-                        {issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1)}
+                        {issue.priority?.charAt(0).toUpperCase() + issue.priority?.slice(1)}
                       </Badge>
                     </Td>
                     <Td>
@@ -350,11 +314,11 @@ const IssuesList = () => {
                         colorScheme={getStatusColor(issue.status)} 
                         variant="solid"
                       >
-                        {issue.status.replace('_', ' ').charAt(0).toUpperCase() + 
-                         issue.status.replace('_', ' ').slice(1)}
+                        {issue.status?.replace('_', ' ').charAt(0).toUpperCase() + 
+                         issue.status?.replace('_', ' ').slice(1)}
                       </Badge>
                     </Td>
-                    <Td>{format(new Date(issue.createdAt), 'MMM d, yyyy')}</Td>
+                    <Td>{issue.createdAt ? format(new Date(issue.createdAt), 'MMM d, yyyy') : '-'}</Td>
                     <Td>
                       <Menu>
                         <MenuButton
@@ -412,7 +376,7 @@ const IssuesList = () => {
               ) : (
                 <Tr>
                   <Td colSpan={9} textAlign="center" py={4}>
-                    No issues found matching the filters.
+                    <Text>No issues found matching the filters.</Text>
                   </Td>
                 </Tr>
               )}
@@ -421,13 +385,15 @@ const IssuesList = () => {
         </Box>
         
         {/* Pagination */}
-        <Flex justify="flex-end" mt={4}>
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-          />
-        </Flex>
+        {totalPages > 1 && (
+          <Flex justify="flex-end" mt={4}>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          </Flex>
+        )}
       </Box>
     </AdminLayout>
   );

@@ -1,33 +1,28 @@
 import React from 'react';
-import { Box, Flex, Container } from '@chakra-ui/react';
-import NavBar from '../Navbar';
+import { Box, useColorModeValue } from '@chakra-ui/react';
+import Navbar from '../Navbar';
 import Footer from '../Footer';
 
 /**
- * TenantLayout provides a consistent layout for all tenant pages
+ * Layout component for tenant pages
  * @param {Object} props - Component props
- * @param {React.ReactNode} props.children - Child components to render
+ * @param {React.ReactNode} props.children - Child components
+ * @param {boolean} props.hideHeader - Whether to hide the header
  * @param {boolean} props.hideFooter - Whether to hide the footer
- * @returns {React.ReactNode} Layout component with header, content, and footer
  */
-const TenantLayout = ({ children, hideFooter = false }) => {
+const TenantLayout = ({ children, hideHeader = false, hideFooter = false }) => {
+  const bgColor = useColorModeValue('gray.50', 'gray.900');
+  
   return (
-    <Flex 
-      direction="column" 
-      minHeight="100vh"
-    >
-      <NavBar />
+    <Box minH="100vh" bg={bgColor} display="flex" flexDirection="column">
+      {!hideHeader && <Navbar />}
       
-      <Box 
-        flex="1"
-        width="100%"
-        as="main"
-      >
+      <Box flex="1" as="main">
         {children}
       </Box>
       
       {!hideFooter && <Footer />}
-    </Flex>
+    </Box>
   );
 };
 
