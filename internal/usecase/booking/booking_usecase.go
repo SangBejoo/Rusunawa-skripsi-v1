@@ -263,5 +263,44 @@ func (u *BookingUsecase) GetRoomBookings(ctx context.Context, roomID int) ([]*en
 		return nil, errors.New("invalid room ID")
 	}
 
-	return u.bookingRepo.GetRoomBookings(ctx, roomID)
+	bookings, _, err := u.bookingRepo.GetRoomBookings(ctx, roomID)
+	return bookings, err
+}
+
+// GetBookingPaymentStatus retrieves the payment status for a booking
+func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, error) {
+	// Validate booking ID
+	if bookingID <= 0 {
+		return nil, fmt.Errorf("invalid booking ID")
+	}
+
+	// Get booking payment status from repository
+	paymentStatus, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get booking payment status: %w", err)
+	}
+
+	// Update booking payment status if needed
+	err = u.bookingRepo.UpdatePaymentStatusForBooking(ctx, bookingID, paymentStatus.Status)
+	if err != nil {
+		// Log error but don't fail the request
+		fmt.Printf("failed to update booking payment status: %v", err)
+	}
+
+	return paymentStatus, nil
+}
+
+// GetCurrentAndUpcomingBookingsByTenant retrieves current and upcoming bookings for a tenant.
+func (u *BookingUsecase) GetCurrentAndUpcomingBookingsByTenant(ctx context.Context, tenantID string) ([]*entity.Booking, error) {
+	// Validate tenant ID (optional, depends on your validation strategy)
+	if tenantID == "" {
+		return nil, errors.New("tenant ID cannot be empty")
+	}
+
+	bookings, _, err := u.bookingRepo.GetCurrentAndUpcomingBookingsByTenant(ctx, tenantID) // Adjusted to ignore the count
+	if err != nil {
+		return nil, fmt.Errorf("failed to get current and upcoming bookings: %w", err)
+	}
+
+	return bookings, nil
 }

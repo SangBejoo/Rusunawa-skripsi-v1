@@ -3,178 +3,202 @@ package payment
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"log"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"time"
+	"strconv"
 
-	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"go.elastic.co/apm/v2"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 )
 
-// MidtransNotification represents the notification payload from Midtrans
-type MidtransNotification struct {
+// WebhookHandler handles Midtrans payment webhook callbacks
+type WebhookHandler struct {
+	paymentUsecase *paymentUsecase.PaymentUsecase
+	midtransConfig *config.MidtransConfig
+}
+
+// NewWebhookHandler creates a new webhook handler
+func NewWebhookHandler(paymentUsecase *paymentUsecase.PaymentUsecase, midtransConfig *config.MidtransConfig) *WebhookHandler {
+	return &WebhookHandler{
+		paymentUsecase: paymentUsecase,
+		midtransConfig: midtransConfig,
+	}
+}
+
+// validateMidtransSignature validates the signature key from Midtrans
+func (h *WebhookHandler) validateMidtransSignature(signatureKey string) bool {
+	return signatureKey == h.midtransConfig.ServerKey
+}
+
+// MidtransCallbackRequest represents the data structure of a Midtrans callback
+type MidtransCallbackRequest struct {
 	TransactionTime   string `json:"transaction_time"`
 	TransactionStatus string `json:"transaction_status"`
 	TransactionID     string `json:"transaction_id"`
+	StatusMessage     string `json:"status_message"`
 	StatusCode        string `json:"status_code"`
 	SignatureKey      string `json:"signature_key"`
 	PaymentType       string `json:"payment_type"`
 	OrderID           string `json:"order_id"`
+	MerchantID        string `json:"merchant_id"`
 	GrossAmount       string `json:"gross_amount"`
 	FraudStatus       string `json:"fraud_status"`
 	Currency          string `json:"currency"`
 }
 
-// HandleMidtransWebhook handles Midtrans webhook notifications
-func (h *PaymentHandler) HandleMidtransWebhook(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	span, ctx := apm.StartSpan(ctx, "handler.HandleMidtransWebhook", "handler")
-	defer span.End()
-
+// HandleMidtransCallback processes webhook callbacks from Midtrans
+func (h *WebhookHandler) HandleMidtransCallback(w http.ResponseWriter, r *http.Request) {
 	// Read request body
-	body, err := io.ReadAll(r.Body)
+	body, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		log.Printf("Failed to read webhook body: %v", err)
-		http.Error(w, "Bad Request", http.StatusBadRequest)
-		return
-	}
-	defer r.Body.Close()
-
-	// Parse notification
-	var notification MidtransNotification
-	if err := json.Unmarshal(body, &notification); err != nil {
-		log.Printf("Failed to parse webhook notification: %v", err)
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		http.Error(w, "Failed to read request body", http.StatusBadRequest)
 		return
 	}
 
-	// Log the notification
-	log.Printf("Received webhook: transaction_id=%s, status=%s",
-		notification.TransactionID, notification.TransactionStatus)
-
-	// Process notification
-	paymentStatus := mapMidtransStatusToPaymentStatus(notification.TransactionStatus)
-	if paymentStatus == "" {
-		log.Printf("Unknown transaction status: %s", notification.TransactionStatus)
-		http.Error(w, "Bad Request", http.StatusBadRequest)
-		return
-	}
-
-	// Check if payment exists by transaction ID without storing the unused variable
-	_, err = h.webhookUsecase.GetPaymentByTransactionID(ctx, notification.OrderID)
+	// Parse the request body into MidtransCallbackRequest struct
+	var callbackReq MidtransCallbackRequest
+	err = json.Unmarshal(body, &callbackReq)
 	if err != nil {
-		log.Printf("Payment not found for transaction ID %s: %v", notification.OrderID, err)
-		http.Error(w, "Not Found", http.StatusNotFound)
+		http.Error(w, "Failed to parse request body", http.StatusBadRequest)
+		return
+	} // Validate merchant ID
+	if callbackReq.MerchantID != h.midtransConfig.MerchantID {
+		http.Error(w, "Invalid merchant ID", http.StatusUnauthorized)
 		return
 	}
 
-	// Update payment status
-	var paidAt *time.Time
-	if paymentStatus == string(entity.PaymentStatusSuccess) {
-		now := time.Now()
-		paidAt = &now
+	// Validate signature key - compare with server key from config
+	if !h.validateMidtransSignature(callbackReq.SignatureKey) {
+		http.Error(w, "Invalid signature key", http.StatusUnauthorized)
+		return
 	}
 
-	err = h.webhookUsecase.UpdatePaymentStatusByTransaction(ctx, notification.OrderID, paymentStatus, paidAt)
+	// Process the payment based on transaction status
+	switch callbackReq.TransactionStatus {
+	case "capture", "settlement":
+		// Payment success
+		err = h.processSuccessfulPayment(callbackReq)
+	case "deny", "cancel", "expire", "failure":
+		// Payment failed
+		err = h.processFailedPayment(callbackReq)
+	case "pending":
+		// Payment pending
+		err = h.processPendingPayment(callbackReq)
+	default:
+		err = fmt.Errorf("unknown transaction status: %s", callbackReq.TransactionStatus)
+	}
+
 	if err != nil {
-		log.Printf("Failed to update payment status: %v", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		http.Error(w, fmt.Sprintf("Failed to process payment: %v", err), http.StatusInternalServerError)
 		return
 	}
 
 	// Return success response
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{"status": "ok"}`))
-}
-
-// mapMidtransStatusToPaymentStatus maps Midtrans transaction status to our payment status
-func mapMidtransStatusToPaymentStatus(midtransStatus string) string {
-	switch midtransStatus {
-	case "capture", "settlement":
-		return string(entity.PaymentStatusSuccess)
-	case "pending":
-		return string(entity.PaymentStatusPending)
-	case "deny", "cancel", "failure":
-		return string(entity.PaymentStatusFailed)
-	case "expire":
-		return "expired" // Use string literal instead of entity.PaymentStatusExpired
-	case "refund":
-		return string(entity.PaymentStatusRefunded)
-	default:
-		return ""
-	}
-}
-
-// MidtransWebhook handles incoming webhooks from Midtrans via gRPC
-func (h *PaymentHandler) MidtransWebhook(ctx context.Context, req *base.PaymentCallbackRequest) (*base.MessageStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.MidtransWebhook", "handler")
-	defer span.End()
-
-	// Process the webhook notification
-	notification := map[string]interface{}{
-		"transaction_id":     req.OrderId,
-		"transaction_status": req.TransactionStatus,
-		"gross_amount":       req.GrossAmount,
-		// Add other fields as needed
-	}
-
-	// Call ProcessWebhook which accepts a map instead of trying to use ProcessMidtransWebhook
-	err := h.webhookUsecase.ProcessWebhook(ctx, notification)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to process webhook: %v", err)
-	}
-
-	return &base.MessageStatusResponse{
-		Status:  "success",
-		Message: "Webhook processed successfully",
-	}, nil
-}
-
-// HandleHTTPWebhook processes a raw webhook notification from Midtrans via HTTP
-func (h *PaymentHandler) HandleHTTPWebhook(w http.ResponseWriter, r *http.Request) {
-	// Create a span for APM tracing
-	tx := apm.TransactionFromContext(r.Context())
-	ctx := apm.ContextWithTransaction(r.Context(), tx)
-	span, ctx := apm.StartSpan(ctx, "handler.HandleHTTPWebhook", "handler")
-	defer span.End()
-
-	// Read the request body
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusBadRequest)
-		apm.CaptureError(ctx, err).Send()
-		return
-	}
-	defer r.Body.Close()
-
-	// Parse the JSON payload
-	var notification map[string]interface{}
-	if err := json.Unmarshal(body, &notification); err != nil {
-		http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
-		apm.CaptureError(ctx, err).Send()
-		return
-	}
-
-	// Process the webhook notification
-	err = h.webhookUsecase.ProcessWebhook(ctx, notification)
-	if err != nil {
-		http.Error(w, "Failed to process webhook", http.StatusInternalServerError)
-		apm.CaptureError(ctx, err).Send()
-		return
-	}
-
-	// Return a success response
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	response := map[string]string{
+	json.NewEncoder(w).Encode(map[string]string{
 		"status":  "success",
-		"message": "Webhook processed successfully",
+		"message": "Callback processed successfully",
+	})
+}
+
+// processSuccessfulPayment handles successful payment transactions
+func (h *WebhookHandler) processSuccessfulPayment(callback MidtransCallbackRequest) error {
+	// Extract payment information from the callback
+	// The OrderID should follow a format like "PAY-{payment_id}"
+	var paymentID int
+	fmt.Sscanf(callback.OrderID, "PAY-%d", &paymentID)
+
+	if paymentID == 0 {
+		return fmt.Errorf("invalid order ID format: %s", callback.OrderID)
 	}
-	json.NewEncoder(w).Encode(response)
+
+	// Parse amount
+	amount, err := strconv.ParseFloat(callback.GrossAmount, 64)
+	if err != nil {
+		return fmt.Errorf("invalid gross amount: %s", err)
+	}
+
+	// Get existing payment
+	ctx := context.Background()
+	payment, err := h.paymentUsecase.GetPayment(ctx, paymentID)
+	if err != nil {
+		return fmt.Errorf("failed to get payment: %w", err)
+	}
+
+	// Verify payment amount
+	if payment.Amount != amount {
+		return fmt.Errorf("payment amount mismatch: expected %.2f, got %.2f", payment.Amount, amount)
+	}
+
+	// Update payment status to verified
+	// The system admin ID (1 is the default system admin)
+	systemAdminID := 1
+	err = h.paymentUsecase.VerifyPayment(ctx, paymentID, systemAdminID)
+	if err != nil {
+		return fmt.Errorf("failed to verify payment: %w", err)
+	}
+
+	// Update payment status to successful (verified)
+	err = h.paymentUsecase.UpdatePaymentStatus(ctx, paymentID, entity.PaymentStatusVerified, "Payment successful via Midtrans", nil)
+	if err != nil {
+		return fmt.Errorf("failed to update payment status: %w", err)
+	}
+
+	return nil
+}
+
+// processFailedPayment handles failed payment transactions
+func (h *WebhookHandler) processFailedPayment(callback MidtransCallbackRequest) error {
+	// Extract payment information from the callback
+	var paymentID int
+	fmt.Sscanf(callback.OrderID, "PAY-%d", &paymentID)
+
+	if paymentID == 0 {
+		return fmt.Errorf("invalid order ID format: %s", callback.OrderID)
+	}
+
+	// Get status based on transaction status
+	var status entity.PaymentStatus
+	switch callback.TransactionStatus {
+	case "deny", "cancel", "failure":
+		status = entity.PaymentStatusFailed
+	case "expire":
+		status = entity.PaymentStatusExpired
+	default:
+		status = entity.PaymentStatusFailed // Default to failed for unknown failure types
+	}
+
+	// Update payment status
+	ctx := context.Background()
+	notes := fmt.Sprintf("Payment %s via Midtrans: %s", callback.TransactionStatus, callback.StatusMessage)
+	err := h.paymentUsecase.UpdatePaymentStatus(ctx, paymentID, status, notes, nil)
+	if err != nil {
+		return fmt.Errorf("failed to update payment status: %w", err)
+	}
+
+	return nil
+}
+
+// processPendingPayment handles pending payment transactions
+func (h *WebhookHandler) processPendingPayment(callback MidtransCallbackRequest) error {
+	// Extract payment information from the callback
+	var paymentID int
+	fmt.Sscanf(callback.OrderID, "PAY-%d", &paymentID)
+
+	if paymentID == 0 {
+		return fmt.Errorf("invalid order ID format: %s", callback.OrderID)
+	}
+
+	// Update payment with transaction information
+	ctx := context.Background()
+	notes := fmt.Sprintf("Payment pending via Midtrans: %s", callback.StatusMessage)
+	err := h.paymentUsecase.UpdatePaymentStatus(ctx, paymentID, entity.PaymentStatusPending, notes, nil)
+	if err != nil {
+		return fmt.Errorf("failed to update payment status: %w", err)
+	}
+
+	return nil
 }

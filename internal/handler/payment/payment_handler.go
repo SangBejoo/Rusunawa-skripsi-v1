@@ -2,247 +2,590 @@ package payment
 
 import (
 	"context"
-	"net/http"
+	"fmt"
+	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
-	"go.elastic.co/apm/v2"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// RegisterHTTPHandlers registers the payment handler with a gRPC-Gateway mux
-func (h *PaymentHandler) RegisterHTTPHandlers(ctx context.Context, mux *runtime.ServeMux) error {
-	// Register payment service handlers
-	// This is a placeholder - actual implementation depends on your proto definition
-	// return base.RegisterPaymentServiceHandlerServer(ctx, mux, h)
-	return nil
+// PaymentUsecase defines the interface that payment usecase must implement
+type PaymentUsecase interface {
+	CreateMidtransPayment(ctx context.Context, bookingID int, amount float64) (*entity.Payment, error)
+	CreateManualPayment(ctx context.Context, bookingID int, amount float64) (*entity.Payment, error)
+	GetPaymentByID(ctx context.Context, paymentID int) (*entity.Payment, error)
+	GetPayments(ctx context.Context, filter entity.PaymentFilter, page, limit int) ([]*entity.Payment, int, error)
+	GetTenantPayments(ctx context.Context, tenantID int, status string, page, limit int) ([]*entity.Payment, int, error)
+	UpdatePaymentStatus(ctx context.Context, paymentID int, status entity.PaymentStatus, notes string, verifierID *int) error
+	UploadPaymentProof(ctx context.Context, proof *entity.PaymentProof) error
+	GetBookingPayments(ctx context.Context, bookingID int, status string) ([]*entity.Payment, error)
+	GetPaymentStatistics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.PaymentStatisticData, error)
+	HandleMidtransCallback(ctx context.Context, callback *entity.MidtransCallback) error
+	CheckMidtransStatus(ctx context.Context, transactionID string) (*entity.MidtransStatus, error)
+	CreateMidtransPaymentWithLink(ctx context.Context, bookingID int, amount float64) (*entity.Payment, string, error)
 }
 
-// RegisterWebhookHandler registers the webhook handler with a gRPC-Gateway mux
-func (h *PaymentHandler) RegisterWebhookHandler(mux *runtime.ServeMux) {
-	// Register the webhook handler
-	pattern := runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 2, 2}, []string{"api", "payments", "webhook"}, ""))
-	mux.Handle("POST", pattern, func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
-		h.HandleMidtransWebhook(w, r)
-	})
+// PaymentHandler handles payment-related gRPC requests
+type PaymentHandler struct {
+	paymentUsecase PaymentUsecase
+	base.UnimplementedPaymentServiceServer
 }
 
-// GetPaymentLinkByRoom retrieves a payment link for a specific room
-func (h *PaymentHandler) GetPaymentLinkByRoom(ctx context.Context, req *base.GetPaymentLinkByRoomRequest) (*base.GetPaymentLinkResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetPaymentLinkByRoom", "handler")
-	defer span.End()
+// NewPaymentHandler creates a new payment handler
+func NewPaymentHandler(paymentUsecase PaymentUsecase) *PaymentHandler {
+	return &PaymentHandler{
+		paymentUsecase: paymentUsecase,
+	}
+}
 
-	// Convert proto int32 to int
-	roomID := int(req.RoomId)
-
-	paymentLink, err := h.paymentUsecase.GetPaymentLinkByRoom(ctx, roomID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Payment link not found: %v", err)
+// CreatePayment implements the CreatePayment RPC method
+func (h *PaymentHandler) CreatePayment(ctx context.Context, req *base.CreatePaymentRequest) (*base.CreatePaymentResponse, error) {
+	// Validate required fields
+	if req.BookingId == 0 {
+		return nil, fmt.Errorf("booking ID is required")
+	}
+	if req.Amount <= 0 {
+		return nil, fmt.Errorf("amount must be greater than 0")
+	}
+	if req.PaymentMethod == "" {
+		return nil, fmt.Errorf("payment method is required")
 	}
 
-	return &base.GetPaymentLinkResponse{
-		PaymentLink: paymentLink.ToProto(),
+	var payment *entity.Payment
+	var err error
+	var paymentURL string
+
+	// Handle different payment methods
+	switch req.PaymentMethod {
+	case "midtrans":
+		// CreateMidtransPaymentWithLink will:
+		// 1. Create payment record
+		// 2. Generate Midtrans payment link
+		// 3. Update payment record with payment URL
+		payment, paymentURL, err = h.paymentUsecase.CreateMidtransPaymentWithLink(ctx, int(req.BookingId), req.Amount)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create Midtrans payment: %v", err)
+		}
+
+	case "manual":
+		payment, err = h.paymentUsecase.CreateManualPayment(ctx, int(req.BookingId), req.Amount)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create manual payment: %v", err)
+		}
+
+	default:
+		return nil, fmt.Errorf("unsupported payment method: %s", req.PaymentMethod)
+	}
+
+	// Convert entity to proto response
+	paymentProto := &base.Payment{
+		PaymentId:      int32(payment.PaymentID),
+		BookingId:      int32(payment.BookingID),
+		TenantId:       int32(payment.TenantID),
+		InvoiceId:      int32(*payment.InvoiceID),
+		Amount:         payment.Amount,
+		Status:         string(payment.Status),
+		PaymentMethod:  string(payment.PaymentMethod),
+		PaymentChannel: payment.PaymentChannel,
+		TransactionId:  payment.TransactionID,
+		PaymentUrl:     payment.PaymentURL,
+		Notes:          payment.Notes,
+		CreatedAt:      timestamppb.New(payment.CreatedAt),
+		UpdatedAt:      timestamppb.New(payment.UpdatedAt),
+	}
+
+	if payment.PaymentDate != nil {
+		paymentProto.PaymentDate = timestamppb.New(*payment.PaymentDate)
+	}
+
+	if payment.VerifiedAt != nil {
+		paymentProto.VerifiedAt = timestamppb.New(*payment.VerifiedAt)
+	}
+
+	if payment.VerifiedBy != nil {
+		paymentProto.VerifiedBy = int32(*payment.VerifiedBy)
+	}
+
+	return &base.CreatePaymentResponse{
+		Payment:    paymentProto,
+		PaymentUrl: paymentURL, // URL halaman pembayaran Midtrans
 		Status: &base.MessageStatusResponse{
+			Message: "Payment created successfully",
 			Status:  "success",
-			Message: "Payment link retrieved successfully",
 		},
 	}, nil
 }
 
-// GenerateInvoiceWithPaymentLink generates an invoice with a payment link
-// (Removed due to duplicate declaration. See invoice_handler.go for implementation.)
-
-// ApproveManualPayment approves a manual payment
-func (h *PaymentHandler) ApproveManualPayment(ctx context.Context, req *base.ApproveManualPaymentRequest) (*base.ApproveManualPaymentResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.ApproveManualPayment", "handler")
-	defer span.End()
-
+// GetPayment implements the GetPayment RPC method
+func (h *PaymentHandler) GetPayment(ctx context.Context, req *base.GetPaymentRequest) (*base.GetPaymentResponse, error) {
 	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
-	if req.UserId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "user ID is required")
+	if req.PaymentId == 0 {
+		return nil, fmt.Errorf("payment ID is required")
 	}
 
-	// Convert proto int32 to int
-	paymentID := int(req.PaymentId)
-	userID := int(req.UserId)
-
-	// Call with correct parameters - add true for 'approved' and userID for 'adminID'
-	payment, err := h.paymentUsecase.ApproveManualPayment(ctx, paymentID, true, userID)
+	// Get payment details
+	payment, err := h.paymentUsecase.GetPaymentByID(ctx, int(req.PaymentId))
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.InvalidArgument, "Failed to approve manual payment: %v", err)
+		return nil, fmt.Errorf("failed to get payment: %v", err)
 	}
 
-	// We'll assume we can get an invoice from the payment
-	invoice, err := h.invoiceUsecase.GetInvoice(ctx, payment.InvoiceID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Payment approved but failed to retrieve invoice: %v", err)
+	if payment == nil {
+		return nil, fmt.Errorf("payment not found")
 	}
 
-	return &base.ApproveManualPaymentResponse{
-		Invoice: invoice.ToProto(),
+	// Convert entity to proto response
+	paymentProto := &base.Payment{
+		PaymentId:      int32(payment.PaymentID),
+		BookingId:      int32(payment.BookingID),
+		TenantId:       int32(payment.TenantID),
+		Amount:         payment.Amount,
+		Status:         string(payment.Status),
+		PaymentMethod:  string(payment.PaymentMethod),
+		PaymentChannel: payment.PaymentChannel,
+		TransactionId:  payment.TransactionID,
+		PaymentUrl:     payment.PaymentURL,
+		Notes:          payment.Notes,
+		CreatedAt:      timestamppb.New(payment.CreatedAt),
+		UpdatedAt:      timestamppb.New(payment.UpdatedAt),
+	}
+
+	if payment.PaymentDate != nil {
+		paymentProto.PaymentDate = timestamppb.New(*payment.PaymentDate)
+	}
+
+	if payment.VerifiedAt != nil {
+		paymentProto.VerifiedAt = timestamppb.New(*payment.VerifiedAt)
+	}
+
+	if payment.VerifiedBy != nil {
+		paymentProto.VerifiedBy = int32(*payment.VerifiedBy)
+	}
+
+	return &base.GetPaymentResponse{
+		Payment: paymentProto,
 		Status: &base.MessageStatusResponse{
+			Message: "Payment retrieved successfully",
 			Status:  "success",
-			Message: "Manual payment approved successfully",
 		},
 	}, nil
 }
 
-// RejectManualPayment rejects a manual payment
-func (h *PaymentHandler) RejectManualPayment(ctx context.Context, req *base.RejectManualPaymentRequest) (*base.RejectManualPaymentResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.RejectManualPayment", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.PaymentId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "payment ID is required")
-	}
-	if req.UserId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "user ID is required")
-	}
-	if req.Reason == "" {
-		return nil, status.Error(codes.InvalidArgument, "rejection reason is required")
+// GetPayments implements the GetPayments RPC method
+func (h *PaymentHandler) GetPayments(ctx context.Context, req *base.GetPaymentsRequest) (*base.GetPaymentsResponse, error) {
+	// Build payment filter
+	filter := entity.PaymentFilter{
+		Status:        req.Status,
+		PaymentMethod: req.PaymentMethod,
 	}
 
-	// Convert proto int32 to int
-	paymentID := int(req.PaymentId)
+	if req.StartDate != nil {
+		startDate := req.StartDate.AsTime()
+		filter.StartDate = &startDate
+	}
 
-	// Call RejectManualPayment with correct args - note it returns error only
-	err := h.paymentUsecase.RejectManualPayment(ctx, paymentID, req.Reason)
+	if req.EndDate != nil {
+		endDate := req.EndDate.AsTime()
+		filter.EndDate = &endDate
+	}
+
+	// Get payments with pagination
+	payments, totalCount, err := h.paymentUsecase.GetPayments(ctx, filter, int(req.Page), int(req.Limit))
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.InvalidArgument, "Failed to reject manual payment: %v", err)
+		return nil, fmt.Errorf("failed to get payments: %v", err)
 	}
 
-	// Get the payment after rejection
-	payment, err := h.paymentUsecase.GetPayment(ctx, paymentID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get updated payment: %v", err)
-	}
+	// Convert entities to proto messages
+	paymentProtos := make([]*base.Payment, len(payments))
+	for i, payment := range payments {
+		paymentProtos[i] = &base.Payment{
+			PaymentId:      int32(payment.PaymentID),
+			BookingId:      int32(payment.BookingID),
+			TenantId:       int32(payment.TenantID),
+			Amount:         payment.Amount,
+			Status:         string(payment.Status),
+			PaymentMethod:  string(payment.PaymentMethod),
+			PaymentChannel: payment.PaymentChannel,
+			TransactionId:  payment.TransactionID,
+			PaymentUrl:     payment.PaymentURL,
+			Notes:          payment.Notes,
+			CreatedAt:      timestamppb.New(payment.CreatedAt),
+			UpdatedAt:      timestamppb.New(payment.UpdatedAt),
+		}
 
-	return &base.RejectManualPaymentResponse{
-		Payment: payment.ToProto(),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Manual payment rejected successfully",
-		},
-	}, nil
-}
+		if payment.PaymentDate != nil {
+			paymentProtos[i].PaymentDate = timestamppb.New(*payment.PaymentDate)
+		}
 
-// GetPaymentMethods retrieves available payment methods
-func (h *PaymentHandler) GetPaymentMethods(ctx context.Context, req *emptypb.Empty) (*base.GetPaymentMethodsResponse, error) {
-	span, _ := apm.StartSpan(ctx, "handler.GetPaymentMethods", "handler")
-	defer span.End()
+		if payment.VerifiedAt != nil {
+			paymentProtos[i].VerifiedAt = timestamppb.New(*payment.VerifiedAt)
+		}
 
-	// Create a hard-coded response since the method is missing in the usecase
-	methods := []*entity.PaymentMethod{
-		{MethodID: 1, Name: "midtrans"},
-		{MethodID: 2, Name: "manual_upload"},
-	}
-
-	// Convert to proto payment methods
-	protoMethods := make([]*base.PaymentMethod, len(methods))
-	for i, method := range methods {
-		protoMethods[i] = &base.PaymentMethod{
-			MethodId: int32(method.MethodID),
-			Name:     method.Name,
+		if payment.VerifiedBy != nil {
+			paymentProtos[i].VerifiedBy = int32(*payment.VerifiedBy)
 		}
 	}
 
-	return &base.GetPaymentMethodsResponse{
-		Methods: protoMethods,
+	return &base.GetPaymentsResponse{
+		Payments:   paymentProtos,
+		TotalCount: int32(totalCount),
 		Status: &base.MessageStatusResponse{
+			Message: "Payments retrieved successfully",
 			Status:  "success",
-			Message: "Payment methods retrieved successfully",
 		},
 	}, nil
 }
 
-// GetPaymentReceiptImage retrieves a payment receipt image
-func (h *PaymentHandler) GetPaymentReceiptImage(ctx context.Context, req *base.GetPaymentReceiptRequest) (*base.PaymentReceiptImageResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetPaymentReceiptImage", "handler")
-	defer span.End()
-
-	// Convert proto int32 to int
-	paymentID := int(req.PaymentId)
-
-	// Call the method on the correct usecase implementation
-	content, fileType, err := h.paymentUsecase.GetPaymentReceiptImage(ctx, paymentID)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Payment receipt image not found: %v", err)
+// GetTenantPayments implements the GetTenantPayments RPC method
+func (h *PaymentHandler) GetTenantPayments(ctx context.Context, req *base.GetTenantPaymentsRequest) (*base.GetPaymentsResponse, error) {
+	// Validate request
+	if req.TenantId == 0 {
+		return nil, fmt.Errorf("tenant ID is required")
 	}
 
-	return &base.PaymentReceiptImageResponse{
-		ImageContent: content,
-		FileType:     fileType,
+	// Get tenant payments with pagination
+	payments, totalCount, err := h.paymentUsecase.GetTenantPayments(
+		ctx,
+		int(req.TenantId),
+		req.Status,
+		int(req.Page),
+		int(req.Limit),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant payments: %v", err)
+	}
+
+	// Convert entities to proto messages
+	paymentProtos := make([]*base.Payment, len(payments))
+	for i, payment := range payments {
+		paymentProtos[i] = &base.Payment{
+			PaymentId:      int32(payment.PaymentID),
+			BookingId:      int32(payment.BookingID),
+			TenantId:       int32(payment.TenantID),
+			Amount:         payment.Amount,
+			Status:         string(payment.Status),
+			PaymentMethod:  string(payment.PaymentMethod),
+			PaymentChannel: payment.PaymentChannel,
+			TransactionId:  payment.TransactionID,
+			PaymentUrl:     payment.PaymentURL,
+			Notes:          payment.Notes,
+			CreatedAt:      timestamppb.New(payment.CreatedAt),
+			UpdatedAt:      timestamppb.New(payment.UpdatedAt),
+		}
+
+		if payment.PaymentDate != nil {
+			paymentProtos[i].PaymentDate = timestamppb.New(*payment.PaymentDate)
+		}
+
+		if payment.VerifiedAt != nil {
+			paymentProtos[i].VerifiedAt = timestamppb.New(*payment.VerifiedAt)
+		}
+
+		if payment.VerifiedBy != nil {
+			paymentProtos[i].VerifiedBy = int32(*payment.VerifiedBy)
+		}
+	}
+
+	return &base.GetPaymentsResponse{
+		Payments:   paymentProtos,
+		TotalCount: int32(totalCount),
 		Status: &base.MessageStatusResponse{
+			Message: "Tenant payments retrieved successfully",
 			Status:  "success",
-			Message: "Payment receipt image retrieved successfully",
 		},
 	}, nil
 }
 
-// GeneratePaymentReceiptThumbnail generates a thumbnail for a payment receipt image
-func (h *PaymentHandler) GeneratePaymentReceiptThumbnail(ctx context.Context, req *base.GenerateReceiptThumbnailRequest) (*base.ReceiptThumbnailResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GeneratePaymentReceiptThumbnail", "handler")
-	defer span.End()
-
-	// Convert proto int32 to int
-	paymentID := int(req.PaymentId)
-	width := int(req.Width)
-	height := int(req.Height)
-
-	// Call the method on the paymentUsecase instead of uploadUsecase
-	thumbnail, fileType, err := h.paymentUsecase.GeneratePaymentReceiptThumbnail(ctx, paymentID, width, height)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to generate thumbnail: %v", err)
+// UploadPaymentProof implements the UploadPaymentProof RPC method
+func (h *PaymentHandler) UploadPaymentProof(ctx context.Context, req *base.UploadPaymentProofRequest) (*base.UploadPaymentProofResponse, error) {
+	// Validate request
+	if req.PaymentId == 0 {
+		return nil, fmt.Errorf("payment ID is required")
+	}
+	if len(req.Content) == 0 {
+		return nil, fmt.Errorf("file content is required")
+	}
+	if req.FileType == "" {
+		return nil, fmt.Errorf("file type is required")
 	}
 
-	return &base.ReceiptThumbnailResponse{
-		ThumbnailContent: thumbnail,
-		FileType:         fileType,
+	// Create payment proof entity
+	proof := &entity.PaymentProof{
+		PaymentID:         int(req.PaymentId),
+		FileType:          req.FileType,
+		FileName:          req.FileName,
+		ImageContent:      req.Content,
+		BankName:          req.BankName,
+		AccountNumber:     req.AccountNumber,
+		AccountHolderName: req.AccountHolderName,
+		Notes:             req.Notes,
+		UploadedAt:        time.Now(), // Set current time as upload time
+	}
+
+	if req.TransferDate != nil {
+		transferDate := req.TransferDate.AsTime()
+		proof.TransferDate = &transferDate
+	}
+
+	// Upload payment proof
+	err := h.paymentUsecase.UploadPaymentProof(ctx, proof)
+	if err != nil {
+		return nil, fmt.Errorf("failed to upload payment proof: %v", err)
+	}
+
+	// Convert entity to proto message
+	proofProto := &base.PaymentProof{
+		ProofId:           int32(proof.ProofID),
+		PaymentId:         int32(proof.PaymentID),
+		FileUrl:           proof.FileURL,
+		FileName:          proof.FileName,
+		FileType:          proof.FileType,
+		ImageContent:      proof.ImageContent,
+		ThumbnailUrl:      proof.ThumbnailURL,
+		BankName:          proof.BankName,
+		AccountNumber:     proof.AccountNumber,
+		AccountHolderName: proof.AccountHolderName,
+		Notes:             proof.Notes,
+		UploadedAt:        timestamppb.New(proof.UploadedAt),
+	}
+
+	if proof.TransferDate != nil {
+		proofProto.TransferDate = timestamppb.New(*proof.TransferDate)
+	}
+
+	return &base.UploadPaymentProofResponse{
+		PaymentProof: proofProto,
 		Status: &base.MessageStatusResponse{
+			Message: "Payment proof uploaded successfully",
 			Status:  "success",
-			Message: "Payment receipt thumbnail generated successfully",
 		},
 	}, nil
 }
 
-// HandlePaymentCallback handles payment callbacks from payment providers
-func (h *PaymentHandler) HandlePaymentCallback(ctx context.Context, req *base.PaymentCallbackRequest) (*base.MessageStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.HandlePaymentCallback", "handler")
-	defer span.End()
-
-	// Create a map for the webhook data
-	webhookData := map[string]interface{}{
-		"transaction_status": req.TransactionStatus,
-		"order_id":           req.OrderId,
-		"payment_type":       req.PaymentType,
-		"fraud_status":       req.FraudStatus,
-		"status_code":        req.StatusCode,
-		"gross_amount":       req.GrossAmount,
+// UpdatePaymentStatus implements the UpdatePaymentStatus RPC method
+func (h *PaymentHandler) UpdatePaymentStatus(ctx context.Context, req *base.UpdatePaymentStatusRequest) (*base.UpdatePaymentStatusResponse, error) {
+	// Validate request
+	if req.PaymentId == 0 {
+		return nil, fmt.Errorf("payment ID is required")
+	}
+	if req.Status == "" {
+		return nil, fmt.Errorf("status is required")
 	}
 
-	// Process the webhook using the webhookUsecase instead of paymentUsecase
-	err := h.webhookUsecase.ProcessWebhook(ctx, webhookData)
+	// If verifier ID is provided and status is verified, include it
+	var verifierID *int
+	if req.VerifiedBy != 0 && req.Status == "verified" {
+		id := int(req.VerifiedBy)
+		verifierID = &id
+	}
+
+	// Update payment status
+	err := h.paymentUsecase.UpdatePaymentStatus(
+		ctx,
+		int(req.PaymentId),
+		entity.PaymentStatus(req.Status),
+		req.Notes,
+		verifierID,
+	)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to process payment callback: %v", err)
+		return nil, fmt.Errorf("failed to update payment status: %v", err)
+	}
+
+	return &base.UpdatePaymentStatusResponse{
+		Status: &base.MessageStatusResponse{
+			Message: "Payment status updated successfully",
+			Status:  "success",
+		},
+	}, nil
+}
+
+// GetBookingPayments implements the GetBookingPayments RPC method
+func (h *PaymentHandler) GetBookingPayments(ctx context.Context, req *base.GetBookingPaymentsRequest) (*base.GetPaymentsResponse, error) {
+	// Validate request
+	if req.BookingId == 0 {
+		return nil, fmt.Errorf("booking ID is required")
+	}
+
+	// Get booking payments
+	payments, err := h.paymentUsecase.GetBookingPayments(ctx, int(req.BookingId), req.Status)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get booking payments: %v", err)
+	}
+
+	// Convert entities to proto messages
+	paymentProtos := make([]*base.Payment, len(payments))
+	for i, payment := range payments {
+		paymentProtos[i] = &base.Payment{
+			PaymentId:      int32(payment.PaymentID),
+			BookingId:      int32(payment.BookingID),
+			TenantId:       int32(payment.TenantID),
+			Amount:         payment.Amount,
+			Status:         string(payment.Status),
+			PaymentMethod:  string(payment.PaymentMethod),
+			PaymentChannel: payment.PaymentChannel,
+			TransactionId:  payment.TransactionID,
+			PaymentUrl:     payment.PaymentURL,
+			Notes:          payment.Notes,
+			CreatedAt:      timestamppb.New(payment.CreatedAt),
+			UpdatedAt:      timestamppb.New(payment.UpdatedAt),
+		}
+
+		if payment.PaymentDate != nil {
+			paymentProtos[i].PaymentDate = timestamppb.New(*payment.PaymentDate)
+		}
+
+		if payment.VerifiedAt != nil {
+			paymentProtos[i].VerifiedAt = timestamppb.New(*payment.VerifiedAt)
+		}
+
+		if payment.VerifiedBy != nil {
+			paymentProtos[i].VerifiedBy = int32(*payment.VerifiedBy)
+		}
+	}
+
+	return &base.GetPaymentsResponse{
+		Payments:   paymentProtos,
+		TotalCount: int32(len(payments)),
+		Status: &base.MessageStatusResponse{
+			Message: "Booking payments retrieved successfully",
+			Status:  "success",
+		},
+	}, nil
+}
+
+// GetPaymentStatistics implements the GetPaymentStatistics RPC method
+func (h *PaymentHandler) GetPaymentStatistics(ctx context.Context, req *base.PaymentStatisticsRequest) (*base.PaymentStatisticsResponse, error) {
+	// Get start and end dates from request
+	var startDate, endDate time.Time
+	if req.StartDate != nil {
+		startDate = req.StartDate.AsTime()
+	} else {
+		// Default to first day of current month if not provided
+		now := time.Now()
+		startDate = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	}
+
+	if req.EndDate != nil {
+		endDate = req.EndDate.AsTime()
+	} else {
+		// Default to current time if not provided
+		endDate = time.Now()
+	}
+
+	// Set default group by if not provided
+	groupBy := req.GroupBy
+	if groupBy == "" {
+		groupBy = "daily"
+	}
+
+	// Get payment statistics
+	stats, err := h.paymentUsecase.GetPaymentStatistics(ctx, startDate, endDate, groupBy)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payment statistics: %v", err)
+	}
+
+	// Calculate totals
+	var (
+		totalAmount       float64
+		verifiedAmount    float64
+		pendingAmount     float64
+		totalTransactions int
+	)
+
+	// Convert entities to proto messages
+	statProtos := make([]*base.PaymentStatisticData, len(stats))
+	for i, stat := range stats {
+		statProtos[i] = &base.PaymentStatisticData{
+			Period:           stat.Period,
+			TotalAmount:      stat.TotalAmount,
+			VerifiedAmount:   stat.VerifiedAmount,
+			PendingAmount:    stat.PendingAmount,
+			TransactionCount: int32(stat.TransactionCount),
+			PaymentMethod:    stat.PaymentMethod,
+		}
+
+		totalAmount += stat.TotalAmount
+		verifiedAmount += stat.VerifiedAmount
+		pendingAmount += stat.PendingAmount
+		totalTransactions += stat.TransactionCount
+	}
+
+	return &base.PaymentStatisticsResponse{
+		Statistics:        statProtos,
+		TotalAmount:       totalAmount,
+		VerifiedAmount:    verifiedAmount,
+		PendingAmount:     pendingAmount,
+		TotalTransactions: int32(totalTransactions),
+		Status: &base.MessageStatusResponse{
+			Message: "Payment statistics retrieved successfully",
+			Status:  "success",
+		},
+	}, nil
+}
+
+// CheckMidtransPaymentStatus implements the CheckMidtransPaymentStatus RPC method
+func (h *PaymentHandler) CheckMidtransPaymentStatus(ctx context.Context, req *base.CheckMidtransStatusRequest) (*base.CheckMidtransStatusResponse, error) {
+	// Validate request
+	if req.TransactionId == "" {
+		return nil, fmt.Errorf("transaction ID is required")
+	}
+
+	// Check payment status with Midtrans
+	status, err := h.paymentUsecase.CheckMidtransStatus(ctx, req.TransactionId)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check Midtrans status: %v", err)
+	}
+
+	// Create payment detail proto message
+	paymentDetail := &base.MidtransPaymentDetail{
+		PaymentType: status.PaymentType,
+		Bank:        status.Bank,
+		VaNumber:    status.VANumber,
+		BillKey:     status.BillKey,
+		BillerCode:  status.BillerCode,
+		CardType:    status.CardType,
+	}
+
+	return &base.CheckMidtransStatusResponse{
+		Status:          status.Status,
+		PaymentType:     status.PaymentType,
+		TransactionTime: timestamppb.New(status.TransactionTime),
+		GrossAmount:     status.GrossAmount,
+		PaymentDetail:   paymentDetail,
+		ResponseStatus: &base.MessageStatusResponse{
+			Message: "Midtrans status checked successfully",
+			Status:  "success",
+		},
+	}, nil
+}
+
+// HandleMidtransCallback implements the HandleMidtransCallback RPC method
+func (h *PaymentHandler) HandleMidtransCallback(ctx context.Context, req *base.MidtransCallbackRequest) (*base.MessageStatusResponse, error) {
+	// Convert request to callback entity
+	callback := &entity.MidtransCallback{
+		TransactionID:     req.TransactionId,
+		OrderID:           req.OrderId,
+		StatusCode:        req.StatusCode,
+		StatusMessage:     req.StatusMessage,
+		TransactionStatus: req.TransactionStatus,
+		FraudStatus:       req.FraudStatus,
+		PaymentType:       req.PaymentType,
+		GrossAmount:       req.GrossAmount,
+		SignatureKey:      req.SignatureKey,
+	}
+
+	if req.TransactionTime != nil {
+		callback.TransactionTime = req.TransactionTime.AsTime()
+	}
+
+	// Handle Midtrans callback
+	err := h.paymentUsecase.HandleMidtransCallback(ctx, callback)
+	if err != nil {
+		return nil, fmt.Errorf("failed to handle Midtrans callback: %v", err)
 	}
 
 	return &base.MessageStatusResponse{
+		Message: "Midtrans callback processed successfully",
 		Status:  "success",
-		Message: "Payment callback processed successfully",
 	}, nil
 }

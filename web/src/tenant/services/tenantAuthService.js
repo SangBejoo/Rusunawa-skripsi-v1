@@ -1,8 +1,8 @@
 import axios from 'axios';
-import { API_URL } from '../../config/apiConfig';
+import { API_URL, ENDPOINTS } from '../../config/apiConfig';
 
-// Use the centralized API_URL from config
-const AUTH_URL = `${API_URL}/tenant/auth`;
+// Use the centralized endpoint from config instead of manually concatenating
+const AUTH_URL = ENDPOINTS.auth.tenant;
 
 /**
  * Service for handling tenant authentication operations
@@ -35,8 +35,7 @@ const tenantAuthService = {
       if (response.data?.token) {
         localStorage.setItem('token', response.data.token);
         localStorage.setItem('tenant', JSON.stringify(response.data.tenant));
-        // Clear the verification flag when login succeeds
-        localStorage.removeItem('email_verified');
+        // DO NOT REMOVE 'email_verified' here. Let the context handle it.
       }
       
       return response.data;
@@ -121,6 +120,9 @@ const tenantAuthService = {
       const maxRetries = 2;
       let retries = 0;
       let lastError;
+      
+      // Log the exact URL being used for debugging
+      console.log("Verifying token at:", `${AUTH_URL}/verify-token`);
       
       while (retries <= maxRetries) {
         try {
@@ -212,27 +214,29 @@ const tenantAuthService = {
       });
       
       console.log("Verification successful:", response.data);
+      
+      // Store verification status in localStorage
+      localStorage.setItem('email_verified', 'true');
+      
       return response.data;
     } catch (error) {
       console.error('Email verification error:', error);
       
-      // Log detailed connection error information
-      if (error.code === 'ERR_NETWORK') {
-        console.error(`Network error connecting to ${AUTH_URL}/verify-email`);
-        console.error('Please ensure your API server is running at:', API_URL.split('/v1')[0]);
-        
-        // Development mode fallback
-        if (process.env.NODE_ENV === 'development') {
-          console.warn('DEVELOPMENT MODE: Returning mock success for email verification due to network error');
-          return { 
-            success: true, 
-            message: 'Email verification successful (MOCK - connection issue)',
-            mock: true
-          };
-        }
+      if (error.response) {
+        // The request was made and the server responded with a status code
+        // that falls out of the range of 2xx
+        console.error('Error response:', error.response.data);
+        console.error('Error status:', error.response.status);
+        return { status: 'error', message: error.response.data.message || 'Verification failed' };
+      } else if (error.request) {
+        // The request was made but no response was received
+        console.error('No response received:', error.request);
+        return { status: 'error', message: 'No response from server. Please try again.' };
+      } else {
+        // Something happened in setting up the request that triggered an Error
+        console.error('Request setup error:', error.message);
+        return { status: 'error', message: 'Request failed. Please try again.' };
       }
-      
-      throw error.response?.data || { message: 'Email verification failed' };
     }
   },
 
@@ -244,11 +248,17 @@ const tenantAuthService = {
    */
   resendVerification: async (data) => {
     try {
+      console.log("Resending verification email to:", data.email);
       const response = await axios.post(`${AUTH_URL}/resend-verification`, data);
+      console.log("Resend successful:", response.data);
       return response.data;
     } catch (error) {
       console.error('Resend verification error:', error);
-      throw error.response?.data || { message: 'Failed to resend verification' };
+      
+      if (error.response) {
+        return { status: 'error', message: error.response.data.message || 'Failed to resend verification' };
+      }
+      throw error;
     }
   },
 
@@ -283,7 +293,36 @@ const tenantAuthService = {
    */
   isAuthenticated: () => {
     return !!localStorage.getItem('token');  // Use 'token' instead of 'tenant-token'
-  }
+  },
+
+  /**
+   * Check if a tenant's email is verified directly from the server
+   * @param {number} tenantId - The tenant ID to check
+   * @returns {Promise<Object>} Verification status
+   */
+  checkEmailVerification: async (tenantId) => {
+    try {
+      // Add authorization header if logged in
+      const token = tenantAuthService.getToken();
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+      
+      const response = await axios.get(
+        `${API_URL}/tenants/${tenantId}/verification-status`,
+        config
+      );
+      
+      // If the status is verified, update localStorage
+      if (response.data && response.data.isVerified) {
+        localStorage.setItem('email_verified', 'true');
+      }
+      
+      return response.data;
+    } catch (error) {
+      console.error(`Error checking verification status:`, error);
+      // If the API endpoint doesn't exist, fallback to checking localStorage
+      return { isVerified: localStorage.getItem('email_verified') === 'true' };
+    }
+  },
 };
 
 export default tenantAuthService;

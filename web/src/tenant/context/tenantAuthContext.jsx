@@ -1,4 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import { useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { Flex, Spinner, Text } from '@chakra-ui/react';
 import tenantAuthService from '../services/tenantAuthService';
 import api from '../../utils/api';
 
@@ -10,6 +12,7 @@ export const TenantAuthProvider = ({ children }) => {
   const [tenant, setTenant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
 
   // Function to set up axios interceptor for authentication token
   const setupAxiosInterceptors = (token) => {
@@ -30,101 +33,97 @@ export const TenantAuthProvider = ({ children }) => {
 
   // Check authentication status on mount
   useEffect(() => {
-    const verifyAuth = async () => {
-      setLoading(true);
-      
-      try {
-        const token = localStorage.getItem('token');
-        const storedTenant = localStorage.getItem('tenant');
-        
-        console.log('Initializing auth state. Token exists:', !!token);
-        console.log('Stored tenant data exists:', !!storedTenant);
-        
-        if (token && storedTenant) {
-          // Setup axios interceptors
-          setupAxiosInterceptors(token);
+    const token = tenantAuthService.getToken();
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    
+    setLoading(true);
+    
+    tenantAuthService.verifyToken({ token })
+      .then(data => {
+        if (data.valid && data.tenant) {
+          setTenant(data.tenant);
+          setIsAuthenticated(true);
           
-          // Try to verify the token with the server
-          try {
-            const response = await tenantAuthService.verifyToken({ token });
-            
-            if (response.valid) {
-              console.log('Token verified successfully');
-              setIsAuthenticated(true);
-              
-              // Use the tenant data from verification response or stored data
-              const tenantData = response.tenant || JSON.parse(storedTenant);
-              setTenant(tenantData);
-            } else {
-              console.log('Token verification failed, logging out');
-              logout(); // Clean up invalid session
-            }
-          } catch (verifyError) {
-            console.error('Error verifying token:', verifyError);
-            
-            // If server is unavailable, trust the stored token
-            // This prevents logout when server is temporarily down
-            console.log('Using stored authentication state due to verification error');
-            setIsAuthenticated(true);
-            setTenant(JSON.parse(storedTenant));
+          // Determine verification status primarily from the backend response
+          const isVerifiedFromBackend = data.tenant.isVerified === true || data.tenant.user?.isVerified === true;
+          const isVerifiedFromStorage = localStorage.getItem('email_verified') === 'true';
+          
+          // Log verification details for debugging
+          console.log("Backend verified status:", isVerifiedFromBackend);
+          console.log("Storage verified status:", isVerifiedFromStorage);
+          
+          // Use either backend or localStorage verification status
+          const effectiveVerification = isVerifiedFromBackend || isVerifiedFromStorage;
+          
+          setIsEmailVerified(effectiveVerification);
+          
+          // Only update localStorage if backend says verified (don't downgrade)
+          if (isVerifiedFromBackend) {
+            localStorage.setItem('email_verified', 'true');
           }
         } else {
-          // No stored credentials
-          setIsAuthenticated(false);
-          setTenant(null);
+          // Invalid token, clear everything
+          logout();
         }
-      } catch (err) {
-        console.error('Error during auth initialization:', err);
-        setError(err.message || 'Authentication error');
-        setIsAuthenticated(false);
-        setTenant(null);
-      } finally {
+      })
+      .catch(error => {
+        console.error("Error verifying token:", error);
+        logout();
+      })
+      .finally(() => {
         setLoading(false);
-      }
-    };
-
-    verifyAuth();
+      });
   }, []);
 
   // Login function
   const login = async (credentials) => {
     try {
-      setLoading(true);
       const response = await tenantAuthService.login(credentials);
       
-      // Store authentication data
-      localStorage.setItem('token', response.token);
-      localStorage.setItem('tenant', JSON.stringify(response.tenant));
+      if (response.token && response.tenant) {
+        setTenant(response.tenant);
+        setIsAuthenticated(true);
+        
+        // Determine verification status primarily from the backend response
+        const isVerifiedFromBackend = response.tenant.isVerified || response.tenant.user?.isVerified;
+        
+        setIsEmailVerified(isVerifiedFromBackend);
+        
+        if (isVerifiedFromBackend) {
+          localStorage.setItem('email_verified', 'true');
+        } else {
+          // If backend says not verified, remove the flag, regardless of its previous state.
+          localStorage.removeItem('email_verified');
+        }
+        
+        return { success: true, isVerified: isVerifiedFromBackend };
+      }
       
-      // Update state
-      setIsAuthenticated(true);
-      setTenant(response.tenant);
-      setError(null);
-      
-      // Setup axios interceptors
-      setupAxiosInterceptors(response.token);
-      
-      return response;
-    } catch (err) {
-      setError(err.message || 'Authentication failed');
-      throw err;
-    } finally {
-      setLoading(false);
+      return { success: false, error: 'Login failed' };
+    } catch (error) {
+      console.error('Login error:', error);
+      // Check if the error indicates email verification is needed
+      const requiresVerification = error.message?.toLowerCase().includes('not verified') || 
+                                   error.error?.toLowerCase().includes('not verified');
+      return { 
+        success: false, 
+        error: error.message || error.error || 'Login failed',
+        requiresVerification: requiresVerification
+      };
     }
   };
 
   // Logout function
   const logout = () => {
-    // Clear stored data
-    localStorage.removeItem('token');
-    localStorage.removeItem('tenant');
-    
-    // Update state
-    setIsAuthenticated(false);
+    tenantAuthService.logout();
     setTenant(null);
-    
-    // Remove authorization headers
-    setupAxiosInterceptors(null);
+    setIsAuthenticated(false);
+    setIsEmailVerified(false);
+    // DON'T clear email_verified from localStorage
+    // This allows us to remember verification status across sessions
   };
 
   // Update tenant information function
@@ -133,15 +132,68 @@ export const TenantAuthProvider = ({ children }) => {
     localStorage.setItem('tenant', JSON.stringify(updatedTenant));
   };
 
+  // Verify email function
+  const verifyEmail = async (token) => {
+    try {
+      const response = await tenantAuthService.verifyEmail({ token });
+      if (response.status === 'success' || response.success) {
+        // Mark as verified in local storage
+        localStorage.setItem('email_verified', 'true');
+        setIsEmailVerified(true);
+        return { success: true };
+      }
+      return { success: false, error: response.message || 'Verification failed' };
+    } catch (error) {
+      console.error('Email verification error:', error);
+      return { success: false, error: error.message || 'Verification failed' };
+    }
+  };
+  
+  // Resend verification email
+  const resendVerification = async (email) => {
+    try {
+      const response = await tenantAuthService.resendVerification({ email });
+      return { success: true, message: response.message };
+    } catch (error) {
+      console.error('Resend verification error:', error);
+      return { success: false, error: error.message || 'Failed to resend verification email' };
+    }
+  };
+
+  // Check email verification status from backend
+  const checkEmailVerification = async (tenantId) => {
+    try {
+      // Make an API call to check verification status directly
+      const result = await tenantAuthService.checkEmailVerification(tenantId);
+      
+      if (result && result.isVerified) {
+        setIsEmailVerified(true);
+        localStorage.setItem('email_verified', 'true');
+        return true;
+      } else {
+        // Don't update state if it's not verified - trust the backend
+        return false;
+      }
+    } catch (error) {
+      console.error("Error checking verification status:", error);
+      // Fallback to current state
+      return isEmailVerified;
+    }
+  };
+
   // Context value
   const contextValue = {
     isAuthenticated,
     tenant,
     loading,
     error,
+    isEmailVerified,
     login,
     logout,
-    updateTenant
+    updateTenant,
+    verifyEmail,
+    resendVerification,
+    checkEmailVerification
   };
 
   return (
@@ -158,4 +210,50 @@ export const useTenantAuth = () => {
     throw new Error('useTenantAuth must be used within a TenantAuthProvider');
   }
   return context;
+};
+
+// Modify the VerifiedRoute component to check localStorage as backup
+export const VerifiedRoute = ({ children }) => {
+  const { isAuthenticated, tenant, isEmailVerified, loading } = useTenantAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Additionally check localStorage to prevent verification loops
+  const storedVerificationState = localStorage.getItem('email_verified') === 'true';
+  const effectiveVerificationStatus = isEmailVerified || storedVerificationState;
+
+  useEffect(() => {
+    if (!loading && isAuthenticated && !effectiveVerificationStatus) {
+      navigate('/tenant/verification-prompt', { state: { from: location } });
+    }
+  }, [loading, isAuthenticated, effectiveVerificationStatus, navigate, location]);
+
+  // Show loading spinner while checking auth status
+  if (loading) {
+    return (
+      <Flex 
+        height="100vh"
+        width="100%"
+        justifyContent="center"
+        alignItems="center"
+        flexDirection="column"
+      >
+        <Spinner size="xl" color="brand.500" thickness="4px" />
+        <Text mt={4} fontSize="lg">Loading...</Text>
+      </Flex>
+    );
+  }
+
+  // Redirect to login if not authenticated
+  if (!isAuthenticated) {
+    return <Navigate to="/tenant/login" state={{ from: location }} replace />;
+  }
+
+  // User is authenticated and verified, show the protected content
+  if (effectiveVerificationStatus) {
+    return children;
+  }
+
+  // Otherwise redirect to verification prompt
+  return <Navigate to="/tenant/verification-prompt" state={{ from: location }} replace />;
 };

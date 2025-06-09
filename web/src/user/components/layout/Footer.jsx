@@ -30,7 +30,7 @@ const Footer = () => {
         <Flex direction={{ base: 'column', md: 'row' }} alignItems="center">
           <Text>© 2024 Rusunawa Admin. All rights reserved.</Text>
           <Text mx={{ base: 0, md: 2 }} display={{ base: 'none', md: 'block' }}>|</Text>
-          <Text fontSize="sm">Version 1.0.0</Text>
+          <Text fontSize="sm">Version 1</Text>
         </Flex>
         <Stack direction={'row'} spacing={6}>
           <Link href={'#'}>Privacy Policy</Link>

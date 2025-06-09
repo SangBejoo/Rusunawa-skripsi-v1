@@ -51,6 +51,7 @@ import ApiDebug from './pages/debug/ApiDebug';
 import { TenantAuthProvider } from './context/tenantAuthContext';
 import PrivateRoute from './components/auth/PrivateRoute';
 import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
+import VerifiedRoute from './components/auth/VerifiedRoute';
 
 const TenantRoutes = () => {
   return (
@@ -62,41 +63,43 @@ const TenantRoutes = () => {
         <Route path="/forgot-password" element={<PublicOnlyRoute><ForgotPassword /></PublicOnlyRoute>} />
         <Route path="/reset-password" element={<PublicOnlyRoute><ResetPassword /></PublicOnlyRoute>} />
         <Route path="/verify-email" element={<VerifyEmail />} />
+        {/* Make verification-prompt a public route, not a private route */}
+        <Route path="/verification-prompt" element={<VerificationPrompt />} />
         
         {/* Public Landing Pages */}
         <Route path="/" element={<TenantHome />} />
         <Route path="/rooms" element={<RoomListing />} />
         <Route path="/rooms/:roomId" element={<RoomDetail />} />
         
-        {/* Protected Routes */}
-        <Route path="/dashboard" element={<PrivateRoute><TenantDashboard /></PrivateRoute>} />
+        {/* Protected Routes (need authentication AND email verification) */}
+        <Route path="/dashboard" element={<VerifiedRoute><TenantDashboard /></VerifiedRoute>} />
         
         {/* Booking Routes */}
-        <Route path="/rooms/:roomId/book" element={<PrivateRoute><BookRoom /></PrivateRoute>} />
-        <Route path="/bookings" element={<PrivateRoute><BookingsList /></PrivateRoute>} />
-        <Route path="/bookings/:bookingId" element={<PrivateRoute><BookingDetail /></PrivateRoute>} />
-        <Route path="/bookings/:bookingId/check-in" element={<PrivateRoute><CheckInPage /></PrivateRoute>} />
-        <Route path="/bookings/:bookingId/check-out" element={<PrivateRoute><CheckOutPage /></PrivateRoute>} />
+        <Route path="/rooms/:roomId/book" element={<VerifiedRoute><BookRoom /></VerifiedRoute>} />
+        <Route path="/bookings" element={<VerifiedRoute><BookingsList /></VerifiedRoute>} />
+        <Route path="/bookings/:bookingId" element={<VerifiedRoute><BookingDetail /></VerifiedRoute>} />
+        <Route path="/bookings/:bookingId/check-in" element={<VerifiedRoute><CheckInPage /></VerifiedRoute>} />
+        <Route path="/bookings/:bookingId/check-out" element={<VerifiedRoute><CheckOutPage /></VerifiedRoute>} />
         
         {/* Payment Routes */}
-        <Route path="/bookings/:bookingId/payment" element={<PrivateRoute><PaymentMethodSelection /></PrivateRoute>} />
-        <Route path="/payments/:paymentId" element={<PrivateRoute><PaymentDetails /></PrivateRoute>} />
-        <Route path="/payments/:paymentId/confirmation" element={<PrivateRoute><PaymentConfirmation /></PrivateRoute>} />
-        <Route path="/invoices/:invoiceId/manual-payment" element={<PrivateRoute><ManualPayment /></PrivateRoute>} />
+        <Route path="/bookings/:bookingId/payment" element={<VerifiedRoute><PaymentMethodSelection /></VerifiedRoute>} />
+        <Route path="/payments/:paymentId" element={<VerifiedRoute><PaymentDetails /></VerifiedRoute>} />
+        <Route path="/payments/:paymentId/confirmation" element={<VerifiedRoute><PaymentConfirmation /></VerifiedRoute>} />
+        <Route path="/invoices/:invoiceId/manual-payment" element={<VerifiedRoute><ManualPayment /></VerifiedRoute>} />
         
-        {/* Add the new payment status routes */}
+        {/* Payment status routes (doesn't need verification) */}
         <Route path="/payments/status" element={<PaymentStatus />} />
         <Route path="/payments/status/:invoiceId" element={<PaymentStatus />} />
         
         {/* Invoice Routes */}
-        <Route path="/invoices" element={<PrivateRoute><InvoicesList /></PrivateRoute>} />
-        <Route path="/invoices/:invoiceId" element={<PrivateRoute><InvoiceDetail /></PrivateRoute>} />
+        <Route path="/invoices" element={<VerifiedRoute><InvoicesList /></VerifiedRoute>} />
+        <Route path="/invoices/:invoiceId" element={<VerifiedRoute><InvoiceDetail /></VerifiedRoute>} />
         
         {/* Profile Routes */}
-        <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
-        <Route path="/profile/edit" element={<PrivateRoute><EditProfile /></PrivateRoute>} />
-        <Route path="/documents" element={<PrivateRoute><Documents /></PrivateRoute>} />
-        <Route path="/documents/upload" element={<PrivateRoute><UploadDocument /></PrivateRoute>} />
+        <Route path="/profile" element={<VerifiedRoute><Profile /></VerifiedRoute>} />
+        <Route path="/profile/edit" element={<VerifiedRoute><EditProfile /></VerifiedRoute>} />
+        <Route path="/documents" element={<VerifiedRoute><Documents /></VerifiedRoute>} />
+        <Route path="/documents/upload" element={<VerifiedRoute><UploadDocument /></VerifiedRoute>} />
         
         {/* Debug Route - Only in Development */}
         {process.env.NODE_ENV === 'development' && (

@@ -215,6 +215,23 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 	}, nil
 }
 
+// GetBookingPaymentStatus retrieves payment status information for a booking
+func (h *BookingHandler) GetBookingPaymentStatus(ctx context.Context, req *base.GetBookingPaymentStatusRequest) (*base.GetBookingPaymentStatusResponse, error) {
+	bookingID := int(req.BookingId)
+
+	paymentStatus, err := h.bookingUsecase.GetBookingPaymentStatus(ctx, bookingID)
+	if err != nil {
+		return &base.GetBookingPaymentStatusResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: err.Error(),
+			},
+		}, nil
+	}
+
+	return paymentStatus.ToProto(), nil
+}
+
 // Helper function to get approval message
 func getApprovalMessage(approved bool) string {
 	if approved {

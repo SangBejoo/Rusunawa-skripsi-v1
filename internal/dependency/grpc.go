@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/init/infra"
+	"github.com/SangBejoo/Rusunawa/pkg/midtrans"
 	"github.com/SangBejoo/Rusunawa/util"
 	"google.golang.org/grpc"
 
@@ -110,21 +111,39 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		*userRepository,   // Dereference to pass as value
 	)
 	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
+	
 	bookingUc := bookingUsecase.NewBookingUsecase(bookingRepository, bookingApprovalRepository, roomUc, tenantRepository)
-	// Use the correct function name for creating the invoice usecase.
-	invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository, roomRepository, tenantRepository)
+	
+	// TODO: Implement InvoiceUsecase properly or remove this reference
+	// invoiceUc := paymentUsecase.NewInvoiceUsecase(invoiceRepository, bookingRepository, roomRepository, tenantRepository)
+	
 	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
+	
+	midtransLinkRepository := paymentRepo.NewMidtransPaymentLinkRepository(repo.DB)
+	// Initialize Midtrans configs and service
+	midtransConfig := config.NewMidtransConfig()
+	midtransConfig.LoadFromEnv()
+	midtransService := midtrans.NewMidtransService(midtransConfig, repo.DB)
+		// Initialize payment usecase
 	paymentUc := paymentUsecase.NewPaymentUsecase(
 		paymentRepository,
 		invoiceRepository,
+		midtransLinkRepository,
 		bookingRepository,
-		roomRepository,
+		tenantRepository,
+		midtransConfig,
 	)
 
+	// Set Midtrans service for payment usecase
+	paymentUc.SetMidtransService(midtransService)
+
+	// TODO: Implement Webhook usecase properly
+	/*
 	webhookUc := paymentUsecase.NewWebhookUsecase(
 		&paymentRepo.WebhookPaymentAdapter{Repository: paymentRepository},
 		&paymentRepo.WebhookInvoiceAdapter{Repository: invoiceRepository},
 	)
+	*/
 	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
 	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository) // Initialize handlers
 	baseServer := baseHandler.NewBaseHandler()
@@ -134,16 +153,10 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 
 	// Use both tenant auth and email verification usecases
 	tenantAuthServer := tenantHandler.NewTenantAuthHandler(*tenantAuthUc, tenantEmailVerificationUc)
-
 	documentServer := documentHandler.NewDocumentHandler(documentUc)
 	roomServer := roomHandler.NewRoomHandler(*roomUc)
 	bookingServer := booking.NewBookingHandler(bookingUc)
-	paymentServer := paymentHandler.NewPaymentHandler(
-		*paymentUc,
-		invoiceUc,
-		*paymentUc,
-		*webhookUc,
-	)
+	paymentServer := paymentHandler.NewPaymentHandler(paymentUc)
 	issueServer := issueHandler.NewIssueHandler(issueUc)
 	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
 	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)

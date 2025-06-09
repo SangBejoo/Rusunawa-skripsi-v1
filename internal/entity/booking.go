@@ -31,11 +31,15 @@ type Booking struct {
 	CreatedAt   time.Time     `db:"created_at"`
 	UpdatedAt   time.Time     `db:"updated_at"`
 
+	// Payment-related fields
+	PaymentStatus string `db:"payment_status"` // "unpaid", "partially_paid", "paid"
+
 	// Relations
 	Tenant    *Tenant            `db:"-"`
 	Room      *Room              `db:"-"`
 	Approvals []*BookingApproval `db:"-"`
 	Invoices  []*Invoice         `db:"-"`
+	Payments  []*Payment         `db:"-"` // Added payments relation
 }
 
 // ToProto converts a Booking entity to a Booking proto message
@@ -45,15 +49,16 @@ func (b *Booking) ToProto() *base.Booking {
 	}
 
 	protoBooking := &base.Booking{
-		BookingId:    int32(b.BookingID),
-		TenantId:     int32(b.TenantID),
-		RoomId:       int32(b.RoomID),
-		CheckInDate:  timestamppb.New(b.CheckIn),
-		CheckOutDate: timestamppb.New(b.CheckOut),
-		TotalAmount:  b.TotalAmount,
-		Status:       string(b.Status),
-		CreatedAt:    timestamppb.New(b.CreatedAt),
-		UpdatedAt:    timestamppb.New(b.UpdatedAt),
+		BookingId:     int32(b.BookingID),
+		TenantId:      int32(b.TenantID),
+		RoomId:        int32(b.RoomID),
+		CheckInDate:   timestamppb.New(b.CheckIn),
+		CheckOutDate:  timestamppb.New(b.CheckOut),
+		TotalAmount:   b.TotalAmount,
+		Status:        string(b.Status),
+		CreatedAt:     timestamppb.New(b.CreatedAt),
+		UpdatedAt:     timestamppb.New(b.UpdatedAt),
+		PaymentStatus: b.PaymentStatus, // Added payment status
 	}
 
 	// Add room if available
@@ -72,6 +77,20 @@ func (b *Booking) ToProto() *base.Booking {
 		for i, approval := range b.Approvals {
 			protoBooking.Approvals[i] = approval.ToProto()
 		}
+	}
+
+	// Add invoice if available (first one)
+	if len(b.Invoices) > 0 {
+		protoBooking.Invoice = b.Invoices[0].ToProto()
+	}
+
+	// Add payments if available
+	if len(b.Payments) > 0 {
+		protoPayments := make([]*base.Payment, len(b.Payments))
+		for i, payment := range b.Payments {
+			protoPayments[i] = payment.ToProto()
+		}
+		protoBooking.Payments = protoPayments
 	}
 
 	return protoBooking
@@ -97,6 +116,7 @@ func (b *Booking) FromProto(proto *base.Booking) {
 
 	b.TotalAmount = proto.TotalAmount
 	b.Status = BookingStatus(proto.Status)
+	b.PaymentStatus = proto.PaymentStatus // Added payment status
 
 	if proto.CreatedAt != nil {
 		b.CreatedAt = proto.CreatedAt.AsTime()
@@ -107,7 +127,7 @@ func (b *Booking) FromProto(proto *base.Booking) {
 	}
 
 	// Handle nested objects if needed
-	// Tenant, Room, and Approvals are typically loaded from DB, not from proto
+	// Tenant, Room, Approvals, Payments are typically loaded from DB, not from proto
 }
 
 // BookingList represents a list of bookings

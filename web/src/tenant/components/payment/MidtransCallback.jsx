@@ -1,123 +1,91 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Box, 
-  Heading, 
-  Text, 
-  Button, 
   VStack,
+  Box,
+  Heading,
+  Text,
+  Button,
+  Icon,
   HStack,
   Spinner,
-  Alert,
-  AlertIcon,
-  AlertTitle,
-  AlertDescription,
-  Icon,
+  Progress,
   useToast,
-  Flex
 } from '@chakra-ui/react';
-import { CheckCircleIcon, WarningIcon, InfoIcon } from '@chakra-ui/icons';
-import { FiCheckCircle, FiAlertCircle, FiClock } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
+import { FiCheckCircle, FiXCircle, FiClock } from 'react-icons/fi';
 import paymentService from '../../services/paymentService';
-import invoiceService from '../../services/invoiceService';
 
 /**
- * Component to handle Midtrans payment callback status checking
- * 
- * @param {Object} props Component props
- * @param {string} props.orderId Midtrans order ID
- * @param {number} props.invoiceId Invoice ID
- * @param {Function} props.onComplete Callback when complete (success or failure)
+ * Component to handle Midtrans payment callback and status checking
  */
 const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
-  const [status, setStatus] = useState('pending'); // pending, success, failed, expired
-  const [isLoading, setIsLoading] = useState(true);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [status, setStatus] = useState('checking');
   const [paymentDetails, setPaymentDetails] = useState(null);
-  const toast = useToast();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [progress, setProgress] = useState(0);
+  
   const navigate = useNavigate();
+  const toast = useToast();
+  
+  // Reference to store the interval ID
+  let intervalId = null;
 
-  // Poll for payment status
   useEffect(() => {
-    let checkCount = 0;
-    const maxChecks = 20; // Maximum number of status checks
-    let intervalId;
-
+    // Define the function to check payment status
     const checkPaymentStatus = async () => {
       try {
-        if (checkCount >= maxChecks) {
-          clearInterval(intervalId);
-          setStatus('timeout');
-          setStatusMessage('Status checking timed out. Please check your payment status in your account.');
-          setIsLoading(false);
+        if (!orderId) {
+          setError("Missing order ID. Cannot check payment status.");
+          setLoading(false);
           return;
         }
-        
-        checkCount++;
-        
-        // Call backend API to check payment status
+
+        console.log("Checking payment status for order:", orderId);
         const response = await paymentService.checkMidtransPaymentStatus(orderId);
-        console.log(`[Check ${checkCount}] Payment status response:`, response);
         
-        // Extract transaction status from response
-        const transactionStatus = response.transaction_status;
-        
-        setPaymentDetails(response);
-        
-        // Handle different transaction statuses
-        if (transactionStatus === 'settlement' || transactionStatus === 'capture') {
-          // Payment successful
-          setStatus('success');
-          setStatusMessage('Payment successful!');
-          clearInterval(intervalId);
+        if (response && response.payment) {
+          setPaymentDetails(response.payment);
           
-          // Update invoice to paid
-          if (invoiceId) {
-            try {
-              setIsUpdating(true);
-              await invoiceService.updateInvoiceStatus(invoiceId, 'paid', orderId);
-              setIsUpdating(false);
-            } catch (updateError) {
-              console.error('Error updating invoice status:', updateError);
-              // Continue with success status even if update fails
-            }
+          // Update status based on payment status
+          if (response.payment.status === 'success') {
+            setStatus('success');
+            if (intervalId) clearInterval(intervalId);
+            
+            toast({
+              title: "Payment Successful!",
+              description: "Your payment has been processed successfully.",
+              status: "success",
+              duration: 5000,
+              isClosable: true,
+            });
+            
+            // Notify parent component if provided
+            if (onComplete) onComplete('success', response.payment);
+          } else if (response.payment.status === 'failed') {
+            setStatus('failed');
+            if (intervalId) clearInterval(intervalId);
+            
+            toast({
+              title: "Payment Failed",
+              description: "Your payment could not be processed.",
+              status: "error",
+              duration: 5000,
+              isClosable: true,
+            });
+            
+            // Notify parent component if provided
+            if (onComplete) onComplete('failed', response.payment);
           }
-          
-          onComplete && onComplete({ status: 'success', data: response });
-          setIsLoading(false);
-        } else if (transactionStatus === 'pending') {
-          // Payment still pending
-          setStatus('pending');
-          setStatusMessage('Payment is being processed...');
-        } else if (transactionStatus === 'deny' || transactionStatus === 'cancel' || transactionStatus === 'failure') {
-          // Payment failed
-          setStatus('failed');
-          setStatusMessage(
-            transactionStatus === 'deny' ? 'Payment was denied.' : 
-            transactionStatus === 'cancel' ? 'Payment was cancelled.' :
-            'Payment failed.'
-          );
-          clearInterval(intervalId);
-          onComplete && onComplete({ status: 'failed', data: response });
-          setIsLoading(false);
-        } else if (transactionStatus === 'expire') {
-          // Payment expired
-          setStatus('expired');
-          setStatusMessage('Payment has expired.');
-          clearInterval(intervalId);
-          onComplete && onComplete({ status: 'expired', data: response });
-          setIsLoading(false);
         }
+        
+        setLoading(false);
       } catch (error) {
-        console.error('Error checking payment status:', error);
-        // Don't set failed immediately, keep trying
-        setStatusMessage('Checking payment status...');
+        console.error("Error checking payment status:", error);
+        setError(error.message || "Failed to check payment status");
+        setLoading(false);
       }
     };
-
-    // Initial check
-    checkPaymentStatus();
     
     // Set up polling interval (check every 3 seconds)
     intervalId = setInterval(checkPaymentStatus, 3000);
@@ -141,6 +109,26 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
       navigate('/tenant/invoices');
     }
   };
+
+  // Simulate progress for UX
+  useEffect(() => {
+    if (status === 'checking') {
+      const progressInterval = setInterval(() => {
+        setProgress(prev => {
+          const newProgress = prev + 5;
+          if (newProgress >= 95) {
+            clearInterval(progressInterval);
+            return 95;
+          }
+          return newProgress;
+        });
+      }, 500);
+      
+      return () => clearInterval(progressInterval);
+    } else if (status === 'success' || status === 'failed') {
+      setProgress(100);
+    }
+  }, [status]);
 
   // Render content based on status
   const renderContent = () => {
@@ -195,41 +183,10 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
       case 'failed':
         return (
           <VStack spacing={4} align="center" py={6}>
-            <Icon as={FiAlertCircle} w={16} h={16} color="red.500" />
+            <Icon as={FiXCircle} w={16} h={16} color="red.500" />
             <Heading size="lg" textAlign="center" color="red.600">Payment Failed</Heading>
             <Text align="center">
-              Unfortunately, your payment could not be processed. Please try again or choose a different payment method.
-            </Text>
-            {paymentDetails && paymentDetails.status_message && (
-              <Alert status="error" borderRadius="md">
-                <AlertIcon />
-                <AlertDescription>{paymentDetails.status_message}</AlertDescription>
-              </Alert>
-            )}
-            <HStack spacing={4} pt={4}>
-              <Button
-                onClick={handleViewInvoice}
-                colorScheme="brand"
-              >
-                Try Again
-              </Button>
-              <Button
-                onClick={handleReturn}
-                variant="outline"
-              >
-                Return to Bookings
-              </Button>
-            </HStack>
-          </VStack>
-        );
-      
-      case 'expired':
-        return (
-          <VStack spacing={4} align="center" py={6}>
-            <Icon as={FiClock} w={16} h={16} color="orange.500" />
-            <Heading size="lg" textAlign="center" color="orange.600">Payment Expired</Heading>
-            <Text align="center">
-              Your payment session has expired. Please try again to complete your booking.
+              We couldn't process your payment. Please try again or choose a different payment method.
             </Text>
             <HStack spacing={4} pt={4}>
               <Button
@@ -247,20 +204,24 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
             </HStack>
           </VStack>
         );
-
+        
+      case 'checking':
       default:
         return (
-          <VStack spacing={6} align="center" py={8}>
-            <Spinner size="xl" color="brand.500" thickness="4px" speed="0.65s" />
-            <VStack spacing={2}>
-              <Text fontSize="lg" fontWeight="medium">Checking Payment Status</Text>
-              <Text color="gray.600">Please wait while we verify your payment...</Text>
-            </VStack>
-            {isUpdating && (
-              <Alert status="info" borderRadius="md">
-                <AlertIcon />
-                <AlertDescription>Updating invoice status...</AlertDescription>
-              </Alert>
+          <VStack spacing={6} align="center" py={10}>
+            <Icon as={FiClock} w={12} h={12} color="brand.500" />
+            <Heading size="md">Checking Payment Status</Heading>
+            <Text align="center">
+              Please wait while we verify your payment with our payment provider...
+            </Text>
+            <Box w="full" pt={2}>
+              <Progress value={progress} size="sm" colorScheme="brand" borderRadius="full" />
+            </Box>
+            {loading && <Spinner color="brand.500" size="md" />}
+            {error && (
+              <Text color="red.500" fontSize="sm">
+                Error: {error}
+              </Text>
             )}
           </VStack>
         );
@@ -268,7 +229,13 @@ const MidtransCallback = ({ orderId, invoiceId, onComplete }) => {
   };
 
   return (
-    <Box p={5} borderWidth="1px" borderRadius="lg" bg="white" shadow="md">
+    <Box 
+      bg="white" 
+      borderRadius="lg" 
+      boxShadow="md" 
+      p={{ base: 4, md: 8 }}
+      width="100%"
+    >
       {renderContent()}
     </Box>
   );

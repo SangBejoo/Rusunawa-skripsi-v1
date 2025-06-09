@@ -72,7 +72,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import BookingTimeline from '../../components/booking/BookingTimeline';
 import bookingService from '../../services/bookingService';
 import { formatCurrency } from '../../components/helpers/typeConverters';
-import { safeParamId } from '../../utils/apiUtils';
+import { validateId } from '../../utils/apiUtils';
 
 const BookingDetail = () => {
   const { bookingId } = useParams(); // Get booking ID from URL
@@ -145,7 +145,7 @@ const BookingDetail = () => {
   useEffect(() => {
     const fetchBookingData = async () => {
       // Safely validate and convert the bookingId
-      const validBookingId = safeParamId(bookingId);
+      const validBookingId = validateId(bookingId) || 0;
       if (!validBookingId) {
         setError("Invalid booking ID");
         setLoading(false);

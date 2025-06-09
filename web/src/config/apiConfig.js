@@ -1,17 +1,23 @@
 // API configuration for the application
 
-// Base API URL - change this based on environment
+// Base API URL from environment variable
 export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8001';
 
-// API versions
-export const API_VERSION = 'v1';
+// Complete API URL with version
+export const API_URL = `${API_BASE_URL}/v1`;
 
-// API path prefix - adjust based on your backend configuration
-// Remove "/api" since your backend doesn't expect it
-export const API_PATH_PREFIX = '';
-
-// Full API URL with version
-export const API_URL = `${API_BASE_URL}${API_PATH_PREFIX}/${API_VERSION}`;
+// API endpoints
+export const ENDPOINTS = {
+  auth: {
+    tenant: `${API_URL}/tenant/auth`,
+    admin: `${API_URL}/auth`
+  },
+  rooms: `${API_URL}/rooms`,
+  bookings: `${API_URL}/bookings`,
+  tenants: `${API_URL}/tenants`,
+  payments: `${API_URL}/payments`,
+  invoices: `${API_URL}/invoices`
+};
 
 // Timeouts (in milliseconds)
 export const DEFAULT_TIMEOUT = 30000; // 30 seconds
@@ -24,17 +30,18 @@ export const API_CONFIG = {
   }
 };
 
-// Add console logs to help debug API configuration on startup
-console.info('API Configuration:', {
-  BASE_URL: API_BASE_URL,
-  FULL_URL: API_URL,
-  VERSION: API_VERSION
-});
+// Log API configuration on startup (only in development)
+if (process.env.NODE_ENV === 'development') {
+  console.info('API Configuration:', {
+    BASE_URL: API_BASE_URL,
+    FULL_URL: API_URL,
+  });
+}
 
 export default {
   API_BASE_URL,
   API_URL,
-  API_VERSION,
+  ENDPOINTS,
   DEFAULT_TIMEOUT,
   API_CONFIG
 };

@@ -42,6 +42,12 @@ type RoomAmenity struct {
 	Feature   *RoomFeature // The feature details
 }
 
+// RoomClassification represents a classification of a room (e.g., perempuan, laki_laki, VIP, ruang_rapat)
+type RoomClassification struct {
+	ClassificationID int    `db:"classification_id"`
+	Name             string `db:"name"`
+}
+
 // RoomRate represents a pricing configuration for rooms with specific classifications and rental types
 type RoomRate struct {
 	RateID           int                 `db:"rate_id"`
@@ -108,7 +114,7 @@ func (rc *RoomClassification) FromProto(proto *base.RoomClassification) {
 		return
 	}
 
-	rc.ClassificationID = int32(proto.ClassificationId)
+	rc.ClassificationID = int(proto.ClassificationId)
 	rc.Name = proto.Name
 }
 
@@ -138,18 +144,6 @@ func (rt *RentalType) FromProto(proto *base.RentalType) {
 
 	rt.RentalTypeID = int(proto.RentalTypeId)
 	rt.Name = proto.Name
-}
-
-// RoomOccupant represents an occupant of a room
-type RoomOccupant struct {
-	BookingID int       `json:"booking_id"`
-	TenantID  int       `json:"tenant_id"`
-	Name      string    `json:"name"`
-	Email     string    `json:"email"`
-	Gender    string    `json:"gender"`
-	CheckIn   time.Time `json:"check_in"`
-	CheckOut  time.Time `json:"check_out"`
-	Status    string    `json:"status"`
 }
 
 // ToProto converts a Room entity to a Room proto message
@@ -195,20 +189,11 @@ func (r *Room) ToProto() *base.Room {
 		}
 	}
 
-	// Convert occupant entities to proto
+	// Convert occupant entities to proto using RoomOccupant's ToProto method
 	if len(r.Occupants) > 0 {
 		protoOccupants := make([]*base.RoomOccupant, 0, len(r.Occupants))
 		for _, occupant := range r.Occupants {
-			protoOccupants = append(protoOccupants, &base.RoomOccupant{
-				BookingId: int32(occupant.BookingID),
-				TenantId:  int32(occupant.TenantID),
-				Name:      occupant.Name,
-				Email:     occupant.Email,
-				Gender:    occupant.Gender,
-				CheckIn:   timestamppb.New(occupant.CheckIn),
-				CheckOut:  timestamppb.New(occupant.CheckOut),
-				Status:    occupant.Status,
-			})
+			protoOccupants = append(protoOccupants, occupant.ToProto())
 		}
 		protoRoom.Occupants = protoOccupants
 	}

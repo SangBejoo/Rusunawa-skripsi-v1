@@ -235,60 +235,10 @@ http:
       post: /v1/bookings/{booking_id}/approve
       body: "*"
 
-    # Payment and invoice endpoints
-    - selector: base.PaymentService.CreateInvoice
-      post: /v1/invoices
-      body: "*"
-    
-    - selector: base.PaymentService.GetInvoice
-      get: /v1/invoices/{invoice_id}
-    
-    - selector: base.PaymentService.GetInvoices
-      get: /v1/invoices
-    
-    - selector: base.PaymentService.GetTenantInvoices
-      get: /v1/tenants/{tenant_id}/invoices
-    
-    - selector: base.PaymentService.UpdateInvoiceStatus
-      put: /v1/invoices/{invoice_id}/status
-      body: "*"
-    
-    - selector: base.PaymentService.UploadPaymentReceipt
-      post: /v1/invoices/{invoice_id}/receipt
-      body: "*"
-
-    # Payment endpoints - Remove selectors for RPCs not in proto
-    # - selector: base.PaymentService.CreatePayment  # Removed
-    #   post: /v1/payments
-    #   body: "*"
-    # 
-    # - selector: base.PaymentService.GetPayment # Removed
-    #   get: /v1/payments/{payment_id}
-    # 
-    # - selector: base.PaymentService.GetPaymentByInvoice # Removed
-    #   get: /v1/invoices/{invoice_id}/payment
-    # 
-    # - selector: base.PaymentService.UpdatePaymentStatus # Removed
-    #   put: /v1/payments/{payment_id}/status
-    #   body: "*"
-    
-    - selector: base.PaymentService.HandlePaymentCallback # Kept - RPC added to proto
-      post: /v1/payments/callback
-      body: "*"
-    
-    # - selector: base.PaymentService.GetTenantPayments # Removed
-    #   get: /v1/tenants/{tenant_id}/payments
-    # 
-    # - selector: base.PaymentService.UploadManualPaymentReceipt # Removed
-    #   post: /v1/payments/{payment_id}/receipt
-    #   body: "*"
-    
-    - selector: base.PaymentService.ApproveManualPayment # Kept - This is the first instance.
-      post: /v1/payments/{payment_id}/approve
-      body: "*"
-      
-    # - selector: base.PaymentService.CheckMidtransPaymentStatus # Removed
-    #   get: /v1/payments/{payment_id}/check-status
+    # New booking payment integration endpoint
+    - selector: base.BookingService.GetBookingPaymentStatus
+      get: /v1/bookings/{booking_id}/payment-status
+  
     
     # Issue reporting endpoints
     - selector: base.IssueService.ReportIssue
@@ -356,25 +306,55 @@ http:
     - selector: base.AnalyticsService.GetDashboardSummary
       get: /v1/analytics/dashboard-summary
 
-    # New payment link endpoints
-    - selector: base.PaymentService.GetPaymentLinkByRoom
-      get: /v1/rooms/{room_id}/payment-link
-      
-    - selector: base.PaymentService.GenerateInvoiceWithPaymentLink
-      post: /v1/bookings/{booking_id}/generate-invoice
+    # Payment Service endpoints - Fixed paths and typos
+    - selector: base.PaymentService.CreatePayment
+      post: /v1/payments
       body: "*"
-      
-    - selector: base.PaymentService.GetPaymentMethods
-      get: /v1/payment-methods
-      
-    - selector: base.PaymentService.RejectManualPayment
-      post: /v1/payments/{payment_id}/reject
-      body: "*"
-
-    # Payment receipt image endpoints
-    - selector: base.PaymentService.GetPaymentReceiptImage
-      get: /v1/payments/{payment_id}/receipt-image
     
-    - selector: base.PaymentService.GeneratePaymentReceiptThumbnail
-      post: /v1/payments/{payment_id}/thumbnail
+    - selector: base.PaymentService.GetPayment
+      get: /v1/payments/{payment_id}
+    
+    - selector: base.PaymentService.GetPayments
+      get: /v1/payments
+    
+    - selector: base.PaymentService.GetTenantPayments
+      get: /v1/tenants/{tenant_id}/payments
+    
+    - selector: base.PaymentService.GetBookingPayments
+      get: /v1/bookings/{booking_id}/payments
+    
+    - selector: base.PaymentService.UpdatePaymentStatus
+      put: /v1/payments/{payment_id}/status
       body: "*"
+    
+    - selector: base.PaymentService.UploadPaymentProof
+      post: /v1/payments/{payment_id}/proof
+      body: "*"
+    
+    - selector: base.PaymentService.CheckMidtransPaymentStatus
+      get: /v1/payments/midtrans/{transaction_id}/status
+    
+    - selector: base.PaymentService.GenerateInvoice
+      post: /v1/bookings/{booking_id}/invoice
+      body: "*"
+    
+    - selector: base.PaymentService.GetInvoice
+      get: /v1/invoices/{invoice_id}
+    
+    - selector: base.PaymentService.HandleMidtransCallback
+      post: /v1/payments/midtrans/callback
+      body: "*"
+    
+    - selector: base.PaymentService.GetPaymentStatistics
+      get: /v1/payments/statistics
+    
+    - selector: base.PaymentService.GetMidtransPaymentLink
+      post: /v1/payments/midtrans/link
+      body: "*"
+    
+    - selector: base.PaymentService.GenerateInvoiceForBooking
+      post: /v1/bookings/{booking_id}/auto-invoice
+      body: "*"
+  
+    - selector: base.TenantService.GetTenantPaymentHistory
+      get: /v1/tenants/{tenant_id}/payment-history

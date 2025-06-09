@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -9,256 +9,344 @@ import {
   FormErrorMessage,
   Heading,
   Input,
-  VStack,
-  Text,
   InputGroup,
   InputRightElement,
-  IconButton,
   Link,
-  Flex,
-  Divider,
+  Stack,
+  Text,
+  VStack,
+  HStack,
+  useToast,
   useColorModeValue,
+  Icon,
+  Divider,
+  Image,
+  Card,
+  CardBody,
   Alert,
   AlertIcon,
   AlertTitle,
   AlertDescription,
-  Icon,
-  useToast
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon, InfoIcon } from '@chakra-ui/icons';
-import { FaEnvelope, FaEnvelopeOpen } from 'react-icons/fa';
+import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
+import { FaEnvelope, FaLock, FaSchool } from 'react-icons/fa';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import tenantAuthService from '../../services/tenantAuthService';
+import placeholderImages from '../../../utils/placeholderImages';
 
 const Login = () => {
+  // Form state
   const [formData, setFormData] = useState({
     email: '',
     password: '',
+    rememberMe: false
   });
-  const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
-  const [verificationNeeded, setVerificationNeeded] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasVerificationMessage, setHasVerificationMessage] = useState(false);
+  const [error, setError] = useState('');
+  
+  // Colors
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const labelColor = useColorModeValue('gray.700', 'gray.200');
+  const bgColor = useColorModeValue('gray.50', 'gray.800');
   
   const navigate = useNavigate();
-  const { login } = useTenantAuth();
+  const location = useLocation();
   const toast = useToast();
-
-  // Move all useColorModeValue hooks to the top level
-  const pageBgColor = useColorModeValue('gray.50', 'gray.800');
-  const boxBgColor = useColorModeValue('white', 'gray.700');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
-  const inputBgColor = useColorModeValue('white', 'gray.700');
-  const logoColor = useColorModeValue('brand.500', 'brand.200');
+  const { login, isAuthenticated } = useTenantAuth();
   
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prevState => ({ ...prevState, [name]: value }));
-  };
+  // Get the redirect destination from state, or default to dashboard
+  const from = location.state?.from?.pathname || '/tenant/dashboard';
   
-  // Handle email verification error specifically
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setIsLoading(true);
-
-    try {
-      setLoginEmail(formData.email); // Store email for verification prompt
+  // Check if redirected from email verification
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const verified = params.get('verified');
+    const email = params.get('email');
+    
+    if (verified === 'true') {
+      setHasVerificationMessage(true);
+      if (email) setFormData(prev => ({ ...prev, email }));
+      toast({
+        title: 'Email verified successfully',
+        description: 'You can now login to your account.',
+        status: 'success',
+        duration: 5000,
+        isClosable: true,
+      });
+    }
+    
+    // Redirect if already authenticated
+    if (isAuthenticated) {
+      navigate('/tenant/dashboard');
+    }
+  }, [location, isAuthenticated, navigate, toast]);
+  
+  // Show success message if redirected from verification
+  useEffect(() => {
+    if (location.state?.verificationSuccess) {
+      toast({
+        title: "Email Verified!",
+        description: location.state.message || "Your email has been verified successfully. You can now log in.",
+        status: "success",
+        duration: 5000,
+        isClosable: true,
+      });
       
-      // Ensure we're sending a proper object with email and password
-      const credentials = {
-        email: formData.email,
-        password: formData.password
+      // Clear location state to prevent showing the message again on refresh
+      navigate(location.pathname, { replace: true });
+    }
+  }, [location, toast, navigate]);
+  
+  // Add a new effect that checks for verification status directly
+  useEffect(() => {
+    // Check if the user has verified their email (from localStorage)
+    const isEmailVerified = localStorage.getItem('email_verified') === 'true';
+    
+    // If we have a session token and the email is verified, try auto-login
+    if (isEmailVerified && tenantAuthService.getToken()) {
+      setIsLoading(true);
+      
+      // Attempt to verify the token
+      const verifyToken = async () => {
+        try {
+          const result = await login({
+            token: tenantAuthService.getToken()
+          });
+          
+          if (result.success) {
+            // Email is already verified, redirect to the intended destination
+            navigate(from, { replace: true });
+          }
+        } catch (err) {
+          // Silent failure is ok here - user will need to log in manually
+          console.log("Auto-login after verification failed:", err);
+        } finally {
+          setIsLoading(false);
+        }
       };
       
-      console.log('Attempting login with:', { email: credentials.email, passwordLength: credentials.password?.length });
+      verifyToken();
+    }
+  }, [login, navigate, from]);
+  
+  // Handle input changes
+  const handleChange = (e) => {
+    const { name, value, checked } = e.target;
+    const val = name === 'rememberMe' ? checked : value;
+    setFormData(prev => ({ ...prev, [name]: val }));
+  };
+  
+  // Handle form submission
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    setError('');
+    setIsLoading(true);
+    
+    // Check localStorage first - if we already know this email is verified
+    const verifiedFromStorage = localStorage.getItem('email_verified') === 'true';
+    
+    try {
+      const result = await login({
+        email: formData.email,
+        password: formData.password
+      });
       
-      await login(credentials);
-      navigate('/tenant'); // Or wherever you want to redirect after login
-    } catch (err) {
-      console.error('Login error:', err);
-      
-      // Check specifically for email verification error
-      if (err.message && err.message.includes('email not verified')) {
-        setVerificationNeeded(true);
+      if (result.success) {
+        // Important: Use either result isVerified or localStorage verification status
+        const isEffectivelyVerified = result.isVerified || verifiedFromStorage;
+        
+        // If verified in any way, go to destination
+        if (isEffectivelyVerified) {
+          // Force the verification status in localStorage for future
+          localStorage.setItem('email_verified', 'true');
+          navigate(from, { replace: true });
+          return;
+        }
+        
+        // Otherwise redirect to verification prompt
+        navigate('/tenant/verification-prompt', { 
+          state: { 
+            email: formData.email,
+            from: from 
+          }
+        });
       } else {
-        setError(err.message || 'Login failed. Please check your credentials.');
+        setError(result.error || 'Invalid email or password');
       }
+    } catch (err) {
+      setError('An error occurred. Please try again.');
+      console.error('Login error:', err);
     } finally {
       setIsLoading(false);
     }
   };
-
-  // Show verification needed UI if applicable
-  if (verificationNeeded) {
-    return (
-      <Flex minH="100vh" align="center" justify="center" bg={pageBgColor}>
-        <Container maxW="lg" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
-          <Box bg={boxBgColor} p={8} borderRadius="xl" boxShadow="lg">
-            <VStack spacing={6} align="stretch">
-              <Icon as={FaEnvelope} w={16} h={16} color="brand.500" mx="auto" />
-              <Heading textAlign="center" size="xl">Email Verification Required</Heading>
-              
-              <Alert status="warning" borderRadius="md">
-                <AlertIcon />
-                <Box>
-                  <AlertTitle>Your email is not verified</AlertTitle>
-                  <AlertDescription>
-                    Please check your inbox for the verification link, or request a new one.
-                  </AlertDescription>
-                </Box>
-              </Alert>
-              
-              <Text>
-                We've sent a verification link to <strong>{loginEmail}</strong>. 
-                Please check your inbox and click the link to verify your email.
-              </Text>
-              
-              <Button
-                mt={4}
-                colorScheme="brand"
-                onClick={async () => {
-                  try {
-                    await tenantAuthService.resendVerification({ email: loginEmail });
-                    toast({
-                      title: "Verification Email Sent",
-                      description: "Please check your inbox for the verification link",
-                      status: "success",
-                      duration: 5000,
-                      isClosable: true,
-                    });
-                  } catch (err) {
-                    toast({
-                      title: "Failed to Resend Verification",
-                      description: err.message || "Please try again later",
-                      status: "error",
-                      duration: 5000,
-                      isClosable: true,
-                    });
-                  }
-                }}
-                isLoading={isLoading}
-                loadingText="Sending..."
-              >
-                Resend Verification Email
-              </Button>
-              
-              <Button 
-                variant="outline" 
-                leftIcon={<FaEnvelopeOpen />} 
-                onClick={() => navigate('/tenant/verify-email')}
-              >
-                I Have a Verification Code
-              </Button>
-              
-              <Divider />
-              
-              <Button 
-                variant="ghost" 
-                onClick={() => setVerificationNeeded(false)}
-              >
-                Back to Login
-              </Button>
-            </VStack>
-          </Box>
-        </Container>
-      </Flex>
-    );
-  }
   
   return (
-    <Flex minH="100vh" align="center" justify="center" bg={pageBgColor}>
-      <Container maxW="md" py={{ base: '12', md: '24' }} px={{ base: '0', sm: '8' }}>
-        <Box
-          py="8"
-          px={{ base: '4', sm: '10' }}
-          bg={boxBgColor}
-          boxShadow="lg"
-          borderRadius="xl"
-        >
-          <VStack spacing="6" align="stretch">
-            <Heading textAlign="center" size="xl">Sign In</Heading>
-            <Text textAlign="center" color="gray.500">
-              Enter your email and password to access your account
-            </Text>
-            
-            {error && (
-              <Alert status="error" borderRadius="md">
-                <AlertIcon />
-                {error}
-              </Alert>
-            )}
-            
-            <form onSubmit={handleSubmit}>
-              <VStack spacing="5">
-                <FormControl isRequired>
-                  <FormLabel htmlFor="email">Email</FormLabel>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    bg={inputBgColor}
-                  />
-                </FormControl>
-                
-                <FormControl isRequired>
-                  <FormLabel htmlFor="password">Password</FormLabel>
-                  <InputGroup>
+    <Box minH="100vh" bg={bgColor}>
+      <Container maxW="container.xl" py={10}>
+        <Stack direction={{ base: 'column', md: 'row' }} spacing={8}>
+          {/* Left side - Image and info (for desktop) */}
+          <Box display={{ base: 'none', md: 'block' }} flexBasis={{ md: '50%' }}>
+            <VStack align="start" spacing={6}>
+              <Heading as="h1" size="xl">
+                Welcome to Rusunawa PNJ
+              </Heading>
+              
+              <Image 
+                src={placeholderImages.building} 
+                alt="Rusunawa PNJ" 
+                borderRadius="md" 
+                boxShadow="lg"
+                w="100%"
+                h="400px" 
+                objectFit="cover"
+                fallbackSrc={placeholderImages.building}
+              />
+              
+              <Text fontSize="lg">
+                Rusunawa PNJ provides comfortable and affordable accommodation for
+                students and professionals at Politeknik Negeri Jakarta.
+              </Text>
+              
+              <Card variant="outline" width="100%">
+                <CardBody>
+                  <Heading size="md" mb={4}>
+                    Why Choose Rusunawa PNJ?
+                  </Heading>
+                  <VStack align="start" spacing={2}>
+                    <HStack>
+                      <Icon as={FaSchool} color="brand.500" />
+                      <Text>Prime location on campus</Text>
+                    </HStack>
+                    <HStack>
+                      <Icon as={FaSchool} color="brand.500" />
+                      <Text>24/7 security and support</Text>
+                    </HStack>
+                    <HStack>
+                      <Icon as={FaSchool} color="brand.500" />
+                      <Text>Affordable rates for students</Text>
+                    </HStack>
+                    <HStack>
+                      <Icon as={FaSchool} color="brand.500" />
+                      <Text>Comfortable and well-maintained facilities</Text>
+                    </HStack>
+                  </VStack>
+                </CardBody>
+              </Card>
+            </VStack>
+          </Box>
+          
+          {/* Right side - Login form */}
+          <Box flexBasis={{ base: '100%', md: '50%' }}>
+            <Card bg={cardBg} p={8} borderRadius="lg" boxShadow="md">
+              <CardBody>
+                <VStack spacing={6} as="form" onSubmit={handleSubmit}>
+                  <Heading textAlign="center">Login to Your Account</Heading>
+                  
+                  {/* Email verification success message */}
+                  {hasVerificationMessage && (
+                    <Alert status="success" borderRadius="md">
+                      <AlertIcon />
+                      <Box>
+                        <AlertTitle>Email verified!</AlertTitle>
+                        <AlertDescription>
+                          Your email has been verified. You can now login to your account.
+                        </AlertDescription>
+                      </Box>
+                    </Alert>
+                  )}
+                  
+                  <FormControl isInvalid={!!errors.email}>
+                    <FormLabel color={labelColor}>
+                      <HStack spacing={2}>
+                        <Icon as={FaEnvelope} />
+                        <Text>Email Address</Text>
+                      </HStack>
+                    </FormLabel>
                     <Input
-                      id="password"
-                      name="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={formData.password}
+                      type="email"
+                      name="email"
+                      value={formData.email}
                       onChange={handleChange}
-                      bg={inputBgColor}
+                      placeholder="youremail@example.com"
+                      size="lg"
                     />
-                    <InputRightElement h="full">
-                      <IconButton
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        variant="ghost"
-                        onClick={() => setShowPassword(!showPassword)}
-                        icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                    <FormErrorMessage>{errors.email}</FormErrorMessage>
+                  </FormControl>
+                  
+                  <FormControl isInvalid={!!errors.password}>
+                    <FormLabel color={labelColor}>
+                      <HStack spacing={2}>
+                        <Icon as={FaLock} />
+                        <Text>Password</Text>
+                      </HStack>
+                    </FormLabel>
+                    <InputGroup>
+                      <Input
+                        type={showPassword ? 'text' : 'password'}
+                        name="password"
+                        value={formData.password}
+                        onChange={handleChange}
+                        placeholder="Enter your password"
+                        size="lg"
                       />
-                    </InputRightElement>
-                  </InputGroup>
-                </FormControl>
-                
-                <Flex width="100%" justify="flex-end">
-                  <Link as={RouterLink} to="/tenant/forgot-password" color="brand.500">
-                    Forgot password?
-                  </Link>
-                </Flex>
-                
-                <Button
-                  type="submit"
-                  colorScheme="brand"
-                  width="100%"
-                  mt={4}
-                  isLoading={isLoading}
-                  loadingText="Signing in..."
-                >
-                  Sign In
-                </Button>
-              </VStack>
-            </form>
+                      <InputRightElement width="4.5rem" h="100%">
+                        <Button
+                          h="1.75rem"
+                          size="sm"
+                          onClick={() => setShowPassword(!showPassword)}
+                          variant="ghost"
+                        >
+                          {showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                        </Button>
+                      </InputRightElement>
+                    </InputGroup>
+                    <FormErrorMessage>{errors.password}</FormErrorMessage>
+                  </FormControl>
+                  
+                  <HStack justify="flex-end" width="100%">
+                    <Link as={RouterLink} to="/tenant/forgot-password" color="brand.500">
+                      Forgot password?
+                    </Link>
+                  </HStack>
+                  
+                  <Button
+                    type="submit"
+                    colorScheme="brand"
+                    size="lg"
+                    width="100%"
+                    isLoading={isLoading}
+                    loadingText="Logging In"
+                  >
+                    Login
+                  </Button>
+                  
+                  <Divider />
+                  
+                  <Text textAlign="center">
+                    Don't have an account yet?{' '}
+                    <Link as={RouterLink} to="/tenant/register" color="brand.500" fontWeight="semibold">
+                      Register Now
+                    </Link>
+                  </Text>
+                </VStack>
+              </CardBody>
+            </Card>
             
-            <Divider my={4} />
-            
-            <Text align="center">
-              Don't have an account?{' '}
-              <Link as={RouterLink} to="/tenant/register" color="brand.500" fontWeight="semibold">
-                Sign up
+            {/* Link to homepage (displayed only on mobile) */}
+            <Box display={{ base: 'block', md: 'none' }} textAlign="center" mt={4}>
+              <Link as={RouterLink} to="/tenant" color="brand.500">
+                ← Back to Home
               </Link>
-            </Text>
-          </VStack>
-        </Box>
+            </Box>
+          </Box>
+        </Stack>
       </Container>
-    </Flex>
+    </Box>
   );
 };
 

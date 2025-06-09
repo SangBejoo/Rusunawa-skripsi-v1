@@ -1,269 +1,387 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Box,
-  Button,
   Container,
-  Flex,
   Heading,
   Text,
   VStack,
   HStack,
-  FormControl,
-  FormLabel,
-  Input,
-  InputGroup,
-  InputRightElement,
-  IconButton,
-  useColorModeValue,
+  Button,
+  Divider,
   Avatar,
   Tabs,
   TabList,
-  TabPanels,
   Tab,
+  TabPanels,
   TabPanel,
-  Divider,
+  Badge,
+  useColorModeValue,
+  Grid,
+  GridItem,
+  SimpleGrid,
+  Skeleton,
+  Card,
+  CardBody,
+  CardHeader,
+  CardFooter,
+  Icon,
+  Progress,
   useToast,
-  Alert,
-  AlertIcon
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon, EditIcon } from '@chakra-ui/icons';
+import { 
+  FaUser, 
+  FaIdCard, 
+  FaMapMarkerAlt, 
+  FaPhone, 
+  FaEnvelope, 
+  FaTransgenderAlt,
+  FaEdit,
+  FaFileAlt,
+  FaUpload,
+  FaBookmark,
+} from 'react-icons/fa';
+
 import TenantLayout from '../../components/layout/TenantLayout';
+import DocumentCard from '../../components/document/DocumentCard';
 import { useTenantAuth } from '../../context/tenantAuthContext';
-import tenantAuthService from '../../services/tenantAuthService';
+import documentService from '../../services/documentService';
+
+// Define color mode values at the top level
+const useCardBg = () => useColorModeValue('white', 'gray.700');
+const useBorderColor = () => useColorModeValue('gray.200', 'gray.600');
+const useLabelColor = () => useColorModeValue('gray.600', 'gray.400');
+const useTextColor = () => useColorModeValue('gray.800', 'white');
+const useHighlightColor = () => useColorModeValue('brand.50', 'brand.900');
+const useFooterBg = () => useColorModeValue('gray.50', 'gray.700'); // Add this new hook function
 
 const Profile = () => {
   const { tenant } = useTenantAuth();
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState(null);
+  
   const toast = useToast();
   
-  // Move all useColorModeValue calls to top level
-  const bgColor = useColorModeValue('white', 'gray.700');
+  // Use color hooks at the top level (not conditionally)
+  const cardBg = useCardBg();
+  const borderColor = useBorderColor();
+  const labelColor = useLabelColor();
+  const textColor = useTextColor();
+  const highlightColor = useHighlightColor();
+  const footerBg = useFooterBg(); // Add this new line to use the hook
   
-  const [formData, setFormData] = useState({
-    name: tenant?.name || '',
-    email: tenant?.email || '',
-    phone: tenant?.phone || '',
-    address: tenant?.address || '',
-    password: '',
-    confirmPassword: ''
-  });
-  
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-  };
-  
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // Fetch tenant documents
+  useEffect(() => {
+    const fetchDocuments = async () => {
+      setDocumentsLoading(true);
+      try {
+        const response = await documentService.getTenantDocuments();
+        setDocuments(response.documents || []);
+      } catch (error) {
+        console.error('Error fetching documents:', error);
+        setDocumentsError('Failed to load documents');
+      } finally {
+        setDocumentsLoading(false);
+      }
+    };
     
-    // Basic validation
-    if (formData.password && formData.password !== formData.confirmPassword) {
-      setFormError('Passwords do not match');
-      return;
+    fetchDocuments();
+  }, []);
+  
+  // Document verification status
+  const getDocumentVerificationStatus = () => {
+    if (!documents || documents.length === 0) {
+      return { status: 'missing', text: 'Missing Documents', color: 'red' };
     }
     
-    setIsSubmitting(true);
-    setFormError('');
+    const allApproved = documents.every(doc => doc.status === 'approved');
+    const anyRejected = documents.some(doc => doc.status === 'rejected');
     
-    try {
-      // Call API to update profile
-      // Note: This is placeholder - implement actual API call
-      // Example: await tenantService.updateProfile(tenant.id, formData);
-      
-      toast({
-        title: 'Profile updated',
-        description: 'Your profile has been successfully updated',
-        status: 'success',
-        duration: 5000,
-        isClosable: true,
-      });
-      
-      setIsEditing(false);
-    } catch (error) {
-      setFormError('Failed to update profile. Please try again.');
-      console.error(error);
-    } finally {
-      setIsSubmitting(false);
+    if (allApproved) {
+      return { status: 'verified', text: 'Verified', color: 'green' };
+    } else if (anyRejected) {
+      return { status: 'rejected', text: 'Documents Rejected', color: 'red' };
+    } else {
+      return { status: 'pending', text: 'Pending Verification', color: 'yellow' };
     }
   };
   
+  const docStatus = getDocumentVerificationStatus();
+  const requiredDocTypes = ['ktp', 'surat_perjanjian'];
+  const submittedDocTypes = documents.map(doc => doc.docType);
+  const missingDocTypes = requiredDocTypes.filter(type => !submittedDocTypes.includes(type));
+  
+  // Calculate verification progress percentage
+  const getVerificationProgress = () => {
+    if (!documents || documents.length === 0) return 0;
+    
+    const approvedDocs = documents.filter(doc => doc.status === 'approved').length;
+    return (approvedDocs / documents.length) * 100;
+  };
+  
+  // If tenant data is not available yet, show loading skeleton
+  if (!tenant) {
+    return (
+      <TenantLayout>
+        <Container maxW="container.lg" py={8}>
+          <VStack spacing={8} align="stretch">
+            <Skeleton height="200px" borderRadius="lg" />
+            <Skeleton height="400px" borderRadius="lg" />
+          </VStack>
+        </Container>
+      </TenantLayout>
+    );
+  }
+
   return (
     <TenantLayout>
       <Container maxW="container.lg" py={8}>
-        <Heading as="h1" size="xl" mb={6}>My Profile</Heading>
-        
-        <Flex direction={{ base: 'column', md: 'row' }} gap={8}>
-          {/* Left side - Profile info */}
-          <Box flex="1">
-            <Box bg={bgColor} p={6} borderRadius="md" boxShadow="sm">
-              <Flex direction={{ base: 'column', sm: 'row' }} align="center" mb={6}>
-                <Avatar
-                  size="xl"
-                  name={tenant?.name}
-                  src=""
-                  mr={{ base: 0, sm: 4 }}
-                  mb={{ base: 4, sm: 0 }}
-                />
+        <VStack spacing={8} align="stretch">
+          {/* Profile Header Card */}
+          <Card bg={cardBg} boxShadow="md" overflow="hidden">
+            <Box 
+              bg="brand.500" 
+              h="80px" 
+              position="relative"
+            />
+            <CardBody position="relative" pt="60px">
+              <Avatar
+                size="xl"
+                name={tenant.user?.fullName || tenant.name}
+                src={tenant.photoUrl}
+                position="absolute"
+                top="-30px"
+                left={{base: '50%', md: '24px'}}
+                transform={{base: 'translateX(-50%)', md: 'none'}}
+                bg="brand.500"
+                color="white"
+                border="4px solid white"
+              />
+              
+              <Grid templateColumns={{base: '1fr', md: '1fr auto'}} gap={6} pt={{base: 6, md: 0}}>
+                <GridItem>
+                  <VStack align={{base: 'center', md: 'flex-start'}} spacing={2}>
+                    <Heading size="lg">{tenant.user?.fullName || tenant.name}</Heading>
+                    <HStack>
+                      <Badge 
+                        colorScheme={tenant.tenantType?.name === 'mahasiswa' ? 'blue' : 'purple'}
+                      >
+                        {tenant.tenantType?.name === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                      </Badge>
+                      <Badge colorScheme={docStatus.color}>{docStatus.text}</Badge>
+                    </HStack>
+                    
+                    <Text color={labelColor}>
+                      Member since {new Date(tenant.createdAt).toLocaleDateString()}
+                    </Text>
+                  </VStack>
+                </GridItem>
                 
-                <VStack align={{ base: 'center', sm: 'start' }} spacing={1}>
-                  <Heading as="h2" size="md">{tenant?.name}</Heading>
-                  <Text>{tenant?.email}</Text>
-                  <HStack spacing={2} mt={2}>
+                <GridItem>
+                  <VStack spacing={4} align={{base: 'center', md: 'flex-end'}}>
                     <Button
-                      size="sm"
-                      leftIcon={<EditIcon />}
+                      as={RouterLink}
+                      to="/tenant/profile/edit"
+                      leftIcon={<FaEdit />}
                       colorScheme="brand"
-                      variant="outline"
-                      onClick={() => setIsEditing(!isEditing)}
                     >
-                      {isEditing ? 'Cancel' : 'Edit Profile'}
+                      Edit Profile
                     </Button>
-                  </HStack>
-                </VStack>
-              </Flex>
+                  </VStack>
+                </GridItem>
+              </Grid>
+            </CardBody>
+          </Card>
+          
+          {/* Main Content */}
+          <Tabs colorScheme="brand" variant="enclosed" isLazy>
+            <TabList>
+              <Tab fontWeight="semibold">Personal Info</Tab>
+              <Tab fontWeight="semibold">Documents</Tab>
+              <Tab fontWeight="semibold">Settings</Tab>
+            </TabList>
+            
+            <TabPanels>
+              {/* Personal Info Tab */}
+              <TabPanel p={0} pt={6}>
+                <Card bg={cardBg} boxShadow="md">
+                  <CardHeader>
+                    <Heading size="md">Personal Information</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    <SimpleGrid columns={{base: 1, md: 2}} spacing={6}>
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaUser} color="brand.500" />
+                          <Text fontWeight="medium">Full Name</Text>
+                        </HStack>
+                        <Text>{tenant.user?.fullName || tenant.name}</Text>
+                      </Box>
+                      
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaEnvelope} color="brand.500" />
+                          <Text fontWeight="medium">Email Address</Text>
+                        </HStack>
+                        <Text>{tenant.user?.email || tenant.email}</Text>
+                      </Box>
+                      
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaPhone} color="brand.500" />
+                          <Text fontWeight="medium">Phone Number</Text>
+                        </HStack>
+                        <Text>{tenant.phone || 'Not provided'}</Text>
+                      </Box>
+                      
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaTransgenderAlt} color="brand.500" />
+                          <Text fontWeight="medium">Gender</Text>
+                        </HStack>
+                        <Text>{tenant.gender === 'L' ? 'Male' : tenant.gender === 'P' ? 'Female' : 'Not provided'}</Text>
+                      </Box>
+                      
+                      {tenant.tenantType?.name === 'mahasiswa' && (
+                        <Box>
+                          <HStack spacing={4} mb={4}>
+                            <Icon as={FaIdCard} color="brand.500" />
+                            <Text fontWeight="medium">Student ID (NIM)</Text>
+                          </HStack>
+                          <Text>{tenant.nim || 'Not provided'}</Text>
+                        </Box>
+                      )}
+                      
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaMapMarkerAlt} color="brand.500" />
+                          <Text fontWeight="medium">Address</Text>
+                        </HStack>
+                        <Text>{tenant.address || 'Not provided'}</Text>
+                      </Box>
+                    </SimpleGrid>
+                  </CardBody>
+                </Card>
+              </TabPanel>
               
-              <Divider mb={6} />
-              
-              {isEditing ? (
-                // Edit Profile Form
-                <form onSubmit={handleSubmit}>
-                  {formError && (
-                    <Alert status="error" mb={4} borderRadius="md">
-                      <AlertIcon />
-                      {formError}
-                    </Alert>
-                  )}
-                  
-                  <VStack spacing={4} align="start">
-                    <FormControl>
-                      <FormLabel>Full Name</FormLabel>
-                      <Input
-                        name="name"
-                        value={formData.name}
-                        onChange={handleChange}
-                      />
-                    </FormControl>
-                    
-                    <FormControl>
-                      <FormLabel>Email Address</FormLabel>
-                      <Input
-                        name="email"
-                        type="email"
-                        value={formData.email}
-                        onChange={handleChange}
-                        isReadOnly // Email usually can't be changed
-                      />
-                    </FormControl>
-                    
-                    <FormControl>
-                      <FormLabel>Phone Number</FormLabel>
-                      <Input
-                        name="phone"
-                        value={formData.phone}
-                        onChange={handleChange}
-                      />
-                    </FormControl>
-                    
-                    <FormControl>
-                      <FormLabel>Address</FormLabel>
-                      <Input
-                        name="address"
-                        value={formData.address}
-                        onChange={handleChange}
-                      />
-                    </FormControl>
-                    
-                    <Heading as="h3" size="sm" mt={2}>Change Password</Heading>
-                    <Text fontSize="sm" color="gray.500">Leave blank to keep your current password</Text>
-                    
-                    <FormControl>
-                      <FormLabel>New Password</FormLabel>
-                      <InputGroup>
-                        <Input
-                          name="password"
-                          type={showPassword ? 'text' : 'password'}
-                          value={formData.password}
-                          onChange={handleChange}
-                        />
-                        <InputRightElement>
-                          <IconButton
-                            aria-label={showPassword ? "Hide password" : "Show password"}
-                            icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                            onClick={() => setShowPassword(!showPassword)}
-                            variant="ghost"
-                          />
-                        </InputRightElement>
-                      </InputGroup>
-                    </FormControl>
-                    
-                    <FormControl>
-                      <FormLabel>Confirm Password</FormLabel>
-                      <Input
-                        name="confirmPassword"
-                        type="password"
-                        value={formData.confirmPassword}
-                        onChange={handleChange}
-                      />
-                    </FormControl>
-                    
-                    <HStack spacing={4} width="100%" pt={4}>
+              {/* Documents Tab */}
+              <TabPanel p={0} pt={6}>
+                <Card bg={cardBg} boxShadow="md">
+                  <CardHeader>
+                    <HStack justify="space-between">
+                      <VStack align="start" spacing={1}>
+                        <Heading size="md">Verification Documents</Heading>
+                        <Text color={labelColor}>Upload your identity verification documents</Text>
+                      </VStack>
                       <Button
-                        colorScheme="gray"
-                        onClick={() => setIsEditing(false)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        type="submit"
+                        as={RouterLink}
+                        to="/tenant/documents/upload"
+                        leftIcon={<FaUpload />}
                         colorScheme="brand"
-                        isLoading={isSubmitting}
+                        size={{base: 'sm', md: 'md'}}
                       >
-                        Save Changes
+                        Upload Document
                       </Button>
                     </HStack>
-                  </VStack>
-                </form>
-              ) : (
-                // Display Profile Information
-                <VStack spacing={4} align="stretch">
-                  <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Full Name</Text>
-                    <Text>{tenant?.name}</Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Email Address</Text>
-                    <Text>{tenant?.email}</Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Phone Number</Text>
-                    <Text>{tenant?.phone || 'Not provided'}</Text>
-                  </Box>
-                  
-                  <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Address</Text>
-                    <Text>{tenant?.address || 'Not provided'}</Text>
-                  </Box>
-                    <Box>
-                    <Text fontWeight="bold" fontSize="sm" color="gray.500">Tenant Type</Text>
-                    <Text>{tenant?.tenant_type === 'mahasiswa' ? 'Student' : 'Non-Student'}</Text>
-                  </Box>
-                  
-                  {tenant?.nim && (
-                    <Box>
-                      <Text fontWeight="bold" fontSize="sm" color="gray.500">Student ID (NIM)</Text>
-                      <Text>{tenant.nim}</Text>
-                    </Box>
-                  )}
-                </VStack>
-              )}
-            </Box>
-          </Box>
-        </Flex>
+                  </CardHeader>
+                  <CardBody>
+                    <VStack spacing={6} align="stretch">
+                      {/* Verification Status */}
+                      <Box 
+                        bg={highlightColor} 
+                        p={4} 
+                        borderRadius="md"
+                      >
+                        <HStack justify="space-between" mb={2}>
+                          <Text fontWeight="medium">Verification Status</Text>
+                          <Badge colorScheme={docStatus.color} fontSize="sm">
+                            {docStatus.text}
+                          </Badge>
+                        </HStack>
+                        <Progress 
+                          value={getVerificationProgress()} 
+                          colorScheme={docStatus.color} 
+                          size="sm" 
+                          borderRadius="full" 
+                        />
+                        
+                        {missingDocTypes.length > 0 && (
+                          <Text fontSize="sm" color={labelColor} mt={2}>
+                            Missing documents: {missingDocTypes.join(', ')}
+                          </Text>
+                        )}
+                      </Box>
+                      
+                      {/* Documents List */}
+                      {documentsLoading ? (
+                        <SimpleGrid columns={{base: 1, md: 2}} spacing={6}>
+                          <Skeleton height="100px" />
+                          <Skeleton height="100px" />
+                        </SimpleGrid>
+                      ) : documentsError ? (
+                        <Text color="red.500">{documentsError}</Text>
+                      ) : documents.length === 0 ? (
+                        <Box textAlign="center" py={8}>
+                          <Icon as={FaFileAlt} boxSize={10} color="gray.400" />
+                          <Text mt={2} fontSize="lg">No documents uploaded yet</Text>
+                          <Text color={labelColor}>
+                            Please upload your verification documents to complete your profile
+                          </Text>
+                          <Button
+                            as={RouterLink}
+                            to="/tenant/documents/upload"
+                            mt={4}
+                            colorScheme="brand"
+                            leftIcon={<FaUpload />}
+                          >
+                            Upload Documents
+                          </Button>
+                        </Box>
+                      ) : (
+                        <SimpleGrid columns={{base: 1, md: 2, lg: 3}} spacing={6}>
+                          {documents.map(doc => (
+                            <DocumentCard
+                              key={doc.docId}
+                              document={doc}
+                              showStatus
+                            />
+                          ))}
+                        </SimpleGrid>
+                      )}
+                    </VStack>
+                  </CardBody>
+                  <CardFooter bg={footerBg} borderTop="1px" borderColor={borderColor}>
+                    <Button
+                      as={RouterLink}
+                      to="/tenant/documents"
+                      leftIcon={<FaBookmark />}
+                      width="100%"
+                      variant="ghost"
+                      colorScheme="brand"
+                    >
+                      View All Documents
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </TabPanel>
+              
+              {/* Settings Tab */}
+              <TabPanel p={0} pt={6}>
+                <Card bg={cardBg} boxShadow="md">
+                  <CardHeader>
+                    <Heading size="md">Account Settings</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    <VStack spacing={6} align="stretch">
+                      <Text>Account settings will be available soon.</Text>
+                    </VStack>
+                  </CardBody>
+                </Card>
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
+        </VStack>
       </Container>
     </TenantLayout>
   );

@@ -3,7 +3,7 @@
  */
 
 export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8001';
-export const APP_VERSION = process.env.REACT_APP_VERSION || '1.0.0';
+export const APP_VERSION = process.env.REACT_APP_VERSION || 'v1';
 export const APP_ENV = process.env.REACT_APP_ENV || 'development';
 
 // Construct API paths with version

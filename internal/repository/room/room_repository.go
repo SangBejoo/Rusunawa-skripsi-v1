@@ -618,7 +618,7 @@ func (r *RoomRepository) GetRoomRates(ctx context.Context, classificationID, ren
 		}
 
 		// Set the ID fields directly with the correct field names
-		rate.Classification.ClassificationID = int32(rate.ClassificationID)
+		rate.Classification.ClassificationID = int(rate.ClassificationID) // Convert to int explicitly
 		rate.RentalType.RentalTypeID = rate.RentalTypeID
 
 		rates = append(rates, rate)
@@ -707,17 +707,29 @@ func (r *RoomRepository) getRoomOccupants(ctx context.Context, roomID int) ([]*e
 			t.gender,
 			b.check_in,
 			b.check_out,
-			b.status
+			b.status,
+			COALESCE(
+				(CASE 
+					WHEN SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) >= b.total_amount THEN 'paid'
+					WHEN SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) > 0 THEN 'partially_paid'
+					ELSE 'unpaid'
+				END),
+				'unpaid'
+			) as payment_status
 		FROM 
 			bookings b
 		JOIN 
 			tenants t ON b.tenant_id = t.tenant_id
 		JOIN
 			users u ON t.user_id = u.user_id
+		LEFT JOIN
+			payments p ON b.booking_id = p.booking_id
 		WHERE 
 			b.room_id = $1 
 			AND b.status IN ('approved', 'completed')
 			AND (b.check_out >= CURRENT_DATE OR b.status = 'approved')
+		GROUP BY 
+			b.booking_id, t.tenant_id, u.full_name, u.email, t.gender, b.check_in, b.check_out, b.status
 		ORDER BY 
 			b.check_in ASC
 	`
@@ -740,11 +752,16 @@ func (r *RoomRepository) getRoomOccupants(ctx context.Context, roomID int) ([]*e
 			&occupant.CheckIn,
 			&occupant.CheckOut,
 			&occupant.Status,
+			&occupant.PaymentStatus,
 		)
 		if err != nil {
 			return nil, err
 		}
 		occupants = append(occupants, occupant)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return occupants, nil

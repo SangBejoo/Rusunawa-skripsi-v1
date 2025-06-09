@@ -148,7 +148,8 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
             u.full_name, u.email, u.password_hash, u.role_id, 
             u.created_at as user_created_at, u.updated_at as user_updated_at,
             tt.name as tenant_type,
-            r.name as role_name
+            r.name as role_name,
+            t.is_verified -- Added is_verified
         FROM tenants t
         INNER JOIN users u ON t.user_id = u.user_id
         INNER JOIN tenant_types tt ON t.type_id = tt.type_id
@@ -159,6 +160,9 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 	tenant := &entity.Tenant{}
 	var roleID int
 	var roleName string
+	// Handle potential NULL values for nullable fields
+	var nim sql.NullString
+	var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&tenant.ID,
@@ -167,10 +171,10 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 		&tenant.Gender,
 		&tenant.Phone,
 		&tenant.Address,
-		&tenant.NIM,
-		&tenant.HomeLatitude,
-		&tenant.HomeLongitude,
-		&tenant.DistanceToCampus,
+		&nim, // Scan into sql.NullString
+		&homeLatitude,
+		&homeLongitude,
+		&distanceToCampus,
 		&tenant.CreatedAt,
 		&tenant.UpdatedAt,
 		&tenant.Name,
@@ -181,6 +185,7 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 		&tenant.UserUpdatedAt,
 		&tenant.TenantType,
 		&roleName,
+		&tenant.IsVerified, // Scan is_verified
 	)
 
 	if err != nil {
@@ -188,6 +193,20 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 			return nil, fmt.Errorf("tenant not found with id %d", id)
 		}
 		return nil, err
+	}
+
+	// Assign values from nullable types
+	if nim.Valid {
+		tenant.NIM = nim.String
+	}
+	if homeLatitude.Valid {
+		tenant.HomeLatitude = homeLatitude.Float64
+	}
+	if homeLongitude.Valid {
+		tenant.HomeLongitude = homeLongitude.Float64
+	}
+	if distanceToCampus.Valid {
+		tenant.DistanceToCampus = distanceToCampus.Float64
 	}
 
 	// Store role information in tenant
@@ -207,7 +226,8 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
             u.full_name, u.email, u.password_hash, u.role_id, 
             u.created_at as user_created_at, u.updated_at as user_updated_at,
             tt.name as tenant_type,
-            r.name as role_name
+            r.name as role_name,
+            t.is_verified -- Added is_verified
         FROM tenants t
         INNER JOIN users u ON t.user_id = u.user_id
         INNER JOIN tenant_types tt ON t.type_id = tt.type_id
@@ -218,6 +238,9 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 	tenant := &entity.Tenant{}
 	var roleID int
 	var roleName string
+	// Handle potential NULL values for nullable fields
+	var nim sql.NullString
+	var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
 
 	err := r.db.QueryRowContext(ctx, query, email).Scan(
 		&tenant.ID,
@@ -226,10 +249,10 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 		&tenant.Gender,
 		&tenant.Phone,
 		&tenant.Address,
-		&tenant.NIM,
-		&tenant.HomeLatitude,
-		&tenant.HomeLongitude,
-		&tenant.DistanceToCampus,
+		&nim, // Scan into sql.NullString
+		&homeLatitude,
+		&homeLongitude,
+		&distanceToCampus,
 		&tenant.CreatedAt,
 		&tenant.UpdatedAt,
 		&tenant.Name,
@@ -240,6 +263,7 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 		&tenant.UserUpdatedAt,
 		&tenant.TenantType,
 		&roleName,
+		&tenant.IsVerified, // Scan is_verified
 	)
 
 	if err != nil {
@@ -247,6 +271,20 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 			return nil, fmt.Errorf("tenant not found with email %s", email)
 		}
 		return nil, err
+	}
+
+	// Assign values from nullable types
+	if nim.Valid {
+		tenant.NIM = nim.String
+	}
+	if homeLatitude.Valid {
+		tenant.HomeLatitude = homeLatitude.Float64
+	}
+	if homeLongitude.Valid {
+		tenant.HomeLongitude = homeLongitude.Float64
+	}
+	if distanceToCampus.Valid {
+		tenant.DistanceToCampus = distanceToCampus.Float64
 	}
 
 	// Store role information in tenant

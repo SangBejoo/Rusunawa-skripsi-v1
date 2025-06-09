@@ -1009,6 +1009,7 @@ const (
 	TenantService_RecalculateDistanceToCampus_FullMethodName = "/base.TenantService/RecalculateDistanceToCampus"
 	TenantService_GetTenantsByType_FullMethodName            = "/base.TenantService/GetTenantsByType"
 	TenantService_ValidateStudentInfo_FullMethodName         = "/base.TenantService/ValidateStudentInfo"
+	TenantService_GetTenantPaymentHistory_FullMethodName     = "/base.TenantService/GetTenantPaymentHistory"
 )
 
 // TenantServiceClient is the client API for TenantService service.
@@ -1032,6 +1033,7 @@ type TenantServiceClient interface {
 	RecalculateDistanceToCampus(ctx context.Context, in *RecalculateDistanceRequest, opts ...grpc.CallOption) (*UpdateTenantResponse, error)
 	GetTenantsByType(ctx context.Context, in *GetTenantsByTypeRequest, opts ...grpc.CallOption) (*GetTenantsResponse, error)
 	ValidateStudentInfo(ctx context.Context, in *ValidateStudentInfoRequest, opts ...grpc.CallOption) (*ValidateStudentInfoResponse, error)
+	GetTenantPaymentHistory(ctx context.Context, in *GetTenantPaymentHistoryRequest, opts ...grpc.CallOption) (*GetTenantPaymentHistoryResponse, error)
 }
 
 type tenantServiceClient struct {
@@ -1172,6 +1174,16 @@ func (c *tenantServiceClient) ValidateStudentInfo(ctx context.Context, in *Valid
 	return out, nil
 }
 
+func (c *tenantServiceClient) GetTenantPaymentHistory(ctx context.Context, in *GetTenantPaymentHistoryRequest, opts ...grpc.CallOption) (*GetTenantPaymentHistoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantPaymentHistoryResponse)
+	err := c.cc.Invoke(ctx, TenantService_GetTenantPaymentHistory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantServiceServer is the server API for TenantService service.
 // All implementations must embed UnimplementedTenantServiceServer
 // for forward compatibility.
@@ -1193,6 +1205,7 @@ type TenantServiceServer interface {
 	RecalculateDistanceToCampus(context.Context, *RecalculateDistanceRequest) (*UpdateTenantResponse, error)
 	GetTenantsByType(context.Context, *GetTenantsByTypeRequest) (*GetTenantsResponse, error)
 	ValidateStudentInfo(context.Context, *ValidateStudentInfoRequest) (*ValidateStudentInfoResponse, error)
+	GetTenantPaymentHistory(context.Context, *GetTenantPaymentHistoryRequest) (*GetTenantPaymentHistoryResponse, error)
 	mustEmbedUnimplementedTenantServiceServer()
 }
 
@@ -1241,6 +1254,9 @@ func (UnimplementedTenantServiceServer) GetTenantsByType(context.Context, *GetTe
 }
 func (UnimplementedTenantServiceServer) ValidateStudentInfo(context.Context, *ValidateStudentInfoRequest) (*ValidateStudentInfoResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidateStudentInfo not implemented")
+}
+func (UnimplementedTenantServiceServer) GetTenantPaymentHistory(context.Context, *GetTenantPaymentHistoryRequest) (*GetTenantPaymentHistoryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantPaymentHistory not implemented")
 }
 func (UnimplementedTenantServiceServer) mustEmbedUnimplementedTenantServiceServer() {}
 func (UnimplementedTenantServiceServer) testEmbeddedByValue()                       {}
@@ -1497,6 +1513,24 @@ func _TenantService_ValidateStudentInfo_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantService_GetTenantPaymentHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantPaymentHistoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantServiceServer).GetTenantPaymentHistory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantService_GetTenantPaymentHistory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantServiceServer).GetTenantPaymentHistory(ctx, req.(*GetTenantPaymentHistoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantService_ServiceDesc is the grpc.ServiceDesc for TenantService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1555,6 +1589,10 @@ var TenantService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidateStudentInfo",
 			Handler:    _TenantService_ValidateStudentInfo_Handler,
+		},
+		{
+			MethodName: "GetTenantPaymentHistory",
+			Handler:    _TenantService_GetTenantPaymentHistory_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -2774,12 +2812,13 @@ var RoomService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	BookingService_CreateBooking_FullMethodName       = "/base.BookingService/CreateBooking"
-	BookingService_GetBooking_FullMethodName          = "/base.BookingService/GetBooking"
-	BookingService_GetBookings_FullMethodName         = "/base.BookingService/GetBookings"
-	BookingService_GetTenantBookings_FullMethodName   = "/base.BookingService/GetTenantBookings"
-	BookingService_UpdateBookingStatus_FullMethodName = "/base.BookingService/UpdateBookingStatus"
-	BookingService_ApproveBooking_FullMethodName      = "/base.BookingService/ApproveBooking"
+	BookingService_CreateBooking_FullMethodName           = "/base.BookingService/CreateBooking"
+	BookingService_GetBooking_FullMethodName              = "/base.BookingService/GetBooking"
+	BookingService_GetBookings_FullMethodName             = "/base.BookingService/GetBookings"
+	BookingService_GetTenantBookings_FullMethodName       = "/base.BookingService/GetTenantBookings"
+	BookingService_UpdateBookingStatus_FullMethodName     = "/base.BookingService/UpdateBookingStatus"
+	BookingService_ApproveBooking_FullMethodName          = "/base.BookingService/ApproveBooking"
+	BookingService_GetBookingPaymentStatus_FullMethodName = "/base.BookingService/GetBookingPaymentStatus"
 )
 
 // BookingServiceClient is the client API for BookingService service.
@@ -2796,6 +2835,7 @@ type BookingServiceClient interface {
 	GetTenantBookings(ctx context.Context, in *GetTenantBookingsRequest, opts ...grpc.CallOption) (*GetBookingsResponse, error)
 	UpdateBookingStatus(ctx context.Context, in *UpdateBookingStatusRequest, opts ...grpc.CallOption) (*UpdateBookingStatusResponse, error)
 	ApproveBooking(ctx context.Context, in *ApproveBookingRequest, opts ...grpc.CallOption) (*ApproveBookingResponse, error)
+	GetBookingPaymentStatus(ctx context.Context, in *GetBookingPaymentStatusRequest, opts ...grpc.CallOption) (*GetBookingPaymentStatusResponse, error)
 }
 
 type bookingServiceClient struct {
@@ -2866,6 +2906,16 @@ func (c *bookingServiceClient) ApproveBooking(ctx context.Context, in *ApproveBo
 	return out, nil
 }
 
+func (c *bookingServiceClient) GetBookingPaymentStatus(ctx context.Context, in *GetBookingPaymentStatusRequest, opts ...grpc.CallOption) (*GetBookingPaymentStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBookingPaymentStatusResponse)
+	err := c.cc.Invoke(ctx, BookingService_GetBookingPaymentStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BookingServiceServer is the server API for BookingService service.
 // All implementations must embed UnimplementedBookingServiceServer
 // for forward compatibility.
@@ -2880,6 +2930,7 @@ type BookingServiceServer interface {
 	GetTenantBookings(context.Context, *GetTenantBookingsRequest) (*GetBookingsResponse, error)
 	UpdateBookingStatus(context.Context, *UpdateBookingStatusRequest) (*UpdateBookingStatusResponse, error)
 	ApproveBooking(context.Context, *ApproveBookingRequest) (*ApproveBookingResponse, error)
+	GetBookingPaymentStatus(context.Context, *GetBookingPaymentStatusRequest) (*GetBookingPaymentStatusResponse, error)
 	mustEmbedUnimplementedBookingServiceServer()
 }
 
@@ -2907,6 +2958,9 @@ func (UnimplementedBookingServiceServer) UpdateBookingStatus(context.Context, *U
 }
 func (UnimplementedBookingServiceServer) ApproveBooking(context.Context, *ApproveBookingRequest) (*ApproveBookingResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ApproveBooking not implemented")
+}
+func (UnimplementedBookingServiceServer) GetBookingPaymentStatus(context.Context, *GetBookingPaymentStatusRequest) (*GetBookingPaymentStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBookingPaymentStatus not implemented")
 }
 func (UnimplementedBookingServiceServer) mustEmbedUnimplementedBookingServiceServer() {}
 func (UnimplementedBookingServiceServer) testEmbeddedByValue()                        {}
@@ -3037,6 +3091,24 @@ func _BookingService_ApproveBooking_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BookingService_GetBookingPaymentStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBookingPaymentStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BookingServiceServer).GetBookingPaymentStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BookingService_GetBookingPaymentStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BookingServiceServer).GetBookingPaymentStatus(ctx, req.(*GetBookingPaymentStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // BookingService_ServiceDesc is the grpc.ServiceDesc for BookingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3067,6 +3139,10 @@ var BookingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ApproveBooking",
 			Handler:    _BookingService_ApproveBooking_Handler,
+		},
+		{
+			MethodName: "GetBookingPaymentStatus",
+			Handler:    _BookingService_GetBookingPaymentStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -3974,45 +4050,58 @@ var AnalyticsService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PaymentService_CreateInvoice_FullMethodName                   = "/base.PaymentService/CreateInvoice"
-	PaymentService_GetInvoice_FullMethodName                      = "/base.PaymentService/GetInvoice"
-	PaymentService_GetInvoices_FullMethodName                     = "/base.PaymentService/GetInvoices"
-	PaymentService_GetTenantInvoices_FullMethodName               = "/base.PaymentService/GetTenantInvoices"
-	PaymentService_UpdateInvoiceStatus_FullMethodName             = "/base.PaymentService/UpdateInvoiceStatus"
-	PaymentService_UploadPaymentReceipt_FullMethodName            = "/base.PaymentService/UploadPaymentReceipt"
-	PaymentService_GetPaymentLinkByRoom_FullMethodName            = "/base.PaymentService/GetPaymentLinkByRoom"
-	PaymentService_GenerateInvoiceWithPaymentLink_FullMethodName  = "/base.PaymentService/GenerateInvoiceWithPaymentLink"
-	PaymentService_ApproveManualPayment_FullMethodName            = "/base.PaymentService/ApproveManualPayment"
-	PaymentService_RejectManualPayment_FullMethodName             = "/base.PaymentService/RejectManualPayment"
-	PaymentService_GetPaymentMethods_FullMethodName               = "/base.PaymentService/GetPaymentMethods"
-	PaymentService_GetPaymentReceiptImage_FullMethodName          = "/base.PaymentService/GetPaymentReceiptImage"
-	PaymentService_GeneratePaymentReceiptThumbnail_FullMethodName = "/base.PaymentService/GeneratePaymentReceiptThumbnail"
-	PaymentService_HandlePaymentCallback_FullMethodName           = "/base.PaymentService/HandlePaymentCallback"
+	PaymentService_CreatePayment_FullMethodName              = "/base.PaymentService/CreatePayment"
+	PaymentService_GetPayment_FullMethodName                 = "/base.PaymentService/GetPayment"
+	PaymentService_GetPayments_FullMethodName                = "/base.PaymentService/GetPayments"
+	PaymentService_GetTenantPayments_FullMethodName          = "/base.PaymentService/GetTenantPayments"
+	PaymentService_GetBookingPayments_FullMethodName         = "/base.PaymentService/GetBookingPayments"
+	PaymentService_UpdatePaymentStatus_FullMethodName        = "/base.PaymentService/UpdatePaymentStatus"
+	PaymentService_UploadPaymentProof_FullMethodName         = "/base.PaymentService/UploadPaymentProof"
+	PaymentService_CheckMidtransPaymentStatus_FullMethodName = "/base.PaymentService/CheckMidtransPaymentStatus"
+	PaymentService_GenerateInvoice_FullMethodName            = "/base.PaymentService/GenerateInvoice"
+	PaymentService_GetInvoice_FullMethodName                 = "/base.PaymentService/GetInvoice"
+	PaymentService_HandleMidtransCallback_FullMethodName     = "/base.PaymentService/HandleMidtransCallback"
+	PaymentService_GetPaymentStatistics_FullMethodName       = "/base.PaymentService/GetPaymentStatistics"
+	PaymentService_GetMidtransPaymentLink_FullMethodName     = "/base.PaymentService/GetMidtransPaymentLink"
+	PaymentService_GenerateInvoiceForBooking_FullMethodName  = "/base.PaymentService/GenerateInvoiceForBooking"
 )
 
 // PaymentServiceClient is the client API for PaymentService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ===================================================================
+// Payment & Invoice Service
+// ===================================================================
 type PaymentServiceClient interface {
-	// Existing invoice methods
-	CreateInvoice(ctx context.Context, in *CreateInvoiceRequest, opts ...grpc.CallOption) (*CreateInvoiceResponse, error)
+	// Create a new payment
+	CreatePayment(ctx context.Context, in *CreatePaymentRequest, opts ...grpc.CallOption) (*CreatePaymentResponse, error)
+	// Get payment details by ID
+	GetPayment(ctx context.Context, in *GetPaymentRequest, opts ...grpc.CallOption) (*GetPaymentResponse, error)
+	// Get all payments with optional filters
+	GetPayments(ctx context.Context, in *GetPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error)
+	// Get payments for a specific tenant
+	GetTenantPayments(ctx context.Context, in *GetTenantPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error)
+	// Get payments for a specific booking
+	GetBookingPayments(ctx context.Context, in *GetBookingPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error)
+	// Update payment status (for admin verification of manual payments)
+	UpdatePaymentStatus(ctx context.Context, in *UpdatePaymentStatusRequest, opts ...grpc.CallOption) (*UpdatePaymentStatusResponse, error)
+	// Upload payment proof for manual payments
+	UploadPaymentProof(ctx context.Context, in *UploadPaymentProofRequest, opts ...grpc.CallOption) (*UploadPaymentProofResponse, error)
+	// Check payment status from Midtrans
+	CheckMidtransPaymentStatus(ctx context.Context, in *CheckMidtransStatusRequest, opts ...grpc.CallOption) (*CheckMidtransStatusResponse, error)
+	// Generate invoice
+	GenerateInvoice(ctx context.Context, in *GenerateInvoiceRequest, opts ...grpc.CallOption) (*GenerateInvoiceResponse, error)
+	// Get invoice details
 	GetInvoice(ctx context.Context, in *GetInvoiceRequest, opts ...grpc.CallOption) (*GetInvoiceResponse, error)
-	GetInvoices(ctx context.Context, in *GetInvoicesRequest, opts ...grpc.CallOption) (*GetInvoicesResponse, error)
-	GetTenantInvoices(ctx context.Context, in *GetTenantInvoicesRequest, opts ...grpc.CallOption) (*GetInvoicesResponse, error)
-	UpdateInvoiceStatus(ctx context.Context, in *UpdateInvoiceStatusRequest, opts ...grpc.CallOption) (*UpdateInvoiceStatusResponse, error)
-	UploadPaymentReceipt(ctx context.Context, in *UploadPaymentReceiptRequest, opts ...grpc.CallOption) (*UploadPaymentReceiptResponse, error)
-	// New methods for Midtrans payment links
-	GetPaymentLinkByRoom(ctx context.Context, in *GetPaymentLinkByRoomRequest, opts ...grpc.CallOption) (*GetPaymentLinkResponse, error)
-	GenerateInvoiceWithPaymentLink(ctx context.Context, in *GenerateInvoiceWithPaymentLinkRequest, opts ...grpc.CallOption) (*GenerateInvoiceWithPaymentLinkResponse, error)
-	ApproveManualPayment(ctx context.Context, in *ApproveManualPaymentRequest, opts ...grpc.CallOption) (*ApproveManualPaymentResponse, error)
-	RejectManualPayment(ctx context.Context, in *RejectManualPaymentRequest, opts ...grpc.CallOption) (*RejectManualPaymentResponse, error)
-	// Get available payment methods
-	GetPaymentMethods(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*GetPaymentMethodsResponse, error)
-	// Image handling endpoints
-	GetPaymentReceiptImage(ctx context.Context, in *GetPaymentReceiptRequest, opts ...grpc.CallOption) (*PaymentReceiptImageResponse, error)
-	GeneratePaymentReceiptThumbnail(ctx context.Context, in *GenerateReceiptThumbnailRequest, opts ...grpc.CallOption) (*ReceiptThumbnailResponse, error)
-	// Midtrans callback handler
-	HandlePaymentCallback(ctx context.Context, in *PaymentCallbackRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	// Handle Midtrans notification callback (for server-side implementation)
+	HandleMidtransCallback(ctx context.Context, in *MidtransCallbackRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	// Get payment statistics summary
+	GetPaymentStatistics(ctx context.Context, in *PaymentStatisticsRequest, opts ...grpc.CallOption) (*PaymentStatisticsResponse, error)
+	// Get midtrans payment URL for specific booking and payment type
+	GetMidtransPaymentLink(ctx context.Context, in *MidtransPaymentLinkRequest, opts ...grpc.CallOption) (*MidtransPaymentLinkResponse, error)
+	// Generate invoice automatically for a booking
+	GenerateInvoiceForBooking(ctx context.Context, in *GenerateInvoiceForBookingRequest, opts ...grpc.CallOption) (*GenerateInvoiceResponse, error)
 }
 
 type paymentServiceClient struct {
@@ -4023,10 +4112,90 @@ func NewPaymentServiceClient(cc grpc.ClientConnInterface) PaymentServiceClient {
 	return &paymentServiceClient{cc}
 }
 
-func (c *paymentServiceClient) CreateInvoice(ctx context.Context, in *CreateInvoiceRequest, opts ...grpc.CallOption) (*CreateInvoiceResponse, error) {
+func (c *paymentServiceClient) CreatePayment(ctx context.Context, in *CreatePaymentRequest, opts ...grpc.CallOption) (*CreatePaymentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateInvoiceResponse)
-	err := c.cc.Invoke(ctx, PaymentService_CreateInvoice_FullMethodName, in, out, cOpts...)
+	out := new(CreatePaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentService_CreatePayment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetPayment(ctx context.Context, in *GetPaymentRequest, opts ...grpc.CallOption) (*GetPaymentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetPayment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetPayments(ctx context.Context, in *GetPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentsResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetPayments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetTenantPayments(ctx context.Context, in *GetTenantPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentsResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetTenantPayments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetBookingPayments(ctx context.Context, in *GetBookingPaymentsRequest, opts ...grpc.CallOption) (*GetPaymentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentsResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetBookingPayments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) UpdatePaymentStatus(ctx context.Context, in *UpdatePaymentStatusRequest, opts ...grpc.CallOption) (*UpdatePaymentStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdatePaymentStatusResponse)
+	err := c.cc.Invoke(ctx, PaymentService_UpdatePaymentStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) UploadPaymentProof(ctx context.Context, in *UploadPaymentProofRequest, opts ...grpc.CallOption) (*UploadPaymentProofResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadPaymentProofResponse)
+	err := c.cc.Invoke(ctx, PaymentService_UploadPaymentProof_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) CheckMidtransPaymentStatus(ctx context.Context, in *CheckMidtransStatusRequest, opts ...grpc.CallOption) (*CheckMidtransStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckMidtransStatusResponse)
+	err := c.cc.Invoke(ctx, PaymentService_CheckMidtransPaymentStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GenerateInvoice(ctx context.Context, in *GenerateInvoiceRequest, opts ...grpc.CallOption) (*GenerateInvoiceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GenerateInvoiceResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GenerateInvoice_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4043,120 +4212,40 @@ func (c *paymentServiceClient) GetInvoice(ctx context.Context, in *GetInvoiceReq
 	return out, nil
 }
 
-func (c *paymentServiceClient) GetInvoices(ctx context.Context, in *GetInvoicesRequest, opts ...grpc.CallOption) (*GetInvoicesResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetInvoicesResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetInvoices_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GetTenantInvoices(ctx context.Context, in *GetTenantInvoicesRequest, opts ...grpc.CallOption) (*GetInvoicesResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetInvoicesResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetTenantInvoices_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) UpdateInvoiceStatus(ctx context.Context, in *UpdateInvoiceStatusRequest, opts ...grpc.CallOption) (*UpdateInvoiceStatusResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateInvoiceStatusResponse)
-	err := c.cc.Invoke(ctx, PaymentService_UpdateInvoiceStatus_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) UploadPaymentReceipt(ctx context.Context, in *UploadPaymentReceiptRequest, opts ...grpc.CallOption) (*UploadPaymentReceiptResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UploadPaymentReceiptResponse)
-	err := c.cc.Invoke(ctx, PaymentService_UploadPaymentReceipt_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GetPaymentLinkByRoom(ctx context.Context, in *GetPaymentLinkByRoomRequest, opts ...grpc.CallOption) (*GetPaymentLinkResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPaymentLinkResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetPaymentLinkByRoom_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GenerateInvoiceWithPaymentLink(ctx context.Context, in *GenerateInvoiceWithPaymentLinkRequest, opts ...grpc.CallOption) (*GenerateInvoiceWithPaymentLinkResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GenerateInvoiceWithPaymentLinkResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GenerateInvoiceWithPaymentLink_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) ApproveManualPayment(ctx context.Context, in *ApproveManualPaymentRequest, opts ...grpc.CallOption) (*ApproveManualPaymentResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ApproveManualPaymentResponse)
-	err := c.cc.Invoke(ctx, PaymentService_ApproveManualPayment_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) RejectManualPayment(ctx context.Context, in *RejectManualPaymentRequest, opts ...grpc.CallOption) (*RejectManualPaymentResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RejectManualPaymentResponse)
-	err := c.cc.Invoke(ctx, PaymentService_RejectManualPayment_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GetPaymentMethods(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*GetPaymentMethodsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPaymentMethodsResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetPaymentMethods_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GetPaymentReceiptImage(ctx context.Context, in *GetPaymentReceiptRequest, opts ...grpc.CallOption) (*PaymentReceiptImageResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PaymentReceiptImageResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetPaymentReceiptImage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GeneratePaymentReceiptThumbnail(ctx context.Context, in *GenerateReceiptThumbnailRequest, opts ...grpc.CallOption) (*ReceiptThumbnailResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReceiptThumbnailResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GeneratePaymentReceiptThumbnail_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) HandlePaymentCallback(ctx context.Context, in *PaymentCallbackRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+func (c *paymentServiceClient) HandleMidtransCallback(ctx context.Context, in *MidtransCallbackRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MessageStatusResponse)
-	err := c.cc.Invoke(ctx, PaymentService_HandlePaymentCallback_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, PaymentService_HandleMidtransCallback_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetPaymentStatistics(ctx context.Context, in *PaymentStatisticsRequest, opts ...grpc.CallOption) (*PaymentStatisticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PaymentStatisticsResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetPaymentStatistics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GetMidtransPaymentLink(ctx context.Context, in *MidtransPaymentLinkRequest, opts ...grpc.CallOption) (*MidtransPaymentLinkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MidtransPaymentLinkResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GetMidtransPaymentLink_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) GenerateInvoiceForBooking(ctx context.Context, in *GenerateInvoiceForBookingRequest, opts ...grpc.CallOption) (*GenerateInvoiceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GenerateInvoiceResponse)
+	err := c.cc.Invoke(ctx, PaymentService_GenerateInvoiceForBooking_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4166,26 +4255,39 @@ func (c *paymentServiceClient) HandlePaymentCallback(ctx context.Context, in *Pa
 // PaymentServiceServer is the server API for PaymentService service.
 // All implementations must embed UnimplementedPaymentServiceServer
 // for forward compatibility.
+//
+// ===================================================================
+// Payment & Invoice Service
+// ===================================================================
 type PaymentServiceServer interface {
-	// Existing invoice methods
-	CreateInvoice(context.Context, *CreateInvoiceRequest) (*CreateInvoiceResponse, error)
+	// Create a new payment
+	CreatePayment(context.Context, *CreatePaymentRequest) (*CreatePaymentResponse, error)
+	// Get payment details by ID
+	GetPayment(context.Context, *GetPaymentRequest) (*GetPaymentResponse, error)
+	// Get all payments with optional filters
+	GetPayments(context.Context, *GetPaymentsRequest) (*GetPaymentsResponse, error)
+	// Get payments for a specific tenant
+	GetTenantPayments(context.Context, *GetTenantPaymentsRequest) (*GetPaymentsResponse, error)
+	// Get payments for a specific booking
+	GetBookingPayments(context.Context, *GetBookingPaymentsRequest) (*GetPaymentsResponse, error)
+	// Update payment status (for admin verification of manual payments)
+	UpdatePaymentStatus(context.Context, *UpdatePaymentStatusRequest) (*UpdatePaymentStatusResponse, error)
+	// Upload payment proof for manual payments
+	UploadPaymentProof(context.Context, *UploadPaymentProofRequest) (*UploadPaymentProofResponse, error)
+	// Check payment status from Midtrans
+	CheckMidtransPaymentStatus(context.Context, *CheckMidtransStatusRequest) (*CheckMidtransStatusResponse, error)
+	// Generate invoice
+	GenerateInvoice(context.Context, *GenerateInvoiceRequest) (*GenerateInvoiceResponse, error)
+	// Get invoice details
 	GetInvoice(context.Context, *GetInvoiceRequest) (*GetInvoiceResponse, error)
-	GetInvoices(context.Context, *GetInvoicesRequest) (*GetInvoicesResponse, error)
-	GetTenantInvoices(context.Context, *GetTenantInvoicesRequest) (*GetInvoicesResponse, error)
-	UpdateInvoiceStatus(context.Context, *UpdateInvoiceStatusRequest) (*UpdateInvoiceStatusResponse, error)
-	UploadPaymentReceipt(context.Context, *UploadPaymentReceiptRequest) (*UploadPaymentReceiptResponse, error)
-	// New methods for Midtrans payment links
-	GetPaymentLinkByRoom(context.Context, *GetPaymentLinkByRoomRequest) (*GetPaymentLinkResponse, error)
-	GenerateInvoiceWithPaymentLink(context.Context, *GenerateInvoiceWithPaymentLinkRequest) (*GenerateInvoiceWithPaymentLinkResponse, error)
-	ApproveManualPayment(context.Context, *ApproveManualPaymentRequest) (*ApproveManualPaymentResponse, error)
-	RejectManualPayment(context.Context, *RejectManualPaymentRequest) (*RejectManualPaymentResponse, error)
-	// Get available payment methods
-	GetPaymentMethods(context.Context, *emptypb.Empty) (*GetPaymentMethodsResponse, error)
-	// Image handling endpoints
-	GetPaymentReceiptImage(context.Context, *GetPaymentReceiptRequest) (*PaymentReceiptImageResponse, error)
-	GeneratePaymentReceiptThumbnail(context.Context, *GenerateReceiptThumbnailRequest) (*ReceiptThumbnailResponse, error)
-	// Midtrans callback handler
-	HandlePaymentCallback(context.Context, *PaymentCallbackRequest) (*MessageStatusResponse, error)
+	// Handle Midtrans notification callback (for server-side implementation)
+	HandleMidtransCallback(context.Context, *MidtransCallbackRequest) (*MessageStatusResponse, error)
+	// Get payment statistics summary
+	GetPaymentStatistics(context.Context, *PaymentStatisticsRequest) (*PaymentStatisticsResponse, error)
+	// Get midtrans payment URL for specific booking and payment type
+	GetMidtransPaymentLink(context.Context, *MidtransPaymentLinkRequest) (*MidtransPaymentLinkResponse, error)
+	// Generate invoice automatically for a booking
+	GenerateInvoiceForBooking(context.Context, *GenerateInvoiceForBookingRequest) (*GenerateInvoiceResponse, error)
 	mustEmbedUnimplementedPaymentServiceServer()
 }
 
@@ -4196,47 +4298,47 @@ type PaymentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedPaymentServiceServer struct{}
 
-func (UnimplementedPaymentServiceServer) CreateInvoice(context.Context, *CreateInvoiceRequest) (*CreateInvoiceResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateInvoice not implemented")
+func (UnimplementedPaymentServiceServer) CreatePayment(context.Context, *CreatePaymentRequest) (*CreatePaymentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreatePayment not implemented")
+}
+func (UnimplementedPaymentServiceServer) GetPayment(context.Context, *GetPaymentRequest) (*GetPaymentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPayment not implemented")
+}
+func (UnimplementedPaymentServiceServer) GetPayments(context.Context, *GetPaymentsRequest) (*GetPaymentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPayments not implemented")
+}
+func (UnimplementedPaymentServiceServer) GetTenantPayments(context.Context, *GetTenantPaymentsRequest) (*GetPaymentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantPayments not implemented")
+}
+func (UnimplementedPaymentServiceServer) GetBookingPayments(context.Context, *GetBookingPaymentsRequest) (*GetPaymentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBookingPayments not implemented")
+}
+func (UnimplementedPaymentServiceServer) UpdatePaymentStatus(context.Context, *UpdatePaymentStatusRequest) (*UpdatePaymentStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdatePaymentStatus not implemented")
+}
+func (UnimplementedPaymentServiceServer) UploadPaymentProof(context.Context, *UploadPaymentProofRequest) (*UploadPaymentProofResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UploadPaymentProof not implemented")
+}
+func (UnimplementedPaymentServiceServer) CheckMidtransPaymentStatus(context.Context, *CheckMidtransStatusRequest) (*CheckMidtransStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckMidtransPaymentStatus not implemented")
+}
+func (UnimplementedPaymentServiceServer) GenerateInvoice(context.Context, *GenerateInvoiceRequest) (*GenerateInvoiceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GenerateInvoice not implemented")
 }
 func (UnimplementedPaymentServiceServer) GetInvoice(context.Context, *GetInvoiceRequest) (*GetInvoiceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetInvoice not implemented")
 }
-func (UnimplementedPaymentServiceServer) GetInvoices(context.Context, *GetInvoicesRequest) (*GetInvoicesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetInvoices not implemented")
+func (UnimplementedPaymentServiceServer) HandleMidtransCallback(context.Context, *MidtransCallbackRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method HandleMidtransCallback not implemented")
 }
-func (UnimplementedPaymentServiceServer) GetTenantInvoices(context.Context, *GetTenantInvoicesRequest) (*GetInvoicesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetTenantInvoices not implemented")
+func (UnimplementedPaymentServiceServer) GetPaymentStatistics(context.Context, *PaymentStatisticsRequest) (*PaymentStatisticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentStatistics not implemented")
 }
-func (UnimplementedPaymentServiceServer) UpdateInvoiceStatus(context.Context, *UpdateInvoiceStatusRequest) (*UpdateInvoiceStatusResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateInvoiceStatus not implemented")
+func (UnimplementedPaymentServiceServer) GetMidtransPaymentLink(context.Context, *MidtransPaymentLinkRequest) (*MidtransPaymentLinkResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetMidtransPaymentLink not implemented")
 }
-func (UnimplementedPaymentServiceServer) UploadPaymentReceipt(context.Context, *UploadPaymentReceiptRequest) (*UploadPaymentReceiptResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UploadPaymentReceipt not implemented")
-}
-func (UnimplementedPaymentServiceServer) GetPaymentLinkByRoom(context.Context, *GetPaymentLinkByRoomRequest) (*GetPaymentLinkResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentLinkByRoom not implemented")
-}
-func (UnimplementedPaymentServiceServer) GenerateInvoiceWithPaymentLink(context.Context, *GenerateInvoiceWithPaymentLinkRequest) (*GenerateInvoiceWithPaymentLinkResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GenerateInvoiceWithPaymentLink not implemented")
-}
-func (UnimplementedPaymentServiceServer) ApproveManualPayment(context.Context, *ApproveManualPaymentRequest) (*ApproveManualPaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ApproveManualPayment not implemented")
-}
-func (UnimplementedPaymentServiceServer) RejectManualPayment(context.Context, *RejectManualPaymentRequest) (*RejectManualPaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RejectManualPayment not implemented")
-}
-func (UnimplementedPaymentServiceServer) GetPaymentMethods(context.Context, *emptypb.Empty) (*GetPaymentMethodsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentMethods not implemented")
-}
-func (UnimplementedPaymentServiceServer) GetPaymentReceiptImage(context.Context, *GetPaymentReceiptRequest) (*PaymentReceiptImageResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentReceiptImage not implemented")
-}
-func (UnimplementedPaymentServiceServer) GeneratePaymentReceiptThumbnail(context.Context, *GenerateReceiptThumbnailRequest) (*ReceiptThumbnailResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GeneratePaymentReceiptThumbnail not implemented")
-}
-func (UnimplementedPaymentServiceServer) HandlePaymentCallback(context.Context, *PaymentCallbackRequest) (*MessageStatusResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method HandlePaymentCallback not implemented")
+func (UnimplementedPaymentServiceServer) GenerateInvoiceForBooking(context.Context, *GenerateInvoiceForBookingRequest) (*GenerateInvoiceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GenerateInvoiceForBooking not implemented")
 }
 func (UnimplementedPaymentServiceServer) mustEmbedUnimplementedPaymentServiceServer() {}
 func (UnimplementedPaymentServiceServer) testEmbeddedByValue()                        {}
@@ -4259,20 +4361,164 @@ func RegisterPaymentServiceServer(s grpc.ServiceRegistrar, srv PaymentServiceSer
 	s.RegisterService(&PaymentService_ServiceDesc, srv)
 }
 
-func _PaymentService_CreateInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateInvoiceRequest)
+func _PaymentService_CreatePayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePaymentRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).CreateInvoice(ctx, in)
+		return srv.(PaymentServiceServer).CreatePayment(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_CreateInvoice_FullMethodName,
+		FullMethod: PaymentService_CreatePayment_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).CreateInvoice(ctx, req.(*CreateInvoiceRequest))
+		return srv.(PaymentServiceServer).CreatePayment(ctx, req.(*CreatePaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_GetPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPaymentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).GetPayment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_GetPayment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).GetPayment(ctx, req.(*GetPaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_GetPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPaymentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).GetPayments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_GetPayments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).GetPayments(ctx, req.(*GetPaymentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_GetTenantPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantPaymentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).GetTenantPayments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_GetTenantPayments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).GetTenantPayments(ctx, req.(*GetTenantPaymentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_GetBookingPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBookingPaymentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).GetBookingPayments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_GetBookingPayments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).GetBookingPayments(ctx, req.(*GetBookingPaymentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_UpdatePaymentStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdatePaymentStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).UpdatePaymentStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_UpdatePaymentStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).UpdatePaymentStatus(ctx, req.(*UpdatePaymentStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_UploadPaymentProof_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadPaymentProofRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).UploadPaymentProof(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_UploadPaymentProof_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).UploadPaymentProof(ctx, req.(*UploadPaymentProofRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_CheckMidtransPaymentStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckMidtransStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).CheckMidtransPaymentStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_CheckMidtransPaymentStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).CheckMidtransPaymentStatus(ctx, req.(*CheckMidtransStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_GenerateInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GenerateInvoiceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).GenerateInvoice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_GenerateInvoice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).GenerateInvoice(ctx, req.(*GenerateInvoiceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4295,218 +4541,74 @@ func _PaymentService_GetInvoice_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PaymentService_GetInvoices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetInvoicesRequest)
+func _PaymentService_HandleMidtransCallback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MidtransCallbackRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetInvoices(ctx, in)
+		return srv.(PaymentServiceServer).HandleMidtransCallback(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_GetInvoices_FullMethodName,
+		FullMethod: PaymentService_HandleMidtransCallback_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetInvoices(ctx, req.(*GetInvoicesRequest))
+		return srv.(PaymentServiceServer).HandleMidtransCallback(ctx, req.(*MidtransCallbackRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PaymentService_GetTenantInvoices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetTenantInvoicesRequest)
+func _PaymentService_GetPaymentStatistics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PaymentStatisticsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetTenantInvoices(ctx, in)
+		return srv.(PaymentServiceServer).GetPaymentStatistics(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_GetTenantInvoices_FullMethodName,
+		FullMethod: PaymentService_GetPaymentStatistics_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetTenantInvoices(ctx, req.(*GetTenantInvoicesRequest))
+		return srv.(PaymentServiceServer).GetPaymentStatistics(ctx, req.(*PaymentStatisticsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PaymentService_UpdateInvoiceStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateInvoiceStatusRequest)
+func _PaymentService_GetMidtransPaymentLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MidtransPaymentLinkRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).UpdateInvoiceStatus(ctx, in)
+		return srv.(PaymentServiceServer).GetMidtransPaymentLink(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_UpdateInvoiceStatus_FullMethodName,
+		FullMethod: PaymentService_GetMidtransPaymentLink_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).UpdateInvoiceStatus(ctx, req.(*UpdateInvoiceStatusRequest))
+		return srv.(PaymentServiceServer).GetMidtransPaymentLink(ctx, req.(*MidtransPaymentLinkRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PaymentService_UploadPaymentReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UploadPaymentReceiptRequest)
+func _PaymentService_GenerateInvoiceForBooking_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GenerateInvoiceForBookingRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).UploadPaymentReceipt(ctx, in)
+		return srv.(PaymentServiceServer).GenerateInvoiceForBooking(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_UploadPaymentReceipt_FullMethodName,
+		FullMethod: PaymentService_GenerateInvoiceForBooking_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).UploadPaymentReceipt(ctx, req.(*UploadPaymentReceiptRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GetPaymentLinkByRoom_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPaymentLinkByRoomRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetPaymentLinkByRoom(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GetPaymentLinkByRoom_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetPaymentLinkByRoom(ctx, req.(*GetPaymentLinkByRoomRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GenerateInvoiceWithPaymentLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GenerateInvoiceWithPaymentLinkRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GenerateInvoiceWithPaymentLink(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GenerateInvoiceWithPaymentLink_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GenerateInvoiceWithPaymentLink(ctx, req.(*GenerateInvoiceWithPaymentLinkRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_ApproveManualPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ApproveManualPaymentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).ApproveManualPayment(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_ApproveManualPayment_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).ApproveManualPayment(ctx, req.(*ApproveManualPaymentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_RejectManualPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RejectManualPaymentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).RejectManualPayment(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_RejectManualPayment_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).RejectManualPayment(ctx, req.(*RejectManualPaymentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GetPaymentMethods_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(emptypb.Empty)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetPaymentMethods(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GetPaymentMethods_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetPaymentMethods(ctx, req.(*emptypb.Empty))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GetPaymentReceiptImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPaymentReceiptRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetPaymentReceiptImage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GetPaymentReceiptImage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetPaymentReceiptImage(ctx, req.(*GetPaymentReceiptRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GeneratePaymentReceiptThumbnail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GenerateReceiptThumbnailRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GeneratePaymentReceiptThumbnail(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GeneratePaymentReceiptThumbnail_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GeneratePaymentReceiptThumbnail(ctx, req.(*GenerateReceiptThumbnailRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_HandlePaymentCallback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PaymentCallbackRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).HandlePaymentCallback(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_HandlePaymentCallback_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).HandlePaymentCallback(ctx, req.(*PaymentCallbackRequest))
+		return srv.(PaymentServiceServer).GenerateInvoiceForBooking(ctx, req.(*GenerateInvoiceForBookingRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4519,60 +4621,60 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*PaymentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "CreateInvoice",
-			Handler:    _PaymentService_CreateInvoice_Handler,
+			MethodName: "CreatePayment",
+			Handler:    _PaymentService_CreatePayment_Handler,
+		},
+		{
+			MethodName: "GetPayment",
+			Handler:    _PaymentService_GetPayment_Handler,
+		},
+		{
+			MethodName: "GetPayments",
+			Handler:    _PaymentService_GetPayments_Handler,
+		},
+		{
+			MethodName: "GetTenantPayments",
+			Handler:    _PaymentService_GetTenantPayments_Handler,
+		},
+		{
+			MethodName: "GetBookingPayments",
+			Handler:    _PaymentService_GetBookingPayments_Handler,
+		},
+		{
+			MethodName: "UpdatePaymentStatus",
+			Handler:    _PaymentService_UpdatePaymentStatus_Handler,
+		},
+		{
+			MethodName: "UploadPaymentProof",
+			Handler:    _PaymentService_UploadPaymentProof_Handler,
+		},
+		{
+			MethodName: "CheckMidtransPaymentStatus",
+			Handler:    _PaymentService_CheckMidtransPaymentStatus_Handler,
+		},
+		{
+			MethodName: "GenerateInvoice",
+			Handler:    _PaymentService_GenerateInvoice_Handler,
 		},
 		{
 			MethodName: "GetInvoice",
 			Handler:    _PaymentService_GetInvoice_Handler,
 		},
 		{
-			MethodName: "GetInvoices",
-			Handler:    _PaymentService_GetInvoices_Handler,
+			MethodName: "HandleMidtransCallback",
+			Handler:    _PaymentService_HandleMidtransCallback_Handler,
 		},
 		{
-			MethodName: "GetTenantInvoices",
-			Handler:    _PaymentService_GetTenantInvoices_Handler,
+			MethodName: "GetPaymentStatistics",
+			Handler:    _PaymentService_GetPaymentStatistics_Handler,
 		},
 		{
-			MethodName: "UpdateInvoiceStatus",
-			Handler:    _PaymentService_UpdateInvoiceStatus_Handler,
+			MethodName: "GetMidtransPaymentLink",
+			Handler:    _PaymentService_GetMidtransPaymentLink_Handler,
 		},
 		{
-			MethodName: "UploadPaymentReceipt",
-			Handler:    _PaymentService_UploadPaymentReceipt_Handler,
-		},
-		{
-			MethodName: "GetPaymentLinkByRoom",
-			Handler:    _PaymentService_GetPaymentLinkByRoom_Handler,
-		},
-		{
-			MethodName: "GenerateInvoiceWithPaymentLink",
-			Handler:    _PaymentService_GenerateInvoiceWithPaymentLink_Handler,
-		},
-		{
-			MethodName: "ApproveManualPayment",
-			Handler:    _PaymentService_ApproveManualPayment_Handler,
-		},
-		{
-			MethodName: "RejectManualPayment",
-			Handler:    _PaymentService_RejectManualPayment_Handler,
-		},
-		{
-			MethodName: "GetPaymentMethods",
-			Handler:    _PaymentService_GetPaymentMethods_Handler,
-		},
-		{
-			MethodName: "GetPaymentReceiptImage",
-			Handler:    _PaymentService_GetPaymentReceiptImage_Handler,
-		},
-		{
-			MethodName: "GeneratePaymentReceiptThumbnail",
-			Handler:    _PaymentService_GeneratePaymentReceiptThumbnail_Handler,
-		},
-		{
-			MethodName: "HandlePaymentCallback",
-			Handler:    _PaymentService_HandlePaymentCallback_Handler,
+			MethodName: "GenerateInvoiceForBooking",
+			Handler:    _PaymentService_GenerateInvoiceForBooking_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
