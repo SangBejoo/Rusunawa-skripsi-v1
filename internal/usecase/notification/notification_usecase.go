@@ -105,3 +105,12 @@ func (u *NotificationUsecase) MarkAllNotificationsAsRead(ctx context.Context, us
 func (u *NotificationUsecase) DeleteNotification(ctx context.Context, id int) error {
 	return u.notificationRepo.Delete(ctx, id)
 }
+
+// Add payment notification types
+const (
+	NotificationTypePaymentSuccess   = "payment_success"
+	NotificationTypePaymentFailed    = "payment_failed"
+	NotificationTypePaymentPending   = "payment_pending"
+	NotificationTypeInvoiceGenerated = "invoice_generated"
+	NotificationTypePaymentVerified  = "payment_verified"
+)

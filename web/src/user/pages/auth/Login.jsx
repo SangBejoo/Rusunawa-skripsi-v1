@@ -2,29 +2,29 @@ import React, { useState } from 'react';
 import {
   Box,
   Button,
-  Flex,
+  Container,
   FormControl,
   FormLabel,
-  Heading,
+  FormErrorMessage,
   Input,
-  Stack,
-  Image,
+  VStack,
+  Heading,
   Text,
   Link,
-  FormErrorMessage,
-  useToast,
+  Alert,
+  AlertIcon,
   InputGroup,
   InputRightElement,
   IconButton,
-  Alert,
-  AlertIcon,
-  Divider,
-  useColorModeValue,
+  useToast,
+  Card,
+  CardBody,
+  Flex,
+  Image
 } from '@chakra-ui/react';
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
-import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../../context/authContext';
-import logo from '../../../assets/images/rusunawa-logo.png';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 
 const Login = () => {
   const [formData, setFormData] = useState({
@@ -32,15 +32,12 @@ const Login = () => {
     password: ''
   });
   const [errors, setErrors] = useState({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   
   const { login } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
-  const from = location.state?.from?.pathname || '/admin/dashboard';
+  const toast = useToast();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -48,6 +45,14 @@ const Login = () => {
       ...prev,
       [name]: value
     }));
+    
+    // Clear error when user starts typing
+    if (errors[name]) {
+      setErrors(prev => ({
+        ...prev,
+        [name]: ''
+      }));
+    }
   };
 
   const validateForm = () => {
@@ -56,11 +61,13 @@ const Login = () => {
     if (!formData.email) {
       newErrors.email = 'Email is required';
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Email address is invalid';
+      newErrors.email = 'Email is invalid';
     }
     
     if (!formData.password) {
       newErrors.password = 'Password is required';
+    } else if (formData.password.length < 6) {
+      newErrors.password = 'Password must be at least 6 characters';
     }
     
     setErrors(newErrors);
@@ -69,150 +76,136 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoginError('');
     
-    if (!validateForm()) return;
+    if (!validateForm()) {
+      return;
+    }
     
-    setIsSubmitting(true);
+    setIsLoading(true);
     
     try {
-      const response = await login(formData.email, formData.password);
+      const result = await login(formData.email, formData.password);
       
-      toast({
-        title: 'Login successful',
-        description: response.status.message || 'Welcome to Rusunawa Admin Dashboard',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      
-      navigate(from, { replace: true });
+      if (result.success) {
+        navigate('/admin/dashboard');
+      }
     } catch (error) {
-      const errorMessage = error.response?.data?.status?.message 
-                       || error.message 
-                       || 'Invalid email or password';
-      
-      setLoginError(errorMessage);
-      toast({
-        title: 'Login failed',
-        description: errorMessage,
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
+      console.error('Login error:', error);
     } finally {
-      setIsSubmitting(false);
+      setIsLoading(false);
     }
   };
 
   return (
-    <Flex
-      minH={'100vh'}
-      align={'center'}
-      justify={'center'}
-      bg={useColorModeValue('gray.50', 'gray.800')}
-    >
-      <Stack spacing={8} mx={'auto'} maxW={'lg'} py={12} px={6} w={{ base: "90%", md: "md" }}>
-        <Stack align={'center'}>
-          <Image src={logo} alt="Rusunawa Logo" boxSize="80px" />
-          <Heading fontSize={'3xl'} color="brand.500">Admin Login</Heading>
-          <Text fontSize={'lg'} color={'gray.600'}>
-            Sign in to access the admin dashboard
-          </Text>
-        </Stack>
-        <Box
-          rounded={'lg'}
-          bg={useColorModeValue('white', 'gray.700')}
-          boxShadow={'lg'}
-          p={8}
-        >
-          {loginError && (
-            <Alert status="error" mb={4} borderRadius="md">
-              <AlertIcon />
-              {loginError}
-            </Alert>
-          )}
-          
-          <form onSubmit={handleSubmit}>
-            <Stack spacing={4}>
-              <FormControl id="email" isInvalid={errors.email}>
-                <FormLabel>Email address</FormLabel>
-                <Input 
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                />
-                <FormErrorMessage>{errors.email}</FormErrorMessage>
-              </FormControl>
-              <FormControl id="password" isInvalid={errors.password}>
-                <FormLabel>Password</FormLabel>
-                <InputGroup>
-                  <Input
-                    type={showPassword ? 'text' : 'password'}
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                  />
-                  <InputRightElement>
-                    <IconButton
-                      size="sm"
-                      variant="ghost"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                      onClick={() => setShowPassword(!showPassword)}
-                    />
-                  </InputRightElement>
-                </InputGroup>
-                <FormErrorMessage>{errors.password}</FormErrorMessage>
-              </FormControl>
-              <Stack spacing={5}>
-                <Stack
-                  direction={{ base: 'column', sm: 'row' }}
-                  align={'start'}
-                  justify={'space-between'}
-                >
-                  <Link as={RouterLink} to="/admin/forgot-password" color={'blue.400'}>
-                    Forgot password?
-                  </Link>
-                </Stack>
-                <Button
-                  type="submit"
-                  bg={'brand.400'}
-                  color={'white'}
-                  _hover={{
-                    bg: 'brand.500',
-                  }}
-                  isLoading={isSubmitting}
-                  loadingText="Signing in"
-                >
-                  Sign in
-                </Button>
-              </Stack>
-            </Stack>
-          </form>
-          
-          {/* Add registration section with divider */}
-          <Box mt={6}>
-            <Divider mb={6} />
-            <Flex direction="column" align="center">
-              <Text align="center" mb={2}>
-                Don't have an admin account?
+    <Box minH="100vh" bg="gray.50" py={12}>
+      <Container maxW="md">
+        <VStack spacing={8} align="stretch">
+          {/* Logo and Title */}
+          <VStack spacing={4}>
+            <Box>
+              <Image 
+                src="/logo.png" 
+                alt="Rusunawa Logo" 
+                maxH="80px" 
+                fallback={
+                  <Box 
+                    w="80px" 
+                    h="80px" 
+                    bg="brand.500" 
+                    borderRadius="lg" 
+                    display="flex"
+                    alignItems="center"
+                    justifyContent="center"
+                    color="white"
+                    fontSize="2xl"
+                    fontWeight="bold"
+                  >
+                    R
+                  </Box>
+                }
+              />
+            </Box>
+            <VStack spacing={2}>
+              <Heading size="xl" color="gray.700">
+                Admin Login
+              </Heading>
+              <Text color="gray.600" textAlign="center">
+                Welcome back! Please sign in to your account.
               </Text>
-              <Button
-                as={RouterLink}
-                to="/admin/register"
-                colorScheme="blue"
-                variant="outline"
-                width="full"
-              >
-                Register new admin
-              </Button>
-            </Flex>
-          </Box>
-        </Box>
-      </Stack>
-    </Flex>
+            </VStack>
+          </VStack>
+
+          {/* Login Form */}
+          <Card>
+            <CardBody>
+              <form onSubmit={handleSubmit}>
+                <VStack spacing={4}>
+                  <FormControl isInvalid={!!errors.email}>
+                    <FormLabel>Email Address</FormLabel>
+                    <Input
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="Enter your email"
+                      size="lg"
+                    />
+                    <FormErrorMessage>{errors.email}</FormErrorMessage>
+                  </FormControl>
+
+                  <FormControl isInvalid={!!errors.password}>
+                    <FormLabel>Password</FormLabel>
+                    <InputGroup>
+                      <Input
+                        type={showPassword ? 'text' : 'password'}
+                        name="password"
+                        value={formData.password}
+                        onChange={handleChange}
+                        placeholder="Enter your password"
+                        size="lg"
+                      />
+                      <InputRightElement h="full">
+                        <IconButton
+                          variant="ghost"
+                          icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        />
+                      </InputRightElement>
+                    </InputGroup>
+                    <FormErrorMessage>{errors.password}</FormErrorMessage>
+                  </FormControl>
+
+                  <Button
+                    type="submit"
+                    colorScheme="brand"
+                    size="lg"
+                    width="full"
+                    isLoading={isLoading}
+                    loadingText="Signing in..."
+                  >
+                    Sign In
+                  </Button>
+                </VStack>
+              </form>
+            </CardBody>
+          </Card>
+
+          {/* Links */}
+          <VStack spacing={2}>
+            <Link as={RouterLink} to="/admin/forgot-password" color="brand.500">
+              Forgot your password?
+            </Link>
+            <Text color="gray.600">
+              Don't have an account?{' '}
+              <Link as={RouterLink} to="/admin/register" color="brand.500" fontWeight="semibold">
+                Sign up
+              </Link>
+            </Text>
+          </VStack>
+        </VStack>
+      </Container>
+    </Box>
   );
 };
 

@@ -1,11 +1,30 @@
 import axios from 'axios';
 import { API_URL, getAuthHeader } from '../utils/apiConfig';
 import authService from './authService';
+import tenantAuthService from './tenantAuthService';
 
 // Create a function to get config with auth headers
-const getConfig = () => ({
-  headers: getAuthHeader()
-});
+const getConfig = () => {
+  try {
+    // Try tenant auth first, fallback to regular auth
+    const tenantToken = tenantAuthService.getToken();
+    const regularToken = authService.getToken();
+    const token = tenantToken || regularToken;
+    
+    return {
+      headers: {
+        'Authorization': token ? `Bearer ${token}` : '',
+        'Content-Type': 'application/json'
+      }
+    };
+  } catch (error) {
+    return {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    };
+  }
+};
 
 /**
  * Service for handling payment-related operations
@@ -50,16 +69,64 @@ const paymentService = {
   },
 
   /**
+   * Generate invoice with Midtrans integration (NEW API)
+   * @param {Object} invoiceData - Invoice generation data
+   * @returns {Promise<Object>} The invoice and payment token
+   */
+  generateInvoiceWithMidtrans: async (invoiceData) => {
+    try {
+      const config = getConfig();
+      console.log('Generating invoice with Midtrans:', invoiceData);
+      
+      const response = await axios.post(
+        `${API_URL}/invoices/generate`,
+        invoiceData,
+        config
+      );
+      
+      console.log('Generate invoice response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('Error generating invoice with Midtrans:', error);
+      throw error.response?.data || { message: 'Failed to generate invoice with Midtrans' };
+    }
+  },
+  /**
    * Get available payment methods
    * @returns {Promise<Object>} The payment methods
    */
   getPaymentMethods: async () => {
     try {
-      const response = await axios.get(`${API_URL}/payment-methods`);
+      // Use the correct endpoint for payment methods
+      const config = getConfig();
+      console.log('Fetching payment methods...');
+      
+      const response = await axios.get(`${API_URL}/payment-methods`, config);
+      console.log('Payment methods response:', response.data);
       return response.data;
     } catch (error) {
       console.error('Error fetching payment methods:', error);
-      throw error.response?.data || { message: 'Failed to fetch payment methods' };
+      
+      // Return mock data as fallback if endpoint doesn't exist yet
+      const mockPaymentMethods = {
+        methods: [
+          {
+            methodId: 1,
+            name: 'midtrans',
+            description: 'Online Payment (Credit Card, Bank Transfer, E-Wallet)',
+            enabled: true
+          },
+          {
+            methodId: 2,
+            name: 'manual',
+            description: 'Manual Transfer with Receipt Upload',
+            enabled: true
+          }
+        ]
+      };
+      
+      console.warn('Using mock payment methods data');
+      return mockPaymentMethods;
     }
   },
 
@@ -180,6 +247,55 @@ const paymentService = {
   },
 
   /**
+   * Create manual payment
+   * @param {Object} paymentData - Manual payment data
+   * @returns {Promise<Object>} The payment response
+   */
+  createManualPayment: async (paymentData) => {
+    try {
+      const config = getConfig();
+      console.log('Creating manual payment:', paymentData);
+      
+      const response = await axios.post(
+        `${API_URL}/payments/manual`,
+        paymentData,
+        config
+      );
+      
+      console.log('Manual payment response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating manual payment:', error);
+      throw error.response?.data || { message: 'Failed to create manual payment' };
+    }
+  },
+
+  /**
+   * Verify manual payment
+   * @param {number} paymentId - The payment ID
+   * @param {Object} verificationData - Verification data
+   * @returns {Promise<Object>} The verification response
+   */
+  verifyPayment: async (paymentId, verificationData) => {
+    try {
+      const config = getConfig();
+      console.log(`Verifying payment ${paymentId}:`, verificationData);
+      
+      const response = await axios.post(
+        `${API_URL}/payments/${paymentId}/verify`,
+        verificationData,
+        config
+      );
+      
+      console.log('Payment verification response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error(`Error verifying payment ${paymentId}:`, error);
+      throw error.response?.data || { message: 'Failed to verify payment' };
+    }
+  },
+
+  /**
    * Get payment by ID
    * @param {number} paymentId - The payment ID
    * @returns {Promise<Object>} Payment data
@@ -197,6 +313,36 @@ const paymentService = {
     }
   },
   
+  /**
+   * Get all payments
+   * @returns {Promise<Object>} List of payments
+   */
+  getPayments: async () => {
+    try {
+      const config = getConfig();
+      const response = await axios.get(`${API_URL}/payments`, config);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching payments:', error);
+      throw error.response?.data || { message: 'Failed to fetch payments' };
+    }
+  },
+
+  /**
+   * Get invoices
+   * @returns {Promise<Object>} List of invoices
+   */
+  getInvoices: async () => {
+    try {
+      const config = getConfig();
+      const response = await axios.get(`${API_URL}/invoices`, config);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching invoices:', error);
+      throw error.response?.data || { message: 'Failed to fetch invoices' };
+    }
+  },
+
   /**
    * Get booking payments
    * @param {number} bookingId - The booking ID
@@ -308,19 +454,190 @@ const paymentService = {
   },
   
   /**
-   * Get invoice details by ID
-   * @param {number} invoiceId - The invoice ID
-   * @returns {Promise<Object>} The invoice details
+   * Handle Midtrans callback (for frontend testing)
+   * @param {Object} callbackData - The callback data from Midtrans
+   * @returns {Promise<Object>} The update response
    */
-  getInvoice: async (invoiceId) => {
+  handleMidtransCallback: async (callbackData) => {
     try {
-      const response = await axios.get(`${API_URL}/invoices/${invoiceId}`, getConfig());
-      return response.data;
+      const config = getConfig();
+      
+      const response = await axios.post(
+        `${API_URL}/payments/midtrans-callback`,
+        callbackData,
+        config
+      );
+        return response.data;
     } catch (error) {
-      console.error('Error fetching invoice:', error);
-      throw error.response?.data || { message: 'Failed to fetch invoice details' };
+      console.error('Error handling Midtrans callback:', error);
+      throw error.response?.data || { message: 'Failed to process Midtrans callback' };
     }
   },
+
+  /**
+   * Download payment receipt
+   * @param {number} paymentId - The payment ID
+   * @returns {Promise<Blob>} The receipt file
+   */
+  downloadReceipt: async (paymentId) => {
+    try {
+      const config = {
+        ...getConfig(),
+        responseType: 'blob'
+      };
+      
+      const response = await axios.get(
+        `${API_URL}/v1/payments/${paymentId}/receipt`,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error downloading receipt:', error);
+      throw error.response?.data || { message: 'Failed to download receipt' };
+    }
+  },
+
+  /**
+   * Download invoice as PDF
+   * @param {number} invoiceId - The invoice ID
+   * @returns {Promise<Blob>} The invoice PDF
+   */
+  downloadInvoicePDF: async (invoiceId) => {
+    try {
+      const config = {
+        ...getConfig(),
+        responseType: 'blob'
+      };
+      
+      const response = await axios.get(
+        `${API_URL}/v1/invoices/${invoiceId}/pdf`,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error downloading invoice PDF:', error);
+      throw error.response?.data || { message: 'Failed to download invoice PDF' };
+    }
+  },
+
+  /**
+   * Get payment statistics for tenant dashboard
+   * @returns {Promise<Object>} Payment statistics
+   */
+  getPaymentStatistics: async () => {
+    try {
+      const config = getConfig();
+      
+      const response = await axios.get(
+        `${API_URL}/v1/payments/statistics`,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching payment statistics:', error);
+      throw error.response?.data || { message: 'Failed to fetch payment statistics' };
+    }
+  },
+
+  /**
+   * Get pending payments for the authenticated tenant
+   * @returns {Promise<Object>} List of pending payments
+   */
+  getPendingPayments: async () => {
+    try {
+      const config = getConfig();
+      
+      const response = await axios.get(
+        `${API_URL}/v1/payments/pending`,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching pending payments:', error);
+      throw error.response?.data || { message: 'Failed to fetch pending payments' };
+    }
+  },
+
+  /**
+   * Get overdue invoices for the authenticated tenant
+   * @returns {Promise<Object>} List of overdue invoices
+   */
+  getOverdueInvoices: async () => {
+    try {
+      const config = getConfig();
+      
+      const response = await axios.get(
+        `${API_URL}/v1/invoices/overdue`,
+        config
+      );
+        return response.data;
+    } catch (error) {
+      console.error('Error fetching overdue invoices:', error);
+      throw error.response?.data || { message: 'Failed to fetch overdue invoices' };
+    }
+  },
+
+  /**
+   * Get invoices for a specific tenant
+   * @param {number} tenantId - The tenant ID
+   * @param {Object} params - Query parameters (status, page, limit)
+   * @returns {Promise<Object>} The tenant invoices response
+   */
+  getTenantInvoices: async (tenantId, params = {}) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` },
+        params: params
+      };
+      
+      console.log(`Fetching invoices for tenant ${tenantId}...`);
+      
+      const response = await axios.get(
+        `${API_URL}/tenants/${tenantId}/invoices`,
+        config
+      );
+      
+      console.log('Tenant invoices response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching invoices for tenant ${tenantId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch tenant invoices' };
+    }
+  },
+
+  /**
+   * Get payments for a specific tenant
+   * @param {number} tenantId - The tenant ID
+   * @param {Object} params - Query parameters (status, page, limit)
+   * @returns {Promise<Object>} The tenant payments response
+   */
+  getTenantPayments: async (tenantId, params = {}) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` },
+        params: params
+      };
+      
+      console.log(`Fetching payments for tenant ${tenantId}...`);
+      
+      const response = await axios.get(
+        `${API_URL}/tenants/${tenantId}/payments`,
+        config
+      );
+      
+      console.log('Tenant payments response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching payments for tenant ${tenantId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch tenant payments' };
+    }
+  }
 };
 
 export default paymentService;

@@ -20,15 +20,27 @@ const (
 	BookingStatusCompleted BookingStatus = "completed"
 )
 
-// BookingPaymentStatus represents the possible payment statuses for a booking
-type BookingPaymentStatus string
+// BookingPaymentStatusType represents payment status type for bookings
+type BookingPaymentStatusType string
 
 // Define booking payment statuses
 const (
-	BookingPaymentStatusUnpaid        BookingPaymentStatus = "unpaid"
-	BookingPaymentStatusPartiallyPaid BookingPaymentStatus = "partially_paid"
-	BookingPaymentStatusPaid          BookingPaymentStatus = "paid"
+	BookingPaymentStatusUnpaid        BookingPaymentStatusType = "unpaid"
+	BookingPaymentStatusPartiallyPaid BookingPaymentStatusType = "partially_paid"
+	BookingPaymentStatusPaid          BookingPaymentStatusType = "paid"
 )
+
+// BookingPaymentStatus represents detailed payment status for a booking
+type BookingPaymentStatus struct {
+	BookingID       int                      `json:"booking_id"`
+	TotalAmount     float64                  `json:"total_amount"`
+	PaidAmount      float64                  `json:"paid_amount"`
+	PendingAmount   float64                  `json:"pending_amount"`
+	PaymentStatus   string                   `json:"payment_status"`
+	LastPaymentDate *time.Time               `json:"last_payment_date,omitempty"`
+	Payments        []Payment                `json:"payments,omitempty"`
+	Invoices        []*Invoice               `json:"invoices,omitempty"`
+}
 
 // Booking represents a booking from the bookings table
 type Booking struct {
@@ -51,115 +63,6 @@ type Booking struct {
 	Approvals []*BookingApproval `db:"-"`
 	Invoices  []*Invoice         `db:"-"`
 	Payments  []*Payment         `db:"-"` // Added payments relation
-}
-
-// First, let's define the Invoice type correctly
-type Invoice struct {
-	ID                int           `json:"invoice_id" db:"invoice_id"`
-	BookingID         int           `json:"booking_id" db:"booking_id"`
-	TenantID          int           `json:"tenant_id" db:"tenant_id"`
-	InvoiceNumber     string        `json:"invoice_number" db:"invoice_number"`
-	TotalAmount       float64       `json:"total_amount" db:"total_amount"`
-	Status            InvoiceStatus `json:"status" db:"status"`
-	IssueDate         time.Time     `json:"issue_date" db:"issue_date"`
-	DueDate           time.Time     `json:"due_date" db:"due_date"`
-	PaidDate          *time.Time    `json:"paid_date" db:"paid_date"`
-	Notes             string        `json:"notes" db:"notes"`
-	CreatedAt         time.Time     `json:"created_at" db:"created_at"`
-	UpdatedAt         time.Time     `json:"updated_at" db:"updated_at"`
-	PaymentMethod     string        `json:"payment_method" db:"payment_method"`
-	MidtransPaymentID *string       `json:"midtrans_payment_id,omitempty" db:"midtrans_payment_id"`
-	ReceiptURL        *string       `json:"receipt_url,omitempty" db:"receipt_url"`
-
-	// Relations
-	Tenant   *Tenant       `json:"tenant,omitempty"`
-	Items    []InvoiceItem `json:"items,omitempty"`
-	Payments []Payment     `json:"payments,omitempty"`
-}
-
-// ToProto converts an Invoice entity to an Invoice proto message
-func (inv *Invoice) ToProto() *base.Invoice {
-	if inv == nil {
-		return nil
-	}
-
-	protoInvoice := &base.Invoice{
-		InvoiceId:     int32(inv.ID),
-		BookingId:     int32(inv.BookingID),
-		TenantId:      int32(inv.TenantID),
-		InvoiceNumber: inv.InvoiceNumber,
-		TotalAmount:   inv.TotalAmount,
-		Status:        string(inv.Status), // Convert InvoiceStatus to string
-		Notes:         inv.Notes,
-		CreatedAt:     timestamppb.New(inv.CreatedAt),
-		UpdatedAt:     timestamppb.New(inv.UpdatedAt),
-		PaymentMethod: inv.PaymentMethod,
-	}
-
-	// Handle optional/nullable fields
-	if !inv.IssueDate.IsZero() {
-		protoInvoice.IssueDate = timestamppb.New(inv.IssueDate)
-	}
-
-	if !inv.DueDate.IsZero() {
-		protoInvoice.DueDate = timestamppb.New(inv.DueDate)
-	}
-
-	if inv.PaidDate != nil {
-		protoInvoice.PaidDate = timestamppb.New(*inv.PaidDate)
-	}
-
-	if inv.MidtransPaymentID != nil {
-		protoInvoice.MidtransPaymentId = *inv.MidtransPaymentID
-	}
-
-	if inv.ReceiptURL != nil {
-		protoInvoice.ReceiptUrl = *inv.ReceiptURL
-	}
-
-	// Add tenant relation if available
-	if inv.Tenant != nil {
-		protoInvoice.Tenant = inv.Tenant.ToProto()
-	}
-
-	// Add invoice items if available
-	if len(inv.Items) > 0 {
-		protoItems := make([]*base.InvoiceItem, 0, len(inv.Items))
-		for _, item := range inv.Items {
-			protoItems = append(protoItems, item.ToProto())
-		}
-		protoInvoice.Items = protoItems
-	}
-
-	return protoInvoice
-}
-
-// InvoiceItem represents a line item in an invoice
-type InvoiceItem struct {
-	ID          int       `json:"item_id" db:"item_id"`
-	InvoiceID   int       `json:"invoice_id" db:"invoice_id"`
-	Description string    `json:"description" db:"description"`
-	Quantity    int       `json:"quantity" db:"quantity"`
-	UnitPrice   float64   `json:"unit_price" db:"unit_price"`
-	Total       float64   `json:"total" db:"total"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
-}
-
-// ToProto converts an InvoiceItem entity to an InvoiceItem proto message
-func (item *InvoiceItem) ToProto() *base.InvoiceItem {
-	if item == nil {
-		return nil
-	}
-
-	return &base.InvoiceItem{
-		ItemId:      int32(item.ID),
-		InvoiceId:   int32(item.InvoiceID),
-		Description: item.Description,
-		Quantity:    int32(item.Quantity),
-		UnitPrice:   item.UnitPrice,
-		Total:       item.Total,
-		CreatedAt:   timestamppb.New(item.CreatedAt),
-	}
 }
 
 // ToProto converts a Booking entity to a Booking proto message

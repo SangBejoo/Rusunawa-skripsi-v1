@@ -270,6 +270,11 @@ const RoomsList = () => {
               <Flex justify="center" py={10}>
                 <Spinner size="xl" thickness="4px" color="brand.500" />
               </Flex>
+            ) : error ? (
+              <Alert status="error">
+                <AlertIcon />
+                {error}
+              </Alert>
             ) : rooms.length === 0 ? (
               <Alert status="info">
                 <AlertIcon />
@@ -277,13 +282,11 @@ const RoomsList = () => {
               </Alert>
             ) : (
               <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
-                {rooms.map((room) => (
-                  <RoomCard 
-                    key={room.room_id} 
-                    room={room} 
-                    onClick={() => handleRoomClick(room.room_id)}
-                  />
-                ))}
+                {rooms.map((room) => {
+                  // Ensure a valid key is used
+                  const key = room.room_id || room.roomId || room.id || `room-${Math.random()}`;
+                  return <RoomCard key={key} room={room} />;
+                })}
               </SimpleGrid>
             )}
           </Box>

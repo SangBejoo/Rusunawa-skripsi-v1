@@ -1,346 +1,526 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Button,
-  Flex,
+  Grid,
+  GridItem,
+  Card,
+  CardHeader,
+  CardBody,
   Heading,
-  SimpleGrid,
+  Text,
+  VStack,
+  HStack,
   Select,
+  Button,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  Skeleton,
+  Alert,
+  AlertIcon,
+  useColorModeValue,
+  Icon,
+  Badge,
+  Progress,
   Stat,
   StatLabel,
   StatNumber,
   StatHelpText,
-  StatArrow,
-  Text,
-  VStack,
-  HStack,
-  useColorModeValue
+  StatArrow
 } from '@chakra-ui/react';
+import {
+  FiTrendingUp,
+  FiUsers,
+  FiDollarSign,
+  FiCalendar,
+  FiDownload
+} from 'react-icons/fi';
+import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import analyticsService from '../../services/analyticsService';
 
-// Sample data for charts
-const revenueData = [
-  { month: 'Jan', amount: 12000000, growth: 5 },
-  { month: 'Feb', amount: 15000000, growth: 25 },
-  { month: 'Mar', amount: 18000000, growth: 20 },
-  { month: 'Apr', amount: 16000000, growth: -11 },
-  { month: 'May', amount: 17000000, growth: 6.25 },
-  { month: 'Jun', amount: 19000000, growth: 11.8 },
-];
-
-const occupancyData = [
-  { month: 'Jan', occupancyRate: 65 },
-  { month: 'Feb', occupancyRate: 68 },
-  { month: 'Mar', occupancyRate: 75 },
-  { month: 'Apr', occupancyRate: 82 },
-  { month: 'May', occupancyRate: 85 },
-  { month: 'Jun', occupancyRate: 82 },
-];
-
-const bookingData = [
-  { month: 'Jan', newBookings: 24, completedBookings: 18, cancelledBookings: 3 },
-  { month: 'Feb', newBookings: 32, completedBookings: 24, cancelledBookings: 4 },
-  { month: 'Mar', newBookings: 38, completedBookings: 30, cancelledBookings: 5 },
-  { month: 'Apr', newBookings: 34, completedBookings: 28, cancelledBookings: 2 },
-  { month: 'May', newBookings: 42, completedBookings: 34, cancelledBookings: 6 },
-  { month: 'Jun', newBookings: 36, completedBookings: 30, cancelledBookings: 4 },
-];
-
-const roomTypeData = [
-  { name: 'Female Rooms', value: 48, color: '#8884d8' },
-  { name: 'Male Rooms', value: 42, color: '#82ca9d' },
-  { name: 'VIP Rooms', value: 8, color: '#ffc658' },
-  { name: 'Meeting Rooms', value: 2, color: '#ff8042' },
-];
-
-const tenantTypeData = [
-  { name: 'Students', value: 85, color: '#0088FE' },
-  { name: 'Non-Students', value: 15, color: '#00C49F' },
-];
+const MetricCard = ({ title, value, subtitle, icon, trend, colorScheme = 'blue' }) => {
+  const cardBg = useColorModeValue('white', 'gray.700');
+  
+  return (
+    <Card bg={cardBg}>
+      <CardBody>
+        <HStack justify="space-between" align="flex-start">
+          <VStack align="flex-start" spacing={1}>
+            <Text fontSize="sm" color="gray.600">
+              {title}
+            </Text>
+            <Text fontSize="2xl" fontWeight="bold">
+              {value}
+            </Text>
+            {subtitle && (
+              <Text fontSize="xs" color="gray.500">
+                {subtitle}
+              </Text>
+            )}
+            {trend && (
+              <HStack spacing={1}>
+                <Icon 
+                  as={trend > 0 ? FiTrendingUp : FiTrendingUp} 
+                  color={trend > 0 ? 'green.500' : 'red.500'} 
+                  transform={trend < 0 ? 'rotate(180deg)' : 'none'}
+                />
+                <Text fontSize="sm" color={trend > 0 ? 'green.500' : 'red.500'}>
+                  {Math.abs(trend)}%
+                </Text>
+              </HStack>
+            )}
+          </VStack>
+          <Icon as={icon} w={8} h={8} color={`${colorScheme}.500`} />
+        </HStack>
+      </CardBody>
+    </Card>
+  );
+};
 
 const Analytics = () => {
-  const [timeRange, setTimeRange] = useState('6months');
-  const [loading, setLoading] = useState(false);
-  
-  // Fetch analytics data (simulated)
+  const [period, setPeriod] = useState('30d');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [analytics, setAnalytics] = useState({
+    occupancy: null,
+    revenue: null,
+    bookings: null,
+    demographics: null,
+    popularRooms: null,
+    forecast: null
+  });
+
+  const cardBg = useColorModeValue('white', 'gray.700');
+
   useEffect(() => {
     const fetchAnalytics = async () => {
-      setLoading(true);
       try {
-        // This would be API calls in a real application
-        setTimeout(() => {
-          setLoading(false);
-        }, 500);
-      } catch (error) {
-        console.error('Error fetching analytics:', error);
+        setLoading(true);
+        setError(null);
+
+        const [
+          occupancyData,
+          revenueData,
+          bookingData,
+          demographicsData,
+          popularRoomsData,
+          forecastData
+        ] = await Promise.all([
+          analyticsService.getOccupancyAnalytics(period),
+          analyticsService.getRevenueAnalytics(period),
+          analyticsService.getBookingTrends(period),
+          analyticsService.getTenantDemographics(),
+          analyticsService.getPopularRooms(10),
+          analyticsService.getRevenueForecast(6)
+        ]);
+
+        setAnalytics({
+          occupancy: occupancyData,
+          revenue: revenueData,
+          bookings: bookingData,
+          demographics: demographicsData,
+          popularRooms: popularRoomsData,
+          forecast: forecastData
+        });
+      } catch (err) {
+        setError(err.message);
+        console.error('Error fetching analytics:', err);
+      } finally {
         setLoading(false);
       }
     };
-    
+
     fetchAnalytics();
-  }, [timeRange]);
-  
+  }, [period]);
+
+  const handleExport = async (type) => {
+    try {
+      // Implementation for exporting analytics data
+      console.log(`Exporting ${type} analytics...`);
+    } catch (err) {
+      console.error('Error exporting data:', err);
+    }
+  };
+
+  if (error) {
+    return (
+      <AdminLayout>
+        <Alert status="error" borderRadius="lg">
+          <AlertIcon />
+          {error}
+        </Alert>
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout>
-      <Box>
-        <Flex justify="space-between" align="center" mb={5}>
-          <Heading size="lg">Analytics Dashboard</Heading>
-          <Select 
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
-            width="200px"
-            bg="white"
-          >
-            <option value="30days">Last 30 Days</option>
-            <option value="3months">Last 3 Months</option>
-            <option value="6months">Last 6 Months</option>
-            <option value="1year">Last Year</option>
-          </Select>
-        </Flex>
-        
-        {/* Revenue Stats */}
-        <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6} mb={8}>
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Total Revenue (6 months)
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              Rp 97,000,000
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              15.3%
-            </StatHelpText>
-          </Stat>
-          
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Average Occupancy Rate
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              76.2%
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              8.1%
-            </StatHelpText>
-          </Stat>
-          
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Total Bookings
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              206
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              12.5%
-            </StatHelpText>
-          </Stat>
-        </SimpleGrid>
-        
-        {/* Revenue Chart */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Revenue Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={revenueData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip 
-                  formatter={(value) => 
-                    ['Rp ' + value.toLocaleString(), 'Revenue']
-                  }
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="amount"
-                  stroke="#8884d8"
-                  activeDot={{ r: 8 }}
-                  name="Revenue"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Occupancy Chart */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Occupancy Rate Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={occupancyData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip 
-                  formatter={(value) => [value + '%', 'Occupancy Rate']}
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="occupancyRate"
-                  stroke="#82ca9d"
-                  activeDot={{ r: 8 }}
-                  name="Occupancy Rate"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Booking Trends */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Booking Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={bookingData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="newBookings" fill="#8884d8" name="New Bookings" />
-                <Bar dataKey="completedBookings" fill="#82ca9d" name="Completed" />
-                <Bar dataKey="cancelledBookings" fill="#ff8042" name="Cancelled" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Distribution Charts */}
-        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={8} mb={8}>
-          <Box 
-            bg="white" 
-            p={5} 
-            shadow="sm" 
-            borderRadius="lg" 
-          >
-            <Heading size="md" mb={4}>Room Type Distribution</Heading>
-            <Box height="300px">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={roomTypeData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {roomTypeData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value, name) => [value, name]}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </Box>
-          </Box>
-          
-          <Box 
-            bg="white" 
-            p={5} 
-            shadow="sm" 
-            borderRadius="lg" 
-          >
-            <Heading size="md" mb={4}>Tenant Type Distribution</Heading>
-            <Box height="300px">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={tenantTypeData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {tenantTypeData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value, name) => [value, name]}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </Box>
-          </Box>
-        </SimpleGrid>
-      </Box>
+      <VStack spacing={6} align="stretch">
+        {/* Page Header */}
+        <HStack justify="space-between" align="flex-start">
+          <VStack align="flex-start" spacing={1}>
+            <Heading size="lg">Analytics Dashboard</Heading>
+            <Text color="gray.600">
+              Comprehensive insights into your Rusunawa operations
+            </Text>
+          </VStack>
+          <HStack spacing={3}>
+            <Select value={period} onChange={(e) => setPeriod(e.target.value)} maxW="150px">
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+              <option value="90d">Last 3 months</option>
+              <option value="365d">Last year</option>
+            </Select>
+            <Button leftIcon={<FiDownload />} onClick={() => handleExport('all')}>
+              Export
+            </Button>
+          </HStack>
+        </HStack>
+
+        {/* Key Metrics Overview */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={6}>
+          <MetricCard
+            title="Occupancy Rate"
+            value={loading ? '...' : `${analytics.occupancy?.overall_rate || 0}%`}
+            subtitle="Overall building occupancy"
+            icon={FiBuilding}
+            trend={analytics.occupancy?.trend}
+            colorScheme="blue"
+          />
+          <MetricCard
+            title="Total Revenue"
+            value={loading ? '...' : `Rp ${analytics.revenue?.total?.toLocaleString() || '0'}`}
+            subtitle={`For ${period === '7d' ? 'last week' : period === '30d' ? 'last month' : 'selected period'}`}
+            icon={FiDollarSign}
+            trend={analytics.revenue?.growth}
+            colorScheme="green"
+          />
+          <MetricCard
+            title="New Bookings"
+            value={loading ? '...' : analytics.bookings?.total || '0'}
+            subtitle="Bookings in selected period"
+            icon={FiCalendar}
+            trend={analytics.bookings?.growth}
+            colorScheme="orange"
+          />
+          <MetricCard
+            title="Active Tenants"
+            value={loading ? '...' : analytics.demographics?.total_active || '0'}
+            subtitle="Currently residing"
+            icon={FiUsers}
+            trend={analytics.demographics?.growth}
+            colorScheme="purple"
+          />
+        </Grid>
+
+        {/* Detailed Analytics Tabs */}
+        <Tabs variant="enclosed" colorScheme="brand">
+          <TabList>
+            <Tab>Occupancy Analysis</Tab>
+            <Tab>Revenue Insights</Tab>
+            <Tab>Booking Trends</Tab>
+            <Tab>Tenant Demographics</Tab>
+          </TabList>
+
+          <TabPanels>
+            {/* Occupancy Analysis */}
+            <TabPanel px={0}>
+              <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={6}>
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Room Occupancy by Type</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <VStack spacing={4}>
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                      </VStack>
+                    ) : (
+                      <VStack spacing={4} align="stretch">
+                        {analytics.occupancy?.by_type?.map((type, index) => (
+                          <Box key={index}>
+                            <HStack justify="space-between" mb={2}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                {type.name}
+                              </Text>
+                              <Text fontSize="sm">
+                                {type.occupied}/{type.total} ({type.rate}%)
+                              </Text>
+                            </HStack>
+                            <Progress 
+                              value={type.rate} 
+                              colorScheme={
+                                type.rate >= 90 ? 'red' : 
+                                type.rate >= 70 ? 'orange' : 'green'
+                              } 
+                              size="md" 
+                              borderRadius="full" 
+                            />
+                          </Box>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No occupancy data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Occupancy Trends</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <Skeleton height="200px" />
+                    ) : (
+                      <VStack spacing={3} align="stretch">
+                        {analytics.occupancy?.trends?.map((trend, index) => (
+                          <HStack key={index} justify="space-between">
+                            <Text fontSize="sm">{trend.date}</Text>
+                            <Badge 
+                              colorScheme={trend.rate >= 80 ? 'green' : trend.rate >= 50 ? 'orange' : 'red'}
+                            >
+                              {trend.rate}%
+                            </Badge>
+                          </HStack>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No trend data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+              </Grid>
+            </TabPanel>
+
+            {/* Revenue Insights */}
+            <TabPanel px={0}>
+              <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={6}>
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Revenue Breakdown</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <Skeleton height="200px" />
+                    ) : (
+                      <VStack spacing={4} align="stretch">
+                        {analytics.revenue?.breakdown?.map((item, index) => (
+                          <HStack key={index} justify="space-between">
+                            <VStack align="flex-start" spacing={0}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                {item.category}
+                              </Text>
+                              <Text fontSize="xs" color="gray.500">
+                                {item.description}
+                              </Text>
+                            </VStack>
+                            <Text fontSize="sm" fontWeight="bold">
+                              Rp {item.amount?.toLocaleString()}
+                            </Text>
+                          </HStack>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No revenue breakdown available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Revenue Forecast</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <Skeleton height="200px" />
+                    ) : (
+                      <VStack spacing={3} align="stretch">
+                        {analytics.forecast?.monthly?.slice(0, 6).map((month, index) => (
+                          <HStack key={index} justify="space-between">
+                            <Text fontSize="sm">{month.month}</Text>
+                            <VStack align="flex-end" spacing={0}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                Rp {month.projected?.toLocaleString()}
+                              </Text>
+                              <Text fontSize="xs" color="gray.500">
+                                {month.confidence}% confidence
+                              </Text>
+                            </VStack>
+                          </HStack>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No forecast data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+              </Grid>
+            </TabPanel>
+
+            {/* Booking Trends */}
+            <TabPanel px={0}>
+              <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={6}>
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Booking Patterns</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <Skeleton height="200px" />
+                    ) : (
+                      <VStack spacing={4} align="stretch">
+                        {analytics.bookings?.patterns?.map((pattern, index) => (
+                          <Box key={index}>
+                            <HStack justify="space-between" mb={2}>
+                              <Text fontSize="sm">{pattern.period}</Text>
+                              <Text fontSize="sm" fontWeight="bold">
+                                {pattern.count} bookings
+                              </Text>
+                            </HStack>
+                            <Progress 
+                              value={(pattern.count / (analytics.bookings?.max_count || 1)) * 100} 
+                              colorScheme="blue" 
+                              size="sm" 
+                            />
+                          </Box>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No booking pattern data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Popular Rooms</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                      </VStack>
+                    ) : (
+                      <VStack spacing={3} align="stretch">
+                        {analytics.popularRooms?.slice(0, 8).map((room, index) => (
+                          <HStack key={index} justify="space-between">
+                            <VStack align="flex-start" spacing={0}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                Room {room.number}
+                              </Text>
+                              <Text fontSize="xs" color="gray.500">
+                                {room.type}
+                              </Text>
+                            </VStack>
+                            <Badge colorScheme="green">
+                              {room.booking_count} bookings
+                            </Badge>
+                          </HStack>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No popular rooms data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+              </Grid>
+            </TabPanel>
+
+            {/* Tenant Demographics */}
+            <TabPanel px={0}>
+              <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={6}>
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Tenant Distribution</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <VStack spacing={4}>
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                        <Skeleton height="40px" />
+                      </VStack>
+                    ) : (
+                      <VStack spacing={4} align="stretch">
+                        {analytics.demographics?.distribution?.map((demo, index) => (
+                          <Box key={index}>
+                            <HStack justify="space-between" mb={2}>
+                              <Text fontSize="sm">{demo.category}</Text>
+                              <Text fontSize="sm" fontWeight="bold">
+                                {demo.count} ({demo.percentage}%)
+                              </Text>
+                            </HStack>
+                            <Progress 
+                              value={demo.percentage} 
+                              colorScheme={index % 2 === 0 ? 'blue' : 'purple'} 
+                              size="sm" 
+                            />
+                          </Box>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No demographic data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+
+                <Card bg={cardBg}>
+                  <CardHeader>
+                    <Heading size="md">Geographic Distribution</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="30px" />
+                        <Skeleton height="30px" />
+                        <Skeleton height="30px" />
+                      </VStack>
+                    ) : (
+                      <VStack spacing={3} align="stretch">
+                        {analytics.demographics?.locations?.map((location, index) => (
+                          <HStack key={index} justify="space-between">
+                            <Text fontSize="sm">{location.area}</Text>
+                            <Badge variant="outline">
+                              {location.count} tenants
+                            </Badge>
+                          </HStack>
+                        )) || (
+                          <Text color="gray.500" textAlign="center">
+                            No location data available
+                          </Text>
+                        )}
+                      </VStack>
+                    )}
+                  </CardBody>
+                </Card>
+              </Grid>
+            </TabPanel>
+          </TabPanels>
+        </Tabs>
+      </VStack>
     </AdminLayout>
   );
 };

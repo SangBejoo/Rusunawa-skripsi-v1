@@ -1,8 +1,8 @@
 import axios from 'axios';
-import { API_URL, ENDPOINTS } from '../../config/apiConfig';
+import { API_BASE_URL, API_ENDPOINTS } from '../../config/apiConfig';
 
-// Use the centralized endpoint from config instead of manually concatenating
-const AUTH_URL = ENDPOINTS.auth.tenant;
+// Use the correct tenant auth endpoint
+const AUTH_URL = `${API_BASE_URL}/v1/tenant/auth`;
 
 /**
  * Service for handling tenant authentication operations
@@ -17,23 +17,28 @@ const tenantAuthService = {
    */
   login: async (credentials) => {
     try {
-      // Ensure we're sending a properly formatted object
+      // Ensure we're sending a properly formatted object exactly matching API expectations
       const loginData = {
-        email: credentials.email,
-        password: credentials.password
+        email: credentials.email || "",
+        password: credentials.password || ""
       };
       
-      console.log("Sending login request to:", `${AUTH_URL}/login`);
+      // Debug log without showing password content
+      console.log("Sending login request for email:", loginData.email);
       
-      const response = await axios.post(`${AUTH_URL}/login`, loginData, {
+      // Set proper content type header to ensure correct parsing on server side
+      const config = {
         headers: {
           'Content-Type': 'application/json'
         }
-      });
+      };
       
-      // Store token in local storage - using the 'token' key to match the context
+      const response = await axios.post(`${AUTH_URL}/login`, loginData, config);
+      
+      // Store token in local storage - using the tenant_token key for consistency
       if (response.data?.token) {
-        localStorage.setItem('token', response.data.token);
+        localStorage.setItem('tenant_token', response.data.token); 
+        localStorage.setItem('token', response.data.token); // For backwards compatibility
         localStorage.setItem('tenant', JSON.stringify(response.data.tenant));
         // DO NOT REMOVE 'email_verified' here. Let the context handle it.
       }
@@ -319,7 +324,7 @@ const tenantAuthService = {
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       
       const response = await axios.get(
-        `${API_URL}/tenants/${tenantId}/verification-status`,
+        `${API_BASE_URL}/tenants/${tenantId}/verification-status`,
         config
       );
       

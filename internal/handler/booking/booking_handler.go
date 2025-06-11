@@ -228,46 +228,25 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 func (h *BookingHandler) GetBookingPaymentStatus(ctx context.Context, req *base.GetBookingPaymentStatusRequest) (*base.GetBookingPaymentStatusResponse, error) {
 	bookingID := int(req.GetBookingId())
 
-	paymentStatus, totalAmount, paidAmount, lastPaymentDate, payments, err := h.bookingUsecase.GetBookingPaymentStatus(ctx, bookingID)
+	paymentStatus, err := h.bookingUsecase.GetBookingPaymentStatus(ctx, bookingID)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "Failed to get booking payment status: %v", err)
 	}
-
 	var protoLastPaymentDate *timestamppb.Timestamp
-	if lastPaymentDate != nil {
-		protoLastPaymentDate = timestamppb.New(*lastPaymentDate)
+	if paymentStatus.LastPaymentDate != nil {
+		protoLastPaymentDate = timestamppb.New(*paymentStatus.LastPaymentDate)
 	}
 
-	protoPayments := make([]*base.Payment, len(payments))
-	for i, p := range payments {
+	protoPayments := make([]*base.Payment, len(paymentStatus.Payments))
+	for i, p := range paymentStatus.Payments {
 		protoPayments[i] = p.ToProto()
 	}
 
-	if paymentStatus == nil {
-		// Handle case where paymentStatus might be nil, though the usecase should ideally always return a valid status string or error.
-		// Defaulting to "unknown" or handling as an error might be appropriate.
-		// For now, let's assume it's an error if nil, or the usecase guarantees non-nil.
-		// If it can be nil and that's valid, convert appropriately.
-		// For this fix, assuming it's non-nil if no error.
-		return &base.GetBookingPaymentStatusResponse{
-			PaymentStatus:   "unknown", // Or handle error appropriately
-			TotalAmount:     totalAmount,
-			PaidAmount:      paidAmount,
-			PendingAmount:   totalAmount - paidAmount,
-			LastPaymentDate: protoLastPaymentDate,
-			Payments:        protoPayments,
-			Status: &base.MessageStatusResponse{
-				Message: "Payment status retrieved with nil status",
-				Status:  "warning",
-			},
-		}, nil
-	}
-
 	return &base.GetBookingPaymentStatusResponse{
-		PaymentStatus:   string(*paymentStatus), // Corrected: Convert *entity.BookingPaymentStatus to string
-		TotalAmount:     totalAmount,
-		PaidAmount:      paidAmount,
-		PendingAmount:   totalAmount - paidAmount,
+		PaymentStatus:   paymentStatus.PaymentStatus,
+		TotalAmount:     paymentStatus.TotalAmount,
+		PaidAmount:      paymentStatus.PaidAmount,
+		PendingAmount:   paymentStatus.PendingAmount,
 		LastPaymentDate: protoLastPaymentDate,
 		Payments:        protoPayments,
 		Status: &base.MessageStatusResponse{

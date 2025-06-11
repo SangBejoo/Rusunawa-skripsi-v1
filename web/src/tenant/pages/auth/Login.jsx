@@ -56,9 +56,9 @@ const Login = () => {
   const location = useLocation();
   const toast = useToast();
   const { login, isAuthenticated } = useTenantAuth();
-    // Get the redirect destination from state, or default to dashboard
-  const from = location.state?.from?.pathname || '/dashboard';
-    // Check if redirected from email verification
+  // Get the redirect destination from state, or default to dashboard
+  const from = location.state?.from?.pathname || '/tenant/dashboard';
+  // Check if redirected from email verification
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const verified = params.get('verified');
@@ -75,12 +75,7 @@ const Login = () => {
         isClosable: true,
       });
     }
-    
-    // Redirect if already authenticated
-    if (isAuthenticated) {
-      navigate('/dashboard');
-    }
-  }, [location, isAuthenticated, navigate, toast]);
+  }, [location, toast]);
   
   // Show success message if redirected from verification
   useEffect(() => {
@@ -96,38 +91,12 @@ const Login = () => {
       // Clear location state to prevent showing the message again on refresh
       navigate(location.pathname, { replace: true });
     }
-  }, [location, toast, navigate]);
-    // Add a new effect that checks for verification status directly
+  }, [location, toast, navigate]);  // Redirect if already authenticated (this is handled by the context's token verification)
   useEffect(() => {
-    // Check if the user has verified their email (from localStorage)
-    const isEmailVerified = localStorage.getItem('email_verified') === 'true';
-    
-    // If we have a session token and the email is verified, try auto-login
-    if (isEmailVerified && tenantAuthService.getToken()) {
-      setIsLoading(true);
-      
-      // Attempt to verify the token
-      const verifyToken = async () => {
-        try {
-          const result = await login({
-            token: tenantAuthService.getToken()
-          });
-          
-          if (result.success) {
-            // Email is already verified, redirect to the intended destination
-            navigate('/dashboard', { replace: true });
-          }
-        } catch (err) {
-          // Silent failure is ok here - user will need to log in manually
-          console.log("Auto-login after verification failed:", err);
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      
-      verifyToken();
+    if (isAuthenticated) {
+      navigate('/tenant/dashboard', { replace: true });
     }
-  }, [login, navigate, from]);
+  }, [isAuthenticated, navigate]);
   
   // Handle input changes
   const handleChange = (e) => {
@@ -138,33 +107,28 @@ const Login = () => {
     // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    setError('');
+      setError('');
     setIsLoading(true);
     
-    // Check localStorage first - if we already know this email is verified
-    const verifiedFromStorage = localStorage.getItem('email_verified') === 'true';
-    
     try {
+      // Call login with email and password
       const result = await login({
         email: formData.email,
         password: formData.password
       });
-      
-      if (result.success) {
-        // Important: Use either result isVerified or localStorage verification status
-        const isEffectivelyVerified = result.isVerified || verifiedFromStorage;
-        
-        // If verified in any way, go to destination
-        if (isEffectivelyVerified) {
-          // Force the verification status in localStorage for future
-          localStorage.setItem('email_verified', 'true');
-          navigate('/dashboard', { replace: true });
-          return;
-        }
-        
-        // Otherwise redirect to verification prompt
-        navigate('/verification-prompt', { 
+        if (result.success) {
+        // If login is successful, the context will handle authentication
+        // and redirect will happen via the useEffect that watches isAuthenticated
+        toast({
+          title: 'Login successful',
+          description: 'Welcome back!',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+      } else if (result.needsVerification) {
+        // Handle email verification needed
+        navigate('/tenant/verification-prompt', { 
           state: { 
             email: formData.email,
             from: from 
@@ -270,6 +234,7 @@ const Login = () => {
                       onChange={handleChange}
                       placeholder="youremail@example.com"
                       size="lg"
+                      autocomplete="email"
                     />
                     <FormErrorMessage>{errors.email}</FormErrorMessage>
                   </FormControl>
@@ -289,6 +254,7 @@ const Login = () => {
                         onChange={handleChange}
                         placeholder="Enter your password"
                         size="lg"
+                        autocomplete="current-password"
                       />
                       <InputRightElement width="4.5rem" h="100%">
                         <Button
@@ -320,10 +286,9 @@ const Login = () => {
                     Login
                   </Button>
                   
-                  <Divider />
-                    <Text textAlign="center">
+                  <Divider />                  <Text textAlign="center">
                     Don't have an account yet?{' '}
-                    <Link as={RouterLink} to="/register" color="brand.500" fontWeight="semibold">
+                    <Link as={RouterLink} to="/tenant/register" color="brand.500" fontWeight="semibold">
                       Register Now
                     </Link>
                   </Text>

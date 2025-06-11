@@ -1,39 +1,24 @@
-import React, { useEffect } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
-import { Box, Spinner, Flex } from '@chakra-ui/react';
-import { useAuth } from '../../context/authContext';
+import React from 'react';
+import { Navigate } from 'react-router-dom';
+import { Box, Spinner, Center } from '@chakra-ui/react';
+import { useAuth } from '../../context/AuthContext';
 
 const ProtectedRoute = ({ children }) => {
-  const { currentUser, loading, verifyToken } = useAuth();
-  const location = useLocation();
-  
-  useEffect(() => {
-    // Verify token on protected route access
-    if (!loading && !currentUser) {
-      verifyToken();
-    }
-  }, [verifyToken, loading, currentUser]);
+  const { isAuthenticated, isLoading } = useAuth();
 
-  if (loading) {
+  if (isLoading) {
     return (
-      <Flex justify="center" align="center" h="100vh">
-        <Spinner 
-          thickness="4px"
-          speed="0.65s"
-          emptyColor="gray.200"
-          color="brand.500"
-          size="xl"
-        />
-      </Flex>
+      <Center h="100vh">
+        <Spinner size="xl" color="brand.500" />
+      </Center>
     );
   }
-  
-  if (!currentUser) {
-    // Redirect to login
-    return <Navigate to="/admin/login" state={{ from: location }} replace />;
+
+  if (!isAuthenticated) {
+    return <Navigate to="/admin/login" replace />;
   }
-  
-  return children;
+
+  return <>{children}</>;
 };
 
 export default ProtectedRoute;

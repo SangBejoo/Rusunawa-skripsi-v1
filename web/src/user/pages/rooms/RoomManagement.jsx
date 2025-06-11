@@ -1,0 +1,450 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Flex,
+  Text,
+  Button,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  Badge,
+  Input,
+  Select,
+  InputGroup,
+  InputLeftElement,
+  HStack,
+  VStack,
+  IconButton,
+  useDisclosure,
+  Alert,
+  AlertIcon,
+  Spinner,
+  Center,
+  useToast,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  Grid,
+  GridItem,
+  Card,
+  CardBody,
+  Stat,
+  StatLabel,
+  StatNumber,
+  StatHelpText
+} from '@chakra-ui/react';
+import {
+  FiSearch,
+  FiFilter,
+  FiPlus,
+  FiEye,
+  FiEdit,
+  FiTrash2,
+  FiMoreVertical,
+  FiUsers,
+  FiHome,
+  FiDollarSign,
+  FiMapPin
+} from 'react-icons/fi';
+import roomService from '../../services/roomService';
+import RoomDetailModal from '../../components/modals/RoomDetailModal';
+import RoomCreateModal from '../../components/modals/RoomCreateModal';
+
+const RoomManagement = () => {
+  const [rooms, setRooms] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [genderFilter, setGenderFilter] = useState('');
+  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [stats, setStats] = useState({
+    total: 0,
+    available: 0,
+    occupied: 0,
+    maintenance: 0
+  });
+
+  const { 
+    isOpen: isDetailOpen, 
+    onOpen: onDetailOpen, 
+    onClose: onDetailClose 
+  } = useDisclosure();
+  
+  const { 
+    isOpen: isCreateOpen, 
+    onOpen: onCreateOpen, 
+    onClose: onCreateClose 
+  } = useDisclosure();
+
+  const toast = useToast();
+
+  useEffect(() => {
+    fetchRooms();
+    fetchRoomStats();
+  }, []);
+
+  const fetchRooms = async () => {
+    try {
+      setLoading(true);
+      const response = await roomService.getAllRooms();
+      setRooms(response.data || []);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: 'Failed to fetch rooms',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchRoomStats = async () => {
+    try {
+      const response = await roomService.getRoomStats();
+      setStats(response.data || {
+        total: 0,
+        available: 0,
+        occupied: 0,
+        maintenance: 0
+      });
+    } catch (error) {
+      console.error('Failed to fetch room stats:', error);
+    }
+  };
+
+  const handleViewRoom = (room) => {
+    setSelectedRoom(room);
+    onDetailOpen();
+  };
+
+  const handleDeleteRoom = async (roomId) => {
+    if (window.confirm('Are you sure you want to delete this room?')) {
+      try {
+        await roomService.deleteRoom(roomId);
+        toast({
+          title: 'Success',
+          description: 'Room deleted successfully',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+        fetchRooms();
+        fetchRoomStats();
+      } catch (error) {
+        toast({
+          title: 'Error',
+          description: 'Failed to delete room',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+      }
+    }
+  };
+
+  const filteredRooms = rooms.filter(room => {
+    const matchesSearch = room.number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         room.floor?.toString().includes(searchTerm);
+    const matchesStatus = !statusFilter || room.status === statusFilter;
+    const matchesType = !typeFilter || room.type === typeFilter;
+    const matchesGender = !genderFilter || room.gender_type === genderFilter;
+    
+    return matchesSearch && matchesStatus && matchesType && matchesGender;
+  });
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'available': return 'green';
+      case 'occupied': return 'blue';
+      case 'maintenance': return 'orange';
+      case 'reserved': return 'purple';
+      default: return 'gray';
+    }
+  };
+
+  const getRoomTypeLabel = (type) => {
+    switch (type) {
+      case 'single': return 'Single Room';
+      case 'double': return 'Double Room';
+      case 'shared': return 'Shared Room';
+      case 'meeting': return 'Meeting Room';
+      default: return type;
+    }
+  };
+
+  const onRoomCreated = () => {
+    fetchRooms();
+    fetchRoomStats();
+    onCreateClose();
+  };
+
+  if (loading) {
+    return (
+      <Center h="400px">
+        <Spinner size="xl" color="blue.500" />
+      </Center>
+    );
+  }
+
+  return (
+    <Box p={6}>
+      <Flex justify="space-between" align="center" mb={6}>
+        <VStack align="start" spacing={1}>
+          <Text fontSize="2xl" fontWeight="bold">Room Management</Text>
+          <Text color="gray.600">Manage rooms, availability, and occupancy</Text>
+        </VStack>
+        <Button 
+          leftIcon={<FiPlus />} 
+          colorScheme="blue" 
+          onClick={onCreateOpen}
+        >
+          Add New Room
+        </Button>
+      </Flex>
+
+      {/* Stats Cards */}
+      <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={6} mb={6}>
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Total Rooms</StatLabel>
+              <StatNumber>{stats.total}</StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiHome />
+                  <Text>All rooms in system</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Available</StatLabel>
+              <StatNumber color="green.500">{stats.available}</StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiMapPin />
+                  <Text>Ready for booking</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Occupied</StatLabel>
+              <StatNumber color="blue.500">{stats.occupied}</StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiUsers />
+                  <Text>Currently rented</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Maintenance</StatLabel>
+              <StatNumber color="orange.500">{stats.maintenance}</StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiEdit />
+                  <Text>Under maintenance</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+      </Grid>
+
+      {/* Filters */}
+      <Card mb={6}>
+        <CardBody>
+          <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4}>
+            <GridItem>
+              <InputGroup>
+                <InputLeftElement pointerEvents="none">
+                  <FiSearch color="gray.300" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search by room number or floor..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </InputGroup>
+            </GridItem>
+
+            <GridItem>
+              <Select
+                placeholder="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="available">Available</option>
+                <option value="occupied">Occupied</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="reserved">Reserved</option>
+              </Select>
+            </GridItem>
+
+            <GridItem>
+              <Select
+                placeholder="Filter by type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="single">Single Room</option>
+                <option value="double">Double Room</option>
+                <option value="shared">Shared Room</option>
+                <option value="meeting">Meeting Room</option>
+              </Select>
+            </GridItem>
+
+            <GridItem>
+              <Select
+                placeholder="Filter by gender"
+                value={genderFilter}
+                onChange={(e) => setGenderFilter(e.target.value)}
+              >
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="mixed">Mixed</option>
+              </Select>
+            </GridItem>
+          </Grid>
+        </CardBody>
+      </Card>
+
+      {/* Room Table */}
+      <Card>
+        <CardBody p={0}>
+          {filteredRooms.length === 0 ? (
+            <Center p={8}>
+              <VStack>
+                <FiHome size={48} color="gray.300" />
+                <Text fontSize="lg" color="gray.500">No rooms found</Text>
+                <Text color="gray.400">Try adjusting your search filters</Text>
+              </VStack>
+            </Center>
+          ) : (
+            <Box overflowX="auto">
+              <Table variant="simple">
+                <Thead bg="gray.50">
+                  <Tr>
+                    <Th>Room Number</Th>
+                    <Th>Floor</Th>
+                    <Th>Type</Th>
+                    <Th>Gender</Th>
+                    <Th>Capacity</Th>
+                    <Th>Status</Th>
+                    <Th>Current Occupants</Th>
+                    <Th>Monthly Rate</Th>
+                    <Th>Actions</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {filteredRooms.map((room) => (
+                    <Tr key={room.id} _hover={{ bg: 'gray.50' }}>
+                      <Td fontWeight="medium">{room.number}</Td>
+                      <Td>{room.floor}</Td>
+                      <Td>{getRoomTypeLabel(room.type)}</Td>
+                      <Td>
+                        <Badge
+                          colorScheme={room.gender_type === 'male' ? 'blue' : 
+                                     room.gender_type === 'female' ? 'pink' : 'purple'}
+                        >
+                          {room.gender_type}
+                        </Badge>
+                      </Td>
+                      <Td>{room.capacity}</Td>
+                      <Td>
+                        <Badge colorScheme={getStatusColor(room.status)}>
+                          {room.status}
+                        </Badge>
+                      </Td>
+                      <Td>
+                        <HStack>
+                          <FiUsers />
+                          <Text>{room.current_occupants || 0}/{room.capacity}</Text>
+                        </HStack>
+                      </Td>
+                      <Td>
+                        <HStack>
+                          <FiDollarSign />
+                          <Text>{room.monthly_rate?.toLocaleString() || 'N/A'}</Text>
+                        </HStack>
+                      </Td>
+                      <Td>
+                        <Menu>
+                          <MenuButton
+                            as={IconButton}
+                            icon={<FiMoreVertical />}
+                            variant="ghost"
+                            size="sm"
+                          />
+                          <MenuList>
+                            <MenuItem 
+                              icon={<FiEye />}
+                              onClick={() => handleViewRoom(room)}
+                            >
+                              View Details
+                            </MenuItem>
+                            <MenuItem 
+                              icon={<FiEdit />}
+                              onClick={() => {/* TODO: Implement edit */}}
+                            >
+                              Edit Room
+                            </MenuItem>
+                            <MenuItem 
+                              icon={<FiTrash2 />}
+                              color="red.500"
+                              onClick={() => handleDeleteRoom(room.id)}
+                            >
+                              Delete Room
+                            </MenuItem>
+                          </MenuList>
+                        </Menu>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </Box>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Modals */}
+      <RoomDetailModal
+        isOpen={isDetailOpen}
+        onClose={onDetailClose}
+        room={selectedRoom}
+        onRoomUpdated={fetchRooms}
+      />
+
+      <RoomCreateModal
+        isOpen={isCreateOpen}
+        onClose={onCreateClose}
+        onRoomCreated={onRoomCreated}
+      />
+    </Box>
+  );
+};
+
+export default RoomManagement;

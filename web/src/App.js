@@ -1,8 +1,14 @@
 import React from 'react';
-import { BrowserRouter as Router } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ChakraProvider, extendTheme } from '@chakra-ui/react';
-import UserRoutes from './user/userRoutes';
-import { AuthProvider } from './user/context/authContext';
+
+// Import route components
+import UserRoutes from './user/UserRoutes';
+import TenantRoutes from './tenant/tenantRoutes';
+
+// Import auth providers
+import { AuthProvider } from './user/context/AuthContext';
+import { TenantAuthProvider } from './tenant/context/tenantAuthContext';
 
 // Define theme with brand colors for Rusunawa
 const theme = extendTheme({
@@ -34,9 +40,21 @@ function App() {
   return (
     <ChakraProvider theme={theme}>
       <Router>
-        <AuthProvider>
-          <UserRoutes />
-        </AuthProvider>
+        <Routes>
+          {/* Tenant Routes - Public access */}
+          <Route path="/tenant/*" element={
+            <TenantAuthProvider>
+              <TenantRoutes />
+            </TenantAuthProvider>
+          } />
+          
+          {/* Admin Routes - Protected */}
+          <Route path="/*" element={
+            <AuthProvider>
+              <UserRoutes />
+            </AuthProvider>
+          } />
+        </Routes>
       </Router>
     </ChakraProvider>
   );

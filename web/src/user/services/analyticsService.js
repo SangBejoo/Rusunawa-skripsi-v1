@@ -1,131 +1,89 @@
-import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
-
-// Create axios instance for analytics-related API calls
-const api = axios.create({
-  baseURL: `${API_BASE_URL}/v1/analytics`,
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-
-/**
- * Get dashboard statistics
- * @returns {Promise} - Dashboard statistics data
- */
-const getDashboardStats = async () => {
-  try {
-    const response = await api.get('/dashboard');
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get revenue data
- * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
- * @returns {Promise} - Revenue data
- */
-const getRevenueData = async (timeRange = '6months') => {
-  try {
-    const response = await api.get('/revenue', { params: { timeRange } });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get occupancy data
- * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
- * @returns {Promise} - Occupancy data
- */
-const getOccupancyData = async (timeRange = '6months') => {
-  try {
-    const response = await api.get('/occupancy', { params: { timeRange } });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get booking statistics
- * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
- * @returns {Promise} - Booking statistics
- */
-const getBookingStats = async (timeRange = '6months') => {
-  try {
-    const response = await api.get('/bookings', { params: { timeRange } });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get tenant statistics
- * @returns {Promise} - Tenant statistics
- */
-const getTenantStats = async () => {
-  try {
-    const response = await api.get('/tenants');
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get room type distribution
- * @returns {Promise} - Room type distribution data
- */
-const getRoomTypeDistribution = async () => {
-  try {
-    const response = await api.get('/rooms/distribution');
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get pending approvals count
- * @returns {Promise} - Pending approvals statistics
- */
-const getPendingApprovals = async () => {
-  try {
-    const response = await api.get('/pending-approvals');
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get issue statistics
- * @param {string} timeRange - Time range for data (e.g., '30days', '3months')
- * @returns {Promise} - Issue statistics
- */
-const getIssueStats = async (timeRange = '6months') => {
-  try {
-    const response = await api.get('/issues', { params: { timeRange } });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
+import api from '../utils/apiClient';
 
 const analyticsService = {
-  getDashboardStats,
-  getRevenueData,
-  getOccupancyData,
-  getBookingStats,
-  getTenantStats,
-  getRoomTypeDistribution,
-  getPendingApprovals,
-  getIssueStats
+  /**
+   * Get dashboard summary analytics
+   */
+  getDashboardSummary: async () => {
+    try {
+      const response = await api.get('/analytics/dashboard-summary');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch dashboard summary');
+    }
+  },
+
+  /**
+   * Get occupancy analytics
+   */
+  getOccupancyAnalytics: async (period = '30d') => {
+    try {
+      const response = await api.get(`/analytics/occupancy?period=${period}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch occupancy analytics');
+    }
+  },
+
+  /**
+   * Get revenue analytics
+   */
+  getRevenueAnalytics: async (period = '30d') => {
+    try {
+      const response = await api.get(`/analytics/revenue?period=${period}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch revenue analytics');
+    }
+  },
+
+  /**
+   * Get booking trends
+   */
+  getBookingTrends: async (period = '30d') => {
+    try {
+      const response = await api.get(`/analytics/booking-trends?period=${period}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch booking trends');
+    }
+  },
+
+  /**
+   * Get tenant demographics
+   */
+  getTenantDemographics: async () => {
+    try {
+      const response = await api.get('/analytics/tenant-demographics');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch tenant demographics');
+    }
+  },
+
+  /**
+   * Get popular rooms
+   */
+  getPopularRooms: async (limit = 10) => {
+    try {
+      const response = await api.get(`/analytics/popular-rooms?limit=${limit}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch popular rooms');
+    }
+  },
+
+  /**
+   * Get revenue forecast
+   */
+  getRevenueForecast: async (months = 6) => {
+    try {
+      const response = await api.get(`/analytics/revenue-forecast?months=${months}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch revenue forecast');
+    }
+  }
 };
 
 export default analyticsService;

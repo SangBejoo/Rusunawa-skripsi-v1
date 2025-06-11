@@ -1,165 +1,190 @@
-import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
+import api from '../utils/apiClient';
 
-// Create axios instance for room-related API calls
-const api = axios.create({
-  baseURL: `${API_BASE_URL}/v1/rooms`,
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-
-/**
- * Service for room-related operations
- */
 const roomService = {
   /**
-   * Get all rooms with optional filtering
-   * @param {Object} params Query parameters
-   * @returns {Promise<Object>} Rooms data
+   * Get all rooms with pagination and filters
    */
   getRooms: async (params = {}) => {
     try {
-      const response = await api.get('/', { params });
+      const response = await api.get('/rooms', { params });
       return response.data;
     } catch (error) {
-      console.error('Error fetching rooms:', error);
-      throw error.response?.data || { message: 'Failed to fetch rooms' };
+      throw new Error(error.message || 'Failed to fetch rooms');
     }
   },
 
   /**
    * Get room by ID
-   * @param {number} roomId Room ID
-   * @returns {Promise<Object>} Room data
    */
-  getRoom: async (roomId) => {
+  getRoomById: async (roomId) => {
     try {
-      const response = await api.get(`/${roomId}`);
+      const response = await api.get(`/rooms/${roomId}`);
       return response.data;
     } catch (error) {
-      console.error(`Error fetching room ${roomId}:`, error);
-      throw error.response?.data || { message: 'Failed to fetch room details' };
+      throw new Error(error.message || 'Failed to fetch room details');
     }
   },
 
   /**
-   * Create a new room (admin only)
-   * @param {Object} roomData Room data
-   * @returns {Promise<Object>} Created room
+   * Create new room
    */
   createRoom: async (roomData) => {
     try {
-      const response = await api.post('/', roomData);
+      const response = await api.post('/rooms', roomData);
       return response.data;
     } catch (error) {
-      console.error('Error creating room:', error);
-      if (error.response?.status === 401) {
-        throw { message: "Authentication failed. Please log in again." };
-      }
-      throw error.response?.data || { message: 'Failed to create room' };
+      throw new Error(error.message || 'Failed to create room');
     }
   },
 
   /**
-   * Update a room (admin only)
-   * @param {number} roomId Room ID
-   * @param {Object} roomData Updated room data
-   * @returns {Promise<Object>} Updated room
+   * Update room
    */
   updateRoom: async (roomId, roomData) => {
     try {
-      const response = await api.put(`/${roomId}`, roomData);
+      const response = await api.put(`/rooms/${roomId}`, roomData);
       return response.data;
     } catch (error) {
-      console.error(`Error updating room ${roomId}:`, error);
-      throw error.response?.data || { message: 'Failed to update room' };
+      throw new Error(error.message || 'Failed to update room');
     }
   },
 
   /**
-   * Delete a room (admin only)
-   * @param {number} roomId Room ID
-   * @returns {Promise<Object>} Response data
+   * Delete room
    */
   deleteRoom: async (roomId) => {
     try {
-      const response = await api.delete(`/${roomId}`);
+      const response = await api.delete(`/rooms/${roomId}`);
       return response.data;
     } catch (error) {
-      console.error(`Error deleting room ${roomId}:`, error);
-      throw error.response?.data || { message: 'Failed to delete room' };
+      throw new Error(error.message || 'Failed to delete room');
     }
   },
 
   /**
-   * Get available rooms for booking
-   * @param {Date} checkIn Check-in date
-   * @param {Date} checkOut Check-out date
-   * @param {number} capacity Required capacity
-   * @returns {Promise<Object>} List of available rooms
+   * Get rooms by gender
    */
-  getAvailableRooms: async (checkIn, checkOut, capacity) => {
+  getRoomsByGender: async (gender, params = {}) => {
     try {
-      const params = {
-        check_in: checkIn,
-        check_out: checkOut,
-        capacity
-      };
-      const response = await api.get('/available', { params });
+      const response = await api.get(`/rooms/by-gender/${gender}`, { params });
       return response.data;
     } catch (error) {
-      console.error('Error fetching available rooms:', error);
-      throw error.response?.data || { message: 'Failed to fetch available rooms' };
+      throw new Error(error.message || 'Failed to fetch rooms by gender');
     }
   },
 
   /**
-   * Get room features/amenities
-   * @returns {Promise<Object>} List of available room features
+   * Get rooms by student type
    */
-  getRoomFeatures: async () => {
+  getRoomsByStudentType: async (tenantType, params = {}) => {
     try {
-      const response = await api.get('/features');
+      const response = await api.get(`/rooms/by-student-type/${tenantType}`, { params });
       return response.data;
     } catch (error) {
-      console.error('Error fetching room features:', error);
-      throw error.response?.data || { message: 'Failed to fetch room features' };
+      throw new Error(error.message || 'Failed to fetch rooms by student type');
     }
   },
 
   /**
-   * Get room classifications
-   * @returns {Promise<Object>} List of room classifications
+   * Get room availability
    */
-  getRoomClassifications: async () => {
+  getRoomAvailability: async (roomId, params = {}) => {
     try {
-      const response = await api.get('/classifications');
+      const response = await api.get(`/rooms/${roomId}/availability`, { params });
       return response.data;
     } catch (error) {
-      console.error('Error fetching room classifications:', error);
-      throw error.response?.data || { message: 'Failed to fetch room classifications' };
+      throw new Error(error.message || 'Failed to fetch room availability');
     }
   },
 
   /**
-   * Get room rental types
-   * @returns {Promise<Object>} List of room rental types
+   * Update room availability
    */
-  getRoomRentalTypes: async () => {
+  updateRoomAvailability: async (roomId, availabilityData) => {
     try {
-      const response = await api.get('/rental-types');
+      const response = await api.put(`/rooms/${roomId}/availability`, availabilityData);
       return response.data;
     } catch (error) {
-      console.error('Error fetching room rental types:', error);
-      throw error.response?.data || { message: 'Failed to fetch room rental types' };
+      throw new Error(error.message || 'Failed to update room availability');
+    }
+  },
+
+  /**
+   * Get room amenities
+   */
+  getRoomAmenities: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/amenities`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room amenities');
+    }
+  },
+
+  /**
+   * Add room amenity
+   */
+  addRoomAmenity: async (roomId, amenityData) => {
+    try {
+      const response = await api.post(`/rooms/${roomId}/amenities`, amenityData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to add room amenity');
+    }
+  },
+
+  /**
+   * Update room amenity
+   */
+  updateRoomAmenity: async (roomId, featureId, amenityData) => {
+    try {
+      const response = await api.put(`/rooms/${roomId}/amenities/${featureId}`, amenityData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update room amenity');
+    }
+  },
+
+  /**
+   * Remove room amenity
+   */
+  removeRoomAmenity: async (roomId, featureId) => {
+    try {
+      const response = await api.delete(`/rooms/${roomId}/amenities/${featureId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to remove room amenity');
+    }
+  },
+
+  /**
+   * Get room rates
+   */
+  getRoomRates: async (params = {}) => {
+    try {
+      const response = await api.get('/room-rates', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room rates');
+    }
+  },
+
+  /**
+   * Update room rates
+   */
+  updateRoomRates: async (rateData) => {
+    try {
+      const response = await api.put('/room-rates', rateData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update room rates');
     }
   },
 
   /**
    * Upload room image
-   * @param {number} roomId Room ID
-   * @param {File} imageFile Image file to upload
+   * @param {number} roomId - Room ID
+   * @param {File} imageFile - Image file
    * @returns {Promise<Object>} Upload response
    */
   uploadRoomImage: async (roomId, imageFile) => {
@@ -167,7 +192,7 @@ const roomService = {
       const formData = new FormData();
       formData.append('image', imageFile);
       
-      const response = await api.post(`/${roomId}/images`, formData, {
+      const response = await api.post(`/rooms/${roomId}/images`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }

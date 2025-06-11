@@ -35,6 +35,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import invoiceService from '../../../services/invoiceService';
 import bookingService from '../../services/bookingService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { useEnhancedPayments } from '../../hooks/useEnhancedPayments';
 
 const InvoiceDetail = () => {
   const { invoiceId } = useParams();
@@ -49,6 +50,7 @@ const InvoiceDetail = () => {
   const { tenant } = useTenantAuth();
   const navigate = useNavigate();
   const toast = useToast();
+  const { getPayment } = useEnhancedPayments();
   
   // Move ALL useColorModeValue calls to the top level
   const bgColor = useColorModeValue('white', 'gray.700');
@@ -59,6 +61,24 @@ const InvoiceDetail = () => {
   useEffect(() => {
     fetchInvoiceDetails();
   }, [invoiceId]);
+
+  useEffect(() => {
+    const fetchPaymentDetails = async () => {
+      if (invoice?.payment_id) {
+        try {
+          const paymentDetails = await getPayment(invoice.payment_id);
+          if (!paymentDetails) {
+            setError('Payment information not found.');
+          }
+        } catch (error) {
+          console.error('Failed to fetch payment details:', error);
+          setError('Failed to load payment details. Please try again later.');
+        }
+      }
+    };
+
+    fetchPaymentDetails();
+  }, [invoice?.payment_id, getPayment]);
 
   const fetchInvoiceDetails = async () => {
     setLoading(true);

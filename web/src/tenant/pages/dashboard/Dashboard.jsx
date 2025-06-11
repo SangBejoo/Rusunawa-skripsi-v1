@@ -2,24 +2,33 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Container, Heading, Text, SimpleGrid, Stat, StatLabel,
   StatNumber, StatHelpText, StatArrow, useColorModeValue,
-  Spinner, VStack, Button, Flex, Icon
+  Spinner, VStack, Button, Flex, Icon, Card, CardBody,
+  Badge, HStack, Alert, AlertIcon
 } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
-import { FaCalendarAlt, FaFileInvoiceDollar, FaBed, FaTools, FaArrowRight } from 'react-icons/fa';
+import { FaCalendarAlt, FaFileInvoiceDollar, FaBed, FaTools, FaArrowRight, FaExclamationTriangle } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import bookingService from '../../services/bookingService';
+import paymentService from '../../services/paymentService';
+import invoiceService from '../../services/invoiceService';
 
 const Dashboard = () => {
   const { tenant } = useTenantAuth();
   const [activeBookings, setActiveBookings] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
+  const [recentPayments, setRecentPayments] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState({
+    totalBookings: 0,
+    pendingPayments: 0,
+    totalPaid: 0,
+    overdueInvoices: 0
+  });
   const [isLoading, setIsLoading] = useState(true);
   
   const statBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-  
-  useEffect(() => {
+    useEffect(() => {
     const fetchDashboardData = async () => {
       if (!tenant?.id) return;
       
@@ -28,12 +37,34 @@ const Dashboard = () => {
         const bookingsResponse = await bookingService.getTenantBookings(tenant.id, 'active');
         setActiveBookings(bookingsResponse.bookings || []);
         
-        // For demo purposes, we'll get pending invoices from the bookings
-        const pendingInvs = bookingsResponse.bookings?.filter(booking => 
-          booking.payment_status === 'unpaid' || booking.payment_status === 'partially_paid'
-        ) || [];
+        // Fetch invoices and payments
+        const invoicesResponse = await invoiceService.getTenantInvoices();
+        const invoices = invoicesResponse.invoices || [];
         
-        setPendingInvoices(pendingInvs);
+        const paymentsResponse = await paymentService.getPayments();
+        const payments = paymentsResponse.payments || [];
+        
+        // Filter pending and overdue invoices
+        const pending = invoices.filter(inv => inv.status === 'unpaid' || inv.status === 'partially_paid');
+        const overdue = pending.filter(inv => new Date(inv.dueDate) < new Date());
+        
+        setPendingInvoices(pending);
+        setRecentPayments(payments.slice(0, 5)); // Show last 5 payments
+        
+        // Calculate stats
+        const totalPaid = payments
+          .filter(p => p.status === 'verified')
+          .reduce((sum, p) => sum + p.amount, 0);
+        
+        const pendingAmount = pending.reduce((sum, inv) => sum + inv.totalAmount, 0);
+        
+        setDashboardStats({
+          totalBookings: bookingsResponse.bookings?.length || 0,
+          pendingPayments: pendingAmount,
+          totalPaid: totalPaid,
+          overdueInvoices: overdue.length
+        });
+        
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
       } finally {

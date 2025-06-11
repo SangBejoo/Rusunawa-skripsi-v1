@@ -345,11 +345,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Create trigger to automatically generate invoice when booking is created
-CREATE TRIGGER auto_create_invoice_on_booking
-AFTER INSERT ON bookings
-FOR EACH ROW
-EXECUTE FUNCTION create_invoice_for_booking();
 
 -- Add a trigger to update booking status when payment is verified
 CREATE OR REPLACE FUNCTION update_booking_on_payment_verify()
@@ -999,3 +994,132 @@ ON CONFLICT (config_key) DO UPDATE
 SET config_value = EXCLUDED.config_value,
     description = EXCLUDED.description,
     updated_at = now();
+
+-- Payment Method Types
+CREATE TYPE payment_method AS ENUM('manual', 'midtrans');
+
+-- Add additional columns to payment_proofs table to support base64 encoding
+ALTER TABLE payment_proofs 
+ADD COLUMN IF NOT EXISTS content_encoding VARCHAR(20) CHECK (content_encoding IN ('binary', 'base64')),
+ADD COLUMN IF NOT EXISTS image_format VARCHAR(20),
+ADD COLUMN IF NOT EXISTS base64_content TEXT;
+
+-- Add a function to handle base64 content decoding
+CREATE OR REPLACE FUNCTION decode_base64_content() 
+RETURNS TRIGGER AS $$
+BEGIN
+    -- If content is provided as base64, decode it
+    IF NEW.content_encoding = 'base64' AND NEW.base64_content IS NOT NULL THEN
+        NEW.image_content = decode(NEW.base64_content, 'base64');
+        -- Clear the base64_content after decoding to save space
+        NEW.base64_content = NULL;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Create trigger to automatically decode base64 content
+CREATE TRIGGER decode_payment_proof_base64
+BEFORE INSERT OR UPDATE OF base64_content ON payment_proofs
+FOR EACH ROW
+WHEN (NEW.content_encoding = 'base64' AND NEW.base64_content IS NOT NULL)
+EXECUTE FUNCTION decode_base64_content();
+
+-- Add midtrans_token field to payments table to link with Snap token
+ALTER TABLE payments 
+ADD COLUMN IF NOT EXISTS midtrans_token TEXT,
+ADD COLUMN IF NOT EXISTS midtrans_redirect_url TEXT;
+
+-- Add a consolidated view for payment info
+CREATE OR REPLACE VIEW payment_details AS
+SELECT 
+    p.payment_id,
+    p.booking_id,
+    p.invoice_id,
+    p.tenant_id,
+    t.user_id,
+    u.full_name AS tenant_name,
+    b.room_id,
+    r.name AS room_name,
+    p.amount,
+    p.status,
+    p.payment_method,
+    p.payment_channel,
+    p.transaction_id,
+    p.payment_url,
+    p.midtrans_token,
+    p.midtrans_redirect_url,
+    p.payment_date,
+    p.verified_at,
+    p.verified_by,
+    v.full_name AS verifier_name,
+    p.notes,
+    p.created_at,
+    p.updated_at,
+    pp.proof_id,
+    pp.file_url,
+    pp.file_name,
+    pp.file_type,
+    pp.thumbnail_url,
+    pp.bank_name,
+    pp.account_number,
+    pp.account_holder_name,
+    pp.transfer_date,
+    i.invoice_number,
+    i.total_amount AS invoice_amount,
+    i.status AS invoice_status
+FROM 
+    payments p
+    LEFT JOIN tenants t ON p.tenant_id = t.tenant_id
+    LEFT JOIN users u ON t.user_id = u.user_id
+    LEFT JOIN bookings b ON p.booking_id = b.booking_id
+    LEFT JOIN rooms r ON b.room_id = r.room_id
+    LEFT JOIN users v ON p.verified_by = v.user_id
+    LEFT JOIN payment_proofs pp ON p.payment_id = pp.payment_id
+    LEFT JOIN invoices i ON p.invoice_id = i.invoice_id;
+
+-- Create a view to display invoice with all related entities
+CREATE OR REPLACE VIEW invoice_details AS
+SELECT 
+    i.invoice_id,
+    i.invoice_number,
+    i.booking_id,
+    i.tenant_id,
+    t.user_id,
+    u.full_name AS tenant_name,
+    u.email AS tenant_email,
+    b.room_id,
+    r.name AS room_name,
+    r.classification_id,
+    rc.name AS room_classification,
+    r.rental_type_id,
+    rt.name AS rental_type,
+    b.check_in AS booking_check_in,
+    b.check_out AS booking_check_out,
+    i.total_amount,
+    i.status,
+    i.issue_date,
+    i.due_date,
+    i.paid_date,
+    i.payment_method,
+    i.notes,
+    i.created_at,
+    i.updated_at,
+    COALESCE(SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END), 0) AS total_paid_amount,
+    COUNT(p.payment_id) AS payment_count
+FROM 
+    invoices i
+    LEFT JOIN tenants t ON i.tenant_id = t.tenant_id
+    LEFT JOIN users u ON t.user_id = u.user_id
+    LEFT JOIN bookings b ON i.booking_id = b.booking_id
+    LEFT JOIN rooms r ON b.room_id = r.room_id
+    LEFT JOIN room_classifications rc ON r.classification_id = rc.classification_id
+    LEFT JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
+    LEFT JOIN payments p ON i.invoice_id = p.invoice_id
+GROUP BY 
+    i.invoice_id, i.invoice_number, i.booking_id, i.tenant_id, t.user_id, 
+    u.full_name, u.email, b.room_id, r.name, r.classification_id, rc.name,
+    r.rental_type_id, rt.name, b.check_in, b.check_out, i.total_amount, 
+    i.status, i.issue_date, i.due_date, i.paid_date, i.payment_method,
+    i.notes, i.created_at, i.updated_at;

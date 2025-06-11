@@ -37,7 +37,7 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 	// Register booking service
 	base.RegisterBookingServiceHandlerFromEndpoint(ctx, mux, port, opts)
 
-	// Register payment service
+	// Register simplified payment service (includes Midtrans functionality)
 	base.RegisterPaymentServiceHandlerFromEndpoint(ctx, mux, port, opts)
 
 	// Register issue service
@@ -45,9 +45,7 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 
 	// Register analytics service
 	base.RegisterAnalyticsServiceHandlerFromEndpoint(ctx, mux, port, opts)
+
 	// Register notification service
 	base.RegisterNotificationServiceHandlerFromEndpoint(ctx, mux, port, opts)
-
-	// Register midtrans service with proper endpoint handlers
-	base.RegisterMidtransServiceHandlerFromEndpoint(ctx, mux, port, opts)
 }

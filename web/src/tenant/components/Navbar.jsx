@@ -112,8 +112,7 @@ const NavBar = () => {
           </Link>
         </Flex>
 
-        {/* Desktop Navigation */}
-        <Stack
+        {/* Desktop Navigation */}        <Stack
           direction={'row'}
           spacing={4}
           display={{ base: 'none', md: 'flex' }}
@@ -138,6 +137,11 @@ const NavBar = () => {
                 active={location.pathname.includes('/tenant/bookings')} 
               />
               <DesktopNavItem 
+                to="/tenant/dashboard/enhanced" 
+                label="Dashboard" 
+                active={location.pathname.includes('/tenant/dashboard')} 
+              />
+              <DesktopNavItem 
                 to="/tenant/profile" 
                 label="Profile" 
                 active={location.pathname.includes('/tenant/profile')} 
@@ -146,6 +150,11 @@ const NavBar = () => {
                 to="/tenant/payments/history"
                 label="Payment History"
                 active={location.pathname.includes('/tenant/payments/history')}
+              />
+              <DesktopNavItem 
+                to="/tenant/payments/analytics"
+                label="Analytics"
+                active={location.pathname.includes('/tenant/payments/analytics')}
               />
               <DesktopNavItem 
                 to="/tenant/invoices/history"

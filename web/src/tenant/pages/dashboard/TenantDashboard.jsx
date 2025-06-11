@@ -59,7 +59,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import invoiceService from '../../services/invoiceService';
 import documentService from '../../services/documentService';
-import { formatDate, formatDateRange } from '../../utils/dateUtils';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { formatCurrency } from '../../../utils/formatters';
 import BookingStatusBadge from '../../components/booking/BookingStatusBadge';
 import PaymentStatusBadge from '../../components/payment/PaymentStatusBadge';
@@ -163,6 +163,12 @@ const TenantDashboard = () => {
   // Calculate verification progress percentage
   const verificationProgress = documents.length ? 
     (documentCounts.approved / documentCounts.total) * 100 : 0;
+  
+  // Helper function to format date range
+  const formatDateRange = (startDate, endDate) => {
+    if (!startDate || !endDate) return 'N/A';
+    return `${formatDate(startDate)} - ${formatDate(endDate)}`;
+  };
   
   return (
     <TenantLayout>

@@ -313,11 +313,7 @@ http:
     - selector: base.AnalyticsService.GetDashboardSummary
       get: /v1/analytics/dashboard-summary
       
-    # Payment Service endpoints
-    - selector: base.PaymentService.CreatePayment
-      post: /v1/payments
-      body: "*"
-      
+    # Simplified Payment Service endpoints
     - selector: base.PaymentService.GetPayment
       get: /v1/payments/{payment_id}
       
@@ -327,24 +323,15 @@ http:
     - selector: base.PaymentService.GetTenantPayments
       get: /v1/tenants/{tenant_id}/payments
       
-    - selector: base.PaymentService.UpdatePaymentStatus
-      put: /v1/payments/{payment_id}/status
+    - selector: base.PaymentService.GenerateInvoiceWithMidtrans
+      post: /v1/invoices/generate
       body: "*"
       
-    - selector: base.PaymentService.DeletePayment
-      delete: /v1/payments/{payment_id}
-      
-    - selector: base.PaymentService.UploadPaymentProof
-      post: /v1/payments/{payment_id}/proof
+    - selector: base.PaymentService.CreateManualPayment
+      post: /v1/payments/manual
       body: "*"
       
-    - selector: base.PaymentService.GetPaymentProof
-      get: /v1/payments/{payment_id}/proof
-      additional_bindings:
-        - get: /v1/payments/{payment_id}/proof/{format}
-        - get: /v1/payments/{payment_id}/proof/{format}/{encoding}
-      
-    - selector: base.PaymentService.VerifyPayment
+    - selector: base.PaymentService.VerifyManualPayment
       post: /v1/payments/{payment_id}/verify
       body: "*"
       
@@ -357,38 +344,10 @@ http:
     - selector: base.PaymentService.GetTenantInvoices
       get: /v1/tenants/{tenant_id}/invoices
       
-    - selector: base.PaymentService.GenerateInvoice
-      post: /v1/bookings/{booking_id}/generate-invoice
-      body: "*"
+    - selector: base.PaymentService.GetPaymentMethods
+      get: /v1/payment-methods
       
-    - selector: base.PaymentService.SendInvoiceReminder
-      post: /v1/invoices/{invoice_id}/send-reminder
-      body: "*"
-      
-    # Midtrans Service endpoints
-    - selector: base.MidtransService.InitiatePayment
-      post: /v1/midtrans/initiate
-      body: "*"
-      
-    - selector: base.MidtransService.HandleCallback
-      post: /v1/midtrans/callback
-      body: "*"
-      
-    - selector: base.MidtransService.CheckPaymentStatus
-      get: /v1/midtrans/status/{order_id}
-      
-    - selector: base.MidtransService.GenerateSnapToken
-      post: /v1/midtrans/snap-token
-      body: "*"
-      
-    - selector: base.MidtransService.GetPaymentLinks
-      get: /v1/midtrans/payment-links
-      
-    - selector: base.MidtransService.CreatePaymentLink
-      post: /v1/midtrans/payment-links
-      body: "*"
-      
-    - selector: base.MidtransService.UpdatePaymentLink
-      put: /v1/midtrans/payment-links/{link_id}
+    - selector: base.PaymentService.HandleMidtransCallback
+      post: /v1/payments/midtrans-callback
       body: "*"
 

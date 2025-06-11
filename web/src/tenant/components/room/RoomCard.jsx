@@ -1,21 +1,22 @@
 import React, { useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Box,
   Image,
   Badge,
   Text,
-  Stack,
-  Heading,
-  Flex,
   Button,
+  Flex,
+  Heading,
+  Stack,
   useColorModeValue,
-  Icon,
   HStack,
+  Icon,
   AspectRatio,
   Tooltip,
   Progress
 } from '@chakra-ui/react';
-import { FaBed, FaUsers } from 'react-icons/fa';
+import { FaBed, FaUsers, FaWifi, FaThermometerHalf, FaRegClock } from 'react-icons/fa';
 import { MdLocationOn, MdPerson, MdTimer, MdHome, MdHotel } from 'react-icons/md';
 import roomService from '../../services/roomService';
 import { getFormattedRoomPrice, getRoomTypeDisplay, getRoomCapacityText } from '../../utils/roomUtils';
@@ -28,41 +29,43 @@ import { defaultImages, getDefaultRoomImage } from '../../utils/imageUtils';
  * @param {Object} props.room - Room data
  * @returns {JSX.Element} Room card component
  */
-const RoomCard = ({ room, onClick }) => {
+const RoomCard = ({ room }) => {
   // Hooks must be called at the top level
   const cardBg = useColorModeValue('white', 'gray.700');
   const cardBorder = useColorModeValue('gray.200', 'gray.600');
   const textColor = useColorModeValue('gray.600', 'gray.400');
   
-  const [occupancyStatus, setOccupancyStatus] = useState(null);
+  const [occupancyStatus, setOccupancyStatus] = useState('available');
   const [isLoading, setIsLoading] = useState(false);
   
-  useEffect(() => {
-    const fetchOccupancyStatus = async () => {
-      if (room && room.roomId) {
-        setIsLoading(true);
-        try {
-          const response = await roomService.getRoomOccupancyStatus(room.roomId);
-          setOccupancyStatus(response.occupancy);
-        } catch (error) {
-          console.error("Error fetching occupancy status:", error);
-          // Set default occupancy data if API fails
-          if (room.capacity) {
-            setOccupancyStatus({
-              capacity: room.capacity,
-              occupied_slots: 0,
-              available_slots: room.capacity,
-              occupancy_percentage: 0,
-              is_fully_booked: false
-            });
-          }
-        } finally {
-          setIsLoading(false);
-        }
+  // Ensure room ID is properly accessed
+  const roomId = room?.room_id || room?.roomId || room?.id;
+
+  const fetchOccupancyStatus = async () => {
+    try {
+      // Only attempt to fetch if we have a valid room ID
+      if (!roomId || roomId === 'undefined') {
+        console.warn('Missing or invalid room ID for occupancy check:', room);
+        return;
       }
-    };
-    
-    fetchOccupancyStatus();
+
+      const response = await roomService.getRoomOccupancyStatus(roomId);
+      setOccupancyStatus(response.status || 'available');
+    } catch (error) {
+      console.error('Error fetching occupancy status:', error);
+      // Default to "unknown" on error
+      setOccupancyStatus('unknown');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
+  useEffect(() => {
+    // Only fetch if room has a valid ID
+    if ((room?.room_id || room?.roomId) && 
+        (room.room_id !== 'undefined' || room.roomId !== 'undefined')) {
+      fetchOccupancyStatus();
+    }
   }, [room]);
   
   // Early return guard for room prop
@@ -72,7 +75,7 @@ const RoomCard = ({ room, onClick }) => {
   }
   
   const {
-    roomId,
+    room_id,
     name,
     classification,
     rentalType,
@@ -121,11 +124,6 @@ const RoomCard = ({ room, onClick }) => {
       boxShadow="md"
       transition="all 0.3s"
       _hover={{ boxShadow: 'lg', transform: 'translateY(-5px)' }}
-      onClick={() => onClick(room.roomId)} // Ensure onClick is called with roomId
-      cursor="pointer"
-      display="flex"
-      flexDirection="column"
-      height="100%"
     >
       {/* Room Image */}
       <AspectRatio ratio={16 / 9}>
@@ -137,7 +135,7 @@ const RoomCard = ({ room, onClick }) => {
         />
       </AspectRatio>
       
-      <Box p={5} flex="1" display="flex" flexDirection="column">
+      <Box p={5} display="flex" flexDirection="column">
         {/* Room Type Badge with Occupancy Status */}
         <Flex align="center" mb={2}>
           <Badge 
@@ -232,11 +230,14 @@ const RoomCard = ({ room, onClick }) => {
             )}
           </HStack>
           
+          {/* Critical fix: Ensure room ID is passed correctly in the URL */}
           <Button 
-            mt={4} 
+            as={RouterLink} 
+            to={`/tenant/rooms/${roomId}`} 
             colorScheme="blue" 
-            onClick={onClick} 
+            variant="solid"
             size="sm"
+            isDisabled={occupancyStatus === 'booked'}
           >
             View Details
           </Button>

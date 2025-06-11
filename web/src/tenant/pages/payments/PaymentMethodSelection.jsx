@@ -134,7 +134,7 @@ const PaymentMethodSelection = () => {
     try {
       setProcessing(true);
       
-      // Generate invoice with payment link
+      // Generate invoice with payment link using the correct endpoint
       const response = await paymentService.generateInvoice(
         booking.bookingId, 
         parseInt(selectedMethod)
@@ -149,9 +149,9 @@ const PaymentMethodSelection = () => {
         duration: 3000,
         isClosable: true,
       });
-      
+
       // Get payment method details
-      const methodDetails = paymentMethods.find(m => m.methodId === selectedMethod);
+      const methodDetails = paymentMethods.find(m => m.methodId === parseInt(selectedMethod));
       const isManualPayment = methodDetails?.name?.toLowerCase().includes('manual');
       
       // Parse invoice ID from the response
@@ -166,24 +166,18 @@ const PaymentMethodSelection = () => {
           navigate(`/tenant/bookings/${booking.bookingId}/manual-payment`);
         }
       } else {
-        // For online payments
+        // For Midtrans payments, redirect to Midtrans payment page
         const paymentUrl = response.payment_url || response.paymentLink?.url;
         
-        if (paymentUrl) {
-          setMidtransUrl(paymentUrl);
-          
-          if (invoiceId) {
-            setGeneratedInvoiceId(invoiceId);
-          }
-          
-          onOpen(); // Open the payment modal
+        if (invoiceId) {
+          // Navigate to Midtrans payment page with payment URL in state
+          navigate(`/tenant/invoices/${invoiceId}/midtrans-payment`, {
+            state: { paymentUrl }
+          });
         } else {
-          toast({
-            title: 'Error',
-            description: 'Failed to get payment URL. Please try again.',
-            status: 'error',
-            duration: 5000,
-            isClosable: true,
+          // Fallback to using booking ID
+          navigate(`/tenant/bookings/${booking.bookingId}/midtrans-payment`, {
+            state: { paymentUrl }
           });
         }
       }
