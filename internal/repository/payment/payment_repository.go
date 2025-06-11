@@ -876,3 +876,34 @@ func (r *PaymentRepository) GetInvoiceItems(ctx context.Context, invoiceID int) 
 	// Not implemented, stub for interface compatibility
 	return nil, nil
 }
+
+// Add the missing SavePaymentProof method
+func (r *PaymentRepository) SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
+	query := `
+		INSERT INTO payment_proofs (
+			payment_id, file_url, file_name, file_type, thumbnail_url,
+			bank_name, account_number, account_holder_name, transfer_date,
+			notes, uploaded_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING proof_id`
+
+	err := r.db.QueryRowContext(ctx, query,
+		proof.PaymentID,
+		proof.FileURL,
+		proof.FileName,
+		proof.FileType,
+		proof.ThumbnailURL,
+		proof.BankName,
+		proof.AccountNumber,
+		proof.AccountHolderName,
+		proof.TransferDate,
+		proof.Notes,
+		proof.UploadedAt,
+	).Scan(&proof.ID)
+
+	if err != nil {
+		return fmt.Errorf("failed to save payment proof: %w", err)
+	}
+
+	return nil
+}

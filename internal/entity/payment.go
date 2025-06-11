@@ -81,6 +81,62 @@ type PaymentProof struct {
 	Base64Thumbnail string `json:"base64_thumbnail,omitempty" db:"base64_thumbnail"`
 }
 
+// ManualPaymentParams represents parameters for creating manual payments
+type ManualPaymentParams struct {
+	BookingID         int
+	TenantID          int
+	InvoiceID         int
+	Amount            float64
+	PaymentChannel    string
+	Notes             string
+	FileName          string
+	FileType          string
+	Content           []byte
+	ContentEncoding   string
+	BankName          string
+	AccountNumber     string
+	AccountHolderName string
+	TransferDate      time.Time
+}
+
+// MidtransCallback represents data received from Midtrans callback
+type MidtransCallback struct {
+	OrderID           string
+	TransactionID     string
+	StatusCode        string
+	TransactionStatus string
+	PaymentType       string
+	GrossAmount       float64
+	TransactionTime   time.Time
+	SignatureKey      string
+	RawNotification   string
+}
+
+// PaymentMethodEntity represents a payment method configuration
+type PaymentMethodEntity struct {
+	ID                int                  `json:"id"`
+	Name              string               `json:"name"`
+	DisplayName       string               `json:"display_name"`
+	Description       string               `json:"description"`
+	Enabled           bool                 `json:"enabled"`
+	Category          string               `json:"category"`
+	Type              string               `json:"type"`
+	SupportedChannels []string             `json:"supported_channels"`
+	Config            *PaymentMethodConfig `json:"config"`
+	CreatedAt         time.Time            `json:"created_at"`
+	UpdatedAt         time.Time            `json:"updated_at"`
+}
+
+// PaymentMethodConfig represents configuration for a payment method
+type PaymentMethodConfig struct {
+	MinAmount            float64 `json:"min_amount"`
+	MaxAmount            float64 `json:"max_amount"`
+	Currency             string  `json:"currency"`
+	RequiresVerification bool    `json:"requires_verification"`
+	ProcessingTimeHours  int     `json:"processing_time_hours"`
+	Instructions         string  `json:"instructions"`
+}
+
 // PaymentRepository defines the methods for payment data access
 // Refactored: all methods now accept context.Context as the first parameter
 // This matches the real repository implementation and enables proper mocking/testing
@@ -98,6 +154,7 @@ type PaymentRepository interface {
 	// Payment proof operations
 	CreateProof(ctx context.Context, proof *PaymentProof) error
 	GetProofByPaymentID(ctx context.Context, paymentID int) (*PaymentProof, error)
+	SavePaymentProof(ctx context.Context, proof *PaymentProof) error
 	GetByTransactionID(ctx context.Context, transactionID string) (*Payment, error)
 	GetByTenantIDAndStatus(ctx context.Context, tenantID int, status PaymentStatus, page, limit int) ([]Payment, int, error)
 
@@ -135,6 +192,24 @@ type PaymentService interface {
 	GetTenantInvoices(tenantID int, status string, page, limit int) ([]Invoice, int, error)
 	GenerateInvoice(bookingID int, dueDate time.Time, notes string) (*Invoice, error)
 	SendInvoiceReminder(invoiceID int, customMessage string) error
+}
+
+// TenantRepository interface for tenant operations
+type TenantRepository interface {
+	GetByID(ctx context.Context, id int) (*Tenant, error)
+	GetByUserID(ctx context.Context, userID int) (*Tenant, error)
+	Create(ctx context.Context, tenant *Tenant) error
+	Update(ctx context.Context, tenant *Tenant) error
+	// Add other methods as needed
+}
+
+// RoomRepository interface for room operations
+type RoomRepository interface {
+	GetByID(ctx context.Context, id int) (*Room, error)
+	GetRooms(ctx context.Context, params RoomQueryParams) ([]Room, int, error)
+	Create(ctx context.Context, room *Room) error
+	Update(ctx context.Context, room *Room) error
+	// Add other methods as needed
 }
 
 // ToProto converts a Payment entity to a Payment proto message

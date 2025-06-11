@@ -1,0 +1,52 @@
+# Git
+.git
+.gitignore
+
+# Documentation
+*.md
+docs/
+
+# Development files
+.vscode/
+.idea/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Build artifacts
+*.exe
+main
+temp.exe
+tmp_bin.exe
+Rusunawa.exe
+
+# Frontend build
+web/node_modules/
+web/build/
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Logs
+*.log
+
+# Test files
+*_test.go
+
+# Scripts
+*.ps1
+scripts/
+
+# Examples
+examples/
+
+# Storage (runtime files)
+storage/
+
+# Tools
+tools/

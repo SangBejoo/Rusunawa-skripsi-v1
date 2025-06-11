@@ -148,22 +148,23 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 
 	// Create a midtrans repository implementation
 	midtransRepo := midtransRepo.NewMidtransRepository(repo.DB)
+
 	// Initialize Midtrans usecase with proper dependencies
 	midtransUc := midtransUc.NewMidtransUsecase(
 		midtransRepo,
 		midtransPaymentLinkRepository,
-		paymentRepository,
-		invoiceRepository, // Add the invoice repository parameter
+		paymentRepository, // This now implements entity.PaymentRepository correctly
+		invoiceRepository,
 		&snapClient,
 		&coreAPIClient,
 		midtransConfig)
 
 	// Initialize payment usecase with correct parameters
 	paymentUc := paymentUsecase.NewPaymentUsecase(
-		paymentRepository,
+		paymentRepository, // This now implements entity.PaymentRepository correctly
 		invoiceRepository,
 		bookingRepository,
-		midtransUc) // Pass midtransUsecase instead of config and other unnecessary params
+		midtransUc)
 
 	// TODO: Implement Webhook usecase properly
 	/*

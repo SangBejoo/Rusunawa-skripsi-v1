@@ -12,7 +12,7 @@ RUN go mod download
 # Copy the rest of the application
 COPY . .
 
-
+# Build the application
 RUN go build -o main .
 
 # Expose both gRPC and REST ports
