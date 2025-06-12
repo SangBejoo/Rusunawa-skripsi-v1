@@ -6,17 +6,34 @@ import (
 	"fmt"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
+	documentRepo "github.com/SangBejoo/Rusunawa/internal/repository/document"
+	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type TenantUsecase struct {
-	tenantRepo *tenantRepo.TenantRepository
+	tenantRepo   *tenantRepo.TenantRepository
+	bookingRepo  *bookingRepo.BookingRepository
+	paymentRepo  *paymentRepo.PaymentRepositoryImpl
+	invoiceRepo  *paymentRepo.SQLInvoiceRepository
+	documentRepo *documentRepo.DocumentRepository
 }
 
-func NewTenantUsecase(tenantRepo *tenantRepo.TenantRepository) *TenantUsecase {
+func NewTenantUsecase(
+	tenantRepo *tenantRepo.TenantRepository,
+	bookingRepo *bookingRepo.BookingRepository,
+	paymentRepo *paymentRepo.PaymentRepositoryImpl,
+	invoiceRepo *paymentRepo.SQLInvoiceRepository,
+	documentRepo *documentRepo.DocumentRepository,
+) *TenantUsecase {
 	return &TenantUsecase{
-		tenantRepo: tenantRepo,
+		tenantRepo:   tenantRepo,
+		bookingRepo:  bookingRepo,
+		paymentRepo:  paymentRepo,
+		invoiceRepo:  invoiceRepo,
+		documentRepo: documentRepo,
 	}
 }
 
@@ -175,4 +192,77 @@ func (u *TenantUsecase) CreateTenant(ctx context.Context, data *entity.TenantReg
 	// ...existing creation logic...
 
 	return nil, errors.New("not implemented") // Add appropriate return values based on the function signature
+}
+
+// GetTenantWithDetails retrieves a tenant by ID with comprehensive related data
+func (u *TenantUsecase) GetTenantWithDetails(ctx context.Context, id int) (*entity.Tenant, error) {
+	tenant, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, errors.New("tenant not found")
+	}
+
+	// Populate the detailed response with related data
+	err = u.populateTenantDetails(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("failed to populate tenant details: %w", err)
+	}
+
+	return tenant, nil
+}
+
+// GetTenantsWithDetails retrieves a list of tenants with pagination and comprehensive related data
+func (u *TenantUsecase) GetTenantsWithDetails(ctx context.Context, page, limit int) ([]*entity.Tenant, int, error) {
+	tenants, total, err := u.tenantRepo.List(ctx, page, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// Populate details for each tenant
+	for _, tenant := range tenants {
+		err = u.populateTenantDetails(ctx, tenant)
+		if err != nil {
+			// Log the error but continue with other tenants
+			fmt.Printf("Warning: failed to populate details for tenant %d: %v\n", tenant.ID, err)
+		}
+	}
+
+	return tenants, total, nil
+}
+
+// populateTenantDetails fetches and populates all related data for a tenant
+func (u *TenantUsecase) populateTenantDetails(ctx context.Context, tenant *entity.Tenant) error {
+	// Get tenant bookings
+	bookings, _, err := u.bookingRepo.GetByTenantID(ctx, fmt.Sprintf("%d", tenant.ID), "", 1, 50)
+	if err != nil {
+		fmt.Printf("Warning: failed to fetch bookings for tenant %d: %v\n", tenant.ID, err)
+	}
+
+	// Get tenant payments
+	payments, _, err := u.paymentRepo.GetByTenantID(ctx, tenant.ID, 1, 50)
+	if err != nil {
+		fmt.Printf("Warning: failed to fetch payments for tenant %d: %v\n", tenant.ID, err)
+	}
+
+	// Get tenant invoices
+	invoices, _, err := u.invoiceRepo.GetInvoicesByTenantID(ctx, tenant.ID, "", 1, 50)
+	if err != nil {
+		fmt.Printf("Warning: failed to fetch invoices for tenant %d: %v\n", tenant.ID, err)
+	}
+
+	// Get tenant documents
+	documents, _, err := u.documentRepo.GetDocumentsByTenantID(ctx, int64(tenant.ID), 0, 1, 50)
+	if err != nil {
+		fmt.Printf("Warning: failed to fetch documents for tenant %d: %v\n", tenant.ID, err)
+	}
+
+	// Store the related data in the tenant entity
+	// We'll create a special field to hold this data temporarily
+	tenant.RelatedData = &entity.TenantRelatedData{
+		Bookings:  bookings,
+		Payments:  payments,
+		Invoices:  invoices,
+		Documents: documents,
+	}
+
+	return nil
 }

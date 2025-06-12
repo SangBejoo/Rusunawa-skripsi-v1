@@ -106,3 +106,38 @@ func (p *LocalStorageProvider) GenerateThumbnail(ctx context.Context, content []
 
 	return buf.Bytes(), nil
 }
+
+// GetFile reads a file from local storage
+func (p *LocalStorageProvider) GetFile(ctx context.Context, path string) ([]byte, error) {
+	fullPath := filepath.Join(p.basePath, path)
+
+	// Check if file exists
+	if _, err := os.Stat(fullPath); os.IsNotExist(err) {
+		return nil, fmt.Errorf("file not found: %s", path)
+	}
+
+	// Read file
+	content, err := ioutil.ReadFile(fullPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+
+	return content, nil
+}
+
+// DeleteFile deletes a file from local storage
+func (p *LocalStorageProvider) DeleteFile(ctx context.Context, path string) error {
+	fullPath := filepath.Join(p.basePath, path)
+
+	// Check if file exists
+	if _, err := os.Stat(fullPath); os.IsNotExist(err) {
+		return fmt.Errorf("file not found: %s", path)
+	}
+
+	// Delete the file
+	if err := os.Remove(fullPath); err != nil {
+		return fmt.Errorf("failed to delete file: %w", err)
+	}
+
+	return nil
+}

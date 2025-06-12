@@ -40,7 +40,7 @@ import {
 } from '@chakra-ui/react';
 import { FiDownload, FiUpload, FiServer, FiShield, FiMail } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/authContext';
 import settingsService from '../../services/settingsService';
 
 const Settings = () => {

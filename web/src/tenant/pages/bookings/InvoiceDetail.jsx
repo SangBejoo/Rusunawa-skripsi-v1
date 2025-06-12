@@ -84,12 +84,13 @@ const InvoiceDetail = () => {
     setLoading(true);
     try {
       const invoiceResponse = await invoiceService.getInvoice(invoiceId);
-      setInvoice(invoiceResponse.invoice);
+      setInvoice(invoiceResponse.invoice || invoiceResponse.data);
       
       // Also fetch the related booking
-      if (invoiceResponse.invoice?.booking_id) {
-        const bookingResponse = await bookingService.getBooking(invoiceResponse.invoice.booking_id);
-        setBooking(bookingResponse.booking);
+      if (invoiceResponse.invoice?.booking_id || invoiceResponse.data?.booking_id) {
+        const bookingId = invoiceResponse.invoice?.booking_id || invoiceResponse.data?.booking_id;
+        const bookingResponse = await bookingService.getBooking(bookingId);
+        setBooking(bookingResponse.booking || bookingResponse.data);
       }
     } catch (error) {
       console.error('Failed to fetch invoice details:', error);

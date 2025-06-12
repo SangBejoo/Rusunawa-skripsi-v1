@@ -49,7 +49,8 @@ import {
   MenuButton,
   MenuList,
   MenuItem,
-  useDisclosure
+  useDisclosure,
+  Flex
 } from '@chakra-ui/react';
 import {
   FiUsers,
@@ -77,9 +78,7 @@ import { tenantService } from '../../services/tenantService';
 
 const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
   const [loading, setLoading] = useState(false);
-  const [occupants, setOccupants] = useState([]);
-  const [roomHistory, setRoomHistory] = useState([]);
-  const [maintenanceRecords, setMaintenanceRecords] = useState([]);
+  const [roomData, setRoomData] = useState(null);
   const [activeTab, setActiveTab] = useState(0);
   const toast = useToast();
 
@@ -92,15 +91,8 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
   const fetchRoomDetails = async () => {
     try {
       setLoading(true);
-      const [occupantsRes, historyRes, maintenanceRes] = await Promise.all([
-        roomService.getRoomOccupants(room.id),
-        roomService.getRoomHistory(room.id),
-        roomService.getRoomMaintenance(room.id)
-      ]);
-
-      setOccupants(occupantsRes.data || []);
-      setRoomHistory(historyRes.data || []);
-      setMaintenanceRecords(maintenanceRes.data || []);
+      const response = await roomService.getRoomById(room.roomId || room.id);
+      setRoomData(response.room || response);
     } catch (error) {
       toast({
         title: 'Error',
@@ -114,9 +106,41 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
     }
   };
 
+  const getOccupancyStatus = (roomInfo) => {
+    const currentOccupants = roomInfo?.occupants?.length || 0;
+    const capacity = roomInfo?.capacity || 1;
+    const percentage = (currentOccupants / capacity) * 100;
+    
+    if (percentage === 0) return { status: 'available', color: 'green' };
+    if (percentage < 100) return { status: 'partial', color: 'orange' };
+    return { status: 'full', color: 'red' };
+  };
+
+  const getClassificationLabel = (classification) => {
+    switch (classification?.name) {
+      case 'laki_laki': return 'Male';
+      case 'perempuan': return 'Female';
+      default: return classification?.name || 'Mixed';
+    }
+  };
+
+  const getRentalTypeLabel = (rentalType) => {
+    switch (rentalType?.name) {
+      case 'harian': return 'Daily';
+      case 'mingguan': return 'Weekly';
+      case 'bulanan': return 'Monthly';
+      default: return rentalType?.name || 'Standard';
+    }
+  };
+
+  const getOccupancyPercentage = () => {
+    if (!roomData || !roomData.capacity) return 0;
+    return (roomData.occupants?.length || 0) / roomData.capacity * 100;
+  };
+
   const handleUpdateRoomStatus = async (newStatus) => {
     try {
-      await roomService.updateRoomStatus(room.id, newStatus);
+      await roomService.updateRoomStatus(room.roomId || room.id, newStatus);
       toast({
         title: 'Success',
         description: 'Room status updated successfully',
@@ -140,7 +164,7 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
   const handleRemoveOccupant = async (tenantId) => {
     if (window.confirm('Are you sure you want to remove this occupant?')) {
       try {
-        await roomService.removeOccupant(room.id, tenantId);
+        await roomService.removeOccupant(room.roomId || room.id, tenantId);
         toast({
           title: 'Success',
           description: 'Occupant removed successfully',
@@ -162,29 +186,9 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'available': return 'green';
-      case 'occupied': return 'blue';
-      case 'maintenance': return 'orange';
-      case 'reserved': return 'purple';
-      default: return 'gray';
-    }
-  };
-
-  const getOccupancyPercentage = () => {
-    if (!room || !room.capacity) return 0;
-    return (occupants.length / room.capacity) * 100;
-  };
-
-  const facilities = [
-    { icon: FiWifi, name: 'WiFi', available: room?.facilities?.wifi },
-    { icon: FiTv, name: 'TV', available: room?.facilities?.tv },
-    { icon: FiWind, name: 'AC', available: room?.facilities?.ac },
-    { icon: FiZap, name: 'Power Outlets', available: room?.facilities?.power_outlets }
-  ];
-
   if (!room) return null;
+
+  const displayRoom = roomData || room;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="6xl">
@@ -193,9 +197,9 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
         <ModalHeader>
           <HStack>
             <FiHome />
-            <Text>Room {room.number} Details</Text>
-            <Badge colorScheme={getStatusColor(room.status)} ml={2}>
-              {room.status}
+            <Text>Room {displayRoom.name} Details</Text>
+            <Badge colorScheme={getOccupancyStatus(displayRoom).color} ml={2}>
+              {getOccupancyStatus(displayRoom).status}
             </Badge>
           </HStack>
         </ModalHeader>
@@ -214,9 +218,9 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                   <CardBody>
                     <Stat>
                       <StatLabel>Room Information</StatLabel>
-                      <StatNumber>Floor {room.floor}</StatNumber>
+                      <StatNumber>Room {displayRoom.name}</StatNumber>
                       <StatHelpText>
-                        {room.type} • {room.gender_type} • {room.capacity} capacity
+                        {getRentalTypeLabel(displayRoom.rentalType)} • {getClassificationLabel(displayRoom.classification)} • Capacity {displayRoom.capacity}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
@@ -225,9 +229,9 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Monthly Rate</StatLabel>
-                      <StatNumber>${room.monthly_rate?.toLocaleString()}</StatNumber>
-                      <StatHelpText>Per person</StatHelpText>
+                      <StatLabel>Rate</StatLabel>
+                      <StatNumber>Rp {displayRoom.rate?.toLocaleString()}</StatNumber>
+                      <StatHelpText>Per {displayRoom.rentalType?.name}</StatHelpText>
                     </Stat>
                   </CardBody>
                 </Card>
@@ -236,12 +240,14 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                   <CardBody>
                     <Stat>
                       <StatLabel>Occupancy</StatLabel>
-                      <StatNumber>{occupants.length}/{room.capacity}</StatNumber>
+                      <StatNumber>{displayRoom.occupants?.length || 0}/{displayRoom.capacity}</StatNumber>
                       <StatHelpText>
                         <Progress 
                           value={getOccupancyPercentage()} 
                           colorScheme={getOccupancyPercentage() > 80 ? 'red' : 'blue'}
                           mt={2}
+                          hasStripe
+                          isAnimated
                         />
                       </StatHelpText>
                     </Stat>
@@ -282,33 +288,38 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                 </Card>
               </Grid>
 
-              {/* Facilities */}
+              {/* Amenities */}
               <Card>
                 <CardHeader>
-                  <Heading size="md">Room Facilities</Heading>
+                  <Heading size="md">Room Amenities</Heading>
                 </CardHeader>
                 <CardBody>
                   <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
-                    {facilities.map((facility, index) => (
-                      <HStack key={index} spacing={3}>
+                    {displayRoom.amenities?.map((amenity) => (
+                      <HStack key={amenity.featureId} spacing={3}>
                         <Box
                           p={2}
                           rounded="md"
-                          bg={facility.available ? 'green.100' : 'gray.100'}
-                          color={facility.available ? 'green.600' : 'gray.400'}
+                          bg="green.100"
+                          color="green.600"
                         >
-                          <facility.icon />
+                          <FiCheckCircle />
                         </Box>
                         <VStack align="start" spacing={0}>
                           <Text fontSize="sm" fontWeight="medium">
-                            {facility.name}
+                            {amenity.feature.name}
                           </Text>
                           <Text fontSize="xs" color="gray.500">
-                            {facility.available ? 'Available' : 'Not Available'}
+                            {amenity.feature.description}
                           </Text>
+                          {amenity.quantity > 1 && (
+                            <Text fontSize="xs" color="blue.500">
+                              Qty: {amenity.quantity}
+                            </Text>
+                          )}
                         </VStack>
                       </HStack>
-                    ))}
+                    )) || <Text color="gray.500">No amenities listed</Text>}
                   </SimpleGrid>
                 </CardBody>
               </Card>
@@ -316,7 +327,7 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
               {/* Detailed Information Tabs */}
               <Tabs index={activeTab} onChange={setActiveTab}>
                 <TabList>
-                  <Tab>Current Occupants ({occupants.length})</Tab>
+                  <Tab>Current Occupants ({displayRoom.occupants?.length || 0})</Tab>
                   <Tab>Room History</Tab>
                   <Tab>Maintenance Records</Tab>
                   <Tab>Photos & Documents</Tab>
@@ -325,7 +336,7 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                 <TabPanels>
                   {/* Current Occupants */}
                   <TabPanel px={0}>
-                    {occupants.length === 0 ? (
+                    {displayRoom.occupants?.length === 0 ? (
                       <Center py={8}>
                         <VStack>
                           <FiUsers size={48} color="gray.300" />
@@ -334,29 +345,22 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                       </Center>
                     ) : (
                       <VStack spacing={4} align="stretch">
-                        {occupants.map((occupant) => (
-                          <Card key={occupant.id}>
+                        {displayRoom.occupants?.map((occupant) => (
+                          <Card key={occupant.bookingId}>
                             <CardBody>
                               <Flex justify="space-between" align="start">
                                 <HStack spacing={4}>
                                   <Avatar 
                                     size="md" 
-                                    name={occupant.full_name}
-                                    src={occupant.profile_photo}
+                                    name={occupant.name}
                                   />
                                   <VStack align="start" spacing={1}>
-                                    <Text fontWeight="bold">{occupant.full_name}</Text>
+                                    <Text fontWeight="bold">{occupant.name}</Text>
                                     <HStack spacing={4}>
                                       <HStack spacing={1}>
                                         <FiMail size={14} />
                                         <Text fontSize="sm" color="gray.600">
                                           {occupant.email}
-                                        </Text>
-                                      </HStack>
-                                      <HStack spacing={1}>
-                                        <FiPhone size={14} />
-                                        <Text fontSize="sm" color="gray.600">
-                                          {occupant.phone}
                                         </Text>
                                       </HStack>
                                     </HStack>
@@ -367,9 +371,12 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                                       <HStack spacing={1}>
                                         <FiCalendar size={14} />
                                         <Text fontSize="sm" color="gray.600">
-                                          Since {new Date(occupant.move_in_date).toLocaleDateString()}
+                                          {new Date(occupant.checkIn).toLocaleDateString()} - {new Date(occupant.checkOut).toLocaleDateString()}
                                         </Text>
                                       </HStack>
+                                      <Badge colorScheme={occupant.paymentStatus === 'paid' ? 'green' : 'red'}>
+                                        {occupant.paymentStatus}
+                                      </Badge>
                                     </HStack>
                                   </VStack>
                                 </HStack>
@@ -387,7 +394,7 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                                     <MenuItem 
                                       icon={<FiUserMinus />}
                                       color="red.500"
-                                      onClick={() => handleRemoveOccupant(occupant.id)}
+                                      onClick={() => handleRemoveOccupant(occupant.tenantId)}
                                     >
                                       Remove from Room
                                     </MenuItem>
@@ -403,103 +410,29 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
 
                   {/* Room History */}
                   <TabPanel px={0}>
-                    {roomHistory.length === 0 ? (
-                      <Center py={8}>
-                        <VStack>
-                          <FiClock size={48} color="gray.300" />
-                          <Text color="gray.500">No history records</Text>
-                        </VStack>
-                      </Center>
-                    ) : (
-                      <Table variant="simple">
-                        <Thead>
-                          <Tr>
-                            <Th>Date</Th>
-                            <Th>Event</Th>
-                            <Th>Tenant</Th>
-                            <Th>Duration</Th>
-                            <Th>Status</Th>
-                          </Tr>
-                        </Thead>
-                        <Tbody>
-                          {roomHistory.map((record) => (
-                            <Tr key={record.id}>
-                              <Td>{new Date(record.date).toLocaleDateString()}</Td>
-                              <Td>{record.event_type}</Td>
-                              <Td>{record.tenant_name}</Td>
-                              <Td>{record.duration}</Td>
-                              <Td>
-                                <Badge colorScheme={record.status === 'completed' ? 'green' : 'orange'}>
-                                  {record.status}
-                                </Badge>
-                              </Td>
-                            </Tr>
-                          ))}
-                        </Tbody>
-                      </Table>
-                    )}
+                    <Center py={8}>
+                      <VStack>
+                        <FiClock size={48} color="gray.300" />
+                        <Text color="gray.500">No history records</Text>
+                      </VStack>
+                    </Center>
                   </TabPanel>
 
                   {/* Maintenance Records */}
                   <TabPanel px={0}>
-                    {maintenanceRecords.length === 0 ? (
-                      <Center py={8}>
-                        <VStack>
-                          <FiSettings size={48} color="gray.300" />
-                          <Text color="gray.500">No maintenance records</Text>
-                        </VStack>
-                      </Center>
-                    ) : (
-                      <VStack spacing={4} align="stretch">
-                        {maintenanceRecords.map((record) => (
-                          <Card key={record.id}>
-                            <CardBody>
-                              <Flex justify="space-between" align="start">
-                                <VStack align="start" spacing={2}>
-                                  <Text fontWeight="bold">{record.title}</Text>
-                                  <Text color="gray.600">{record.description}</Text>
-                                  <HStack spacing={4}>
-                                    <HStack spacing={1}>
-                                      <FiCalendar size={14} />
-                                      <Text fontSize="sm" color="gray.500">
-                                        {new Date(record.date).toLocaleDateString()}
-                                      </Text>
-                                    </HStack>
-                                    <Badge colorScheme={record.status === 'completed' ? 'green' : 'orange'}>
-                                      {record.status}
-                                    </Badge>
-                                  </HStack>
-                                </VStack>
-                                <Text fontWeight="bold" color="red.500">
-                                  ${record.cost}
-                                </Text>
-                              </Flex>
-                            </CardBody>
-                          </Card>
-                        ))}
+                    <Center py={8}>
+                      <VStack>
+                        <FiSettings size={48} color="gray.300" />
+                        <Text color="gray.500">No maintenance records</Text>
                       </VStack>
-                    )}
+                    </Center>
                   </TabPanel>
 
                   {/* Photos & Documents */}
                   <TabPanel px={0}>
                     <VStack spacing={4} align="stretch">
                       <Text fontWeight="bold">Room Photos</Text>
-                      <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={4}>
-                        {room.photos?.map((photo, index) => (
-                          <Box key={index} rounded="md" overflow="hidden">
-                            <Image 
-                              src={photo.url} 
-                              alt={`Room ${room.number} photo ${index + 1}`}
-                              w="100%"
-                              h="200px"
-                              objectFit="cover"
-                            />
-                          </Box>
-                        )) || (
-                          <Text color="gray.500">No photos available</Text>
-                        )}
-                      </SimpleGrid>
+                      <Text color="gray.500">No photos available</Text>
                     </VStack>
                   </TabPanel>
                 </TabPanels>

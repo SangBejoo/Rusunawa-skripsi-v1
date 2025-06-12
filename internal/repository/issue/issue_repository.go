@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -52,13 +53,16 @@ func (r *IssueRepository) Create(ctx context.Context, issue *entity.Issue) error
 func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, error) {
 	query := `
 		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
-		       i.status, i.reported_at, i.resolved_at
+		       i.status, i.reported_at, i.resolved_at, i.image_file_url,
+		       i.image_file_type, i.image_thumbnail_url, 
+		       COALESCE(i.has_image_attachment, false) as has_image_attachment
 		FROM issues i
 		WHERE i.issue_id = $1
 	`
 
 	issue := &entity.Issue{}
 	var resolvedAtNull sql.NullTime
+	var imageFileURLNull, imageFileTypeNull, imageThumbnailURLNull sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&issue.IssueID,
@@ -69,6 +73,10 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		&issue.Status,
 		&issue.ReportedAt,
 		&resolvedAtNull,
+		&imageFileURLNull,
+		&imageFileTypeNull,
+		&imageThumbnailURLNull,
+		&issue.HasImageAttachment,
 	)
 
 	if err != nil {
@@ -80,6 +88,25 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 
 	if resolvedAtNull.Valid {
 		issue.ResolvedAt = &resolvedAtNull.Time
+	}
+
+	// Set image fields
+	if imageFileURLNull.Valid {
+		issue.ImageFileURL = imageFileURLNull.String
+	}
+	if imageFileTypeNull.Valid {
+		issue.ImageFileType = imageFileTypeNull.String
+	}
+	if imageThumbnailURLNull.Valid {
+		issue.ImageThumbnailURL = imageThumbnailURLNull.String
+	}
+
+	// Load image content if available
+	if issue.HasImageAttachment {
+		imageContent, _, err := r.GetImageByIssueID(ctx, issue.IssueID)
+		if err == nil {
+			issue.ImageContent = imageContent
+		}
 	}
 
 	// Load reporter details
@@ -268,6 +295,96 @@ func (r *IssueRepository) Delete(ctx context.Context, id int) error {
 	}
 
 	return nil
+}
+
+// SaveIssueImage saves image content for an issue
+func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, imageContent []byte, fileType string, width, height int, thumbnail []byte) error {
+	// First, update the issue record to mark that it has an image
+	updateIssueQuery := `
+		UPDATE issues 
+		SET image_file_url = $1,
+			image_file_type = $2,
+			has_image_attachment = true
+		WHERE issue_id = $3
+	`
+	fileURL := "issues/" + fmt.Sprintf("%d", issueID) + "/image"
+
+	_, err := r.db.ExecContext(
+		ctx,
+		updateIssueQuery,
+		fileURL,
+		fileType,
+		issueID,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	// Store the actual binary content in issue_images table
+	imageQuery := `
+		INSERT INTO issue_images (issue_id, content, file_type, image_width, image_height, base64_thumbnail)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (issue_id) DO UPDATE
+		SET content = $2, file_type = $3, image_width = $4, image_height = $5, base64_thumbnail = $6
+	`
+
+	// Convert thumbnail to base64 if provided
+	var base64Thumbnail *string
+	if thumbnail != nil && len(thumbnail) > 0 {
+		thumbnailB64 := base64.StdEncoding.EncodeToString(thumbnail)
+		base64Thumbnail = &thumbnailB64
+	}
+
+	_, err = r.db.ExecContext(
+		ctx,
+		imageQuery,
+		issueID,
+		imageContent,
+		fileType,
+		width,
+		height,
+		base64Thumbnail,
+	)
+
+	return err
+}
+
+// GetImageByIssueID retrieves image content for an issue
+func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) ([]byte, string, error) {
+	// First check if the issue has an image attachment
+	checkQuery := `
+		SELECT image_file_type FROM issues 
+		WHERE issue_id = $1 AND has_image_attachment = true
+	`
+
+	var fileType string
+	err := r.db.QueryRowContext(ctx, checkQuery, issueID).Scan(&fileType)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, "", errors.New("issue does not have an image attachment")
+		}
+		return nil, "", err
+	}
+
+	// Get the actual image content from issue_images table
+	imageQuery := `
+		SELECT content, file_type
+		FROM issue_images
+		WHERE issue_id = $1
+	`
+
+	var content []byte
+	var actualFileType string
+	err = r.db.QueryRowContext(ctx, imageQuery, issueID).Scan(&content, &actualFileType)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, "", errors.New("no image content found for this issue")
+		}
+		return nil, "", err
+	}
+
+	return content, actualFileType, nil
 }
 
 // Helper methods to load related entities

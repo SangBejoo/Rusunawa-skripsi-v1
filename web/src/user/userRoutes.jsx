@@ -1,6 +1,6 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './context/authContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
 // Auth Pages
@@ -32,8 +32,7 @@ const UserRoutes = () => {
         {/* Public Routes */}
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin/register" element={<Register />} />
-        
-        {/* Protected Routes */}
+          {/* Protected Routes */}
         <Route
           path="/admin/dashboard"
           element={
@@ -55,22 +54,6 @@ const UserRoutes = () => {
         {/* Tenant Management */}
         <Route
           path="/admin/tenants"
-          element={
-            <ProtectedRoute>
-              <TenantManagement />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/tenants/applications"
-          element={
-            <ProtectedRoute>
-              <TenantManagement />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/tenants/waiting-list"
           element={
             <ProtectedRoute>
               <TenantManagement />
@@ -214,7 +197,9 @@ const UserRoutes = () => {
               <IssueManagement />
             </ProtectedRoute>
           }
-        />        {/* Settings */}
+        />
+
+        {/* Settings */}
         <Route
           path="/admin/settings"
           element={

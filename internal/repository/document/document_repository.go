@@ -39,21 +39,26 @@ func NewDocumentRepository(db *sql.DB) Repository {
 	return &DocumentRepository{db: db}
 }
 
+// NewConcreteDocumentRepository creates a new concrete document repository for usecase dependencies
+func NewConcreteDocumentRepository(db *sql.DB) *DocumentRepository {
+	return &DocumentRepository{db: db}
+}
+
 // CreateDocument creates a new document
 func (r *DocumentRepository) CreateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error) {
 	query := `
 		INSERT INTO tenant_documents (
 			tenant_id, doc_type_id, file_url, file_name, file_type, content,
-			is_image, image_width, image_height, status, notes, uploaded_at
+			is_image, status, notes, uploaded_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 		) RETURNING doc_id, created_at, updated_at
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
 		document.TenantID, document.DocTypeID, document.FileURL, document.FileName,
-		document.FileType, document.Content, document.IsImage, document.ImageWidth,
-		document.ImageHeight, document.Status, document.Notes, document.UploadedAt,
+		document.FileType, document.Content, document.IsImage, document.Status,
+		document.Notes, document.UploadedAt,
 	).Scan(&document.DocID, &document.CreatedAt, &document.UpdatedAt)
 
 	if err != nil {
@@ -68,13 +73,12 @@ func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.image_width,
-		       d.image_height, d.thumbnail_url, d.status,
+		       d.content, d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
-		       u.id, u.full_name
+		       u.user_id, u.full_name
 		FROM tenant_documents d
-		LEFT JOIN users u ON d.approved_by = u.id
+		LEFT JOIN users u ON d.approved_by = u.user_id
 		WHERE d.doc_id = $1
 	`
 
@@ -83,12 +87,10 @@ func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (
 	var approvedAt sql.NullTime
 	var approverId sql.NullInt64
 	var approverName sql.NullString
-
 	err := r.db.QueryRowContext(ctx, query, docID).Scan(
 		&document.DocID, &document.TenantID, &document.DocTypeID,
 		&document.FileURL, &document.FileName, &document.FileType,
-		&document.Content, &document.IsImage, &document.ImageWidth,
-		&document.ImageHeight, &document.ThumbnailURL, &document.Status,
+		&document.Content, &document.IsImage, &document.Status,
 		&document.Notes, &approvedBy, &approvedAt,
 		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
 		&approverId, &approverName,
@@ -125,29 +127,31 @@ func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (
 func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantID int64, docTypeID int64, page, limit int) ([]*entity.Document, int, error) {
 	offset := (page - 1) * limit
 
+	// Build WHERE clause for count query
 	whereClause := "WHERE d.tenant_id = $1"
-	args := []interface{}{tenantID}
+	countArgs := []interface{}{tenantID}
 	paramIndex := 2
 
 	if docTypeID > 0 {
 		whereClause += fmt.Sprintf(" AND d.doc_type_id = $%d", paramIndex)
-		args = append(args, docTypeID)
+		countArgs = append(countArgs, docTypeID)
 		paramIndex++
 	}
 
+	// Execute count query
 	countQuery := `SELECT COUNT(*) FROM tenant_documents d ` + whereClause
 
 	var total int
-	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	err := r.db.QueryRowContext(ctx, countQuery, countArgs...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
 
+	// Build main query with correct parameter indices
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.image_width,
-		       d.image_height, d.thumbnail_url, d.status,
+		       d.content, d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
 		       dt.name as doc_type_name
@@ -157,7 +161,12 @@ func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantI
 		ORDER BY d.created_at DESC
 		LIMIT $` + fmt.Sprintf("%d", paramIndex) + ` OFFSET $` + fmt.Sprintf("%d", paramIndex+1) + `
 	`
-	args = append(args, limit, offset)
+
+	// Build arguments for main query (reuse countArgs and add limit/offset)
+	args := make([]interface{}, len(countArgs)+2)
+	copy(args, countArgs)
+	args[len(countArgs)] = limit
+	args[len(countArgs)+1] = offset
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -171,12 +180,10 @@ func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantI
 		var docTypeName string
 		var approvedBy sql.NullInt64
 		var approvedAt sql.NullTime
-
 		err := rows.Scan(
 			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
 			&doc.FileURL, &doc.FileName, &doc.FileType,
-			&doc.Content, &doc.IsImage, &doc.ImageWidth,
-			&doc.ImageHeight, &doc.ThumbnailURL, &doc.Status,
+			&doc.Content, &doc.IsImage, &doc.Status,
 			&doc.Notes, &approvedBy, &approvedAt,
 			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
 			&docTypeName,
@@ -212,17 +219,14 @@ func (r *DocumentRepository) UpdateDocument(ctx context.Context, document *entit
 			content = $4,
 			notes = $5,
 			is_image = $6,
-			image_width = $7,
-			image_height = $8,
 			updated_at = NOW()
-		WHERE doc_id = $9 AND tenant_id = $10
+		WHERE doc_id = $7 AND tenant_id = $8
 		RETURNING updated_at
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
 		document.DocTypeID, document.FileName, document.FileType, document.Content,
-		document.Notes, document.IsImage, document.ImageWidth, document.ImageHeight,
-		document.DocID, document.TenantID,
+		document.Notes, document.IsImage, document.DocID, document.TenantID,
 	).Scan(&document.UpdatedAt)
 
 	if err != nil {
@@ -272,8 +276,8 @@ func (r *DocumentRepository) ReviewDocument(ctx context.Context, docID, reviewer
 			updated_at = NOW()
 		WHERE doc_id = $4
 		RETURNING doc_id, tenant_id, doc_type_id, file_url, file_name, file_type,
-			content, is_image, image_width, image_height, thumbnail_url, status,
-			notes, approved_by, approved_at, uploaded_at, created_at, updated_at
+			content, is_image, status, notes, approved_by, approved_at, 
+			uploaded_at, created_at, updated_at
 	`
 
 	var document entity.Document
@@ -283,8 +287,7 @@ func (r *DocumentRepository) ReviewDocument(ctx context.Context, docID, reviewer
 	err := r.db.QueryRowContext(ctx, query, status, notes, reviewerID, docID).Scan(
 		&document.DocID, &document.TenantID, &document.DocTypeID,
 		&document.FileURL, &document.FileName, &document.FileType,
-		&document.Content, &document.IsImage, &document.ImageWidth,
-		&document.ImageHeight, &document.ThumbnailURL, &document.Status,
+		&document.Content, &document.IsImage, &document.Status,
 		&document.Notes, &approvedBy, &approvedAt,
 		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
 	)
@@ -328,8 +331,7 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.image_width,
-		       d.image_height, d.thumbnail_url, d.status,
+		       d.content, d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
 		       dt.name as doc_type_name,
@@ -337,7 +339,7 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 		FROM tenant_documents d
 		LEFT JOIN document_types dt ON d.doc_type_id = dt.doc_type_id
 		LEFT JOIN tenants t ON d.tenant_id = t.tenant_id
-		LEFT JOIN users u ON t.user_id = u.id
+		LEFT JOIN users u ON t.user_id = u.user_id
 		WHERE d.status = $1
 		ORDER BY d.created_at DESC
 		LIMIT $2 OFFSET $3
@@ -361,8 +363,7 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 		err := rows.Scan(
 			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
 			&doc.FileURL, &doc.FileName, &doc.FileType,
-			&doc.Content, &doc.IsImage, &doc.ImageWidth,
-			&doc.ImageHeight, &doc.ThumbnailURL, &doc.Status,
+			&doc.Content, &doc.IsImage, &doc.Status,
 			&doc.Notes, &approvedBy, &approvedAt,
 			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
 			&docTypeName, &tenantID, &userID, &tenantName,

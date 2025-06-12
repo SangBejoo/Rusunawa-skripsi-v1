@@ -59,6 +59,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import invoiceService from '../../services/invoiceService';
 import documentService from '../../services/documentService';
+import paymentService from '../../services/paymentService';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { formatCurrency } from '../../../utils/formatters';
 import BookingStatusBadge from '../../components/booking/BookingStatusBadge';
@@ -108,19 +109,21 @@ const TenantDashboard = () => {
           setActiveBooking(activeBooking);
         }
         
-        // Fetch invoices
-        const invoicesResponse = await invoiceService.getTenantInvoices();
-        
-        if (invoicesResponse && invoicesResponse.invoices) {
-          const sortedInvoices = [...invoicesResponse.invoices].sort((a, b) => {
-            return new Date(b.issuedAt) - new Date(a.issuedAt);
-          });
+        // Fetch invoices using tenant-specific endpoint
+        if (tenant?.tenantId) {
+          const invoicesResponse = await paymentService.getTenantInvoices(tenant.tenantId);
           
-          setInvoices(sortedInvoices);
-          
-          // Find pending invoice
-          const pendingInvoice = sortedInvoices.find(inv => inv.status === 'pending');
-          setPendingInvoice(pendingInvoice);
+          if (invoicesResponse && invoicesResponse.invoices) {
+            const sortedInvoices = [...invoicesResponse.invoices].sort((a, b) => {
+              return new Date(b.issuedAt) - new Date(a.issuedAt);
+            });
+            
+            setInvoices(sortedInvoices);
+            
+            // Find pending invoice
+            const pendingInvoice = sortedInvoices.find(inv => inv.status === 'pending');
+            setPendingInvoice(pendingInvoice);
+          }
         }
         
         // Fetch documents
@@ -146,7 +149,7 @@ const TenantDashboard = () => {
     };
     
     fetchDashboardData();
-  }, [toast]);
+  }, [toast, tenant?.tenantId]);
   
   // Calculate document verification status
   const documentsVerified = documents.length > 0 && documents.every(doc => doc.status === 'approved');

@@ -168,8 +168,8 @@ const PaymentProcess = () => {
       
       if (paymentData?.invoice_id) {
         const invoiceResponse = await invoiceService.getInvoice(paymentData.invoice_id);
-        if (invoiceResponse.invoice) {
-          setInvoice(invoiceResponse.invoice);
+        if (invoiceResponse.invoice || invoiceResponse.data) {
+          setInvoice(invoiceResponse.invoice || invoiceResponse.data);
         }
       }
     } catch (error) {
@@ -179,6 +179,7 @@ const PaymentProcess = () => {
       setLoading(false);
     }
   };
+
   const fetchInvoiceData = async () => {
     try {
       setLoading(true);
@@ -232,7 +233,7 @@ const PaymentProcess = () => {
         if (mappedInvoice.payment_id) {
           try {
             const paymentResponse = await paymentService.getPayment(mappedInvoice.payment_id);
-            setPayment(paymentResponse.payment);
+            setPayment(paymentResponse.payment || paymentResponse.data);
           } catch (paymentError) {
             console.warn('Payment not found for invoice:', paymentError);
           }
@@ -366,7 +367,12 @@ const PaymentProcess = () => {
           enable_midtrans: true
         };
       } else if (booking) {
-        // Create new invoice from booking
+        // Create new invoice from booking        // Validate booking amount before proceeding
+        const bookingAmount = booking.totalAmount || booking.total_amount || booking.amount;
+        if (!bookingAmount || bookingAmount <= 0) {
+          throw new Error('Invalid booking amount. Please contact support to resolve this issue.');
+        }
+        
         invoiceData = {
           booking_id: booking.bookingId,
           tenant_id: booking.tenantId,
@@ -376,8 +382,8 @@ const PaymentProcess = () => {
             {
               description: 'Room rental payment',
               quantity: 1,
-              unit_price: booking.totalAmount || 500000,
-              total: booking.totalAmount || 500000
+              unit_price: bookingAmount,
+              total: bookingAmount
             }
           ],
           enable_midtrans: true
@@ -425,12 +431,17 @@ const PaymentProcess = () => {
         throw new Error('Please upload payment proof');
       }
 
-      // Prepare payment data
+      // Prepare payment data      // Validate amount before creating payment
+      const paymentAmount = invoice?.totalAmount || booking?.totalAmount || booking?.total_amount || booking?.amount;
+      if (!paymentAmount || paymentAmount <= 0) {
+        throw new Error('Invalid payment amount. Cannot process payment without a valid amount.');
+      }
+
       const paymentData = {
         booking_id: invoice?.bookingId || booking?.bookingId,
         tenant_id: invoice?.tenantId || booking?.tenantId,
         invoice_id: invoice?.invoiceId,
-        amount: invoice?.totalAmount || booking?.totalAmount || 500000,
+        amount: paymentAmount,
         payment_channel: manualPaymentData.payment_channel,
         notes: manualPaymentData.notes,
         bank_name: manualPaymentData.bank_name,

@@ -64,6 +64,11 @@ func (a *PaymentServiceAdapter) GetTenantInvoices(ctx context.Context, req *base
 	return a.handler.GetTenantInvoices(ctx, req)
 }
 
+// GetTenantInvoiceById delegates to the handler
+func (a *PaymentServiceAdapter) GetTenantInvoiceById(ctx context.Context, req *base.GetTenantInvoiceByIdRequest) (*base.GetInvoiceResponse, error) {
+	return a.handler.GetTenantInvoiceById(ctx, req)
+}
+
 // HandleMidtransCallback delegates to the handler
 func (a *PaymentServiceAdapter) HandleMidtransCallback(ctx context.Context, req *base.HandleMidtransCallbackRequest) (*base.HandleMidtransCallbackResponse, error) {
 	return a.handler.HandleMidtransCallback(ctx, req)
@@ -72,4 +77,19 @@ func (a *PaymentServiceAdapter) HandleMidtransCallback(ctx context.Context, req 
 // CreateMidtransPayment delegates to the handler
 func (a *PaymentServiceAdapter) CreateMidtransPayment(ctx context.Context, req *base.CreatePaymentRequest) (*base.CreatePaymentResponse, error) {
 	return a.handler.CreateMidtransPayment(ctx, req)
+}
+
+// GetPaymentMethods delegates to the handler
+func (a *PaymentServiceAdapter) GetPaymentMethods(ctx context.Context, req *base.GetPaymentMethodsRequest) (*base.GetPaymentMethodsResponse, error) {
+	return a.handler.GetPaymentMethods(ctx, req)
+}
+
+// GetPaymentProofImage delegates to the handler
+func (a *PaymentServiceAdapter) GetPaymentProofImage(ctx context.Context, req *base.GetPaymentProofImageRequest) (*base.GetPaymentProofImageResponse, error) {
+	return a.handler.GetPaymentProofImage(ctx, req)
+}
+
+// GenerateSnapToken delegates to the handler
+func (a *PaymentServiceAdapter) GenerateSnapToken(ctx context.Context, req *base.GenerateSnapTokenRequest) (*base.GenerateSnapTokenResponse, error) {
+	return a.handler.GenerateSnapToken(ctx, req)
 }

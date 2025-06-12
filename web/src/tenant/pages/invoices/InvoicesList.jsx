@@ -59,11 +59,13 @@ import {
   FaCalendarAlt
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
-import invoiceService from '../../services/invoiceService';
+import paymentService from '../../services/paymentService';
 import { formatCurrency, getStatusColor } from '../../components/helpers/typeConverters';
 import { formatDate } from '../../components/helpers/dateFormatter';
+import { useTenantAuth } from '../../context/tenantAuthContext';
 
 const InvoicesList = () => {
+  const { tenant } = useTenantAuth();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -92,6 +94,12 @@ const InvoicesList = () => {
   
   // Fetch invoices with filters
   const fetchInvoices = async () => {
+    if (!tenant?.tenantId) {
+      console.log('No tenant ID available');
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       
@@ -115,13 +123,28 @@ const InvoicesList = () => {
       params.sort_by = sortBy;
       params.sort_direction = sortDirection;
       
-      const response = await invoiceService.getTenantInvoices(params);
+      const response = await paymentService.getTenantInvoices(tenant.tenantId);
       
       if (!response || !response.invoices) {
         throw new Error('Failed to fetch invoices');
       }
       
-      setInvoices(response.invoices);
+      // Map the invoices to ensure proper field names
+      const mappedInvoices = response.invoices.map(invoice => ({
+        ...invoice,
+        // Use totalAmount if amount is 0 or missing
+        amount: invoice.amount || invoice.totalAmount || 0,
+        // Map date fields
+        issued_at: invoice.createdAt || invoice.issued_at,
+        due_date: invoice.dueDate || invoice.due_date,
+        // Map ID fields
+        invoice_id: invoice.invoiceId || invoice.invoice_id,
+        invoice_no: invoice.invoiceNo || invoice.invoice_no,
+        booking_id: invoice.bookingId || invoice.booking_id,
+        tenant_id: invoice.tenantId || invoice.tenant_id
+      }));
+      
+      setInvoices(mappedInvoices);
     } catch (error) {
       console.error('Error fetching invoices:', error);
       setError(error.message || 'Failed to load invoices');
@@ -269,7 +292,7 @@ const InvoicesList = () => {
         {invoices.length > 0 ? (
           invoices.map(invoice => (
             <Card 
-              key={invoice.invoice_id} 
+              key={invoice.invoice_id || invoice.invoiceId} 
               bg={bg}
               borderWidth="1px"
               borderColor={borderColor}
@@ -280,9 +303,9 @@ const InvoicesList = () => {
               <CardBody>
                 <Flex justify="space-between" align="flex-start" mb={3}>
                   <VStack align="start" spacing={1}>
-                    <Text fontWeight="bold">Invoice #{invoice.invoice_no}</Text>
+                    <Text fontWeight="bold">Invoice #{invoice.invoice_no || invoice.invoiceNo}</Text>
                     <Text fontSize="sm" color="gray.500">
-                      {formatDate(invoice.issued_at)}
+                      {formatDate(invoice.issued_at || invoice.createdAt)}
                     </Text>
                   </VStack>
                   {getStatusBadge(invoice.status)}
@@ -293,7 +316,7 @@ const InvoicesList = () => {
                 <HStack justify="space-between" mb={3}>
                   <Text>Amount</Text>
                   <Text fontWeight="bold" color="brand.500">
-                    {formatCurrency(invoice.amount)}
+                    {formatCurrency(invoice.amount || invoice.totalAmount || 0)}
                   </Text>
                 </HStack>
                 
@@ -304,18 +327,18 @@ const InvoicesList = () => {
                     variant="outline" 
                     leftIcon={<FaEye />}
                     as={RouterLink}
-                    to={`/tenant/invoices/${invoice.invoice_id}`}
+                    to={`/tenant/invoices/${invoice.invoice_id || invoice.invoiceId}`}
                   >
                     View
                   </Button>
                   
-                  {invoice.status?.toLowerCase() === 'pending' && (
+                  {(invoice.status?.toLowerCase() === 'pending' || invoice.status?.toLowerCase() === 'unpaid') && (
                     <Button 
                       size="sm" 
                       colorScheme="brand" 
                       leftIcon={<FaCreditCard />}
                       as={RouterLink}
-                      to={`/tenant/invoices/${invoice.invoice_id}`}
+                      to={`/tenant/invoices/${invoice.invoice_id || invoice.invoiceId}`}
                     >
                       Pay
                     </Button>
@@ -387,23 +410,27 @@ const InvoicesList = () => {
             {invoices.length > 0 ? (
               invoices.map(invoice => (
                 <Tr 
-                  key={invoice.invoice_id}
+                  key={invoice.invoice_id || invoice.invoiceId}
                   _hover={{ bg: hoverBg }}
                   transition="background-color 0.2s"
                 >
-                  <Td fontWeight="medium">{invoice.invoice_no}</Td>
-                  <Td>{formatDate(invoice.issued_at)}</Td>
+                  <Td fontWeight="medium">#{invoice.invoice_no || invoice.invoiceNo}</Td>
+                  <Td>{formatDate(invoice.issued_at || invoice.createdAt)}</Td>
                   <Td>
-                    {invoice.booking ? (
+                    {invoice.items && invoice.items.length > 0 ? (
+                      <Text noOfLines={1}>
+                        {invoice.items[0].description || 'Room Booking'}
+                      </Text>
+                    ) : invoice.booking ? (
                       <Text noOfLines={1}>
                         {invoice.booking.room?.name || 'Room Booking'}
                       </Text>
                     ) : (
-                      'N/A'
+                      <Text color="gray.500">Room Booking</Text>
                     )}
                   </Td>
                   <Td fontWeight="medium" color="brand.500">
-                    {formatCurrency(invoice.amount)}
+                    {formatCurrency(invoice.amount || invoice.totalAmount || 0)}
                   </Td>
                   <Td>{getStatusBadge(invoice.status)}</Td>
                   <Td>
@@ -411,7 +438,7 @@ const InvoicesList = () => {
                       <Tooltip label="View Invoice Details">
                         <IconButton
                           as={RouterLink}
-                          to={`/tenant/invoices/${invoice.invoice_id}`}
+                          to={`/tenant/invoices/${invoice.invoice_id || invoice.invoiceId}`}
                           icon={<FaEye />}
                           size="sm"
                           aria-label="View invoice"
@@ -419,11 +446,11 @@ const InvoicesList = () => {
                         />
                       </Tooltip>
                       
-                      {invoice.status?.toLowerCase() === 'pending' && (
+                      {(invoice.status?.toLowerCase() === 'pending' || invoice.status?.toLowerCase() === 'unpaid') && (
                         <Tooltip label="Pay Invoice">
                           <IconButton
                             as={RouterLink}
-                            to={`/tenant/invoices/${invoice.invoice_id}`}
+                            to={`/tenant/invoices/${invoice.invoice_id || invoice.invoiceId}`}
                             icon={<FaMoneyBill />}
                             size="sm"
                             aria-label="Pay invoice"

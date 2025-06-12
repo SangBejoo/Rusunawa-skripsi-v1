@@ -56,6 +56,7 @@ import {
   FiFileText,
   FiUsers
 } from 'react-icons/fi';
+import AdminLayout from '../../components/layout/AdminLayout';
 import bookingService from '../../services/bookingService';
 import BookingDetailModal from '../../components/modals/BookingDetailModal';
 
@@ -245,296 +246,300 @@ const BookingManagement = () => {
 
   if (loading) {
     return (
-      <Center h="400px">
-        <Spinner size="xl" color="blue.500" />
-      </Center>
+      <AdminLayout>
+        <Center h="400px">
+          <Spinner size="xl" color="blue.500" />
+        </Center>
+      </AdminLayout>
     );
   }
 
   return (
-    <Box p={6}>
-      <Flex justify="space-between" align="center" mb={6}>
-        <VStack align="start" spacing={1}>
-          <Text fontSize="2xl" fontWeight="bold">Booking Management</Text>
-          <Text color="gray.600">Manage room bookings and applications</Text>
-        </VStack>
-      </Flex>
+    <AdminLayout>
+      <Box p={6}>
+        <Flex justify="space-between" align="center" mb={6}>
+          <VStack align="start" spacing={1}>
+            <Text fontSize="2xl" fontWeight="bold">Booking Management</Text>
+            <Text color="gray.600">Manage room bookings and applications</Text>
+          </VStack>
+        </Flex>
 
-      {/* Stats Cards */}
-      <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={6} mb={6}>
-        <Card>
+        {/* Stats Cards */}
+        <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={6} mb={6}>
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Total Bookings</StatLabel>
+                <StatNumber>{stats.total}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiFileText />
+                    <Text>All time bookings</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Pending Review</StatLabel>
+                <StatNumber color="orange.500">{stats.pending}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiClock />
+                    <Text>Awaiting approval</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Approved</StatLabel>
+                <StatNumber color="green.500">{stats.approved}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiCheckCircle />
+                    <Text>Ready to move in</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Active Tenants</StatLabel>
+                <StatNumber color="blue.500">{stats.active}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiUsers />
+                    <Text>Currently renting</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Rejected</StatLabel>
+                <StatNumber color="red.500">{stats.rejected}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiX />
+                    <Text>Application denied</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+        </Grid>
+
+        {/* Filters */}
+        <Card mb={6}>
           <CardBody>
-            <Stat>
-              <StatLabel>Total Bookings</StatLabel>
-              <StatNumber>{stats.total}</StatNumber>
-              <StatHelpText>
-                <HStack>
-                  <FiFileText />
-                  <Text>All time bookings</Text>
-                </HStack>
-              </StatHelpText>
-            </Stat>
+            <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4}>
+              <GridItem>
+                <InputGroup>
+                  <InputLeftElement pointerEvents="none">
+                    <FiSearch color="gray.300" />
+                  </InputLeftElement>
+                  <Input
+                    placeholder="Search by tenant, room, or booking ID..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+                </InputGroup>
+              </GridItem>
+
+              <GridItem>
+                <Select
+                  placeholder="Filter by status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </Select>
+              </GridItem>
+
+              <GridItem>
+                <Select
+                  placeholder="Filter by date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                >
+                  <option value="today">Today</option>
+                  <option value="week">This Week</option>
+                  <option value="month">This Month</option>
+                </Select>
+              </GridItem>
+            </Grid>
           </CardBody>
         </Card>
 
+        {/* Booking Table */}
         <Card>
-          <CardBody>
-            <Stat>
-              <StatLabel>Pending Review</StatLabel>
-              <StatNumber color="orange.500">{stats.pending}</StatNumber>
-              <StatHelpText>
-                <HStack>
-                  <FiClock />
-                  <Text>Awaiting approval</Text>
-                </HStack>
-              </StatHelpText>
-            </Stat>
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardBody>
-            <Stat>
-              <StatLabel>Approved</StatLabel>
-              <StatNumber color="green.500">{stats.approved}</StatNumber>
-              <StatHelpText>
-                <HStack>
-                  <FiCheckCircle />
-                  <Text>Ready to move in</Text>
-                </HStack>
-              </StatHelpText>
-            </Stat>
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardBody>
-            <Stat>
-              <StatLabel>Active Tenants</StatLabel>
-              <StatNumber color="blue.500">{stats.active}</StatNumber>
-              <StatHelpText>
-                <HStack>
-                  <FiUsers />
-                  <Text>Currently renting</Text>
-                </HStack>
-              </StatHelpText>
-            </Stat>
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardBody>
-            <Stat>
-              <StatLabel>Rejected</StatLabel>
-              <StatNumber color="red.500">{stats.rejected}</StatNumber>
-              <StatHelpText>
-                <HStack>
-                  <FiX />
-                  <Text>Application denied</Text>
-                </HStack>
-              </StatHelpText>
-            </Stat>
-          </CardBody>
-        </Card>
-      </Grid>
-
-      {/* Filters */}
-      <Card mb={6}>
-        <CardBody>
-          <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4}>
-            <GridItem>
-              <InputGroup>
-                <InputLeftElement pointerEvents="none">
-                  <FiSearch color="gray.300" />
-                </InputLeftElement>
-                <Input
-                  placeholder="Search by tenant, room, or booking ID..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </InputGroup>
-            </GridItem>
-
-            <GridItem>
-              <Select
-                placeholder="Filter by status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="active">Active</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-              </Select>
-            </GridItem>
-
-            <GridItem>
-              <Select
-                placeholder="Filter by date"
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-              >
-                <option value="today">Today</option>
-                <option value="week">This Week</option>
-                <option value="month">This Month</option>
-              </Select>
-            </GridItem>
-          </Grid>
-        </CardBody>
-      </Card>
-
-      {/* Booking Table */}
-      <Card>
-        <CardBody p={0}>
-          {filteredBookings.length === 0 ? (
-            <Center p={8}>
-              <VStack>
-                <FiFileText size={48} color="gray.300" />
-                <Text fontSize="lg" color="gray.500">No bookings found</Text>
-                <Text color="gray.400">Try adjusting your search filters</Text>
-              </VStack>
-            </Center>
-          ) : (
-            <Box overflowX="auto">
-              <Table variant="simple">
-                <Thead bg="gray.50">
-                  <Tr>
-                    <Th>Booking ID</Th>
-                    <Th>Tenant</Th>
-                    <Th>Room</Th>
-                    <Th>Application Date</Th>
-                    <Th>Move-in Date</Th>
-                    <Th>Status</Th>
-                    <Th>Progress</Th>
-                    <Th>Monthly Rate</Th>
-                    <Th>Actions</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {filteredBookings.map((booking) => (
-                    <Tr key={booking.id} _hover={{ bg: 'gray.50' }}>
-                      <Td fontWeight="medium">{booking.booking_id}</Td>
-                      <Td>
-                        <HStack>
-                          <Avatar 
-                            size="sm" 
-                            name={booking.tenant_name}
-                            src={booking.tenant_photo}
-                          />
-                          <VStack align="start" spacing={0}>
-                            <Text fontSize="sm" fontWeight="medium">
-                              {booking.tenant_name}
-                            </Text>
-                            <Text fontSize="xs" color="gray.500">
-                              {booking.tenant_email}
-                            </Text>
-                          </VStack>
-                        </HStack>
-                      </Td>
-                      <Td>
-                        <HStack>
-                          <FiHome />
-                          <Text>{booking.room_number}</Text>
-                        </HStack>
-                      </Td>
-                      <Td>
-                        <HStack>
-                          <FiCalendar />
-                          <Text>{new Date(booking.created_at).toLocaleDateString()}</Text>
-                        </HStack>
-                      </Td>
-                      <Td>
-                        {booking.move_in_date ? (
+          <CardBody p={0}>
+            {filteredBookings.length === 0 ? (
+              <Center p={8}>
+                <VStack>
+                  <FiFileText size={48} color="gray.300" />
+                  <Text fontSize="lg" color="gray.500">No bookings found</Text>
+                  <Text color="gray.400">Try adjusting your search filters</Text>
+                </VStack>
+              </Center>
+            ) : (
+              <Box overflowX="auto">
+                <Table variant="simple">
+                  <Thead bg="gray.50">
+                    <Tr>
+                      <Th>Booking ID</Th>
+                      <Th>Tenant</Th>
+                      <Th>Room</Th>
+                      <Th>Application Date</Th>
+                      <Th>Move-in Date</Th>
+                      <Th>Status</Th>
+                      <Th>Progress</Th>
+                      <Th>Monthly Rate</Th>
+                      <Th>Actions</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {filteredBookings.map((booking) => (
+                      <Tr key={booking.id} _hover={{ bg: 'gray.50' }}>
+                        <Td fontWeight="medium">{booking.booking_id}</Td>
+                        <Td>
+                          <HStack>
+                            <Avatar 
+                              size="sm" 
+                              name={booking.tenant_name}
+                              src={booking.tenant_photo}
+                            />
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                {booking.tenant_name}
+                              </Text>
+                              <Text fontSize="xs" color="gray.500">
+                                {booking.tenant_email}
+                              </Text>
+                            </VStack>
+                          </HStack>
+                        </Td>
+                        <Td>
+                          <HStack>
+                            <FiHome />
+                            <Text>{booking.room_number}</Text>
+                          </HStack>
+                        </Td>
+                        <Td>
                           <HStack>
                             <FiCalendar />
-                            <Text>{new Date(booking.move_in_date).toLocaleDateString()}</Text>
+                            <Text>{new Date(booking.created_at).toLocaleDateString()}</Text>
                           </HStack>
-                        ) : (
-                          <Text color="gray.500">TBD</Text>
-                        )}
-                      </Td>
-                      <Td>
-                        <Badge 
-                          colorScheme={getStatusColor(booking.status)}
-                          leftIcon={getStatusIcon(booking.status)}
-                        >
-                          {booking.status}
-                        </Badge>
-                      </Td>
-                      <Td>
-                        <VStack align="start" spacing={1}>
-                          <Progress
-                            value={getProgressValue(booking.status)}
+                        </Td>
+                        <Td>
+                          {booking.move_in_date ? (
+                            <HStack>
+                              <FiCalendar />
+                              <Text>{new Date(booking.move_in_date).toLocaleDateString()}</Text>
+                            </HStack>
+                          ) : (
+                            <Text color="gray.500">TBD</Text>
+                          )}
+                        </Td>
+                        <Td>
+                          <Badge 
                             colorScheme={getStatusColor(booking.status)}
-                            size="sm"
-                            w="80px"
-                          />
-                          <Text fontSize="xs" color="gray.500">
-                            {getProgressValue(booking.status)}%
-                          </Text>
-                        </VStack>
-                      </Td>
-                      <Td>
-                        <HStack>
-                          <FiDollarSign />
-                          <Text>${booking.monthly_rate?.toLocaleString()}</Text>
-                        </HStack>
-                      </Td>
-                      <Td>
-                        <Menu>
-                          <MenuButton
-                            as={IconButton}
-                            icon={<FiMoreVertical />}
-                            variant="ghost"
-                            size="sm"
-                          />
-                          <MenuList>
-                            <MenuItem 
-                              icon={<FiEye />}
-                              onClick={() => handleViewBooking(booking)}
-                            >
-                              View Details
-                            </MenuItem>
-                            {booking.status === 'pending' && (
-                              <>
-                                <MenuItem 
-                                  icon={<FiCheck />}
-                                  color="green.500"
-                                  onClick={() => handleApproveBooking(booking.id)}
-                                >
-                                  Approve Booking
-                                </MenuItem>
-                                <MenuItem 
-                                  icon={<FiX />}
-                                  color="red.500"
-                                  onClick={() => handleRejectBooking(booking.id, 'Admin decision')}
-                                >
-                                  Reject Booking
-                                </MenuItem>
-                              </>
-                            )}
-                          </MenuList>
-                        </Menu>
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            </Box>
-          )}
-        </CardBody>
-      </Card>
+                            leftIcon={getStatusIcon(booking.status)}
+                          >
+                            {booking.status}
+                          </Badge>
+                        </Td>
+                        <Td>
+                          <VStack align="start" spacing={1}>
+                            <Progress
+                              value={getProgressValue(booking.status)}
+                              colorScheme={getStatusColor(booking.status)}
+                              size="sm"
+                              w="80px"
+                            />
+                            <Text fontSize="xs" color="gray.500">
+                              {getProgressValue(booking.status)}%
+                            </Text>
+                          </VStack>
+                        </Td>
+                        <Td>
+                          <HStack>
+                            <FiDollarSign />
+                            <Text>${booking.monthly_rate?.toLocaleString()}</Text>
+                          </HStack>
+                        </Td>
+                        <Td>
+                          <Menu>
+                            <MenuButton
+                              as={IconButton}
+                              icon={<FiMoreVertical />}
+                              variant="ghost"
+                              size="sm"
+                            />
+                            <MenuList>
+                              <MenuItem 
+                                icon={<FiEye />}
+                                onClick={() => handleViewBooking(booking)}
+                              >
+                                View Details
+                              </MenuItem>
+                              {booking.status === 'pending' && (
+                                <>
+                                  <MenuItem 
+                                    icon={<FiCheck />}
+                                    color="green.500"
+                                    onClick={() => handleApproveBooking(booking.id)}
+                                  >
+                                    Approve Booking
+                                  </MenuItem>
+                                  <MenuItem 
+                                    icon={<FiX />}
+                                    color="red.500"
+                                    onClick={() => handleRejectBooking(booking.id, 'Admin decision')}
+                                  >
+                                    Reject Booking
+                                  </MenuItem>
+                                </>
+                              )}
+                            </MenuList>
+                          </Menu>
+                        </Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </Box>
+            )}
+          </CardBody>
+        </Card>
 
-      {/* Modal */}
-      <BookingDetailModal
-        isOpen={isDetailOpen}
-        onClose={onDetailClose}
-        booking={selectedBooking}
-        onBookingUpdated={onBookingUpdated}
-      />
-    </Box>
+        {/* Modal */}
+        <BookingDetailModal
+          isOpen={isDetailOpen}
+          onClose={onDetailClose}
+          booking={selectedBooking}
+          onBookingUpdated={onBookingUpdated}
+        />
+      </Box>
+    </AdminLayout>
   );
 };
 

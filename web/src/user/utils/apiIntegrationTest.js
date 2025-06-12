@@ -7,7 +7,7 @@ import api from '../utils/apiClient';
 export class APIIntegrationTest {
   constructor() {
     this.results = {};
-    this.baseUrl = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000/api';
+    this.baseUrl = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8001/api';
   }
 
   /**
@@ -134,11 +134,40 @@ export class APIIntegrationTest {
       'GET /v1/tenants/:id',
       'PUT /v1/tenants/:id',
       'DELETE /v1/tenants/:id',
+      'GET /v1/tenants/by-type/:type',
       'GET /v1/waiting-list',
       'POST /v1/tenants/:id/waiting-list'
     ];
 
-    return this.testEndpointGroup('Tenant Management', '/v1/tenants', endpoints);
+    const results = await this.testEndpointGroup('Tenant Management', '/v1/tenants', endpoints);
+    
+    // Additional test: Check if tenant data contains distanceToCampus
+    try {
+      const response = await fetch(`${this.baseUrl}/v1/tenants`);
+      if (response.ok) {
+        const data = await response.json();
+        const tenants = data.tenants || [];
+        
+        if (tenants.length > 0) {
+          const hasDistanceField = tenants.some(tenant => 'distanceToCampus' in tenant);
+          
+          results.distanceField = {
+            status: hasDistanceField ? 'pass' : 'fail',
+            message: hasDistanceField 
+              ? 'Tenant distance to campus field found' 
+              : 'Tenant distance to campus field missing'
+          };
+        }
+      }
+    } catch (error) {
+      results.distanceField = {
+        status: 'error',
+        message: 'Could not test for distance field',
+        error: error.message
+      };
+    }
+
+    return results;
   }
 
   /**

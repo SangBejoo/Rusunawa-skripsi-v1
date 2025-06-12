@@ -1,61 +1,65 @@
 import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
+import { API_BASE_URL } from '../utils/apiConfig';
 import tenantAuthService from './tenantAuthService';
 
 /**
- * Service for handling document operations
+ * Service for handling document-related operations
  */
 const documentService = {
   /**
-   * Get all documents for the authenticated tenant
-   * @returns {Promise<Array>} Array of documents
+   * Get tenant documents
+   * @returns {Promise<Object>} The documents response
    */
-  async getDocuments() {
+  getTenantDocuments: async () => {
     try {
       const token = tenantAuthService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const tenant = tenantAuthService.getCurrentTenant();
       
-      const response = await axios.get(`${API_BASE_URL}/documents`, config);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching documents:', error);
-      throw error.response?.data || { message: 'Failed to fetch documents' };
-    }
-  },
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
 
-  /**
-   * Get all documents for the authenticated tenant (v1)
-   * @returns {Promise<Array>} Array of tenant documents
-   */
-  async getTenantDocuments() {
-    try {
-      const token = tenantAuthService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      const response = await axios.get(`${API_BASE_URL}/v1/tenant/documents`, config);
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` }
+      };
+
+      // Use the correct tenant-specific endpoint
+      const response = await axios.get(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents`, config);
       return response.data;
     } catch (error) {
       console.error('Error fetching tenant documents:', error);
-      throw error.response?.data || { message: 'Failed to fetch tenant documents' };
+      
+      // Return empty result for 404 errors (no documents yet)
+      if (error.response?.status === 404) {
+        return { documents: [] };
+      }
+      
+      throw error.response?.data || { message: 'Failed to fetch documents' };
     }
   },
-
   /**
    * Upload a new document
-   * @param {FormData} formData - Document file and metadata
-   * @returns {Promise<Object>} Upload response
+   * @param {Object} documentData - The document data object
+   * @returns {Promise<Object} The upload response
    */
-  async uploadDocument(formData) {
+  uploadDocument: async (documentData) => {
     try {
       const token = tenantAuthService.getToken();
+      const tenant = tenantAuthService.getCurrentTenant();
+      
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
       const config = { 
         headers: { 
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
-        } 
+          'Content-Type': 'application/json'
+        }
       };
-      
-      const response = await axios.post(`${API_BASE_URL}/documents`, formData, config);
+
+      // Use the correct tenant-specific upload endpoint
+      const response = await axios.post(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents`, documentData, config);
       return response.data;
     } catch (error) {
       console.error('Error uploading document:', error);
@@ -64,19 +68,51 @@ const documentService = {
   },
 
   /**
-   * Download a document
-   * @param {number} documentId - Document ID
-   * @returns {Promise<Blob>} Document file
+   * Delete a document
+   * @param {number} documentId - The document ID
+   * @returns {Promise<Object>} The delete response
    */
-  async downloadDocument(documentId) {
+  deleteDocument: async (documentId) => {
     try {
       const token = tenantAuthService.getToken();
+      const tenant = tenantAuthService.getCurrentTenant();
+      
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` }
+      };
+
+      const response = await axios.delete(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}`, config);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting document:', error);
+      throw error.response?.data || { message: 'Failed to delete document' };
+    }
+  },
+
+  /**
+   * Download a document
+   * @param {number} documentId - The document ID
+   * @returns {Promise<Blob>} The document file
+   */
+  downloadDocument: async (documentId) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const tenant = tenantAuthService.getCurrentTenant();
+      
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
       const config = { 
         headers: { Authorization: `Bearer ${token}` },
         responseType: 'blob'
       };
-      
-      const response = await axios.get(`${API_BASE_URL}/documents/${documentId}/download`, config);
+
+      const response = await axios.get(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}/download`, config);
       return response.data;
     } catch (error) {
       console.error('Error downloading document:', error);
@@ -85,20 +121,111 @@ const documentService = {
   },
 
   /**
-   * Delete a document
-   * @param {number} documentId - Document ID
-   * @returns {Promise<Object>} Delete response
+   * Get document image URL
+   * @param {number} documentId - The document ID
+   * @param {Object} options - URL options (size, quality, format)
+   * @returns {string} The image URL
    */
-  async deleteDocument(documentId) {
+  getDocumentImageUrl: (documentId, options = {}) => {
+    const token = tenantAuthService.getToken();
+    const tenant = tenantAuthService.getCurrentTenant();
+    
+    if (!token || !tenant?.tenantId) {
+      return '';
+    }
+
+    const params = new URLSearchParams();
+    if (options.size) params.append('size', options.size);
+    if (options.quality) params.append('quality', options.quality);
+    if (options.format) params.append('format', options.format);
+    
+    const queryString = params.toString();
+    return `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}/image${queryString ? `?${queryString}` : ''}`;
+  },
+
+  /**
+   * Get document thumbnail URL
+   * @param {number} documentId - The document ID
+   * @param {Object} options - Thumbnail options (size, format)
+   * @returns {string} The thumbnail URL
+   */
+  getDocumentThumbnailUrl: (documentId, options = {}) => {
+    const token = tenantAuthService.getToken();
+    const tenant = tenantAuthService.getCurrentTenant();
+    
+    if (!token || !tenant?.tenantId) {
+      return '';
+    }
+
+    const params = new URLSearchParams();
+    if (options.size) params.append('size', options.size);
+    if (options.format) params.append('format', options.format);
+    
+    const queryString = params.toString();
+    return `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}/thumbnail${queryString ? `?${queryString}` : ''}`;
+  },
+
+  /**
+   * Get document details with content
+   * @param {number} documentId - The document ID
+   * @returns {Promise<Object>} The document details
+   */
+  getDocumentById: async (documentId) => {
     try {
       const token = tenantAuthService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const tenant = tenantAuthService.getCurrentTenant();
       
-      const response = await axios.delete(`${API_BASE_URL}/documents/${documentId}`, config);
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` }
+      };
+
+      const response = await axios.get(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}`, config);
       return response.data;
     } catch (error) {
-      console.error('Error deleting document:', error);
-      throw error.response?.data || { message: 'Failed to delete document' };
+      console.error('Error fetching document:', error);
+      throw error.response?.data || { message: 'Failed to fetch document' };
+    }
+  },
+
+  /**
+   * Get document view URL for display
+   * @param {number} documentId - The document ID
+   * @returns {string} The view URL
+   */
+  getDocumentViewUrl: (documentId) => {
+    const token = tenantAuthService.getToken();
+    const tenant = tenantAuthService.getCurrentTenant();
+    
+    if (!token || !tenant?.tenantId) {
+      return '';
+    }
+
+    return `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}/view`;
+  },
+
+  /**
+   * Convert base64 content to blob URL
+   * @param {string} base64Content - The base64 content
+   * @param {string} mimeType - The MIME type
+   * @returns {string} The blob URL
+   */
+  createBlobUrl: (base64Content, mimeType) => {
+    try {
+      const byteCharacters = atob(base64Content);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      const blob = new Blob([byteArray], { type: mimeType });
+      return URL.createObjectURL(blob);
+    } catch (error) {
+      console.error('Error creating blob URL:', error);
+      return '';
     }
   }
 };

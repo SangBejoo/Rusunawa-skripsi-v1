@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   VStack,
@@ -24,10 +24,12 @@ import {
   useDisclosure,
   IconButton,
   Divider,
+  useToast,
 } from '@chakra-ui/react';
 import { FaDownload, FaEye, FaFileAlt, FaFilePdf, FaTrash, FaUpload } from 'react-icons/fa';
 import { MdFullscreen } from 'react-icons/md';
 import { formatDate } from '../../utils/dateUtils';
+import documentService from '../../services/documentService';
 
 /**
  * Component to view document details and preview
@@ -35,15 +37,70 @@ import { formatDate } from '../../utils/dateUtils';
 const DocumentViewer = ({ document, onDelete, onReplace }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [documentData, setDocumentData] = useState(document);
+  const [displayUrl, setDisplayUrl] = useState(null);
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const toast = useToast();
   
   const cardBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const textColor = useColorModeValue('gray.700', 'gray.200');
   
+  // Load full document data if needed
+  useEffect(() => {
+    const loadDocumentData = async () => {
+      if (!document?.docId || document?.content) {
+        setDocumentData(document);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        const fullDocument = await documentService.getDocumentById(document.docId);
+        setDocumentData(fullDocument);
+      } catch (error) {
+        console.error('Error loading document:', error);
+        setError('Failed to load document details');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadDocumentData();
+  }, [document]);
+
+  // Generate display URL
+  useEffect(() => {
+    if (!documentData) return;
+
+    let url = null;
+
+    // If document has base64 content and is an image, create blob URL
+    if (documentData.content && documentData.isImage) {
+      url = documentService.createBlobUrl(documentData.content, documentData.fileType);
+    }
+    // If document has fileUrl, use it
+    else if (documentData.fileUrl) {
+      url = documentData.fileUrl;
+    }
+    // Generate view URL as fallback
+    else if (documentData.isImage) {
+      url = documentService.getDocumentViewUrl(documentData.docId);
+    }
+
+    setDisplayUrl(url);
+
+    // Cleanup blob URL when component unmounts or URL changes
+    return () => {
+      if (url && url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [documentData]);
+  
   // Get status display properties
   const getStatusDisplay = () => {
-    switch (document?.status) {
+    switch (documentData?.status) {
       case 'approved':
         return { color: 'green', text: 'Approved' };
       case 'rejected':
@@ -64,11 +121,18 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
     
     try {
       if (onDelete) {
-        await onDelete(document?.docId);
+        await onDelete(documentData?.docId);
       }
     } catch (err) {
       console.error('Error deleting document:', err);
       setError('Failed to delete document. Please try again.');
+      toast({
+        title: 'Delete Failed',
+        description: 'Failed to delete document. Please try again.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     } finally {
       setLoading(false);
     }
@@ -77,24 +141,66 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
   // Handle document replacement
   const handleReplace = () => {
     if (onReplace) {
-      onReplace(document?.docId);
+      onReplace(documentData?.docId);
     }
   };
   
   // Handle document download
-  const handleDownload = () => {
-    if (document?.fileUrl) {
-      window.open(document.fileUrl, '_blank');
+  const handleDownload = async () => {
+    try {
+      if (documentData?.content) {
+        // Download from base64 content
+        const blobUrl = documentService.createBlobUrl(documentData.content, documentData.fileType);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = documentData.fileName || 'document';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+      } else {
+        // Use download service
+        const blob = await documentService.downloadDocument(documentData.docId);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = documentData.fileName || 'document';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      toast({
+        title: 'Download Started',
+        description: 'Your document download has started.',
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error('Download failed:', error);
+      toast({
+        title: 'Download Failed',
+        description: 'Failed to download document. Please try again.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     }
   };
   
-  // Determine if document is an image that can be previewed
-  const isViewable = document?.isImage || document?.fileType?.includes('image') || false;
+  // Determine if document is viewable
+  const isViewable = documentData?.isImage || documentData?.fileType?.includes('image') || false;
   
   // Function to render preview based on file type
   const renderPreview = () => {
     if (loading) {
-      return <Spinner size="xl" />;
+      return (
+        <Flex justify="center" align="center" height="300px">
+          <Spinner size="xl" />
+        </Flex>
+      );
     }
     
     if (error) {
@@ -106,7 +212,7 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
       );
     }
     
-    if (isViewable && document?.fileUrl) {
+    if (isViewable && displayUrl) {
       return (
         <Box 
           position="relative" 
@@ -119,12 +225,19 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
           bg="gray.50"
         >
           <Image
-            src={document.fileUrl}
-            alt={document.fileName || 'Document preview'}
+            src={displayUrl}
+            alt={documentData?.fileName || 'Document preview'}
             objectFit="contain"
             width="100%"
             height="100%"
-            fallback={<Spinner />}
+            fallback={
+              <Flex justify="center" align="center" height="100%">
+                <Spinner />
+              </Flex>
+            }
+            onError={() => {
+              setError('Failed to load image preview');
+            }}
           />
           
           {/* Fullscreen button */}
@@ -156,26 +269,24 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
         direction="column"
       >
         <Box fontSize="5xl" mb={4}>
-          {document?.fileType?.includes('pdf') ? <FaFilePdf color="#D14836" /> : <FaFileAlt color="#2B6CB0" />}
+          {documentData?.fileType?.includes('pdf') ? <FaFilePdf color="#D14836" /> : <FaFileAlt color="#2B6CB0" />}
         </Box>
-        <Text fontWeight="medium">{document?.fileName || 'Document'}</Text>
+        <Text fontWeight="medium">{documentData?.fileName || 'Document'}</Text>
         
-        {document?.fileUrl && (
-          <Button
-            mt={4}
-            leftIcon={<FaEye />}
-            onClick={() => window.open(document.fileUrl, '_blank')}
-            size="sm"
-            colorScheme="blue"
-          >
-            Open Document
-          </Button>
-        )}
+        <Button
+          mt={4}
+          leftIcon={<FaEye />}
+          onClick={handleDownload}
+          size="sm"
+          colorScheme="blue"
+        >
+          Download to View
+        </Button>
       </Flex>
     );
   };
   
-  if (!document) {
+  if (!documentData) {
     return (
       <Box p={6} textAlign="center">
         <Text>No document selected.</Text>
@@ -188,7 +299,7 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
       <Box bg={cardBg} p={6} borderRadius="lg" boxShadow="sm" width="100%">
         <VStack spacing={6} align="stretch">
           <Flex justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2}>
-            <Heading size="md">{document.docTypeName || 'Document'}</Heading>
+            <Heading size="md">{documentData.documentType?.name || 'Document'}</Heading>
             <Badge colorScheme={statusDisplay.color} px={2} py={1} borderRadius="full">
               {statusDisplay.text}
             </Badge>
@@ -200,7 +311,7 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
             <Text fontSize="sm" color="gray.500" mb={1}>
               File Name
             </Text>
-            <Text fontWeight="medium">{document.fileName || 'No file name'}</Text>
+            <Text fontWeight="medium">{documentData.fileName || 'No file name'}</Text>
           </Box>
           
           <HStack>
@@ -208,25 +319,25 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
               <Text fontSize="sm" color="gray.500" mb={1}>
                 Uploaded
               </Text>
-              <Text>{formatDate(document.uploadedAt || document.createdAt)}</Text>
+              <Text>{formatDate(documentData.uploadedAt || documentData.createdAt)}</Text>
             </Box>
             
-            {document.status === 'approved' && document.approvedAt && (
+            {documentData.status === 'approved' && documentData.approvedAt && (
               <Box flex="1">
                 <Text fontSize="sm" color="gray.500" mb={1}>
                   Approved
                 </Text>
-                <Text>{formatDate(document.approvedAt)}</Text>
+                <Text>{formatDate(documentData.approvedAt)}</Text>
               </Box>
             )}
           </HStack>
           
-          {document.status === 'rejected' && document.notes && (
+          {documentData.status === 'rejected' && documentData.notes && (
             <Alert status="error" variant="left-accent" borderRadius="md">
               <AlertIcon />
               <Box>
                 <Text fontWeight="bold">Rejection Reason:</Text>
-                <Text>{document.notes}</Text>
+                <Text>{documentData.notes}</Text>
               </Box>
             </Alert>
           )}
@@ -241,13 +352,12 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
               variant="outline" 
               size="sm"
               onClick={handleDownload}
-              isDisabled={!document.fileUrl}
             >
               Download
             </Button>
             
             <HStack>
-              {document.status === 'rejected' && (
+              {documentData.status === 'rejected' && (
                 <Button 
                   leftIcon={<FaUpload />}
                   colorScheme="brand" 
@@ -277,24 +387,27 @@ const DocumentViewer = ({ document, onDelete, onReplace }) => {
       <Modal isOpen={isOpen} onClose={onClose} size="xl">
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>{document.docTypeName || 'Document'}</ModalHeader>
+          <ModalHeader>{documentData.documentType?.name || 'Document'}</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isViewable && document?.fileUrl ? (
+            {isViewable && displayUrl ? (
               <Image
-                src={document.fileUrl}
-                alt={document.fileName || 'Document preview'}
+                src={displayUrl}
+                alt={documentData.fileName || 'Document preview'}
                 objectFit="contain"
                 width="100%"
+                maxHeight="70vh"
               />
             ) : (
               <Box textAlign="center" p={6}>
                 <Text>Preview not available for this document type.</Text>
-                {document?.fileUrl && (
-                  <Link href={document.fileUrl} isExternal color="brand.500" mt={2} display="inline-block">
-                    Open document in new tab
-                  </Link>
-                )}
+                <Button
+                  mt={4}
+                  onClick={handleDownload}
+                  colorScheme="brand"
+                >
+                  Download to View
+                </Button>
               </Box>
             )}
           </ModalBody>

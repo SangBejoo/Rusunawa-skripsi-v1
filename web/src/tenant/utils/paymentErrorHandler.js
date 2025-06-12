@@ -1,5 +1,3 @@
-import { useToast } from '@chakra-ui/react';
-
 // Error categories for different handling strategies
 const ERROR_CATEGORIES = {
   NETWORK: 'network',
@@ -285,7 +283,6 @@ class PaymentErrorHandler {
     
     return 'Please check your input and try again.';
   }
-
   /**
    * Handle error with comprehensive strategy
    * @param {Error|Object} error - The error object
@@ -299,7 +296,8 @@ class PaymentErrorHandler {
       trackMetrics = true,
       context = {},
       onRetry = null,
-      customMessage = null
+      customMessage = null,
+      toastFunction = null
     } = options;
 
     const errorInfo = this.categorizeError(error);
@@ -321,7 +319,7 @@ class PaymentErrorHandler {
 
     // Show user notification
     if (showToast) {
-      this.showErrorToast(errorInfo, customMessage, onRetry);
+      this.showErrorToast(errorInfo, customMessage, onRetry, toastFunction);
     }
 
     // Add to error queue for potential retry
@@ -336,14 +334,14 @@ class PaymentErrorHandler {
       userMessage: customMessage || errorInfo.userMessage
     };
   }
-
   /**
    * Show error toast notification
    * @param {Object} errorInfo - Categorized error information
    * @param {string} customMessage - Custom user message
    * @param {Function} onRetry - Retry function
+   * @param {Function} toastFunction - Toast function from useToast hook
    */
-  showErrorToast(errorInfo, customMessage = null, onRetry = null) {
+  showErrorToast(errorInfo, customMessage = null, onRetry = null, toastFunction = null) {
     const message = customMessage || errorInfo.userMessage;
     
     const toastOptions = {
@@ -363,8 +361,11 @@ class PaymentErrorHandler {
       };
     }
 
-    if (typeof toast === 'function') {
-      toast(toastOptions);
+    if (typeof toastFunction === 'function') {
+      toastFunction(toastOptions);
+    } else {
+      // Fallback to console error
+      console.error('Toast Error:', message);
     }
   }
 

@@ -2,6 +2,7 @@ package issue
 
 import (
 	"context"
+	"encoding/base64"
 	"mime/multipart"
 	"time"
 
@@ -18,8 +19,8 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 	defer span.End()
 
 	// Validate request
-	if req.BookingId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "booking ID is required")
+	if req.TenantId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "Tenant ID is required")
 	}
 	if req.ReportedByUserId == 0 {
 		return nil, status.Error(codes.InvalidArgument, "reporter ID is required")
@@ -37,10 +38,10 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 			Filename: req.FileName,
 			Size:     int64(len(req.Content)),
 		}
-		
+
 		issue, err = h.issueUsecase.ReportIssueWithImage(
 			ctx,
-			int(req.BookingId),
+			int(req.TenantId),
 			int(req.ReportedByUserId),
 			req.Description,
 			fileHeader,
@@ -48,7 +49,7 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 	} else {
 		issue, err = h.issueUsecase.ReportIssue(
 			ctx,
-			int(req.BookingId),
+			int(req.TenantId),
 			int(req.ReportedByUserId),
 			req.Description,
 		)
@@ -166,6 +167,50 @@ func (h *IssueHandler) UpdateIssueStatus(ctx context.Context, req *base.UpdateIs
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue status updated successfully",
+		},
+	}, nil
+}
+
+// GetIssueImage retrieves an issue's image content
+func (h *IssueHandler) GetIssueImage(ctx context.Context, req *base.GetIssueImageRequest) (*base.IssueImageResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetIssueImage", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.IssueId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "issue ID is required")
+	}
+
+	// Get the image content
+	imageContent, fileType, err := h.issueUsecase.GetIssueImage(ctx, int(req.IssueId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get issue image: %v", err)
+	}
+
+	// Determine content encoding (default to binary)
+	contentEncoding := "binary"
+	if req.Encoding == "base64" {
+		// Convert to base64 if requested
+		encoded := base64.StdEncoding.EncodeToString(imageContent)
+		imageContent = []byte(encoded)
+		contentEncoding = "base64"
+	}
+
+	// Create metadata if available
+	metadata := &base.ImageMetadata{
+		Format:    fileType,
+		SizeBytes: int32(len(imageContent)),
+	}
+
+	return &base.IssueImageResponse{
+		ImageContent:    imageContent,
+		FileType:        fileType,
+		ContentEncoding: contentEncoding,
+		Metadata:        metadata,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Issue image retrieved successfully",
 		},
 	}, nil
 }

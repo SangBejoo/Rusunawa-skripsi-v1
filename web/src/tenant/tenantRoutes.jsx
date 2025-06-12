@@ -5,10 +5,6 @@ import { useTenantAuth } from './context/tenantAuthContext';
 // Landing page
 import Landing from './pages/Landing';
 
-// Static pages
-import About from './pages/About';
-import Contact from './pages/Contact';
-
 // Auth pages
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
@@ -21,6 +17,7 @@ import VerificationPrompt from './pages/auth/VerificationPrompt';
 import Dashboard from './pages/dashboard/Dashboard'; 
 import EnhancedDashboard from './pages/dashboard/EnhancedDashboard';
 import RoomsList from './pages/rooms/RoomsList';  
+import RoomListing from './pages/rooms/RoomListing';
 import RoomDetail from './pages/rooms/RoomDetail';
 import BookRoom from './pages/rooms/BookRoom';
 
@@ -32,6 +29,10 @@ import EnhancedBookingsList from './pages/bookings/EnhancedBookingsList';
 // Profile pages
 import Profile from './pages/profile/Profile';
 import Documents from './pages/profile/Documents';
+import UploadDocument from './pages/profile/UploadDocument';
+
+// Document pages
+import DocumentDetail from './pages/documents/DocumentDetail';
 
 // Payment pages
 import PaymentHistory from './pages/payments/PaymentHistory';
@@ -40,9 +41,11 @@ import PaymentProcess from './pages/payments/PaymentProcess';
 import PaymentMethodSelection from './pages/payments/PaymentMethodSelection';
 import ManualPayment from './pages/payments/ManualPayment';
 import MidtransPayment from './pages/payments/MidtransPayment';
+import MidtransCallback from './pages/payments/MidtransCallback';
 
 // Issues pages
 import IssuesPage from './pages/issues/IssuesPage';
+import ReportIssuePage from './pages/issues/ReportIssuePage';
 
 // Home page
 import TenantHome from './pages/home/TenantHome';
@@ -67,9 +70,8 @@ const TenantRoutes = () => {
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<TenantHome />} />
-      <Route path="/about" element={<About />} />
-      <Route path="/contact" element={<Contact />} />
       <Route path="/rooms" element={<RoomsList />} />
+      <Route path="/rooms/listing" element={<RoomListing />} />
       <Route path="/rooms/:roomId" element={<RoomDetail />} />
 
       {/* Auth Routes */}
@@ -103,6 +105,16 @@ const TenantRoutes = () => {
         <ProtectedRoute>
           <Documents />
         </ProtectedRoute>
+      } />      <Route path="/documents/upload" element={
+        <ProtectedRoute>
+          <UploadDocument />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/documents/:documentId" element={
+        <ProtectedRoute>
+          <DocumentDetail />
+        </ProtectedRoute>
       } />
 
       <Route path="/bookings" element={
@@ -121,7 +133,9 @@ const TenantRoutes = () => {
         <ProtectedRoute>
           <CheckInPage />
         </ProtectedRoute>
-      } />      <Route path="/bookings/:bookingId/payment" element={
+      } />
+
+      <Route path="/bookings/:bookingId/payment" element={
         <ProtectedRoute>
           <PaymentProcess />
         </ProtectedRoute>
@@ -131,7 +145,9 @@ const TenantRoutes = () => {
         <ProtectedRoute>
           <PaymentMethodSelection />
         </ProtectedRoute>
-      } />      <Route path="/bookings/:bookingId/manual-payment" element={
+      } />
+
+      <Route path="/bookings/:bookingId/manual-payment" element={
         <ProtectedRoute>
           <ManualPayment />
         </ProtectedRoute>
@@ -173,13 +189,30 @@ const TenantRoutes = () => {
         </ProtectedRoute>
       } />
 
-      <Route path="/issues" element={
+      {/* Midtrans Callback Route */}
+      <Route path="/payments/callback" element={
+        <ProtectedRoute>
+          <MidtransCallback />
+        </ProtectedRoute>
+      } />      <Route path="/issues" element={
         <ProtectedRoute>
           <IssuesPage />
         </ProtectedRoute>
       } />
 
+      <Route path="/issues/report" element={
+        <ProtectedRoute>
+          <ReportIssuePage />
+        </ProtectedRoute>
+      } />
+
       <Route path="/invoices" element={
+        <ProtectedRoute>
+          <InvoicesList />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/history" element={
         <ProtectedRoute>
           <InvoicesList />
         </ProtectedRoute>

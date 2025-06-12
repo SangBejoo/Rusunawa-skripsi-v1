@@ -9,6 +9,7 @@ import (
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // GetRoom retrieves a room by ID
@@ -578,3 +579,32 @@ func (h *roomHandler) GetRoomFeatureName(ctx context.Context, req *base.GetRoomF
 	}, nil
 }
 */
+
+// GetRoomStats retrieves comprehensive room statistics
+func (h *roomHandler) GetRoomStats(ctx context.Context, req *emptypb.Empty) (*base.GetRoomStatsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomStats", "handler")
+	defer span.End()
+
+	stats, err := h.roomUsecase.GetRoomStats(ctx)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to get room statistics: %v", err)
+	}
+
+	statsProto := stats.ToProto()
+
+	return &base.GetRoomStatsResponse{
+		TotalRooms:              statsProto.TotalRooms,
+		AvailableRooms:          statsProto.AvailableRooms,
+		OccupiedRooms:           statsProto.OccupiedRooms,
+		MaintenanceRooms:        statsProto.MaintenanceRooms,
+		ClassificationBreakdown: statsProto.ClassificationBreakdown,
+		RentalTypeBreakdown:     statsProto.RentalTypeBreakdown,
+		OccupancyRate:           statsProto.OccupancyRate,
+		AverageRate:             statsProto.AverageRate,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room statistics retrieved successfully",
+		},
+	}, nil
+}

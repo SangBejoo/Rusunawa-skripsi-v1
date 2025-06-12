@@ -10,17 +10,18 @@ import {
 import { Link as RouterLink } from 'react-router-dom';
 import documentService from '../../services/documentService';
 
-const DocumentCard = ({ document, onDelete }) => {
+const DocumentCard = ({ document, onDelete, showStatus = true, isSelected = false, onView }) => {
   const boxBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const selectedBg = useColorModeValue('brand.50', 'brand.900');
   
   // Get file icon based on file type
   const getFileIcon = () => {
-    const fileType = document.file_type?.toLowerCase() || '';
+    const fileType = document.fileType?.toLowerCase() || '';
     
     if (fileType.includes('pdf')) {
       return FaFilePdf;
-    } else if (fileType.includes('image') || document.is_image) {
+    } else if (fileType.includes('image') || document.isImage) {
       return FaFileImage;
     } else {
       return FaFileAlt;
@@ -57,33 +58,109 @@ const DocumentCard = ({ document, onDelete }) => {
   
   const statusInfo = getStatusBadge();
   const FileIcon = getFileIcon();
-  const documentImageUrl = document.is_image 
-    ? documentService.getDocumentImageUrl(document.doc_id)
-    : null;
-  const documentThumbnailUrl = document.is_image && document.thumbnail_url
-    ? document.thumbnail_url
-    : documentService.getDocumentThumbnailUrl(document.doc_id);
+  
+  // Generate appropriate URLs for display
+  const getDocumentDisplayUrl = () => {
+    // If document has content (base64), create blob URL
+    if (document.content && document.isImage) {
+      return documentService.createBlobUrl(document.content, document.fileType);
+    }
+    
+    // If document has fileUrl, use it
+    if (document.fileUrl) {
+      return document.fileUrl;
+    }
+    
+    // If document has thumbnailUrl, use it
+    if (document.thumbnailUrl) {
+      return document.thumbnailUrl;
+    }
+    
+    // Generate view URL as fallback
+    if (document.isImage) {
+      return documentService.getDocumentImageUrl(document.docId);
+    }
+    
+    return null;
+  };
+  
+  const documentDisplayUrl = getDocumentDisplayUrl();
+  
+  const handleClick = () => {
+    if (onView) {
+      onView(document);
+    }
+  };
+  
+  const handleDownload = (e) => {
+    e.stopPropagation();
+    
+    if (document.content) {
+      // Create download from base64 content
+      const blobUrl = documentService.createBlobUrl(document.content, document.fileType);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = document.fileName || 'document';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } else if (document.fileUrl) {
+      window.open(document.fileUrl, '_blank');
+    } else {
+      // Use download service
+      documentService.downloadDocument(document.docId)
+        .then(blob => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = document.fileName || 'document';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        })
+        .catch(error => {
+          console.error('Download failed:', error);
+        });
+    }
+  };
   
   return (
     <Box 
       p={4}
-      bg={boxBg}
-      borderWidth="1px"
+      bg={isSelected ? selectedBg : boxBg}
+      borderWidth="2px"
       borderRadius="md"
-      borderColor={document.status ? statusInfo.borderColor : borderColor}
+      borderColor={isSelected ? 'brand.500' : (document.status && showStatus ? statusInfo.borderColor : borderColor)}
       shadow="sm"
       position="relative"
+      cursor={onView ? 'pointer' : 'default'}
+      onClick={handleClick}
+      _hover={onView ? { shadow: 'md', transform: 'translateY(-1px)' } : {}}
+      transition="all 0.2s"
     >
       <Flex direction={{ base: 'column', sm: 'row' }} align="center">
-        {document.is_image && documentThumbnailUrl ? (
+        {document.isImage && documentDisplayUrl ? (
           <Image 
-            src={documentThumbnailUrl}
-            alt={document.file_name || 'Document thumbnail'}
+            src={documentDisplayUrl}
+            alt={document.fileName || 'Document thumbnail'}
             boxSize="80px"
             objectFit="cover"
             borderRadius="md"
             mr={{ base: 0, sm: 4 }}
             mb={{ base: 3, sm: 0 }}
+            fallback={
+              <Icon 
+                as={FileIcon} 
+                boxSize="60px" 
+                color="brand.500"
+              />
+            }
+            onError={(e) => {
+              // Fallback to icon if image fails to load
+              e.target.style.display = 'none';
+            }}
           />
         ) : (
           <Icon 
@@ -97,15 +174,17 @@ const DocumentCard = ({ document, onDelete }) => {
         
         <VStack align="start" spacing={1} flex="1">
           <Text fontWeight="bold" fontSize="md" noOfLines={1}>
-            {document.file_name || document.document_type?.name || 'Document'}
+            {document.fileName || document.documentType?.name || 'Document'}
           </Text>
           
-          <Badge colorScheme={statusInfo.colorScheme}>
-            <Flex align="center">
-              <Icon as={statusInfo.icon} mr={1} fontSize="xs" />
-              {statusInfo.text}
-            </Flex>
-          </Badge>
+          {showStatus && (
+            <Badge colorScheme={statusInfo.colorScheme}>
+              <Flex align="center">
+                <Icon as={statusInfo.icon} mr={1} fontSize="xs" />
+                {statusInfo.text}
+              </Flex>
+            </Badge>
+          )}
           
           {document.notes && (
             <Tooltip label={document.notes}>
@@ -114,6 +193,10 @@ const DocumentCard = ({ document, onDelete }) => {
               </Text>
             </Tooltip>
           )}
+          
+          <Text fontSize="xs" color="gray.400">
+            {document.documentType?.name || 'Unknown Type'}
+          </Text>
         </VStack>
       </Flex>
       
@@ -124,7 +207,10 @@ const DocumentCard = ({ document, onDelete }) => {
             leftIcon={<FaTrash />}
             variant="ghost"
             colorScheme="red"
-            onClick={() => onDelete(document.doc_id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(document.docId);
+            }}
           >
             Delete
           </Button>
@@ -132,27 +218,24 @@ const DocumentCard = ({ document, onDelete }) => {
         
         <Button
           as={RouterLink}
-          to={`/tenant/documents/${document.doc_id}`}
+          to={`/tenant/documents/${document.docId}`}
           size="sm"
           leftIcon={<FaEye />}
           variant="outline"
+          onClick={(e) => e.stopPropagation()}
         >
           View
         </Button>
         
-        {document.file_url && (
-          <Button
-            as="a"
-            href={document.file_url}
-            target="_blank"
-            size="sm"
-            leftIcon={<FaDownload />}
-            variant="solid"
-            colorScheme="brand"
-          >
-            Download
-          </Button>
-        )}
+        <Button
+          size="sm"
+          leftIcon={<FaDownload />}
+          variant="solid"
+          colorScheme="brand"
+          onClick={handleDownload}
+        >
+          Download
+        </Button>
       </HStack>
     </Box>
   );

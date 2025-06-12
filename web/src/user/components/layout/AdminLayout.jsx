@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Flex,
@@ -41,93 +41,39 @@ import {
 } from 'react-icons/fi';
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/authContext';
 
 const navigation = [
-  {
-    name: 'Dashboard',
-    href: '/admin/dashboard',
-    icon: FiHome,
-    badge: null
-  },
-  {
-    name: 'Analytics',
-    href: '/admin/analytics',
-    icon: FiBarChart,
-    badge: null
-  },
-  {
-    name: 'Tenant Management',
-    icon: FiUsers,
-    badge: null,
-    children: [
-      { name: 'All Tenants', href: '/admin/tenants' },
-      { name: 'Applications', href: '/admin/tenants/applications', badge: 'New' },
-      { name: 'Waiting List', href: '/admin/tenants/waiting-list' },
-    ]
-  },
-  {
-    name: 'Room Management',
-    icon: FiBuilding,
-    badge: null,
-    children: [
-      { name: 'All Rooms', href: '/admin/rooms' },
-      { name: 'Room Types', href: '/admin/rooms/types' },
-      { name: 'Availability', href: '/admin/rooms/availability' },
-    ]
-  },
-  {
-    name: 'Booking Management',
-    icon: FiCalendar,
-    badge: null,
-    children: [
-      { name: 'All Bookings', href: '/admin/bookings' },
-      { name: 'Pending Approval', href: '/admin/bookings/pending', badge: 'New' },
-      { name: 'Booking Calendar', href: '/admin/bookings/calendar' },
-    ]
-  },
-  {
-    name: 'Payment Management',
-    icon: FiDollarSign,
-    badge: null,
-    children: [
-      { name: 'All Payments', href: '/admin/payments' },
-      { name: 'Pending Verification', href: '/admin/payments/pending', badge: 'New' },
-      { name: 'Invoices', href: '/admin/invoices' },
-      { name: 'Payment Reports', href: '/admin/payments/reports' },
-    ]
-  },
-  {
-    name: 'Document Management',
-    icon: FiFile,
-    badge: null,
-    children: [
-      { name: 'All Documents', href: '/admin/documents' },
-      { name: 'Pending Review', href: '/admin/documents/pending', badge: 'New' },
-      { name: 'Document Types', href: '/admin/documents/types' },
-    ]
-  },
-  {
-    name: 'Issue Management',
-    icon: FiAlertCircle,
-    badge: null,
-    children: [
-      { name: 'All Issues', href: '/admin/issues' },
-      { name: 'Open Issues', href: '/admin/issues/open', badge: 'High' },
-      { name: 'Issue Categories', href: '/admin/issues/categories' },
-    ]
-  },
-  {
-    name: 'Settings',
-    href: '/admin/settings',
-    icon: FiSettings,
-    badge: null
-  }
+  { name: 'Dashboard', href: '/admin/dashboard', icon: FiHome, badge: null },
+  { name: 'Analytics', href: '/admin/analytics', icon: FiBarChart, badge: null },
+  { name: 'Tenant Management', href: '/admin/tenants', icon: FiUsers, badge: null },
+  { name: 'Room Management', href: '/admin/rooms', icon: FiBuilding, badge: null },
+  { name: 'Booking Management', href: '/admin/bookings', icon: FiCalendar, badge: null },
+  { name: 'Payment Management', href: '/admin/payments', icon: FiDollarSign, badge: null },
+  { name: 'Document Management', href: '/admin/documents', icon: FiFile, badge: null },
+  { name: 'Issue Management', href: '/admin/issues', icon: FiAlertCircle, badge: null },
+  { name: 'Settings', href: '/admin/settings', icon: FiSettings, badge: null }
 ];
 
 const SidebarContent = ({ onClose, ...rest }) => {
   const location = useLocation();
   const [expandedItems, setExpandedItems] = useState({});
+
+  // Initialize expanded items based on current route
+  useEffect(() => {
+    const newExpandedItems = {};
+    navigation.forEach((item, index) => {
+      if (item.children) {
+        const isParentActive = item.children.some(child => 
+          location.pathname === child.href || location.pathname.startsWith(child.href + '/')
+        );
+        if (isParentActive) {
+          newExpandedItems[index] = true;
+        }
+      }
+    });
+    setExpandedItems(newExpandedItems);
+  }, [location.pathname]);
 
   const toggleExpanded = (index) => {
     setExpandedItems(prev => ({
@@ -139,90 +85,21 @@ const SidebarContent = ({ onClose, ...rest }) => {
   const isActiveLink = (href) => {
     return location.pathname === href || location.pathname.startsWith(href + '/');
   };
-
   const isParentActive = (item) => {
     if (item.href) return isActiveLink(item.href);
     return item.children?.some(child => isActiveLink(child.href));
   };
+  // Handle mobile navigation close
+  const handleNavClick = () => {
+    // Only close on mobile (when isMobile prop is true)
+    if (rest.isMobile && onClose) {
+      onClose();
+    }
+  };
 
   const NavItem = ({ item, index }) => {
-    const hasChildren = item.children && item.children.length > 0;
-    const isExpanded = expandedItems[index];
-    const isActive = isParentActive(item);
-
-    if (hasChildren) {
-      return (
-        <Box>
-          <Flex
-            align="center"
-            p="4"
-            mx="4"
-            borderRadius="lg"
-            role="group"
-            cursor="pointer"
-            bg={isActive ? 'brand.500' : 'transparent'}
-            color={isActive ? 'white' : 'gray.600'}
-            _hover={{
-              bg: isActive ? 'brand.600' : 'gray.100',
-              color: isActive ? 'white' : 'gray.900',
-            }}
-            onClick={() => toggleExpanded(index)}
-          >
-            <Icon mr="4" fontSize="16" as={item.icon} />
-            <Text flex="1" fontSize="sm" fontWeight="medium">
-              {item.name}
-            </Text>
-            {item.badge && (
-              <Badge ml="2" colorScheme={item.badge === 'New' ? 'blue' : 'red'} fontSize="xs">
-                {item.badge}
-              </Badge>
-            )}
-            <Icon
-              as={isExpanded ? FiChevronDown : FiChevronRight}
-              fontSize="12"
-              transition="transform 0.2s"
-            />
-          </Flex>
-          <Collapse in={isExpanded} animateOpacity>
-            <VStack spacing={0} align="stretch" pl="8">
-              {item.children.map((child, childIndex) => (
-                <Flex
-                  key={childIndex}
-                  as={RouterLink}
-                  to={child.href}
-                  align="center"
-                  p="3"
-                  mx="4"
-                  borderRadius="lg"
-                  role="group"
-                  cursor="pointer"
-                  bg={isActiveLink(child.href) ? 'brand.100' : 'transparent'}
-                  color={isActiveLink(child.href) ? 'brand.700' : 'gray.600'}
-                  _hover={{
-                    bg: 'brand.50',
-                    color: 'brand.700',
-                  }}
-                  onClick={onClose}
-                >
-                  <Text fontSize="sm" fontWeight="medium" flex="1">
-                    {child.name}
-                  </Text>
-                  {child.badge && (
-                    <Badge
-                      colorScheme={child.badge === 'New' ? 'blue' : 'red'}
-                      fontSize="xs"
-                    >
-                      {child.badge}
-                    </Badge>
-                  )}
-                </Flex>
-              ))}
-            </VStack>
-          </Collapse>
-        </Box>
-      );
-    }
-
+    // Sudah tidak ada children, jadi tidak perlu expandable
+    const isActive = isActiveLink(item.href);
     return (
       <Flex
         as={RouterLink}
@@ -239,7 +116,8 @@ const SidebarContent = ({ onClose, ...rest }) => {
           bg: isActive ? 'brand.600' : 'gray.100',
           color: isActive ? 'white' : 'gray.900',
         }}
-        onClick={onClose}
+        // Hanya close drawer jika mobile
+        onClick={rest.isMobile ? handleNavClick : undefined}
       >
         <Icon mr="4" fontSize="16" as={item.icon} />
         <Text fontSize="sm" fontWeight="medium">
@@ -266,6 +144,7 @@ const SidebarContent = ({ onClose, ...rest }) => {
       w={{ base: 'full', md: 60 }}
       pos="fixed"
       h="full"
+      zIndex={100}
       {...rest}
     >
       <Flex h="20" alignItems="center" mx="8">
@@ -383,10 +262,9 @@ const AdminLayout = ({ children }) => {
         onOverlayClick={onClose}
         size="full"
       >
-        <DrawerOverlay />
-        <DrawerContent>
+        <DrawerOverlay />        <DrawerContent>
           <DrawerCloseButton />
-          <SidebarContent onClose={onClose} />
+          <SidebarContent onClose={onClose} isMobile={true} />
         </DrawerContent>
       </Drawer>
       

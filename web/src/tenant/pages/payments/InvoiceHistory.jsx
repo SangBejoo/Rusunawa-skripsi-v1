@@ -90,7 +90,6 @@ import {
   FaHistory
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
-import invoiceService from '../../services/invoiceService';
 import paymentService from '../../services/paymentService';
 import { formatDate } from '../../utils/dateUtils';
 import { useTenantAuth } from '../../context/tenantAuthContext';
@@ -184,8 +183,24 @@ const InvoiceHistory = () => {
       console.log('Invoices response:', response);
       
       if (response?.invoices) {
-        setInvoices(response.invoices);
-        calculateStats(response.invoices);
+        // Map invoices to ensure proper field names
+        const mappedInvoices = response.invoices.map(invoice => ({
+          ...invoice,
+          // Use totalAmount if amount is 0 or missing
+          amount: invoice.amount || invoice.totalAmount || 0,
+          // Map date fields
+          issued_at: invoice.createdAt || invoice.issued_at,
+          due_date: invoice.dueDate || invoice.due_date,
+          paid_at: invoice.paidAt || invoice.paid_at,
+          // Map ID fields
+          invoice_id: invoice.invoiceId || invoice.invoice_id,
+          invoice_no: invoice.invoiceNo || invoice.invoice_no,
+          booking_id: invoice.bookingId || invoice.booking_id,
+          tenant_id: invoice.tenantId || invoice.tenant_id
+        }));
+        
+        setInvoices(mappedInvoices);
+        calculateStats(mappedInvoices);
       } else {
         console.warn('No invoices data in response');
         setInvoices([]);
@@ -211,11 +226,11 @@ const InvoiceHistory = () => {
       .reduce((sum, inv) => sum + (inv.amount || 0), 0);
     
     const pendingAmount = invoiceList
-      .filter(inv => ['unpaid', 'partially_paid'].includes(inv.status))
+      .filter(inv => ['unpaid', 'partially_paid', 'pending'].includes(inv.status))
       .reduce((sum, inv) => sum + (inv.amount || 0), 0);
     
     const overdueCount = invoiceList
-      .filter(inv => inv.status === 'unpaid' && new Date(inv.due_date) < now)
+      .filter(inv => (inv.status === 'unpaid' || inv.status === 'pending') && new Date(inv.due_date) < now)
       .length;
 
     setStats({
@@ -388,7 +403,7 @@ const InvoiceHistory = () => {
         duration: 2000,
       });
       
-      // Implementation for invoice download
+      // Implementation for invoice download using invoiceService
       await invoiceService.downloadInvoice(invoice.invoice_id);
       
       toast({
@@ -489,7 +504,7 @@ const InvoiceHistory = () => {
               <Flex justify="space-between" align="flex-start" mb={3}>
                 <VStack align="flex-start" spacing={1}>
                   <Text fontWeight="bold" fontSize="lg">
-                    #{invoice.invoice_no}
+                    #{invoice.invoice_no || invoice.invoiceNo}
                   </Text>
                   <Text fontSize="sm" color="gray.500">
                     {formatDate(invoice.issued_at)}
@@ -644,8 +659,7 @@ const InvoiceHistory = () => {
           {filteredInvoices.map((invoice) => {
             const isOverdue = invoice.status === 'unpaid' && new Date(invoice.due_date) < new Date();
             
-            return (
-              <Tr
+            return (              <Tr
                 key={invoice.invoice_id}
                 _hover={{ bg: hoverBg }}
                 bg={isOverdue ? useColorModeValue('red.50', 'red.900') : 'inherit'}
@@ -1028,10 +1042,10 @@ const InvoiceHistory = () => {
                   <Flex justify="space-between" align="flex-start">
                     <VStack align="flex-start" spacing={1}>
                       <Text fontSize="xl" fontWeight="bold">
-                        #{selectedInvoice.invoice_no}
+                        #{selectedInvoice.invoice_no || selectedInvoice.invoiceNo}
                       </Text>
                       <Text fontSize="sm" color="gray.500">
-                        ID: {selectedInvoice.invoice_id}
+                        ID: {selectedInvoice.invoice_id || selectedInvoice.invoiceId}
                       </Text>
                     </VStack>
                     {renderStatusBadge(selectedInvoice.status, selectedInvoice.due_date)}

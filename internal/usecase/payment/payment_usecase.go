@@ -17,6 +17,7 @@ type paymentUseCase struct {
 	midtransClient midtrans.Client
 	bookingRepo    BookingRepository
 	tenantRepo     TenantRepository
+	roomUsecase    RoomUseCase
 	storageService StorageService
 }
 
@@ -31,10 +32,16 @@ type TenantRepository interface {
 	GetByID(ctx context.Context, id int) (*entity.Tenant, error)
 }
 
+// RoomUseCase defines the required room management methods
+type RoomUseCase interface {
+	GetRoom(ctx context.Context, id int, includeOccupants bool) (*entity.Room, error)
+}
+
 // StorageService defines methods for handling file storage
 type StorageService interface {
 	SaveFile(ctx context.Context, content []byte, path string) (string, error)
 	GenerateThumbnail(ctx context.Context, content []byte, maxSize int) ([]byte, error)
+	GetFile(ctx context.Context, path string) ([]byte, error)
 }
 
 // NewPaymentUseCase creates a new payment use case
@@ -45,6 +52,7 @@ func NewPaymentUseCase(
 	midtransClient midtrans.Client,
 	bookingRepo BookingRepository,
 	tenantRepo TenantRepository,
+	roomUsecase RoomUseCase,
 	storageService StorageService,
 ) PaymentUseCase {
 	return &paymentUseCase{
@@ -54,6 +62,7 @@ func NewPaymentUseCase(
 		midtransClient: midtransClient,
 		bookingRepo:    bookingRepo,
 		tenantRepo:     tenantRepo,
+		roomUsecase:    roomUsecase,
 		storageService: storageService,
 	}
 }
@@ -441,9 +450,132 @@ func (uc *paymentUseCase) GetTenantInvoices(ctx context.Context, tenantID int, s
 	return uc.invoiceRepo.GetInvoicesByTenantID(ctx, tenantID, status, page, limit)
 }
 
-// HandleMidtransCallback processes Midtrans payment notification
+// GetTenantInvoiceByID retrieves an invoice by ID for a specific tenant with optional includes
+func (uc *paymentUseCase) GetTenantInvoiceByID(ctx context.Context, tenantID, invoiceID int, includePayments, includeItems, includeProofMetadata bool) (*entity.Invoice, error) {
+	invoice, err := uc.invoiceRepo.GetTenantInvoiceByID(ctx, tenantID, invoiceID, includePayments, includeItems, includeProofMetadata)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get invoice %d for tenant %d: %w", invoiceID, tenantID, err)
+	}
+	// If payments are requested, get them separately
+	if includePayments {
+		payments, _, err := uc.paymentRepo.GetByTenantID(ctx, tenantID, "", 1, 100)
+		if err == nil {
+			// Filter payments for this invoice
+			var invoicePayments []entity.Payment
+			for _, payment := range payments {
+				if payment.InvoiceID == invoiceID {
+					invoicePayments = append(invoicePayments, payment)
+				}
+			}
+			// Note: Would need to add payments field to Invoice entity
+			// For now, we'll just log the count
+			if len(invoicePayments) > 0 {
+				// Payments found but not attached to invoice yet
+				// This would require extending the Invoice entity
+			}
+		}
+	}
+
+	return invoice, nil
+}
+
+// GetEnhancedTenantInvoiceByID retrieves a complete invoice with all related information
+func (uc *paymentUseCase) GetEnhancedTenantInvoiceByID(ctx context.Context, tenantID, invoiceID int, includePayments, includeItems, includeProofMetadata bool) (*entity.EnhancedInvoice, error) {
+	enhancedInvoice, err := uc.invoiceRepo.GetEnhancedInvoiceByID(ctx, tenantID, invoiceID, includePayments, includeItems, includeProofMetadata)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get enhanced invoice %d for tenant %d: %w", invoiceID, tenantID, err)
+	}
+
+	return enhancedInvoice, nil
+}
+
+// GetTenantPaymentsWithProof retrieves payments for a tenant with proof details
+func (uc *paymentUseCase) GetTenantPaymentsWithProof(ctx context.Context, req entity.GetTenantPaymentsWithProofRequest) (*entity.GetTenantPaymentsWithProofResponse, error) {
+	// Build filter from request
+	filter := make(map[string]interface{})
+	filter["include_proof_metadata"] = req.IncludeProofMetadata
+	filter["include_invoice_details"] = req.IncludeInvoiceDetails
+
+	if req.Status != "" {
+		filter["status"] = req.Status
+	}
+	if req.PaymentMethod != "" {
+		filter["payment_method"] = req.PaymentMethod
+	}
+	if req.PaymentChannel != "" {
+		filter["payment_channel"] = req.PaymentChannel
+	}
+	if req.DateFrom != nil {
+		filter["date_from"] = req.DateFrom
+	}
+	if req.DateTo != nil {
+		filter["date_to"] = req.DateTo
+	}
+	if req.SortBy != "" {
+		filter["sort_by"] = req.SortBy
+	}
+	if req.SortOrder != "" {
+		filter["sort_order"] = req.SortOrder
+	}
+
+	// Get payments with proof
+	payments, totalCount, err := uc.paymentRepo.GetTenantPaymentsWithProof(ctx, req.TenantID, filter, req.Page, req.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant payments with proof: %w", err)
+	}
+
+	// Calculate summary statistics
+	summary := entity.PaymentsSummary{}
+	manualCount := 0
+	midtransCount := 0
+
+	for _, payment := range payments {
+		summary.TotalPayments++
+		summary.TotalAmount += payment.Payment.Amount
+
+		switch payment.Payment.Status {
+		case entity.PaymentVerified:
+			summary.SuccessfulPayments++
+			summary.PaidAmount += payment.Payment.Amount
+		case entity.PaymentPending:
+			summary.PendingPayments++
+			summary.PendingAmount += payment.Payment.Amount
+		case entity.PaymentFailed:
+			summary.FailedPayments++
+		}
+
+		switch payment.Payment.PaymentMethod {
+		case entity.PaymentMethodManual:
+			manualCount++
+		case entity.PaymentMethodMidtrans:
+			midtransCount++
+		}
+	}
+
+	response := &entity.GetTenantPaymentsWithProofResponse{
+		Payments:              payments,
+		TotalCount:            totalCount,
+		ManualPaymentsCount:   manualCount,
+		MidtransPaymentsCount: midtransCount,
+		Summary:               summary,
+	}
+
+	return response, nil
+}
+
+// GetPaymentProofMetadata retrieves metadata for a payment proof
+func (uc *paymentUseCase) GetPaymentProofMetadata(ctx context.Context, paymentID int) (*entity.PaymentProofMetadata, error) {
+	metadata, err := uc.paymentRepo.GetPaymentProofMetadata(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payment proof metadata for payment %d: %w", paymentID, err)
+	}
+
+	return metadata, nil
+}
+
+// HandleMidtransCallback processes Midtrans payment notification with enhanced flow
 func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback entity.MidtransCallback) (*entity.Payment, *entity.Invoice, error) {
-	// Log the transaction
+	// Log the transaction for audit trail
 	err := uc.midtransRepo.LogMidtransTransaction(
 		ctx,
 		callback.OrderID,
@@ -481,24 +613,31 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to get invoice: %w", err)
 		}
+		// Use invoice amount if callback amount is 0 (common with frontend callbacks)
+		paymentAmount := callback.GrossAmount
+		if paymentAmount == 0 {
+			paymentAmount = invoice.TotalAmount
+		}
 
 		// Create new payment record
 		payment = &entity.Payment{
 			BookingID:      invoice.BookingID,
 			TenantID:       invoice.TenantID,
 			InvoiceID:      invoiceID,
-			Amount:         callback.GrossAmount,
+			Amount:         paymentAmount,
 			Status:         mapMidtransStatus(callback.TransactionStatus),
 			PaymentMethod:  entity.PaymentMethodMidtrans,
 			PaymentChannel: callback.PaymentType,
 			TransactionID:  callback.TransactionID,
 			CreatedAt:      time.Now(),
 			UpdatedAt:      time.Now(),
-		}
-
+		} // Set payment date and verification for successful payments
 		if callback.TransactionStatus == "capture" || callback.TransactionStatus == "settlement" {
 			now := time.Now()
 			payment.PaymentDate = &now
+			payment.VerifiedAt = &now
+			// Auto-verify Midtrans payments with system user
+			payment.VerifiedBy = 1 // System user for auto-verification
 		}
 
 		// Save payment to database
@@ -508,12 +647,32 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		}
 	} else {
 		// Payment exists, update its status
+		oldStatus := payment.Status
 		payment.Status = mapMidtransStatus(callback.TransactionStatus)
+		payment.PaymentChannel = callback.PaymentType
 		payment.UpdatedAt = time.Now()
 
-		if callback.TransactionStatus == "capture" || callback.TransactionStatus == "settlement" {
+		// Update amount if it's currently 0 and we have a callback amount or invoice amount
+		if payment.Amount == 0 {
+			if callback.GrossAmount > 0 {
+				payment.Amount = callback.GrossAmount
+			} else if payment.InvoiceID > 0 {
+				// Get invoice to use its amount
+				invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, payment.InvoiceID)
+				if err == nil {
+					payment.Amount = invoice.TotalAmount
+				}
+			}
+		}
+
+		// Set payment date and verification for successful payments
+		if (callback.TransactionStatus == "capture" || callback.TransactionStatus == "settlement") &&
+			(oldStatus != entity.PaymentVerified) {
 			now := time.Now()
 			payment.PaymentDate = &now
+			payment.VerifiedAt = &now
+			// Auto-verify Midtrans payments with system user
+			payment.VerifiedBy = 1 // System user for auto-verification
 		}
 
 		// Update payment in database
@@ -539,6 +698,8 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 
 		// Update invoice status based on payment amount
 		now := time.Now()
+		oldInvoiceStatus := invoice.Status
+
 		if totalVerified >= invoice.TotalAmount {
 			invoice.Status = entity.InvoicePaid
 			invoice.PaidDate = &now
@@ -546,12 +707,18 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 			invoice.Status = entity.InvoicePartiallyPaid
 		}
 
-		invoice.UpdatedAt = now
+		// Only update if status changed
+		if invoice.Status != oldInvoiceStatus {
+			invoice.UpdatedAt = now
 
-		// Update invoice in database
-		err = uc.invoiceRepo.Update(ctx, invoice)
-		if err != nil {
-			return payment, nil, fmt.Errorf("failed to update invoice: %w", err)
+			// Update invoice in database
+			err = uc.invoiceRepo.Update(ctx, invoice)
+			if err != nil {
+				return payment, nil, fmt.Errorf("failed to update invoice: %w", err)
+			}
+
+			fmt.Printf("Invoice %d status updated from %s to %s due to payment verification\n",
+				invoice.ID, oldInvoiceStatus, invoice.Status)
 		}
 	}
 
@@ -561,6 +728,9 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		// Log error but don't fail the callback handling
 		fmt.Printf("Warning: Failed to synchronize booking status: %v\n", err)
 	}
+
+	fmt.Printf("Successfully processed Midtrans callback for order %s with status %s\n",
+		orderID, callback.TransactionStatus)
 
 	return payment, invoice, nil
 }
@@ -630,19 +800,48 @@ func (uc *paymentUseCase) synchronizeBookingStatus(ctx context.Context, payment 
 		paymentStatus = "partially_paid"
 	}
 
-	// Update booking payment status
+	// Update booking payment status and booking status
+	shouldUpdateBooking := false
+	oldBookingStatus := booking.Status
+	oldPaymentStatus := booking.PaymentStatus
+
 	if booking.PaymentStatus != paymentStatus {
 		booking.PaymentStatus = paymentStatus
+		shouldUpdateBooking = true
+	}
+	// If payment is completed and booking was pending, update booking status to approved
+	if paymentStatus == "paid" && booking.Status == entity.BookingStatusPending {
+		booking.Status = entity.BookingStatusApproved
+		shouldUpdateBooking = true
 
-		// If payment is completed and booking was pending, update booking status
-		if paymentStatus == "paid" && booking.Status == entity.BookingStatusPending {
-			booking.Status = entity.BookingStatusApproved
+		fmt.Printf("Booking %d status updated from %s to %s due to payment completion\n",
+			booking.BookingID, oldBookingStatus, booking.Status)
+
+		// Update room occupancy when booking is approved
+		if booking.RoomID > 0 {
+			_, err := uc.roomUsecase.GetRoom(ctx, booking.RoomID, false)
+			if err != nil {
+				fmt.Printf("Warning: Could not verify room %d for occupancy update: %v\n",
+					booking.RoomID, err)
+			} else {
+				fmt.Printf("Room %d occupancy should be updated due to booking %d approval\n",
+					booking.RoomID, booking.BookingID)
+				// Note: Room occupancy is now tracked through active bookings queries
+				// The getRoomOccupants function in room repository handles this automatically
+			}
 		}
+	}
 
+	// Update booking in database if changes were made
+	if shouldUpdateBooking {
+		booking.UpdatedAt = time.Now()
 		err = uc.bookingRepo.Update(ctx, booking)
 		if err != nil {
 			return fmt.Errorf("failed to update booking status: %w", err)
 		}
+
+		fmt.Printf("Booking %d payment status updated from %s to %s\n",
+			booking.BookingID, oldPaymentStatus, paymentStatus)
 	}
 
 	return nil
@@ -869,4 +1068,319 @@ func (uc *paymentUseCase) saveMidtransTransactionLog(ctx context.Context, paymen
 		payment.Amount,
 		fmt.Sprintf(`{"token":"%s","redirect_url":"%s"}`, resp.Token, resp.RedirectURL),
 	)
+}
+
+// GetPaymentMethods retrieves available payment methods based on criteria
+func (uc *paymentUseCase) GetPaymentMethods(ctx context.Context, enabledOnly bool, category string) ([]entity.PaymentMethod, error) {
+	// For now, return hardcoded payment methods
+	// In a real implementation, this would query a database
+
+	methods := []entity.PaymentMethod{
+		{
+			MethodID:          1,
+			Name:              "manual_transfer",
+			DisplayName:       "Manual Bank Transfer",
+			Description:       "Transfer bank manual dengan upload bukti pembayaran",
+			Enabled:           true,
+			Category:          "manual",
+			Type:              "manual_transfer",
+			SupportedChannels: []string{"bank_transfer"},
+			Config: &entity.PaymentMethodConfig{
+				MinAmount:            10000,
+				MaxAmount:            10000000,
+				Currency:             "IDR",
+				SupportedBanks:       []string{"BCA", "BNI", "Mandiri", "BRI"},
+				RequiresVerification: true,
+				ProcessingTimeHours:  24,
+				Instructions:         "Transfer ke salah satu rekening bank yang tersedia dan upload bukti transfer",
+			},
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		},
+		{
+			MethodID:          2,
+			Name:              "midtrans",
+			DisplayName:       "Midtrans Payment Gateway",
+			Description:       "Pembayaran online melalui Midtrans (Kartu Kredit, Transfer Bank, E-Wallet)",
+			Enabled:           true,
+			Category:          "online",
+			Type:              "midtrans",
+			SupportedChannels: []string{"credit_card", "bank_transfer", "gopay", "shopeepay", "qris"},
+			Config: &entity.PaymentMethodConfig{
+				MinAmount:            1000,
+				MaxAmount:            50000000,
+				Currency:             "IDR",
+				SupportedBanks:       []string{"BCA", "BNI", "Mandiri", "BRI", "CIMB", "Permata"},
+				RequiresVerification: false,
+				ProcessingTimeHours:  1,
+				Instructions:         "Pilih metode pembayaran yang diinginkan dan ikuti instruksi pada halaman Midtrans",
+			},
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		},
+	}
+
+	// Filter by enabled status if requested
+	if enabledOnly {
+		var enabledMethods []entity.PaymentMethod
+		for _, method := range methods {
+			if method.Enabled {
+				enabledMethods = append(enabledMethods, method)
+			}
+		}
+		methods = enabledMethods
+	}
+
+	// Filter by category if specified
+	if category != "" && category != "all" {
+		var filteredMethods []entity.PaymentMethod
+		for _, method := range methods {
+			if method.Category == category {
+				filteredMethods = append(filteredMethods, method)
+			}
+		}
+		methods = filteredMethods
+	}
+
+	return methods, nil
+}
+
+// GenerateSnapToken generates a Midtrans Snap token for frontend integration
+func (uc *paymentUseCase) GenerateSnapToken(ctx context.Context, bookingID, invoiceID int) (*entity.MidtransSnapToken, error) {
+	// Validate input parameters
+	if bookingID <= 0 && invoiceID <= 0 {
+		return nil, fmt.Errorf("either booking_id or invoice_id must be provided")
+	}
+
+	// Check if snap token already exists and is still valid
+	existingToken, err := uc.midtransRepo.GetSnapTokenByBookingOrInvoice(ctx, bookingID, invoiceID)
+	if err == nil && existingToken != nil && existingToken.ExpiryTime != nil &&
+		existingToken.ExpiryTime.After(time.Now()) && !existingToken.IsUsed {
+		return existingToken, nil
+	}
+
+	var amount float64
+	var orderID string
+	var tenantID int
+	var invoiceForPayment *entity.Invoice
+
+	// Get details based on whether we have invoice or booking
+	if invoiceID > 0 {
+		// Get invoice details
+		invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get invoice: %w", err)
+		}
+
+		if invoice.Status == entity.InvoicePaid {
+			return nil, fmt.Errorf("invoice is already paid")
+		}
+
+		amount = invoice.TotalAmount
+		tenantID = invoice.TenantID
+		orderID = fmt.Sprintf("INV-%d-%d", invoiceID, time.Now().Unix())
+		invoiceForPayment = invoice
+	} else if bookingID > 0 {
+		// Get booking details
+		booking, err := uc.bookingRepo.GetByID(ctx, bookingID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get booking: %w", err)
+		}
+		// Get room details to calculate amount
+		room, err := uc.roomUsecase.GetRoom(ctx, booking.RoomID, false)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get room details: %w", err)
+		} // Calculate amount based on room price and booking duration
+		duration := booking.CheckOut.Sub(booking.CheckIn).Hours() / 24 // days
+		amount = room.Rate * duration
+
+		tenantID = booking.TenantID
+		orderID = fmt.Sprintf("BOOK-%d-%d", bookingID, time.Now().Unix())
+	}
+
+	// Get tenant details for customer information
+	tenant, err := uc.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant details: %w", err)
+	}
+
+	// Prepare customer details from tenant
+	customerDetails := midtrans.CustomerDetails{
+		FirstName: tenant.Name,
+		Email:     tenant.Email,
+		Phone:     tenant.Phone,
+		Address:   tenant.Address,
+	}
+
+	// Prepare items for payment
+	var items []midtrans.Item
+	if invoiceForPayment != nil {
+		// Get invoice items if available
+		invoiceItems, err := uc.invoiceRepo.GetInvoiceItems(ctx, invoiceForPayment.ID)
+		if err == nil && len(invoiceItems) > 0 {
+			for _, item := range invoiceItems {
+				items = append(items, midtrans.Item{
+					ID:       fmt.Sprintf("ITEM-%d", item.ID),
+					Name:     item.Description,
+					Price:    item.UnitPrice,
+					Quantity: uint(item.Quantity),
+				})
+			}
+		}
+	}
+
+	// Default item if no specific items
+	if len(items) == 0 {
+		if invoiceID > 0 {
+			items = append(items, midtrans.Item{
+				ID:       fmt.Sprintf("INVOICE-%d", invoiceID),
+				Name:     fmt.Sprintf("Invoice Payment %d", invoiceID),
+				Price:    amount,
+				Quantity: 1,
+			})
+		} else {
+			items = append(items, midtrans.Item{
+				ID:       fmt.Sprintf("BOOKING-%d", bookingID),
+				Name:     fmt.Sprintf("Room Booking %d", bookingID),
+				Price:    amount,
+				Quantity: 1,
+			})
+		}
+	}
+
+	// Generate Midtrans snap token
+	token, redirectURL, err := uc.midtransClient.GenerateSnapToken(
+		orderID,
+		amount,
+		fmt.Sprintf("Payment for %s", func() string {
+			if invoiceID > 0 {
+				return fmt.Sprintf("invoice %d", invoiceID)
+			}
+			return fmt.Sprintf("booking %d", bookingID)
+		}()),
+		customerDetails,
+		items,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate Midtrans snap token: %w", err)
+	}
+
+	// Create snap token record
+	snapToken := &entity.MidtransSnapToken{
+		BookingID:   bookingID,
+		InvoiceID:   invoiceID,
+		Token:       token,
+		RedirectURL: redirectURL,
+		ExpiryTime:  func() *time.Time { t := time.Now().Add(24 * time.Hour); return &t }(),
+		IsUsed:      false,
+		CreatedAt:   time.Now(),
+	}
+
+	// Save snap token to database
+	err = uc.midtransRepo.SaveSnapToken(ctx, snapToken)
+	if err != nil {
+		return nil, fmt.Errorf("failed to save snap token: %w", err)
+	}
+
+	return snapToken, nil
+}
+
+// GetPaymentProofByPaymentID retrieves payment proof by payment ID
+func (uc *paymentUseCase) GetPaymentProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
+	// Use the repository method to get payment proof
+	proof, err := uc.paymentRepo.GetPaymentProofByPaymentID(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payment proof for payment ID %d: %w", paymentID, err)
+	}
+
+	return proof, nil
+}
+
+// GetPendingManualPayments retrieves manual payments awaiting verification
+func (uc *paymentUseCase) GetPendingManualPayments(ctx context.Context, page, limit int) ([]entity.PendingManualPayment, int, error) {
+	// Build filter for pending manual payments
+	filter := map[string]interface{}{
+		"status":         entity.PaymentPending,
+		"payment_method": entity.PaymentMethodManual,
+		"has_proof":      true,
+	}
+
+	// Get payments with proof details
+	paymentsWithProof, totalCount, err := uc.paymentRepo.GetTenantPaymentsWithProof(ctx, 0, filter, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get pending manual payments: %w", err)
+	}
+
+	// Convert to pending manual payment format
+	var pendingPayments []entity.PendingManualPayment
+	for _, pwp := range paymentsWithProof {
+		// Get tenant details
+		tenant, err := uc.tenantRepo.GetByID(ctx, pwp.Payment.TenantID)
+		if err != nil {
+			// Log error but continue
+			fmt.Printf("Warning: Failed to get tenant %d: %v\n", pwp.Payment.TenantID, err)
+			continue
+		}
+
+		// Get booking details if available
+		var booking *entity.Booking
+		if pwp.Payment.BookingID > 0 {
+			booking, err = uc.bookingRepo.GetByID(ctx, pwp.Payment.BookingID)
+			if err != nil {
+				// Log error but continue
+				fmt.Printf("Warning: Failed to get booking %d: %v\n", pwp.Payment.BookingID, err)
+			}
+		}
+
+		// Get invoice details if available
+		var invoice *entity.Invoice
+		if pwp.Payment.InvoiceID > 0 {
+			invoice, err = uc.invoiceRepo.GetInvoiceByID(ctx, pwp.Payment.InvoiceID)
+			if err != nil {
+				// Log error but continue
+				fmt.Printf("Warning: Failed to get invoice %d: %v\n", pwp.Payment.InvoiceID, err)
+			}
+		}
+
+		pendingPayment := entity.PendingManualPayment{
+			Payment:       pwp.Payment,
+			ProofMetadata: pwp.ProofMetadata,
+			Tenant:        tenant,
+			Booking:       booking,
+			Invoice:       invoice,
+			DaysWaiting:   int(time.Since(pwp.Payment.CreatedAt).Hours() / 24),
+			Priority:      CalculatePaymentPriority(pwp.Payment, invoice), // Use exported function
+		}
+
+		pendingPayments = append(pendingPayments, pendingPayment)
+	}
+
+	return pendingPayments, totalCount, nil
+}
+
+// CalculatePaymentPriority determines the priority of a payment based on various factors (exported for use by admin usecase)
+func CalculatePaymentPriority(payment entity.Payment, invoice *entity.Invoice) string {
+	daysWaiting := int(time.Since(payment.CreatedAt).Hours() / 24)
+
+	// High priority if waiting more than 3 days
+	if daysWaiting > 3 {
+		return "high"
+	}
+
+	// High priority for large amounts
+	if payment.Amount > 1000000 { // 1 million IDR
+		return "high"
+	}
+
+	// High priority if invoice is overdue
+	if invoice != nil && time.Now().After(invoice.DueDate) {
+		return "high"
+	}
+
+	// Medium priority if waiting more than 1 day
+	if daysWaiting > 1 {
+		return "medium"
+	}
+
+	return "low"
 }

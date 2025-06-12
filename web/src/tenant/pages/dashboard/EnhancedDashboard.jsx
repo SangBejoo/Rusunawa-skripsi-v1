@@ -44,10 +44,10 @@ const EnhancedDashboard = () => {
     autoRefresh: true,
     refreshInterval: 30000,
     enableNotifications: true
-  });
-  const statBg = useColorModeValue('white', 'gray.700');
+  });  const statBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const cardBg = useColorModeValue('white', 'gray.800');
+  const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   // Show error toast when there are integration issues
   useEffect(() => {
@@ -248,15 +248,14 @@ const EnhancedDashboard = () => {
             No active bookings found
           </Text>
         ) : (
-          <VStack spacing={4} align="stretch">
-            {activeBookings.slice(0, 5).map((booking) => (
+          <VStack spacing={4} align="stretch">            {activeBookings.slice(0, 5).map((booking) => (
               <Box
                 key={booking.id}
                 p={4}
                 borderWidth="1px"
                 borderColor={borderColor}
                 borderRadius="md"
-                _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}
+                _hover={{ bg: hoverBg }}
               >
                 <Flex justify="space-between" align="center">
                   <Box>
@@ -425,13 +424,12 @@ const EnhancedDashboard = () => {
                       </Text>
                     ) : (
                       <VStack spacing={3} align="stretch">
-                        {recentActivity.map((activity, index) => (
-                          <Box
+                        {recentActivity.map((activity, index) => (                          <Box
                             key={index}
                             p={3}
                             borderLeftWidth="3px"
                             borderLeftColor="blue.500"
-                            bg={useColorModeValue('gray.50', 'gray.700')}
+                            bg={cardBg}
                           >
                             <Text fontSize="sm" fontWeight="medium">
                               {activity.description}

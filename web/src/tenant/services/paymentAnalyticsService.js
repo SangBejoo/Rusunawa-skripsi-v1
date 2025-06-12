@@ -181,7 +181,7 @@ const paymentAnalyticsService = {
       if (cached) return cached;
 
       const response = await axios.get(
-        `${API_URL}/invoices/analytics`,
+        `${API_URL}/analytics/invoices`,
         { 
           headers: getAuthHeader(),
           params: options,

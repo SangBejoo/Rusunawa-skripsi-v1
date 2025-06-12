@@ -18,22 +18,27 @@ type PaymentRepository interface {
 	Delete(ctx context.Context, id int) error
 	GetByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error)
 	GetTotalVerifiedPayments(ctx context.Context, invoiceID int) (float64, error)
-
 	// Payment proof operations
 	SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error
 	GetPaymentProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error)
 	UpdatePaymentProof(ctx context.Context, proof *entity.PaymentProof) error
+
+	// New enhanced payment operations
+	GetTenantPaymentsWithProof(ctx context.Context, tenantID int, filter map[string]interface{}, page, limit int) ([]entity.PaymentWithProof, int, error)
+	GetPaymentProofMetadata(ctx context.Context, paymentID int) (*entity.PaymentProofMetadata, error)
 }
 
 // InvoiceRepository defines the data access interface for invoice operations
-type InvoiceRepository interface {
-	// Invoice operations
+type InvoiceRepository interface { // Invoice operations
 	Create(ctx context.Context, invoice *entity.Invoice) error
 	GetInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error)
 	GetAllInvoices(ctx context.Context, filter map[string]interface{}, page, limit int) ([]entity.Invoice, int, error)
 	GetInvoicesByTenantID(ctx context.Context, tenantID int, status string, page, limit int) ([]entity.Invoice, int, error)
 	GetInvoicesByBookingID(ctx context.Context, bookingID int) ([]*entity.Invoice, error) // Added method
 	Update(ctx context.Context, invoice *entity.Invoice) error
+	// New tenant-specific invoice operations
+	GetTenantInvoiceByID(ctx context.Context, tenantID, invoiceID int, includePayments, includeItems, includeProofMetadata bool) (*entity.Invoice, error)
+	GetEnhancedInvoiceByID(ctx context.Context, tenantID, invoiceID int, includePayments, includeItems, includeProofMetadata bool) (*entity.EnhancedInvoice, error)
 
 	// Invoice item operations
 	AddInvoiceItem(ctx context.Context, item *entity.InvoiceItem) error

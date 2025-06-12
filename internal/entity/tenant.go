@@ -8,6 +8,14 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// TenantRelatedData holds related data for comprehensive tenant details
+type TenantRelatedData struct {
+	Bookings  []*Booking  `json:"bookings,omitempty"`
+	Payments  []Payment   `json:"payments,omitempty"`
+	Invoices  []Invoice   `json:"invoices,omitempty"`
+	Documents []*Document `json:"documents,omitempty"`
+}
+
 // Tenant represents a tenant entity in the system
 type Tenant struct {
 	ID                int       `db:"tenant_id" json:"id"`
@@ -35,6 +43,9 @@ type Tenant struct {
 	RoleName      string    `db:"role_name" json:"role_name"`
 	UserCreatedAt time.Time `db:"user_created_at" json:"user_created_at"`
 	UserUpdatedAt time.Time `db:"user_updated_at" json:"user_updated_at"`
+
+	// RelatedData holds temporary related data for the tenant
+	RelatedData *TenantRelatedData `json:"related_data,omitempty"`
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
@@ -186,6 +197,75 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	}
 }
 
+// ToDetailProto converts a Tenant entity to a TenantDetailResponse proto message
+// This method uses the RelatedData field populated by the usecase layer
+func (t *Tenant) ToDetailProto() *base.TenantDetailResponse {
+	if t == nil {
+		fmt.Println("ToDetailProto called with nil tenant")
+		return nil
+	}
+
+	// First get the basic tenant proto
+	basicProto := t.ToProto()
+	if basicProto == nil {
+		return nil
+	}
+
+	// Create the detailed response with basic tenant information
+	detailResponse := &base.TenantDetailResponse{
+		TenantId:         basicProto.TenantId,
+		UserId:           basicProto.UserId,
+		TypeId:           basicProto.TypeId,
+		Gender:           basicProto.Gender,
+		Phone:            basicProto.Phone,
+		Address:          basicProto.Address,
+		Nim:              basicProto.Nim,
+		HomeLatitude:     basicProto.HomeLatitude,
+		HomeLongitude:    basicProto.HomeLongitude,
+		DistanceToCampus: basicProto.DistanceToCampus,
+		CreatedAt:        basicProto.CreatedAt,
+		UpdatedAt:        basicProto.UpdatedAt,
+		User:             basicProto.User,
+		TenantType:       basicProto.TenantType,
+		IsVerified:       t.IsVerified,
+
+		// Initialize empty slices for related data
+		Documents: []*base.TenantDocumentSummary{},
+		Bookings:  []*base.TenantBookingSummary{},
+		Payments:  []*base.TenantPaymentSummary{},
+		Invoices:  []*base.TenantInvoiceSummary{},
+
+		// Initialize default statistics
+		Statistics: &base.TenantStatistics{
+			TotalBookings:         0,
+			ActiveBookings:        0,
+			CompletedBookings:     0,
+			TotalAmountPaid:       0,
+			OutstandingAmount:     0,
+			ApprovedDocuments:     0,
+			PendingDocuments:      0,
+			RejectedDocuments:     0,
+			RegistrationDate:      basicProto.CreatedAt,
+			DaysAsTenant:          0,
+			HasOverduePayments:    false,
+			AverageMonthlyPayment: 0,
+		},
+	}
+
+	// Populate related data if available
+	if t.RelatedData != nil {
+		detailResponse.Documents = t.convertDocumentsToProto(t.RelatedData.Documents)
+		detailResponse.Bookings = t.convertBookingsToProto(t.RelatedData.Bookings)
+		detailResponse.Payments = t.convertPaymentsToProto(t.RelatedData.Payments)
+		detailResponse.Invoices = t.convertInvoicesToProto(t.RelatedData.Invoices)
+
+		// Calculate and populate statistics
+		detailResponse.Statistics = t.calculateStatistics(t.RelatedData)
+	}
+
+	return detailResponse
+}
+
 // TenantList represents a list of tenants
 type TenantList []*Tenant
 
@@ -209,6 +289,29 @@ func (tl TenantList) ToProto() []*base.Tenant {
 	}
 
 	fmt.Printf("Returning %d proto tenants\n", len(tenants))
+	return tenants
+}
+
+// ToDetailProto converts a TenantList to a slice of proto TenantDetailResponse messages
+func (tl TenantList) ToDetailProto() []*base.TenantDetailResponse {
+	if tl == nil {
+		return nil
+	}
+
+	fmt.Printf("Converting tenant list with %d tenants to detailed proto\n", len(tl))
+
+	tenants := make([]*base.TenantDetailResponse, 0, len(tl))
+	for i, tenant := range tl {
+		fmt.Printf("Converting tenant %d: %d - %s to detail proto\n", i, tenant.ID, tenant.Name)
+		protoTenant := tenant.ToDetailProto()
+		if protoTenant != nil {
+			tenants = append(tenants, protoTenant)
+		} else {
+			fmt.Printf("WARNING: tenant.ToDetailProto() returned nil for tenant %d: %d\n", i, tenant.ID)
+		}
+	}
+
+	fmt.Printf("Returning %d detailed proto tenants\n", len(tenants))
 	return tenants
 }
 
@@ -244,4 +347,228 @@ type TenantPasswordReset struct {
 	Token     string
 	ExpiresAt time.Time
 	Used      bool
+}
+
+// convertDocumentsToProto converts document entities to proto summaries
+func (t *Tenant) convertDocumentsToProto(documents []*Document) []*base.TenantDocumentSummary {
+	if documents == nil {
+		return []*base.TenantDocumentSummary{}
+	}
+
+	summaries := make([]*base.TenantDocumentSummary, 0, len(documents))
+	for _, doc := range documents {
+		if doc == nil {
+			continue
+		}
+
+		summary := &base.TenantDocumentSummary{
+			DocId:            int32(doc.DocID),
+			DocTypeId:        int32(doc.DocTypeID),
+			DocumentTypeName: "",
+			Status:           string(doc.Status),
+			UploadedAt:       timestamppb.New(doc.UploadedAt),
+			IsRequired:       true, // You might need to determine this from business logic
+			Notes:            "",
+		}
+
+		// Set document type name if available
+		if doc.DocType != nil {
+			summary.DocumentTypeName = doc.DocType.Name
+		}
+
+		// Set approved at if available
+		if doc.ApprovedAt.Valid {
+			summary.ApprovedAt = timestamppb.New(doc.ApprovedAt.Time)
+		}
+
+		// Set approver name if available
+		if doc.Approver != nil {
+			summary.ApproverName = doc.Approver.Name
+		}
+
+		// Set notes if available
+		if doc.Notes.Valid {
+			summary.Notes = doc.Notes.String
+		}
+
+		summaries = append(summaries, summary)
+	}
+
+	return summaries
+}
+
+// convertBookingsToProto converts booking entities to proto summaries
+func (t *Tenant) convertBookingsToProto(bookings []*Booking) []*base.TenantBookingSummary {
+	if bookings == nil {
+		return []*base.TenantBookingSummary{}
+	}
+
+	summaries := make([]*base.TenantBookingSummary, 0, len(bookings))
+	for _, booking := range bookings {
+		if booking == nil {
+			continue
+		}
+
+		summary := &base.TenantBookingSummary{
+			BookingId:        int32(booking.BookingID),
+			RoomId:           int32(booking.RoomID),
+			RoomName:         "", // You might need to fetch this from room data
+			CheckInDate:      timestamppb.New(booking.CheckIn),
+			CheckOutDate:     timestamppb.New(booking.CheckOut),
+			TotalAmount:      booking.TotalAmount,
+			BookingStatus:    string(booking.Status),
+			PaymentStatus:    "", // You might need to determine this from payment data
+			CreatedAt:        timestamppb.New(booking.CreatedAt),
+			HasActiveInvoice: false, // You might need to determine this from invoice data
+			ApprovalStatus:   "",    // You might need to determine this from business logic
+		}
+
+		summaries = append(summaries, summary)
+	}
+
+	return summaries
+}
+
+// convertPaymentsToProto converts payment entities to proto summaries
+func (t *Tenant) convertPaymentsToProto(payments []Payment) []*base.TenantPaymentSummary {
+	if payments == nil {
+		return []*base.TenantPaymentSummary{}
+	}
+
+	summaries := make([]*base.TenantPaymentSummary, 0, len(payments))
+	for _, payment := range payments {
+		summary := &base.TenantPaymentSummary{
+			PaymentId:     int32(payment.ID),
+			InvoiceId:     int32(payment.InvoiceID),
+			BookingId:     int32(payment.BookingID),
+			Amount:        payment.Amount,
+			PaymentMethod: string(payment.PaymentMethod),
+			PaymentStatus: string(payment.Status),
+			CreatedAt:     timestamppb.New(payment.CreatedAt),
+			TransactionId: payment.TransactionID,
+			HasProof:      false, // You might need to determine this based on payment proof existence
+		}
+
+		if payment.PaymentDate != nil {
+			summary.PaymentDate = timestamppb.New(*payment.PaymentDate)
+		}
+
+		summaries = append(summaries, summary)
+	}
+
+	return summaries
+}
+
+// convertInvoicesToProto converts invoice entities to proto summaries
+func (t *Tenant) convertInvoicesToProto(invoices []Invoice) []*base.TenantInvoiceSummary {
+	if invoices == nil {
+		return []*base.TenantInvoiceSummary{}
+	}
+
+	summaries := make([]*base.TenantInvoiceSummary, 0, len(invoices))
+	for _, invoice := range invoices {
+		summary := &base.TenantInvoiceSummary{
+			InvoiceId:         int32(invoice.ID),
+			BookingId:         int32(invoice.BookingID),
+			InvoiceNumber:     invoice.InvoiceNumber,
+			TotalAmount:       invoice.TotalAmount,
+			PaidAmount:        0,                   // You might need to calculate this from payments
+			OutstandingAmount: invoice.TotalAmount, // This should be calculated as TotalAmount - PaidAmount
+			Status:            string(invoice.Status),
+			IssueDate:         timestamppb.New(invoice.IssueDate),
+			DueDate:           timestamppb.New(invoice.DueDate),
+			IsOverdue:         invoice.DueDate.Before(time.Now()) && string(invoice.Status) != "paid",
+			DaysOverdue:       0, // Calculate this based on due date
+		}
+
+		if invoice.PaidDate != nil {
+			summary.PaidDate = timestamppb.New(*invoice.PaidDate)
+		}
+
+		// Calculate days overdue
+		if summary.IsOverdue {
+			summary.DaysOverdue = int32(time.Since(invoice.DueDate).Hours() / 24)
+		}
+
+		summaries = append(summaries, summary)
+	}
+
+	return summaries
+}
+
+// calculateStatistics computes tenant statistics from related data
+func (t *Tenant) calculateStatistics(relatedData *TenantRelatedData) *base.TenantStatistics {
+	stats := &base.TenantStatistics{
+		RegistrationDate: timestamppb.New(t.CreatedAt),
+		DaysAsTenant:     int32(time.Since(t.CreatedAt).Hours() / 24),
+	}
+
+	// Calculate booking statistics
+	if relatedData.Bookings != nil {
+		stats.TotalBookings = int32(len(relatedData.Bookings))
+		for _, booking := range relatedData.Bookings {
+			if booking == nil {
+				continue
+			}
+			switch booking.Status {
+			case BookingStatusApproved:
+				stats.ActiveBookings++
+			case BookingStatusCompleted:
+				stats.CompletedBookings++
+			}
+		}
+	}
+
+	// Calculate payment statistics
+	var totalPaid float64
+	var paymentCount int
+	if relatedData.Payments != nil {
+		for _, payment := range relatedData.Payments {
+			// Check for verified status using string comparison since we don't have constants imported
+			if string(payment.Status) == "verified" || string(payment.Status) == "success" {
+				totalPaid += payment.Amount
+				paymentCount++
+			}
+		}
+		stats.TotalAmountPaid = totalPaid
+		if paymentCount > 0 {
+			stats.AverageMonthlyPayment = totalPaid / float64(paymentCount)
+		}
+	}
+
+	// Calculate outstanding amount from invoices
+	var outstanding float64
+	var hasOverdue bool
+	if relatedData.Invoices != nil {
+		for _, invoice := range relatedData.Invoices {
+			// Check if invoice is not paid using string comparison
+			if string(invoice.Status) != "paid" {
+				outstanding += invoice.TotalAmount
+				if invoice.DueDate.Before(time.Now()) {
+					hasOverdue = true
+				}
+			}
+		}
+	}
+	stats.OutstandingAmount = outstanding
+	stats.HasOverduePayments = hasOverdue
+
+	// Calculate document statistics
+	if relatedData.Documents != nil {
+		for _, doc := range relatedData.Documents {
+			if doc == nil {
+				continue
+			}
+			switch doc.Status {
+			case DocumentStatusApproved:
+				stats.ApprovedDocuments++
+			case DocumentStatusPending:
+				stats.PendingDocuments++
+			case DocumentStatusRejected:
+				stats.RejectedDocuments++
+			}
+		}
+	}
+
+	return stats
 }

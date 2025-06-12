@@ -85,14 +85,28 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 	if customerDetails.Country != "" {
 		payload["customer_details"].(map[string]interface{})["billing_address"].(map[string]interface{})["country_code"] = customerDetails.Country
 	}
-
-	// Configure callback URLs if set
-	if c.Config.NotificationURL != "" {
+	// Configure callback URLs for user redirects (frontend)
+	if c.Config.CallbackBaseURL != "" {
 		payload["callbacks"] = map[string]interface{}{
-			"finish": c.Config.CallbackBaseURL + "/payment/finish",
-			"error":  c.Config.CallbackBaseURL + "/payment/error",
+			"finish":   c.Config.CallbackBaseURL + "/tenant/payments/callback",
+			"unfinish": c.Config.CallbackBaseURL + "/tenant/payments/callback",
+			"error":    c.Config.CallbackBaseURL + "/tenant/payments/callback",
 		}
+	} else {
+		// Default callback URLs for development (frontend)
+		payload["callbacks"] = map[string]interface{}{
+			"finish":   "http://localhost:3000/tenant/payments/callback",
+			"unfinish": "http://localhost:3000/tenant/payments/callback",
+			"error":    "http://localhost:3000/tenant/payments/callback",
+		}
+	}
+
+	// Set notification URL for webhook callbacks (backend API)
+	if c.Config.NotificationURL != "" {
 		payload["notification_url"] = c.Config.NotificationURL
+	} else {
+		// Default notification URL for development (backend API)
+		payload["notification_url"] = "http://localhost:8001/v1/midtrans/callback"
 	}
 
 	// Convert payload to JSON
@@ -204,12 +218,13 @@ func (c *MidtransClient) GetTransactionStatus(orderID string) (*entity.MidtransT
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Midtrans API error (%d): %s", resp.StatusCode, string(body))
 	}
-
 	// Parse response
 	var response map[string]interface{}
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
-	}	// Create a transaction record from the response
+	}
+
+	// Create a transaction record from the response
 	transaction := &entity.MidtransTransaction{
 		OrderID:           orderID,
 		StatusCode:        getString(response, "status_code"),
@@ -236,7 +251,7 @@ func (c *MidtransClient) GetTransactionStatus(orderID string) (*entity.MidtransT
 		transaction.MerchantID = merchantID
 	}
 
-	// Handle signature key if available  
+	// Handle signature key if available
 	if signatureKey, ok := response["signature_key"].(string); ok {
 		transaction.SignatureKey = signatureKey
 	}

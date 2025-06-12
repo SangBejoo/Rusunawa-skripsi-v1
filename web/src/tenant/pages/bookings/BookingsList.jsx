@@ -41,6 +41,7 @@ import {
 import { FaCalendar, FaCheckCircle, FaTimesCircle, FaSpinner, FaHotel, FaCalendarAlt, FaSearch, FaChevronDown, FaFilter } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
+import tenantAuthService from '../../services/tenantAuthService';
 import { formatDate } from '../../components/helpers/dateFormatter';
 import { formatCurrency } from '../../components/helpers/typeConverters';
 
@@ -74,6 +75,12 @@ const BookingsList = () => {
     try {
       setLoading(true);
 
+      // Get current tenant ID from auth context
+      const currentTenant = tenantAuthService.getCurrentTenant();
+      if (!currentTenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
       // Build query parameters
       const params = {};
 
@@ -92,7 +99,7 @@ const BookingsList = () => {
         params.search = filters.searchQuery;
       }
 
-      const response = await bookingService.getTenantBookings(params);
+      const response = await bookingService.getTenantBookings(currentTenant.tenantId, params);
       
       if (!response || !response.bookings) {
         throw new Error('Failed to fetch bookings');

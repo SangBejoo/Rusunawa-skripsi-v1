@@ -1,80 +1,113 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
-  Box,
-  Button,
   Container,
-  Flex,
   Grid,
   GridItem,
+  Box,
   Heading,
   Text,
   Image,
-  Badge,
-  IconButton,
-  Divider,
-  VStack,
   HStack,
-  useColorModeValue,
-  Skeleton,
-  useToast,
-  Icon,
-  Stack,
-  List,
-  ListItem,
-  ListIcon,
+  VStack,
+  Button,
   FormControl,
   FormLabel,
-  FormErrorMessage,
   Input,
-  InputGroup,
-  InputLeftElement,
-  Tooltip,
+  Icon,
+  Tabs,
+  TabList,
+  Tab,
+  TabPanels,
+  TabPanel,
   Alert,
   AlertIcon,
   Spinner,
-  Tabs, TabList, Tab, TabPanels, TabPanel,
-  Modal, ModalOverlay, ModalContent, ModalHeader, ModalCloseButton, ModalBody, ModalFooter,
-  useDisclosure,
+  Divider,
+  Badge,
+  Progress,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalCloseButton,
+  useColorModeValue,
+  useToast,
+  Flex,
+  Tooltip,
+  SimpleGrid,
+  useDisclosure
 } from '@chakra-ui/react';
-// Import MdArrowBack, MdPerson, MdAttachMoney from react-icons/md
-import { FaCalendar, FaCheck, FaMapMarkerAlt, FaUsers, FaWifi, FaRupeeSign, FaBed, FaShower } from 'react-icons/fa';
-import { MdAir, MdOutlineCheckCircle, MdArrowBack, MdPerson, MdAttachMoney } from 'react-icons/md'; // Added MdArrowBack, MdPerson, MdAttachMoney
-import { TbAirConditioning } from 'react-icons/tb';
+import { 
+  MdArrowBack, 
+  MdPerson, 
+  MdAttachMoney,
+  MdHotel,
+  MdGroup,
+  MdEventAvailable
+} from 'react-icons/md';
 import TenantLayout from '../../components/layout/TenantLayout';
 import roomService from '../../services/roomService';
-// Corrected import path assuming imageUtils.js is in src/tenant/utils/
-import { defaultImages, getDefaultRoomImage } from '../../utils/imageUtils'; 
-import { useTenantAuth } from '../../context/tenantAuthContext';
-import { isRoomAvailable, validateDateSelectionByRentalType } from '../../utils/roomUtils';
+import tenantAuthService from '../../services/tenantAuthService';
+import { getFormattedRoomPrice, getRoomCapacityText, isRoomAvailable, validateDateSelectionByRentalType, calculateRoomOccupancy } from '../../utils/roomUtils';
+import { formatCurrency } from '../../components/helpers/typeConverters';
+import { defaultImages } from '../../utils/imageUtils';
 
-// Import helper functions from formatters.js (assuming it's in src/utils/)
-import { 
-  formatCurrency, 
-  calculateTotalPrice, 
-  getClassificationDisplay,
-  getRoomCapacityText,
-  getFormattedRoomPrice
-} from '../../../utils/formatters'; // Adjusted path to src/utils/formatters.js
+// Helper to get default room image
+const getDefaultRoomImage = (room) => {
+  // You can customize this logic as needed
+  return defaultImages?.default || '';
+};
+
+// Helper to display classification
+const getClassificationDisplay = (classification) => {
+  if (!classification) return 'Unknown';
+  // You can customize this mapping as needed
+  return classification.display_name || classification.name || 'Unknown';
+};
+
+// Helper to check authentication
+const isAuthenticated = tenantAuthService.isAuthenticated();
+
+// Helper to calculate total price
+const calculateTotalPrice = (startDate, endDate, rate) => {
+  if (!startDate || !endDate || !rate) return 0;
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
+  // If monthly rental, calculate by months, else by days
+  const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+  if (rate.type === 'monthly' || rate.unit === 'month' || rate.period === 'bulanan') {
+    // Calculate months
+    const months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+    return rate.amount * (months > 0 ? months : 1);
+  }
+  // Default: daily
+  return rate.amount * (days > 0 ? days : 1);
+};
 
 const RoomDetail = () => {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const { isOpen, onOpen, onClose } = useDisclosure();
   const toast = useToast();
-  const { isAuthenticated, tenant } = useTenantAuth();
-  const { isOpen, onOpen, onClose } = useDisclosure(); // For Modal control
 
+  // State management
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
-  const [checkingAvailability, setCheckingAvailability] = useState(false);  const [availability, setAvailability] = useState({ is_available: true, unavailable_dates: [] });
-  const [dateErrors, setDateErrors] = useState({});
-  const [canBookRoom, setCanBookRoom] = useState(false);
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [roomAvailability, setRoomAvailability] = useState([]);
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+  
+  // New state for occupancy information
+  const [occupancyInfo, setOccupancyInfo] = useState(null);
+  const [loadingOccupancy, setLoadingOccupancy] = useState(false);
   
   const bgColor = useColorModeValue('white', 'gray.800'); 
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -140,14 +173,14 @@ const RoomDetail = () => {
         setError('Invalid room ID');
         setLoading(false);
         return;
-      }
-
-      try {
+      }      try {
         setLoading(true);
         const response = await roomService.getRoom(roomId);
         
         if (response && response.room) {
           setRoom(response.room);
+          // Fetch occupancy information after room details are loaded
+          fetchOccupancyInfo();
         } else {
           setError('Room not found');
         }
@@ -332,6 +365,122 @@ const RoomDetail = () => {
     }
   }, [startDate, endDate, room]);
 
+  // Fetch room occupancy information
+  const fetchOccupancyInfo = async () => {
+    if (!roomId || !room) return;
+    
+    setLoadingOccupancy(true);
+    try {
+      // Use occupancy data from room response
+      const occupancyData = calculateRoomOccupancy(room);
+      setOccupancyInfo(occupancyData);
+    } catch (error) {
+      console.error('Error calculating occupancy info:', error);
+      // Set default occupancy info if calculation fails
+      setOccupancyInfo({
+        capacity: room?.capacity || 4,
+        occupied_slots: 0,
+        available_slots: room?.capacity || 4,
+        occupancy_percentage: 0
+      });
+    } finally {
+      setLoadingOccupancy(false);
+    }
+  };
+
+  // Render occupancy status
+  const renderOccupancyStatus = () => {
+    if (!occupancyInfo || room?.classification?.name === 'ruang_rapat') return null;
+
+    const { capacity, occupied_slots, available_slots, occupancy_percentage } = occupancyInfo;
+    
+    return (
+      <Box bg={cardBg} p={6} borderRadius="lg" boxShadow="sm" mb={6}>
+        <Heading size="md" mb={4} display="flex" alignItems="center">
+          <Icon as={MdHotel} mr={2} color="brand.500" />
+          Current Occupancy
+        </Heading>
+        
+        <SimpleGrid columns={2} spacing={4} mb={4}>
+          <Box>
+            <Text fontSize="sm" color="gray.500">Total Capacity</Text>
+            <Text fontSize="lg" fontWeight="bold">{capacity} beds</Text>
+          </Box>
+          <Box>
+            <Text fontSize="sm" color="gray.500">Currently Occupied</Text>
+            <Text fontSize="lg" fontWeight="bold" color="blue.500">{occupied_slots} beds</Text>
+          </Box>
+          <Box>
+            <Text fontSize="sm" color="gray.500">Available Slots</Text>
+            <Text fontSize="lg" fontWeight="bold" color="green.500">{available_slots} beds</Text>
+          </Box>
+          <Box>
+            <Text fontSize="sm" color="gray.500">Occupancy Rate</Text>
+            <Text fontSize="lg" fontWeight="bold">{Math.round(occupancy_percentage)}%</Text>
+          </Box>
+        </SimpleGrid>
+        
+        <Box>
+          <Flex justify="space-between" mb={2}>
+            <Text fontSize="sm" fontWeight="medium">Occupancy Progress</Text>
+            <Text fontSize="sm" color="gray.500">
+              {occupied_slots}/{capacity}
+            </Text>
+          </Flex>
+          <Progress 
+            value={occupancy_percentage} 
+            colorScheme={
+              occupancy_percentage >= 100 ? "red" :
+              occupancy_percentage >= 75 ? "orange" : 
+              occupancy_percentage >= 50 ? "yellow" : "green"
+            }
+            size="lg" 
+            borderRadius="full"
+          />
+          <HStack justify="space-between" mt={2}>
+            <Badge 
+              colorScheme={
+                occupancy_percentage >= 100 ? "red" :
+                occupancy_percentage >= 75 ? "orange" : 
+                occupancy_percentage >= 50 ? "yellow" : "green"
+              }
+              variant="subtle"
+            >
+              {available_slots > 0 ? `${available_slots} slots available` : 'Fully occupied'}
+            </Badge>
+            <Text fontSize="xs" color="gray.500">
+              Last updated: {new Date().toLocaleTimeString()}
+            </Text>
+          </HStack>
+        </Box>
+        
+        {/* Current Occupants Info */}
+        {room?.occupants && room.occupants.length > 0 && (
+          <Box mt={4}>
+            <Text fontSize="sm" fontWeight="medium" mb={2}>Current Occupants:</Text>
+            <VStack spacing={2} align="stretch">
+              {room.occupants
+                .filter(occupant => occupant.status === 'approved' || occupant.status === 'checked_in')
+                .map((occupant, index) => (
+                <HStack key={index} justify="space-between" p={2} bg="gray.50" borderRadius="md">
+                  <VStack align="start" spacing={0}>
+                    <Text fontSize="sm" fontWeight="medium">{occupant.name}</Text>
+                    <Text fontSize="xs" color="gray.500">
+                      {new Date(occupant.checkIn).toLocaleDateString()} - {new Date(occupant.checkOut).toLocaleDateString()}
+                    </Text>
+                  </VStack>
+                  <Badge colorScheme={occupant.status === 'checked_in' ? 'green' : 'blue'}>
+                    {occupant.status}
+                  </Badge>
+                </HStack>
+              ))}
+            </VStack>
+          </Box>
+        )}
+      </Box>
+    );
+  };
+
   if (loading) {
     return (
       <TenantLayout>
@@ -418,17 +567,73 @@ const RoomDetail = () => {
               <TabPanels>
                 <TabPanel>{renderRoomFeatures()}</TabPanel>
                 <TabPanel>{renderRoomLocation()}</TabPanel>
-                <TabPanel>{renderRoomPolicies()}</TabPanel>
-                {!isMeetingRoom() && (
+                <TabPanel>{renderRoomPolicies()}</TabPanel>                {!isMeetingRoom() && (
                   <TabPanel>
-                    <Text>Occupancy details here...</Text>
+                    <VStack spacing={4} align="stretch">
+                      {loadingOccupancy ? (
+                        <Flex justify="center" py={8}>
+                          <Spinner size="lg" />
+                        </Flex>
+                      ) : occupancyInfo ? (
+                        <>
+                          <Text fontSize="lg" fontWeight="bold" mb={4}>Room Occupancy Details</Text>
+                          
+                          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
+                            <Box>
+                              <Text fontSize="md" fontWeight="semibold" mb={2}>Current Status</Text>
+                              <HStack spacing={4}>
+                                <Icon as={MdGroup} w={5} h={5} color="blue.500" />
+                                <Text>{occupancyInfo.occupied_slots} of {occupancyInfo.capacity} beds occupied</Text>
+                              </HStack>
+                              <HStack spacing={4} mt={2}>
+                                <Icon as={MdEventAvailable} w={5} h={5} color="green.500" />
+                                <Text>{occupancyInfo.available_slots} beds available</Text>
+                              </HStack>
+                            </Box>
+                            
+                            <Box>
+                              <Text fontSize="md" fontWeight="semibold" mb={2}>Availability</Text>
+                              <Progress 
+                                value={occupancyInfo.occupancy_percentage} 
+                                colorScheme={
+                                  occupancyInfo.occupancy_percentage >= 100 ? "red" :
+                                  occupancyInfo.occupancy_percentage >= 75 ? "orange" : "green"
+                                }
+                                size="lg" 
+                                borderRadius="full"
+                              />
+                              <Text fontSize="sm" color="gray.500" mt={1}>
+                                {Math.round(occupancyInfo.occupancy_percentage)}% occupied
+                              </Text>
+                            </Box>
+                          </SimpleGrid>
+                          
+                          {occupancyInfo.available_slots === 0 && (
+                            <Alert status="warning" borderRadius="md">
+                              <AlertIcon />
+                              This room is currently at full capacity. No beds are available for booking.
+                            </Alert>
+                          )}
+                          
+                          {occupancyInfo.available_slots > 0 && (
+                            <Alert status="success" borderRadius="md">
+                              <AlertIcon />
+                              {occupancyInfo.available_slots} bed{occupancyInfo.available_slots > 1 ? 's' : ''} available for booking.
+                            </Alert>
+                          )}
+                        </>
+                      ) : (
+                        <Text>Occupancy information unavailable.</Text>
+                      )}
+                    </VStack>
                   </TabPanel>
                 )}
               </TabPanels>
             </Tabs>
-          </GridItem>
-
-          <GridItem>
+          </GridItem>          <GridItem>
+            {/* Room occupancy status */}
+            {renderOccupancyStatus()}
+            
             <Box bg={cardBg} p={6} borderRadius="lg" boxShadow="lg" position="sticky" top="80px">
               <Heading size="md" color={headingColor} mb={4}>Book This Room</Heading>
               <Text mb={4} fontSize="sm" color={textColor}>

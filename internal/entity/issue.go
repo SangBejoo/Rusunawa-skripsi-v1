@@ -28,12 +28,14 @@ type Issue struct {
 	Status      string     `db:"status"`
 	ReportedAt  time.Time  `db:"reported_at"`
 	ResolvedAt  *time.Time `db:"resolved_at"`
-
 	// Added fields for image handling
 	ImageFileURL       string `db:"image_file_url"`
 	ImageFileType      string `db:"image_file_type"`
 	ImageThumbnailURL  string `db:"image_thumbnail_url"`
 	HasImageAttachment bool   `db:"has_image_attachment"`
+
+	// Image content for API responses (not stored in main issues table)
+	ImageContent []byte `db:"-"`
 
 	// Relations
 	Reporter *User    `db:"-"`
@@ -46,15 +48,13 @@ func (i *Issue) ToProto() *base.Issue {
 	if i == nil {
 		return nil
 	}
-
 	issue := &base.Issue{
 		IssueId:     int32(i.IssueID),
-		BookingId:   int32(i.BookingID),
+		TenantId:   int32(i.TenantID),
 		ReportedBy:  int32(i.ReportedBy),
 		Description: i.Description,
 		Status:      i.Status,
 		ReportedAt:  timestamppb.New(i.ReportedAt),
-
 		// Map image fields
 		ImageFileUrl:       i.ImageFileURL,
 		ImageFileType:      i.ImageFileType,
@@ -80,7 +80,7 @@ func (i *Issue) FromProto(proto *base.Issue) {
 	}
 
 	i.IssueID = int(proto.IssueId)
-	i.BookingID = int(proto.BookingId)
+	i.TenantID = int(proto.TenantId)
 	i.ReportedBy = int(proto.ReportedBy)
 	i.Description = proto.Description
 	i.Status = proto.Status

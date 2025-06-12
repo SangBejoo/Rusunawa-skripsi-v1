@@ -53,7 +53,8 @@ import {
   FormControl,
   FormLabel,
   Input,
-  Select
+  Select,
+  Flex
 } from '@chakra-ui/react';
 import {
   FiUser,

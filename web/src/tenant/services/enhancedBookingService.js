@@ -304,6 +304,13 @@ const enhancedBookingService = {
             const paymentStatus = await this.getBookingPaymentSummary(booking.bookingId);
             return {
               ...booking,
+              // Ensure proper field mapping
+              booking_id: booking.bookingId,
+              room_id: booking.roomId,
+              tenant_id: booking.tenantId,
+              check_in: booking.checkInDate,
+              check_out: booking.checkOutDate,
+              total_amount: booking.totalAmount,
               paymentStatus: paymentStatus.status,
               paymentAmount: paymentStatus.totalPaid,
               nextActions: this.getNextActions(booking, paymentStatus.payments)
@@ -312,6 +319,12 @@ const enhancedBookingService = {
             console.warn(`Failed to get payment status for booking ${booking.bookingId}:`, error);
             return {
               ...booking,
+              booking_id: booking.bookingId,
+              room_id: booking.roomId,
+              tenant_id: booking.tenantId,
+              check_in: booking.checkInDate,
+              check_out: booking.checkOutDate,
+              total_amount: booking.totalAmount,
               paymentStatus: 'unknown',
               paymentAmount: 0,
               nextActions: []
@@ -379,7 +392,6 @@ const enhancedBookingService = {
       };
     }
   },
-
   /**
    * Determine payment status from booking and payments
    * @param {Object} booking - Booking data
@@ -391,10 +403,13 @@ const enhancedBookingService = {
       return booking.status === 'pending' ? 'payment_required' : 'no_payment';
     }
     
-    const hasSuccessfulPayment = payments.some(p => p.status === 'success');
+    // Check for verified/successful payments (Midtrans verified payments)
+    const hasVerifiedPayment = payments.some(p => 
+      p.status === 'success' || p.status === 'verified' || p.status === 'settlement' || p.status === 'capture'
+    );
     const hasPendingPayment = payments.some(p => p.status === 'pending');
     
-    if (hasSuccessfulPayment) return 'paid';
+    if (hasVerifiedPayment) return 'paid';
     if (hasPendingPayment) return 'payment_pending';
     return 'payment_failed';
   },
@@ -408,9 +423,14 @@ const enhancedBookingService = {
   getNextActions: (booking, payments = []) => {
     const actions = [];
     
+    // Check if payment is completed (verified/successful)
+    const hasCompletedPayment = payments.some(p => 
+      p.status === 'success' || p.status === 'verified' || p.status === 'settlement' || p.status === 'capture'
+    );
+    
     switch (booking.status) {
       case 'pending':
-        if (!payments.length || !payments.some(p => p.status === 'success')) {
+        if (!hasCompletedPayment) {
           actions.push({
             type: 'payment',
             label: 'Make Payment',
@@ -427,7 +447,7 @@ const enhancedBookingService = {
         break;
         
       case 'approved':
-        if (payments.some(p => p.status === 'success')) {
+        if (hasCompletedPayment) {
           actions.push({
             type: 'checkin',
             label: 'Check In',

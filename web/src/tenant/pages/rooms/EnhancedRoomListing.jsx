@@ -50,6 +50,7 @@ import EnhancedBookingModal from '../../components/booking/EnhancedBookingModal'
 import roomService from '../../services/roomService';
 import { useEnhancedPayments, usePaymentAnalytics } from '../../hooks/useEnhancedPayments';
 import { formatCurrency } from '../../components/helpers/typeConverters';
+import { calculateRoomOccupancy } from '../../utils/roomUtils';
 
 const EnhancedRoomListing = () => {
   const navigate = useNavigate();
@@ -124,7 +125,17 @@ const EnhancedRoomListing = () => {
         roomService.getRentalTypes()
       ]);
       
-      setRooms(roomsResponse.data || []);
+      // Adapt rooms to include occupancy information
+      const adaptedRooms = (roomsResponse.data || roomsResponse.rooms || []).map(room => ({
+        ...room,
+        // Ensure proper field mapping
+        id: room.roomId,
+        room_id: room.roomId,
+        // Calculate occupancy from occupants array
+        occupancy: calculateRoomOccupancy(room)
+      }));
+      
+      setRooms(adaptedRooms);
       setClassifications(classificationsResponse.data || []);
       setRentalTypes(rentalTypesResponse.data || []);
       

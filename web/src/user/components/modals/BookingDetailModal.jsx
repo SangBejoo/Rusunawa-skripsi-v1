@@ -64,7 +64,8 @@ import {
   StepStatus,
   StepTitle,
   Stepper,
-  useSteps
+  useSteps,
+  Flex
 } from '@chakra-ui/react';
 import {
   FiUser,

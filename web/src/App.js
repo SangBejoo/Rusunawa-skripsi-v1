@@ -3,11 +3,11 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ChakraProvider, extendTheme } from '@chakra-ui/react';
 
 // Import route components
-import UserRoutes from './user/UserRoutes';
+import UserRoutes from './user/userRoutes';
 import TenantRoutes from './tenant/tenantRoutes';
 
 // Import auth providers
-import { AuthProvider } from './user/context/AuthContext';
+import { AuthProvider } from './user/context/authContext';
 import { TenantAuthProvider } from './tenant/context/tenantAuthContext';
 
 // Define theme with brand colors for Rusunawa

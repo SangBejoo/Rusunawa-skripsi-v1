@@ -10,21 +10,20 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// GetTenant retrieves a tenant by ID
+// GetTenant retrieves a tenant by ID with detailed information
 func (h *tenantHandler) GetTenant(ctx context.Context, req *base.GetTenantRequest) (*base.GetTenantResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenant", "handler")
 	defer span.End()
 
 	// Use int tenant ID directly
 	tenantID := int(req.TenantId)
-	tenant, err := h.tenantUsecase.GetTenant(ctx, tenantID)
+	tenant, err := h.tenantUsecase.GetTenantWithDetails(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
 	}
-
 	return &base.GetTenantResponse{
-		Tenant: tenant.ToProto(),
+		Tenant: tenant.ToDetailProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Tenant retrieved successfully",
@@ -32,21 +31,20 @@ func (h *tenantHandler) GetTenant(ctx context.Context, req *base.GetTenantReques
 	}, nil
 }
 
-// GetTenants retrieves a list of tenants with pagination
+// GetTenants retrieves a list of tenants with detailed information and pagination
 func (h *tenantHandler) GetTenants(ctx context.Context, req *base.GetTenantsRequest) (*base.GetTenantsResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenants", "handler")
 	defer span.End()
 
-	tenants, total, err := h.tenantUsecase.GetTenants(ctx, int(req.Page), int(req.Limit))
+	tenants, total, err := h.tenantUsecase.GetTenantsWithDetails(ctx, int(req.Page), int(req.Limit))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.Internal, "Failed to retrieve tenants: %v", err)
 	}
 
 	tenantsList := entity.TenantList(tenants)
-
 	return &base.GetTenantsResponse{
-		Tenants:    tenantsList.ToProto(),
+		Tenants:    tenantsList.ToDetailProto(),
 		TotalCount: int32(total),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",

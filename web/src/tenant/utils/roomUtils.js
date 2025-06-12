@@ -61,6 +61,91 @@ export const getRoomTypeDisplay = (classificationType) => {
 };
 
 /**
+ * Calculate room occupancy from occupants array
+ * @param {Object} room - The room object with occupants array
+ * @returns {Object} Occupancy information
+ */
+export const calculateRoomOccupancy = (room) => {
+  if (!room || !room.occupants) {
+    return {
+      capacity: room?.capacity || 4,
+      occupied_slots: 0,
+      available_slots: room?.capacity || 4,
+      occupancy_percentage: 0,
+      is_fully_booked: false,
+      status: 'available'
+    };
+  }
+  
+  const capacity = room.capacity || 4;
+  const activeOccupants = room.occupants.filter(occupant => 
+    occupant.status === 'approved' || occupant.status === 'checked_in'
+  );
+  
+  const occupied_slots = activeOccupants.length;
+  const available_slots = Math.max(0, capacity - occupied_slots);
+  const occupancy_percentage = capacity > 0 ? (occupied_slots / capacity) * 100 : 0;
+  const is_fully_booked = occupied_slots >= capacity;
+  
+  let status = 'available';
+  if (is_fully_booked) {
+    status = 'fully_booked';
+  } else if (occupied_slots > 0) {
+    status = 'partially_occupied';
+  }
+  
+  return {
+    capacity,
+    occupied_slots,
+    available_slots,
+    occupancy_percentage: Math.round(occupancy_percentage),
+    is_fully_booked,
+    status,
+    active_occupants: activeOccupants
+  };
+};
+
+/**
+ * Check if room is available for booking
+ * @param {Object} room - The room object
+ * @returns {boolean} Whether room has available slots
+ */
+export const isRoomAvailableForBooking = (room) => {
+  const occupancy = calculateRoomOccupancy(room);
+  return !occupancy.is_fully_booked;
+};
+
+/**
+ * Get occupancy status badge info
+ * @param {Object} room - The room object
+ * @returns {Object} Badge configuration
+ */
+export const getOccupancyBadgeInfo = (room) => {
+  const occupancy = calculateRoomOccupancy(room);
+  
+  if (room.classification?.name === 'ruang_rapat') {
+    return null; // Meeting rooms don't show occupancy
+  }
+  
+  if (occupancy.is_fully_booked) {
+    return {
+      text: 'Fully Booked',
+      colorScheme: 'red'
+    };
+  } else if (occupancy.occupied_slots > 0) {
+    return {
+      text: `${occupancy.available_slots} slots available`,
+      colorScheme: 'orange'
+    };
+  } else {
+    return {
+      text: 'Available',
+      colorScheme: 'green'
+    };
+  }
+};
+
+/**
  * Check if room is available for the specified date range
  * @param {Object} room - The room object
  * @param {Date} startDate - Check-in date
@@ -116,27 +201,6 @@ export const isRoomAvailable = (room, startDate, endDate, availability = []) => 
   }
   
   return true;
-};
-
-/**
- * Get occupancy status display for rooms
- * @param {Object} occupancyStatus - Room occupancy data
- * @returns {Object} Display info including color and message
- */
-export const getOccupancyStatusDisplay = (occupancyStatus) => {
-  if (!occupancyStatus) return { color: 'gray', message: 'No data available' };
-  
-  const percentage = occupancyStatus.occupancy_percentage;
-  
-  if (percentage >= 100) {
-    return { color: 'red', message: 'Full' };
-  } else if (percentage > 75) {
-    return { color: 'orange', message: 'Limited' };
-  } else if (percentage > 0) {
-    return { color: 'green', message: 'Available' };
-  } else {
-    return { color: 'green', message: 'Empty' };
-  }
 };
 
 /**
@@ -204,7 +268,9 @@ export default {
   getFormattedRoomPrice,
   getRoomCapacityText,
   getRoomTypeDisplay,
+  calculateRoomOccupancy,
+  isRoomAvailableForBooking,
+  getOccupancyBadgeInfo,
   isRoomAvailable,
-  getOccupancyStatusDisplay,
   validateDateSelectionByRentalType
 };

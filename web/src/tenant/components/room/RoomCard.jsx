@@ -19,7 +19,7 @@ import {
 import { FaBed, FaUsers, FaWifi, FaThermometerHalf, FaRegClock } from 'react-icons/fa';
 import { MdLocationOn, MdPerson, MdTimer, MdHome, MdHotel } from 'react-icons/md';
 import roomService from '../../services/roomService';
-import { getFormattedRoomPrice, getRoomTypeDisplay, getRoomCapacityText } from '../../utils/roomUtils';
+import { getFormattedRoomPrice, getRoomTypeDisplay, getRoomCapacityText, calculateRoomOccupancy, getOccupancyBadgeInfo } from '../../utils/roomUtils';
 import { defaultImages, getDefaultRoomImage } from '../../utils/imageUtils';
 
 /**
@@ -38,7 +38,7 @@ const RoomCard = ({ room }) => {
   const [occupancyStatus, setOccupancyStatus] = useState('available');
   const [isLoading, setIsLoading] = useState(false);
   
-  // Ensure room ID is properly accessed
+  // Ensure room ID is properly accessed with fallback
   const roomId = room?.room_id || room?.roomId || room?.id;
 
   const fetchOccupancyStatus = async () => {
@@ -49,12 +49,28 @@ const RoomCard = ({ room }) => {
         return;
       }
 
-      const response = await roomService.getRoomOccupancyStatus(roomId);
-      setOccupancyStatus(response.status || 'available');
+      // Use the occupancy data from room if available, otherwise fetch
+      if (room.occupancy) {
+        setOccupancyStatus(room.occupancy);
+      } else if (room.occupants) {
+        // Calculate from occupants array
+        const occupancyData = calculateRoomOccupancy(room);
+        setOccupancyStatus(occupancyData);
+      } else {
+        // Fallback: fetch from API
+        const response = await roomService.getRoomOccupancyStatus(roomId);
+        setOccupancyStatus(response);
+      }
     } catch (error) {
       console.error('Error fetching occupancy status:', error);
-      // Default to "unknown" on error
-      setOccupancyStatus('unknown');
+      // Default to basic occupancy info on error
+      setOccupancyStatus({
+        capacity: room?.capacity || 4,
+        occupied_slots: 0,
+        available_slots: room?.capacity || 4,
+        occupancy_percentage: 0,
+        status: 'available'
+      });
     } finally {
       setIsLoading(false);
     }
@@ -70,7 +86,6 @@ const RoomCard = ({ room }) => {
   
   // Early return guard for room prop
   if (!room) {
-    // Or return a placeholder/skeleton component
     return null; 
   }
   
@@ -100,15 +115,14 @@ const RoomCard = ({ room }) => {
   
   // Get occupancy status badge
   const getOccupancyBadge = () => {
-    if (!occupancyStatus || classification?.name === 'ruang_rapat') return null;
+    const badgeInfo = getOccupancyBadgeInfo(room);
+    if (!badgeInfo) return null;
     
-    if (occupancyStatus.is_fully_booked) {
-      return <Badge colorScheme="red" ml={2}>Fully Booked</Badge>;
-    } else if (occupancyStatus.occupied_slots > 0) {
-      return <Badge colorScheme="orange" ml={2}>Partially Booked</Badge>;
-    } else {
-      return <Badge colorScheme="green" ml={2}>Available</Badge>;
-    }
+    return (
+      <Badge colorScheme={badgeInfo.colorScheme} ml={2}>
+        {badgeInfo.text}
+      </Badge>
+    );
   };
   
   // Fallback image URL
@@ -194,7 +208,7 @@ const RoomCard = ({ room }) => {
           {/* Occupancy information for dorms */}
           {occupancyStatus && classification?.name !== 'ruang_rapat' && (
             <Tooltip 
-              label={`${occupancyStatus.occupied_slots} out of ${occupancyStatus.capacity} beds occupied`} 
+              label={`${occupancyStatus.occupied_slots || 0} out of ${occupancyStatus.capacity || 4} beds occupied`} 
               hasArrow
             >
               <Box>
@@ -204,15 +218,15 @@ const RoomCard = ({ room }) => {
                     <Text ml={1} fontSize="sm">Occupancy:</Text>
                   </Flex>
                   <Text fontSize="sm" fontWeight="medium">
-                    {occupancyStatus.occupied_slots}/{occupancyStatus.capacity}
+                    {occupancyStatus.occupied_slots || 0}/{occupancyStatus.capacity || 4}
                   </Text>
                 </Flex>
                 <Progress 
-                  value={occupancyStatus.occupancy_percentage} 
+                  value={occupancyStatus.occupancy_percentage || 0} 
                   size="xs" 
                   colorScheme={
-                    occupancyStatus.occupancy_percentage >= 100 ? "red" :
-                    occupancyStatus.occupancy_percentage > 50 ? "orange" : "green"
+                    (occupancyStatus.occupancy_percentage || 0) >= 100 ? "red" :
+                    (occupancyStatus.occupancy_percentage || 0) > 50 ? "orange" : "green"
                   }
                   mt={1}
                   borderRadius="full"
@@ -221,13 +235,13 @@ const RoomCard = ({ room }) => {
             </Tooltip>
           )}
           
+          {/* Amenities with proper keys */}
           <HStack>
-            {hasAC && (
-              <Badge colorScheme="blue" variant="subtle">AC</Badge>
-            )}
-            {hasBathroom && (
-              <Badge colorScheme="green" variant="subtle">Private Bathroom</Badge>
-            )}
+            {amenities.map((amenity, index) => (
+              <Badge key={`${roomId}-amenity-${index}`} colorScheme="blue" variant="subtle">
+                {amenity.feature?.name || amenity}
+              </Badge>
+            ))}
           </HStack>
           
           {/* Critical fix: Ensure room ID is passed correctly in the URL */}
@@ -237,9 +251,9 @@ const RoomCard = ({ room }) => {
             colorScheme="blue" 
             variant="solid"
             size="sm"
-            isDisabled={occupancyStatus === 'booked'}
+            isDisabled={occupancyStatus?.is_fully_booked}
           >
-            View Details
+            {occupancyStatus?.is_fully_booked ? 'Fully Booked' : 'View Details'}
           </Button>
         </Stack>
       </Box>

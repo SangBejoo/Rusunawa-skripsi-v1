@@ -44,7 +44,16 @@ services:
       - SMTP_PASSWORD=dlxf ccpv exna yoce
       - EMAIL_SENDER_NAME=Rusunawa PNJ
       - EMAIL_SENDER_ADDRESS=rusunawapnj@gmail.com
-      - APP_BASE_URL=http://localhost:8001
+      - APP_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
+      # Midtrans Configuration      - MIDTRANS_SERVER_KEY=SB-Mid-server-OLssWoYppczjUMFc8hIiCMBV
+      - MIDTRANS_CLIENT_KEY=SB-Mid-client-gwnCne71y8wmtFvq
+      - MIDTRANS_MERCHANT_ID=G793700637
+      - MIDTRANS_ENVIRONMENT=sandbox
+      - MIDTRANS_WEBHOOK_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
+      - MIDTRANS_NOTIFICATION_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
+      - MIDTRANS_CALLBACK_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
+      - MIDTRANS_DEBUG=true
+ 
     depends_on:
       db:
         condition: service_healthy

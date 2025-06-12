@@ -170,7 +170,7 @@ const ManualPayment = () => {
         if (invoiceId && invoiceId !== 'undefined') {
           try {
             const response = await invoiceService.getInvoice(invoiceId);
-            invoiceData = response.invoice;
+            invoiceData = response.invoice || response.data;
           } catch (err) {
             console.error("Error fetching invoice:", err);
           }
@@ -181,7 +181,7 @@ const ManualPayment = () => {
         if (bookingId) {
           try {
             const response = await bookingService.getBooking(bookingId);
-            bookingData = response.booking;
+            bookingData = response.booking || response.data;
           } catch (err) {
             console.error("Error fetching booking:", err);
           }

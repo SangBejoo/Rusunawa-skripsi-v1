@@ -35,7 +35,10 @@ import {
   TabList,
   TabPanels,
   Tab,
-  TabPanel
+  TabPanel,
+  Grid,
+  Divider,
+  Icon
 } from '@chakra-ui/react';
 import {
   FiSearch,
@@ -49,7 +52,11 @@ import {
   FiMapPin,
   FiUser,
   FiPhone,
-  FiMail
+  FiMail,
+  FiHome,
+  FiCalendar,
+  FiCreditCard,
+  FiFileText
 } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import TenantDetailModal from '../../components/modals/TenantDetailModal';
@@ -59,12 +66,14 @@ const TenantManagement = () => {
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedTenant, setSelectedTenant] = useState(null);
-  const [filters, setFilters] = useState({
+  const [selectedTenant, setSelectedTenant] = useState(null);  const [filters, setFilters] = useState({
     search: '',
     type: '',
     status: '',
-    gender: ''
+    gender: '',
+    distanceRange: '',
+    sortBy: 'distance_to_campus',
+    sortOrder: 'asc'
   });
   const [pagination, setPagination] = useState({
     page: 1,
@@ -81,21 +90,27 @@ const TenantManagement = () => {
 
   const fetchTenants = async () => {
     try {
-      setLoading(true);
-      const params = {
+      setLoading(true);      const params = {
         page: pagination.page,
         limit: pagination.limit,
         search: filters.search,
         type: filters.type,
         status: filters.status,
-        gender: filters.gender
-      };
+        gender: filters.gender,
+        distance_range: filters.distanceRange,
+        sort_by: filters.sortBy,
+        sort_order: filters.sortOrder
+      };      const response = await tenantService.getTenants(params);
+      console.log('Tenants API response:', response);
       
-      const response = await tenantService.getTenants(params);
-      setTenants(response.tenants || []);
+      // Handle response structure - extract tenants array properly
+      const tenantsList = response?.tenants || response?.data?.tenants || [];
+      setTenants(tenantsList);
+      console.log('First tenant in list:', tenantsList?.[0]);
+      
       setPagination(prev => ({
         ...prev,
-        total: response.total || 0
+        total: response.total || response?.data?.total || 0
       }));
       setError(null);
     } catch (err) {
@@ -104,14 +119,20 @@ const TenantManagement = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleViewDetails = async (tenantId) => {
+  };  const handleViewDetails = async (tenantId) => {
     try {
-      const tenantDetails = await tenantService.getTenantById(tenantId);
+      console.log('Attempting to fetch tenant details for ID:', tenantId);
+      const response = await tenantService.getTenantById(tenantId);
+      console.log('Received API response:', response);
+      
+      // Extract tenant data from the response structure
+      const tenantDetails = response?.tenant || response;
+      console.log('Extracted tenant details:', tenantDetails);
+      
       setSelectedTenant(tenantDetails);
       onOpen();
     } catch (err) {
+      console.error('Error fetching tenant details:', err);
       toast({
         title: 'Error',
         description: err.message,
@@ -178,13 +199,27 @@ const TenantManagement = () => {
       default: return 'gray';
     }
   };
-
   const getTypeColor = (type) => {
     switch (type) {
       case 'mahasiswa': return 'blue';
       case 'non_mahasiswa': return 'purple';
       default: return 'gray';
     }
+  };
+
+  const getDistanceColor = (distance) => {
+    if (!distance) return 'gray';
+    const dist = parseFloat(distance);
+    if (dist <= 5) return 'green';
+    if (dist <= 10) return 'yellow';
+    if (dist <= 20) return 'orange';
+    return 'red';
+  };
+
+  const formatDistance = (distance) => {
+    if (!distance) return 'N/A';
+    const dist = parseFloat(distance);
+    return `${dist.toFixed(1)} km`;
   };
 
   if (error) {
@@ -206,7 +241,7 @@ const TenantManagement = () => {
           <VStack align="flex-start" spacing={1}>
             <Heading size="lg">Tenant Management</Heading>
             <Text color="gray.600">
-              Manage all tenants and their information
+              Manage all tenants and their information - sorted by distance to campus
             </Text>
           </VStack>
           <HStack spacing={3}>
@@ -217,49 +252,96 @@ const TenantManagement = () => {
               Add Tenant
             </Button>
           </HStack>
-        </Flex>
-
-        {/* Filters */}
+        </Flex>        {/* Filters */}
         <Card>
           <CardBody>
-            <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={4}>
-              <InputGroup>
-                <InputLeftElement pointerEvents="none">
-                  <FiSearch color="gray.400" />
-                </InputLeftElement>
-                <Input
-                  placeholder="Search tenants..."
-                  value={filters.search}
-                  onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
-                />
-              </InputGroup>
-              <Select
-                placeholder="All Types"
-                value={filters.type}
-                onChange={(e) => setFilters(prev => ({ ...prev, type: e.target.value }))}
-              >
-                <option value="mahasiswa">Mahasiswa</option>
-                <option value="non_mahasiswa">Non-Mahasiswa</option>
-              </Select>
-              <Select
-                placeholder="All Status"
-                value={filters.status}
-                onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="pending">Pending</option>
-                <option value="suspended">Suspended</option>
-              </Select>
-              <Select
-                placeholder="All Genders"
-                value={filters.gender}
-                onChange={(e) => setFilters(prev => ({ ...prev, gender: e.target.value }))}
-              >
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-              </Select>
-            </Grid>
+            <VStack spacing={4}>
+              {/* Primary Distance Filter */}
+              <Box w="full">
+                <Text fontWeight="semibold" mb={2} color="blue.600">
+                  <Icon as={FiMapPin} mr={2} />
+                  Distance to Campus Filter
+                </Text>
+                <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={4}>
+                  <Select
+                    placeholder="All Distances"
+                    value={filters.distanceRange}
+                    onChange={(e) => setFilters(prev => ({ ...prev, distanceRange: e.target.value }))}
+                    borderColor="blue.300"
+                    _focus={{ borderColor: "blue.500" }}
+                  >
+                    <option value="0-5">0-5 km (Very Close)</option>
+                    <option value="5-10">5-10 km (Close)</option>
+                    <option value="10-20">10-20 km (Moderate)</option>
+                    <option value="20-50">20-50 km (Far)</option>
+                    <option value="50+">50+ km (Very Far)</option>
+                  </Select>
+                  <Select
+                    value={filters.sortBy}
+                    onChange={(e) => setFilters(prev => ({ ...prev, sortBy: e.target.value }))}
+                    borderColor="blue.300"
+                  >
+                    <option value="distance_to_campus">Sort by Distance</option>
+                    <option value="name">Sort by Name</option>
+                    <option value="created_at">Sort by Join Date</option>
+                    <option value="status">Sort by Status</option>
+                  </Select>
+                  <Select
+                    value={filters.sortOrder}
+                    onChange={(e) => setFilters(prev => ({ ...prev, sortOrder: e.target.value }))}
+                    borderColor="blue.300"
+                  >
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                  </Select>
+                </Grid>
+              </Box>
+              
+              <Divider />
+              
+              {/* Secondary Filters */}
+              <Box w="full">
+                <Text fontWeight="semibold" mb={2} color="gray.600">Additional Filters</Text>
+                <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={4}>
+                  <InputGroup>
+                    <InputLeftElement pointerEvents="none">
+                      <FiSearch color="gray.400" />
+                    </InputLeftElement>
+                    <Input
+                      placeholder="Search by name, email, NIM..."
+                      value={filters.search}
+                      onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
+                    />
+                  </InputGroup>
+                  <Select
+                    placeholder="All Types"
+                    value={filters.type}
+                    onChange={(e) => setFilters(prev => ({ ...prev, type: e.target.value }))}
+                  >
+                    <option value="mahasiswa">Mahasiswa</option>
+                    <option value="non_mahasiswa">Non-Mahasiswa</option>
+                  </Select>
+                  <Select
+                    placeholder="All Status"
+                    value={filters.status}
+                    onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="pending">Pending</option>
+                    <option value="suspended">Suspended</option>
+                  </Select>
+                  <Select
+                    placeholder="All Genders"
+                    value={filters.gender}
+                    onChange={(e) => setFilters(prev => ({ ...prev, gender: e.target.value }))}
+                  >
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </Select>
+                </Grid>
+              </Box>
+            </VStack>
           </CardBody>
         </Card>
 
@@ -269,72 +351,70 @@ const TenantManagement = () => {
             <Box overflowX="auto">
               <Table variant="simple">
                 <Thead bg="gray.50">
-                  <Tr>
-                    <Th>Tenant</Th>
+                  <Tr>                    <Th>Tenant</Th>
                     <Th>Type</Th>
                     <Th>Contact</Th>
+                    <Th cursor="pointer">
+                      <HStack spacing={1}>
+                        <Icon as={FiMapPin} />
+                        <Text>Distance to Campus</Text>
+                      </HStack>
+                    </Th>
                     <Th>Room</Th>
                     <Th>Status</Th>
                     <Th>Actions</Th>
                   </Tr>
                 </Thead>
+                {/* Table Body */}
                 <Tbody>
-                  {loading ? (
-                    Array.from({ length: 5 }).map((_, index) => (
-                      <Tr key={index}>
-                        <Td><Skeleton height="40px" /></Td>
-                        <Td><Skeleton height="20px" /></Td>
-                        <Td><Skeleton height="20px" /></Td>
-                        <Td><Skeleton height="20px" /></Td>
-                        <Td><Skeleton height="20px" /></Td>
-                        <Td><Skeleton height="30px" /></Td>
-                      </Tr>
-                    ))
-                  ) : tenants.length === 0 ? (
-                    <Tr>
-                      <Td colSpan={6} textAlign="center" py={8}>
-                        <Text color="gray.500">No tenants found</Text>
-                      </Td>
-                    </Tr>
-                  ) : (
+                  {tenants.length > 0 ? (
                     tenants.map((tenant) => (
-                      <Tr key={tenant.tenant_id}>
+                      <Tr key={tenant.tenant_id || tenant.tenantId}>
                         <Td>
                           <HStack spacing={3}>
                             <Avatar
                               size="sm"
-                              name={tenant.name}
+                              name={tenant.name || tenant.user?.fullName}
                               src={tenant.profile_picture}
-                            />
-                            <VStack align="flex-start" spacing={0}>
-                              <Text fontWeight="medium">{tenant.name}</Text>
+                            />                            <VStack align="flex-start" spacing={0}>
+                              <Text fontWeight="medium">{String(tenant.name || tenant.user?.fullName || 'N/A')}</Text>
                               <Text fontSize="sm" color="gray.500">
-                                ID: {tenant.tenant_id}
+                                ID: {String(tenant.tenant_id || tenant.tenantId || 'N/A')}
                               </Text>
-                              {tenant.nim && (
+                              {(tenant.nim) && (
                                 <Text fontSize="xs" color="blue.500">
-                                  NIM: {tenant.nim}
+                                  NIM: {String(tenant.nim)}
                                 </Text>
                               )}
                             </VStack>
                           </HStack>
-                        </Td>
-                        <Td>
-                          <Badge colorScheme={getTypeColor(tenant.type)}>
-                            {tenant.type === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                        </Td>                        <Td>
+                          <Badge colorScheme={getTypeColor(tenant.type || tenant.tenantType?.name)}>
+                            {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') ? 'Student' : 'Non-Student'}
                           </Badge>
                         </Td>
-                        <Td>
-                          <VStack align="flex-start" spacing={1}>
+                        <Td>                          <VStack align="flex-start" spacing={1}>
                             <HStack spacing={1}>
                               <FiMail size={12} />
-                              <Text fontSize="sm">{tenant.email}</Text>
+                              <Text fontSize="sm">{String(tenant.email || tenant.user?.email || 'N/A')}</Text>
                             </HStack>
                             <HStack spacing={1}>
                               <FiPhone size={12} />
-                              <Text fontSize="sm">{tenant.phone || 'N/A'}</Text>
+                              <Text fontSize="sm">{String(tenant.phone || 'N/A')}</Text>
                             </HStack>
                           </VStack>
+                        </Td>                        <Td>
+                          <HStack spacing={2}>
+                            <Icon as={FiMapPin} color={`${getDistanceColor(tenant.distanceToCampus)}.500`} />
+                            <Badge 
+                              colorScheme={getDistanceColor(tenant.distanceToCampus)}
+                              variant="subtle"
+                              fontSize="xs"
+                              px={2}
+                            >
+                              {formatDistance(tenant.distanceToCampus)}
+                            </Badge>
+                          </HStack>
                         </Td>
                         <Td>
                           {tenant.current_room ? (
@@ -349,10 +429,9 @@ const TenantManagement = () => {
                           ) : (
                             <Text color="gray.500">No room assigned</Text>
                           )}
-                        </Td>
-                        <Td>
+                        </Td>                        <Td>
                           <Badge colorScheme={getStatusColor(tenant.status)}>
-                            {tenant.status}
+                            {String(tenant.status || 'Unknown')}
                           </Badge>
                         </Td>
                         <Td>
@@ -363,10 +442,9 @@ const TenantManagement = () => {
                               variant="ghost"
                               size="sm"
                             />
-                            <MenuList>
-                              <MenuItem
+                            <MenuList>                              <MenuItem
                                 icon={<FiEye />}
-                                onClick={() => handleViewDetails(tenant.tenant_id)}
+                                onClick={() => handleViewDetails(tenant.tenant_id || tenant.tenantId)}
                               >
                                 View Details
                               </MenuItem>
@@ -376,7 +454,7 @@ const TenantManagement = () => {
                               <MenuItem
                                 icon={<FiTrash2 />}
                                 color="red.500"
-                                onClick={() => handleDeleteTenant(tenant.tenant_id)}
+                                onClick={() => handleDeleteTenant(tenant.tenant_id || tenant.tenantId)}
                               >
                                 Delete
                               </MenuItem>
@@ -385,6 +463,12 @@ const TenantManagement = () => {
                         </Td>
                       </Tr>
                     ))
+                  ) : (
+                    <Tr>
+                      <Td colSpan={7} textAlign="center" py={8}>
+                        <Text color="gray.500">No tenants found</Text>
+                      </Td>
+                    </Tr>
                   )}
                 </Tbody>
               </Table>

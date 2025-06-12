@@ -111,8 +111,7 @@ const MidtransPaymentRedirect = ({
     }
   };
 
-  const methodInfo = getPaymentMethodInfo(paymentMethod);
-  // Auto-check payment status periodically
+  const methodInfo = getPaymentMethodInfo(paymentMethod);  // Auto-check payment status periodically
   const pollPaymentStatus = useCallback(async () => {
     if (!orderId || checkingStatus || isPolling) return;
     
@@ -123,36 +122,50 @@ const MidtransPaymentRedirect = ({
       if (response && response.payment) {
         const status = response.payment.status?.toLowerCase();
         
-        if (status === 'success' || status === 'settlement' || status === 'capture') {
-          // Payment successful
+        if (status === 'success' || status === 'settlement' || status === 'capture' || status === 'verified') {
+          // Payment successful or verified
           if (paymentWindow) {
             paymentWindow.close();
           }
           
+          const isVerified = status === 'verified';
           toast({
-            title: "Payment Successful!",
-            description: "Your payment has been processed successfully.",
+            title: isVerified ? "Payment Verified!" : "Payment Successful!",
+            description: isVerified 
+              ? "Your payment has been verified and approved."
+              : "Your payment has been processed successfully.",
             status: "success",
             duration: 5000,
             isClosable: true,
           });
           
           if (onComplete) {
-            onComplete({ status: 'success', payment: response.payment });
+            onComplete({ 
+              status: 'success', 
+              payment: response.payment,
+              isVerified: isVerified
+            });
           } else {
             // Navigate to confirmation page
-            navigate(`/tenant/payments/status/${invoiceId}?transaction_id=${orderId}`);
+            navigate(`/tenant/payments/status/${invoiceId}?transaction_id=${orderId}&verified=${isVerified}`);
           }
           return true;
-        } else if (status === 'failure' || status === 'cancel' || status === 'expire') {
+        } else if (status === 'failure' || status === 'cancel' || status === 'expire' || status === 'denied') {
           // Payment failed
           if (paymentWindow) {
             paymentWindow.close();
           }
           
+          const statusMessages = {
+            'failure': 'Your payment could not be processed.',
+            'cancel': 'Payment was cancelled.',
+            'expire': 'Payment session has expired.',
+            'denied': 'Payment was denied.'
+          };
+          
           toast({
             title: "Payment Failed",
-            description: "Your payment could not be processed. Please try again.",
+            description: statusMessages[status] || "Your payment could not be processed. Please try again.",
             status: "error",
             duration: 5000,
             isClosable: true,
@@ -166,6 +179,14 @@ const MidtransPaymentRedirect = ({
       }
     } catch (error) {
       console.error('Error checking payment status:', error);
+      // Enhanced error handling with retry logic
+      toast({
+        title: "Connection Error",
+        description: "Unable to check payment status. Will retry automatically.",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
     } finally {
       setIsPolling(false);
     }
@@ -286,23 +307,28 @@ const MidtransPaymentRedirect = ({
       }
       
       const response = await paymentService.checkMidtransPaymentStatus(transactionId);
-      
-      if (response && response.payment) {
+        if (response && response.payment) {
         const status = response.payment.status?.toLowerCase();
         
-        if (status === 'success' || status === 'settlement' || status === 'capture') {
+        if (status === 'success' || status === 'settlement' || status === 'capture' || status === 'verified') {
           toast({
-            title: "Payment Confirmed!",
-            description: "Your payment has been successfully verified.",
+            title: status === 'verified' ? "Payment Verified!" : "Payment Confirmed!",
+            description: status === 'verified' 
+              ? "Your payment has been successfully verified and approved."
+              : "Your payment has been successfully verified.",
             status: "success",
             duration: 5000,
             isClosable: true,
           });
           
           if (onComplete) {
-            onComplete({ status: 'success', payment: response.payment });
+            onComplete({ 
+              status: 'success', 
+              payment: response.payment,
+              isVerified: status === 'verified'
+            });
           } else {
-            navigate(`/tenant/payments/status/${invoiceId}?transaction_id=${transactionId}`);
+            navigate(`/tenant/payments/status/${invoiceId}?transaction_id=${transactionId}&verified=${status === 'verified'}`);
           }
         } else if (status === 'pending') {
           toast({
@@ -312,10 +338,17 @@ const MidtransPaymentRedirect = ({
             duration: 5000,
             isClosable: true,
           });
-        } else if (status === 'failure' || status === 'cancel' || status === 'expire') {
+        } else if (status === 'failure' || status === 'cancel' || status === 'expire' || status === 'denied') {
+          const statusMessages = {
+            'failure': 'Your payment was not successful.',
+            'cancel': 'Payment was cancelled.',
+            'expire': 'Payment session has expired.',
+            'denied': 'Payment was denied.'
+          };
+          
           toast({
             title: "Payment Failed",
-            description: "Your payment was not successful. Please try again with a different payment method.",
+            description: statusMessages[status] || "Your payment was not successful. Please try again with a different payment method.",
             status: "error",
             duration: 5000,
             isClosable: true,

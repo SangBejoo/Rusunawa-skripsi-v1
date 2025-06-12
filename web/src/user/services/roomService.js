@@ -180,6 +180,17 @@ const roomService = {
       throw new Error(error.message || 'Failed to update room rates');
     }
   },
+  /**
+   * Get room statistics
+   */
+  getRoomStats: async () => {
+    try {
+      const response = await api.get('/rooms/stats');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room stats');
+    }
+  },
 
   /**
    * Upload room image
@@ -202,6 +213,66 @@ const roomService = {
     } catch (error) {
       console.error(`Error uploading image for room ${roomId}:`, error);
       throw error.response?.data || { message: 'Failed to upload room image' };
+    }
+  },
+
+  /**
+   * Get room occupants
+   */
+  getRoomOccupants: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/occupants`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room occupants');
+    }
+  },
+
+  /**
+   * Get room history
+   */
+  getRoomHistory: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/history`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room history');
+    }
+  },
+
+  /**
+   * Get room maintenance records
+   */
+  getRoomMaintenance: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/maintenance`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room maintenance');
+    }
+  },
+
+  /**
+   * Update room status
+   */
+  updateRoomStatus: async (roomId, status) => {
+    try {
+      const response = await api.patch(`/rooms/${roomId}/status`, { status });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update room status');
+    }
+  },
+
+  /**
+   * Remove occupant from room
+   */
+  removeOccupant: async (roomId, tenantId) => {
+    try {
+      const response = await api.delete(`/rooms/${roomId}/occupants/${tenantId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to remove occupant');
     }
   }
 };

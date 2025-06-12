@@ -37,17 +37,8 @@ import {
   Icon,
   Box,
   Flex,
-  Step,
-  StepDescription,
-  StepIcon,
-  StepIndicator,
-  StepNumber,
-  StepSeparator,
-  StepStatus,
-  StepTitle,
-  Stepper,
-  useSteps,
-  Image
+  Image,
+  useDisclosure
 } from '@chakra-ui/react';
 import {
   FiUser,
@@ -61,12 +52,179 @@ import {
   FiCheckCircle,
   FiClock,
   FiAlertCircle,
-  FiDownload
+  FiDownload,
+  FiEye
 } from 'react-icons/fi';
 import tenantService from '../../services/tenantService';
 import documentService from '../../services/documentService';
 import bookingService from '../../services/bookingService';
 import paymentService from '../../services/paymentService';
+
+// Utility functions
+const getStatusColor = (status) => {
+  switch (status) {
+    case 'active': return 'green';
+    case 'pending': return 'yellow';
+    case 'inactive': return 'gray';
+    case 'suspended': return 'red';
+    case 'verified': return 'blue';
+    case 'approved': return 'green';
+    case 'rejected': return 'red';
+    case 'paid': return 'green';
+    case 'unpaid': return 'red';
+    default: return 'gray';
+  }
+};
+
+const formatDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  return new Date(dateString).toLocaleDateString('id-ID', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+};
+
+const formatCurrency = (amount) => {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0
+  }).format(amount);
+};
+
+// Document Preview Modal Component
+const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
+  const isImage = document?.isImage || document?.fileType?.startsWith('image/');
+
+  const getImageSrc = () => {
+    if (document?.content) {
+      return `data:${document.fileType};base64,${document.content}`;
+    }
+    return document?.fileUrl || document?.thumbnailUrl;
+  };
+
+  const documentType = document?.documentType?.name || document?.documentTypeName || "Unknown";
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} size="6xl">
+      <ModalOverlay />
+      <ModalContent maxH="90vh">
+        <ModalHeader>
+          <HStack spacing={3}>
+            <Icon as={FiFileText} />
+            <Text>{documentType}</Text>
+            <Badge colorScheme="blue">{document?.fileType || 'Unknown'}</Badge>
+          </HStack>
+        </ModalHeader>
+        <ModalCloseButton />
+        <ModalBody>
+          <VStack spacing={4} align="stretch">
+            {isImage && document?.content && (
+              <Box textAlign="center">
+                <Image
+                  src={getImageSrc()}
+                  alt={document?.fileName}
+                  maxW="100%"
+                  maxH="70vh"
+                  objectFit="contain"
+                  borderRadius="md"
+                  border="1px solid"
+                  borderColor="gray.200"
+                />
+              </Box>
+            )}
+            
+            {!isImage && (
+              <Box textAlign="center" py={8} bg="gray.50" borderRadius="md" p={6}>
+                <Icon as={FiFileText} boxSize={16} color="gray.400" mb={4} />
+                <Heading size="md" mb={2} color="gray.700">
+                  Preview not available for this file type
+                </Heading>
+                <Text color="gray.600" mb={4}>
+                  The document "{document?.fileName || documentType}" cannot be previewed in the browser.
+                </Text>
+                <VStack spacing={1} align="center">
+                  <Text fontSize="sm" color="gray.500">
+                    <strong>File Type:</strong> {document?.fileType || 'Unknown'}
+                  </Text>
+                  <Text fontSize="sm" color="gray.500">
+                    <strong>Size:</strong> {document?.fileSize ? `${(document.fileSize / 1024).toFixed(1)} KB` : 'Unknown'}
+                  </Text>
+                </VStack>
+
+                <Button 
+                  mt={4}
+                  leftIcon={<FiDownload />}
+                  colorScheme="blue" 
+                  size="sm"
+                  onClick={() => {
+                    if (document?.content) {
+                      const link = document.createElement('a');
+                      link.href = `data:${document.fileType};base64,${document.content}`;
+                      link.download = document.fileName;
+                      link.click();
+                    }
+                  }}
+                >
+                  Download Document
+                </Button>
+              </Box>
+            )}
+            
+            <Divider />
+            
+            <VStack spacing={3} align="stretch">
+              <HStack justify="space-between">
+                <Heading size="sm">Document Details</Heading>
+                <Badge colorScheme={getStatusColor(document?.status)} px={3} py={1} borderRadius="full">
+                  {document?.status || 'Unknown'}
+                </Badge>
+              </HStack>
+              
+              <Grid templateColumns="repeat(2, 1fr)" gap={4}>
+                <Box>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">File Name:</Text>
+                  <Text fontSize="sm">{document?.fileName || 'Unknown'}</Text>
+                </Box>
+                <Box>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Document Type:</Text>
+                  <Text fontSize="sm">{documentType}</Text>
+                </Box>
+                <Box>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Uploaded:</Text>
+                  <Text fontSize="sm">{formatDate(document?.uploadedAt) || 'Unknown'}</Text>
+                </Box>
+                <Box>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Status:</Text>
+                  <Text fontSize="sm">{document?.status || 'Unknown'}</Text>
+                </Box>
+                {document?.notes && (
+                  <Box gridColumn="span 2">
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Notes:</Text>
+                    <Text fontSize="sm" whiteSpace="pre-wrap">{document.notes}</Text>
+                  </Box>
+                )}
+                {document?.approverName && (
+                  <Box>
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Approved By:</Text>
+                    <Text fontSize="sm">{document.approverName}</Text>
+                  </Box>
+                )}
+                {document?.approvedAt && (
+                  <Box>
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Approved At:</Text>
+                    <Text fontSize="sm">{formatDate(document.approvedAt)}</Text>
+                  </Box>
+                )}
+              </Grid>
+            </VStack>
+          </VStack>
+        </ModalBody>
+      </ModalContent>
+    </Modal>
+  );
+};
 
 const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
   const [loading, setLoading] = useState(false);
@@ -74,33 +232,8 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
   const [bookings, setBookings] = useState([]);
   const [payments, setPayments] = useState([]);
   const [documents, setDocuments] = useState([]);
-
-  // Progress steps for tenant registration/verification
-  const steps = [
-    { title: 'Registration', description: 'Basic information submitted' },
-    { title: 'Document Upload', description: 'Required documents uploaded' },
-    { title: 'Verification', description: 'Documents verified by admin' },
-    { title: 'Room Assignment', description: 'Room allocated to tenant' },
-    { title: 'Payment', description: 'Initial payment completed' },
-    { title: 'Active', description: 'Tenant is active and residing' }
-  ];
-
-  const { activeStep } = useSteps({
-    index: getStepIndex(tenant?.status),
-    count: steps.length,
-  });
-
-  function getStepIndex(status) {
-    switch (status) {
-      case 'registered': return 0;
-      case 'documents_uploaded': return 1;
-      case 'verified': return 2;
-      case 'room_assigned': return 3;
-      case 'payment_completed': return 4;
-      case 'active': return 5;
-      default: return 0;
-    }
-  }
+  const [selectedDocument, setSelectedDocument] = useState(null);
+  const { isOpen: isPreviewOpen, onOpen: onPreviewOpen, onClose: onPreviewClose } = useDisclosure();
 
   useEffect(() => {
     if (tenant && isOpen) {
@@ -109,21 +242,30 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
   }, [tenant, isOpen]);
 
   const fetchTenantDetails = async () => {
-    if (!tenant?.tenant_id) return;
+    const tenantId = tenant?.tenant_id || tenant?.tenantId || tenant?.id;
+    console.log('fetchTenantDetails - tenant object:', tenant);
+    console.log('fetchTenantDetails - extracted tenantId:', tenantId);
+    
+    if (!tenantId) {
+      console.error('No tenant ID found in tenant object:', tenant);
+      return;
+    }
 
     try {
       setLoading(true);
-      
+
+      // Always fetch documents from /v1/tenants/{tenantId}/documents
       const [tenantDetails, tenantBookings, tenantPayments, tenantDocuments] = await Promise.all([
-        tenantService.getTenantById(tenant.tenant_id),
-        tenantService.getTenantBookings(tenant.tenant_id),
-        tenantService.getTenantPaymentHistory(tenant.tenant_id),
-        tenantService.getTenantDocuments(tenant.tenant_id)
+        tenantService.getTenantById(tenantId),
+        tenantService.getTenantBookings(tenantId),
+        tenantService.getTenantPaymentHistory(tenantId),
+        tenantService.getTenantDocuments(tenantId)
       ]);
 
       setTenantData(tenantDetails);
       setBookings(tenantBookings.bookings || []);
       setPayments(tenantPayments.payments || []);
+      // Use the .documents array from the response
       setDocuments(tenantDocuments.documents || []);
     } catch (error) {
       console.error('Error fetching tenant details:', error);
@@ -132,381 +274,493 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'active': return 'green';
-      case 'pending': return 'yellow';
-      case 'inactive': return 'gray';
-      case 'suspended': return 'red';
-      case 'verified': return 'blue';
-      case 'approved': return 'green';
-      case 'rejected': return 'red';
-      case 'paid': return 'green';
-      case 'unpaid': return 'red';
-      default: return 'gray';
+  const getDistanceColor = (distance) => {
+    if (!distance) return 'gray';
+    const dist = parseFloat(distance);
+    if (dist <= 5) return 'green';
+    if (dist <= 10) return 'yellow';
+    if (dist <= 20) return 'orange';
+    return 'red';
+  };
+
+  const formatDistance = (distance) => {
+    if (!distance) return 'N/A';
+    const dist = parseFloat(distance);
+    return `${dist.toFixed(1)} km`;
+  };
+
+  const getDistanceCategory = (distance) => {
+    if (!distance) return 'Unknown';
+    const dist = parseFloat(distance);
+    if (dist <= 5) return 'Very Close';
+    if (dist <= 10) return 'Close';
+    if (dist <= 20) return 'Moderate Distance';
+    return 'Far';
+  };
+
+  // Calculate statistics from actual data if not provided by API
+  const calculateStatistics = () => {
+    // Use API statistics if available, otherwise calculate from data
+    if (tenantData?.statistics) {
+      return {
+        totalBookings: tenantData.statistics.totalBookings || 0,
+        totalPayments: tenantData.statistics.totalAmountPaid || 0,
+        outstandingBalance: tenantData.statistics.outstandingAmount || 0,
+        documentsSubmitted: (tenantData.statistics.approvedDocuments || 0) + 
+                           (tenantData.statistics.pendingDocuments || 0) + 
+                           (tenantData.statistics.rejectedDocuments || 0)
+      };
     }
+
+    // Fallback calculation from raw data
+    const totalBookings = bookings?.length || 0;
+    const totalPayments = payments?.reduce((sum, payment) => {
+      const amount = payment.amount || 0;
+      return sum + (typeof amount === 'number' ? amount : parseFloat(amount) || 0);
+    }, 0) || 0;
+    
+    const outstandingBalance = payments?.reduce((sum, payment) => {
+      const amount = payment.amount || 0;
+      const isPending = (payment.paymentStatus || payment.status) === 'pending' || 
+                       (payment.paymentStatus || payment.status) === 'unpaid';
+      return sum + (isPending ? (typeof amount === 'number' ? amount : parseFloat(amount) || 0) : 0);
+    }, 0) || 0;
+    
+    const documentsSubmitted = documents?.length || 0;
+    
+    return {
+      totalBookings,
+      totalPayments,
+      outstandingBalance,
+      documentsSubmitted
+    };
   };
 
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
+  const stats = calculateStatistics();
+
+  const handlePreviewDocument = (document) => {
+    setSelectedDocument(document);
+    onPreviewOpen();
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('id-ID', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+  const handleDownloadDocument = (document) => {
+    if (document?.content) {
+      const link = document.createElement('a');
+      link.href = `data:${document.fileType};base64,${document.content}`;
+      link.download = document.fileName;
+      link.click();
+    } else if (document?.fileUrl) {
+      window.open(document.fileUrl, '_blank');
+    }
   };
 
   if (!tenant) return null;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
-      <ModalOverlay />
-      <ModalContent maxH="90vh">
-        <ModalHeader>
-          <HStack spacing={4}>
-            <Avatar size="md" name={tenant.name} src={tenant.profile_picture} />
-            <VStack align="flex-start" spacing={0}>
-              <Text fontSize="xl" fontWeight="bold">
-                {tenant.name}
-              </Text>
-              <HStack spacing={2}>
-                <Badge colorScheme={getStatusColor(tenant.status)}>
-                  {tenant.status}
-                </Badge>
-                <Badge variant="outline">
-                  ID: {tenant.tenant_id}
-                </Badge>
-                {tenant.nim && (
-                  <Badge colorScheme="blue" variant="outline">
-                    NIM: {tenant.nim}
+    <>
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
+        <ModalOverlay />
+        <ModalContent maxH="90vh">
+          <ModalHeader>
+            <HStack spacing={4}>
+              <Avatar size="md" name={tenant.name || tenant.user?.fullName} src={tenant.profile_picture} />
+              <VStack align="flex-start" spacing={0}>
+                <Text fontSize="xl" fontWeight="bold">
+                  {tenant.name || tenant.user?.fullName}
+                </Text>
+                <HStack spacing={2}>
+                  <Badge colorScheme={getStatusColor(tenant.status)}>
+                    {tenant.status}
                   </Badge>
-                )}
-              </HStack>
-            </VStack>
-          </HStack>
-        </ModalHeader>
-        <ModalCloseButton />
-
-        <ModalBody>
-          <VStack spacing={6} align="stretch">
-            {/* Registration Progress */}
-            <Card>
-              <CardHeader>
-                <Heading size="md">Registration Progress</Heading>
-              </CardHeader>
-              <CardBody>
-                <Stepper index={activeStep} orientation="horizontal" height="80px" gap="0">
-                  {steps.map((step, index) => (
-                    <Step key={index}>
-                      <StepIndicator>
-                        <StepStatus
-                          complete={<StepIcon />}
-                          incomplete={<StepNumber />}
-                          active={<StepNumber />}
-                        />
-                      </StepIndicator>
-
-                      <Box flexShrink="0">
-                        <StepTitle>{step.title}</StepTitle>
-                        <StepDescription>{step.description}</StepDescription>
-                      </Box>
-
-                      <StepSeparator />
-                    </Step>
-                  ))}
-                </Stepper>
-              </CardBody>
-            </Card>
-
-            {/* Detailed Information Tabs */}
-            <Tabs variant="enclosed" colorScheme="brand">
-              <TabList>
-                <Tab>Personal Info</Tab>
-                <Tab>Bookings ({bookings.length})</Tab>
-                <Tab>Payments ({payments.length})</Tab>
-                <Tab>Documents ({documents.length})</Tab>
-              </TabList>
-
-              <TabPanels>
-                {/* Personal Information */}
-                <TabPanel px={0}>
-                  {loading ? (
-                    <VStack spacing={4}>
-                      <Skeleton height="100px" />
-                      <Skeleton height="100px" />
-                    </VStack>
-                  ) : (
-                    <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={6}>
-                      <Card>
-                        <CardHeader>
-                          <Heading size="sm">Basic Information</Heading>
-                        </CardHeader>
-                        <CardBody>
-                          <VStack spacing={3} align="stretch">
-                            <HStack>
-                              <Icon as={FiUser} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Name:</Text>
-                              <Text fontWeight="medium">{tenantData?.name || tenant.name}</Text>
-                            </HStack>
-                            <HStack>
-                              <Icon as={FiMail} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Email:</Text>
-                              <Text>{tenantData?.email || tenant.email}</Text>
-                            </HStack>
-                            <HStack>
-                              <Icon as={FiPhone} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Phone:</Text>
-                              <Text>{tenantData?.phone || 'Not provided'}</Text>
-                            </HStack>
-                            <HStack>
-                              <Icon as={FiCalendar} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Joined:</Text>
-                              <Text>{formatDate(tenantData?.created_at || tenant.created_at)}</Text>
-                            </HStack>
-                            <HStack>
-                              <Icon as={FiUser} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Gender:</Text>
-                              <Text>{tenantData?.gender || 'Not specified'}</Text>
-                            </HStack>
-                            <HStack>
-                              <Icon as={FiUser} color="gray.500" />
-                              <Text fontSize="sm" color="gray.600" minW="80px">Type:</Text>
-                              <Badge colorScheme={tenant.type === 'mahasiswa' ? 'blue' : 'purple'}>
-                                {tenant.type === 'mahasiswa' ? 'Student' : 'Non-Student'}
-                              </Badge>
-                            </HStack>
-                          </VStack>
-                        </CardBody>
-                      </Card>
-
-                      <Card>
-                        <CardHeader>
-                          <Heading size="sm">Address & Location</Heading>
-                        </CardHeader>
-                        <CardBody>
-                          <VStack spacing={3} align="stretch">
-                            <HStack align="flex-start">
-                              <Icon as={FiMapPin} color="gray.500" mt={1} />
-                              <VStack align="flex-start" spacing={1}>
-                                <Text fontSize="sm" color="gray.600">Address:</Text>
-                                <Text fontSize="sm">
-                                  {tenantData?.address || 'Not provided'}
-                                </Text>
-                              </VStack>
-                            </HStack>
-                            {tenantData?.distance && (
-                              <HStack>
-                                <Icon as={FiMapPin} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Distance:</Text>
-                                <Text>{tenantData.distance} km from campus</Text>
-                              </HStack>
-                            )}
-                            {tenantData?.current_room && (
-                              <HStack>
-                                <Icon as={FiHome} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Room:</Text>
-                                <VStack align="flex-start" spacing={0}>
-                                  <Text fontWeight="medium">
-                                    Room {tenantData.current_room.number}
-                                  </Text>
-                                  <Text fontSize="xs" color="gray.500">
-                                    {tenantData.current_room.type}
-                                  </Text>
-                                </VStack>
-                              </HStack>
-                            )}
-                          </VStack>
-                        </CardBody>
-                      </Card>
-                    </Grid>
+                  <Badge variant="outline">
+                    ID: {tenant.tenant_id || tenant.tenantId}
+                  </Badge>
+                  {tenant.nim && (
+                    <Badge colorScheme="blue" variant="outline">
+                      NIM: {tenant.nim}
+                    </Badge>
                   )}
-                </TabPanel>
+                </HStack>
+              </VStack>
+            </HStack>
+          </ModalHeader>
+          <ModalCloseButton />
 
-                {/* Bookings */}
-                <TabPanel px={0}>
-                  {loading ? (
-                    <VStack spacing={3}>
-                      <Skeleton height="60px" />
-                      <Skeleton height="60px" />
+          <ModalBody>
+            <VStack spacing={6} align="stretch">
+              {/* Tenant Statistics Overview */}
+              <Card>
+                <CardHeader>
+                  <Heading size="md">Tenant Overview</Heading>
+                </CardHeader>
+                <CardBody>
+                  <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4}>
+                    <VStack spacing={1}>
+                      <Text fontSize="2xl" fontWeight="bold" color="blue.500">
+                        {stats.totalBookings}
+                      </Text>
+                      <Text fontSize="sm" color="gray.600">Total Bookings</Text>
                     </VStack>
-                  ) : bookings.length === 0 ? (
-                    <Alert status="info">
-                      <AlertIcon />
-                      No bookings found for this tenant
-                    </Alert>
-                  ) : (
-                    <Table variant="simple" size="sm">
-                      <Thead>
-                        <Tr>
-                          <Th>Room</Th>
-                          <Th>Period</Th>
-                          <Th>Type</Th>
-                          <Th>Amount</Th>
-                          <Th>Status</Th>
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {bookings.map((booking) => (
-                          <Tr key={booking.booking_id}>
-                            <Td>
-                              <VStack align="flex-start" spacing={0}>
-                                <Text fontWeight="medium">Room {booking.room_number}</Text>
-                                <Text fontSize="xs" color="gray.500">
-                                  {booking.room_type}
-                                </Text>
-                              </VStack>
-                            </Td>
-                            <Td>
-                              <VStack align="flex-start" spacing={0}>
-                                <Text fontSize="sm">
-                                  {formatDate(booking.check_in_date)} -
-                                </Text>
-                                <Text fontSize="sm">
-                                  {formatDate(booking.check_out_date)}
-                                </Text>
-                              </VStack>
-                            </Td>
-                            <Td>
-                              <Badge variant="outline">
-                                {booking.rental_type}
-                              </Badge>
-                            </Td>
-                            <Td>{formatCurrency(booking.total_amount)}</Td>
-                            <Td>
-                              <Badge colorScheme={getStatusColor(booking.status)}>
-                                {booking.status}
-                              </Badge>
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                    </Table>
-                  )}
-                </TabPanel>
+                    <VStack spacing={1}>
+                      <Text fontSize="2xl" fontWeight="bold" color="green.500">
+                        {formatCurrency(stats.totalPayments || 0)}
+                      </Text>
+                      <Text fontSize="sm" color="gray.600">Total Payments</Text>
+                    </VStack>
+                    <VStack spacing={1}>
+                      <Text fontSize="2xl" fontWeight="bold" color="red.500">
+                        {formatCurrency(stats.outstandingBalance || 0)}
+                      </Text>
+                      <Text fontSize="sm" color="gray.600">Outstanding Balance</Text>
+                    </VStack>
+                    <VStack spacing={1}>
+                      <Text fontSize="2xl" fontWeight="bold" color="purple.500">
+                        {stats.documentsSubmitted}
+                      </Text>
+                      <Text fontSize="sm" color="gray.600">Documents Submitted</Text>
+                    </VStack>
+                  </Grid>
+                </CardBody>
+              </Card>
 
-                {/* Payments */}
-                <TabPanel px={0}>
-                  {loading ? (
-                    <VStack spacing={3}>
-                      <Skeleton height="60px" />
-                      <Skeleton height="60px" />
-                    </VStack>
-                  ) : payments.length === 0 ? (
-                    <Alert status="info">
-                      <AlertIcon />
-                      No payments found for this tenant
-                    </Alert>
-                  ) : (
-                    <Table variant="simple" size="sm">
-                      <Thead>
-                        <Tr>
-                          <Th>Invoice</Th>
-                          <Th>Amount</Th>
-                          <Th>Method</Th>
-                          <Th>Date</Th>
-                          <Th>Status</Th>
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {payments.map((payment) => (
-                          <Tr key={payment.payment_id}>
-                            <Td>
-                              <VStack align="flex-start" spacing={0}>
-                                <Text fontWeight="medium">
-                                  #{payment.invoice_number}
-                                </Text>
-                                <Text fontSize="xs" color="gray.500">
-                                  {payment.description}
-                                </Text>
-                              </VStack>
-                            </Td>
-                            <Td>{formatCurrency(payment.amount)}</Td>
-                            <Td>
-                              <Badge variant="outline">
-                                {payment.payment_method}
-                              </Badge>
-                            </Td>
-                            <Td>{formatDate(payment.payment_date)}</Td>
-                            <Td>
-                              <Badge colorScheme={getStatusColor(payment.status)}>
-                                {payment.status}
-                              </Badge>
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                    </Table>
-                  )}
-                </TabPanel>
+              {/* Detailed Information Tabs */}
+              <Tabs variant="enclosed" colorScheme="brand">
+                <TabList>
+                  <Tab>Personal Info</Tab>
+                  <Tab>Bookings ({bookings.length})</Tab>
+                  <Tab>Payments ({payments.length})</Tab>
+                  <Tab>Documents ({documents.length})</Tab>
+                </TabList>
 
-                {/* Documents */}
-                <TabPanel px={0}>
-                  {loading ? (
-                    <VStack spacing={3}>
-                      <Skeleton height="60px" />
-                      <Skeleton height="60px" />
-                    </VStack>
-                  ) : documents.length === 0 ? (
-                    <Alert status="warning">
-                      <AlertIcon />
-                      No documents uploaded by this tenant
-                    </Alert>
-                  ) : (
-                    <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
-                      {documents.map((document) => (
-                        <Card key={document.doc_id} size="sm">
+                <TabPanels>
+                  {/* Personal Information */}
+                  <TabPanel px={0}>
+                    {loading ? (
+                      <VStack spacing={4}>
+                        <Skeleton height="100px" />
+                        <Skeleton height="100px" />
+                      </VStack>
+                    ) : (
+                      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={6}>
+                        <Card>
+                          <CardHeader>
+                            <Heading size="sm">Basic Information</Heading>
+                          </CardHeader>
                           <CardBody>
                             <VStack spacing={3} align="stretch">
-                              <HStack justify="space-between">
-                                <VStack align="flex-start" spacing={0}>
-                                  <Text fontWeight="medium" fontSize="sm">
-                                    {document.doc_type_name}
-                                  </Text>
-                                  <Text fontSize="xs" color="gray.500">
-                                    {document.file_name}
-                                  </Text>
-                                </VStack>
-                                <Badge colorScheme={getStatusColor(document.status)}>
-                                  {document.status}
-                                </Badge>
+                              <HStack>
+                                <Icon as={FiUser} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Name:</Text>
+                                <Text fontWeight="medium">{tenantData?.user?.fullName || tenantData?.name || tenant.name}</Text>
                               </HStack>
-                              
-                              {document.is_image && document.thumbnail_url && (
-                                <Image
-                                  src={document.thumbnail_url}
-                                  alt={document.file_name}
-                                  borderRadius="md"
-                                  maxH="100px"
-                                  objectFit="cover"
-                                />
-                              )}
-                              
-                              <HStack justify="space-between" fontSize="xs" color="gray.500">
-                                <Text>Uploaded: {formatDate(document.uploaded_at)}</Text>
-                                <Button size="xs" leftIcon={<FiDownload />} variant="outline">
-                                  Download
-                                </Button>
+                              <HStack>
+                                <Icon as={FiMail} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Email:</Text>
+                                <Text>{tenantData?.user?.email || tenantData?.email || tenant.email}</Text>
+                              </HStack>
+                              <HStack>
+                                <Icon as={FiPhone} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Phone:</Text>
+                                <Text>{tenantData?.phone || tenant?.phone || 'Not provided'}</Text>
+                              </HStack>
+                              <HStack>
+                                <Icon as={FiCalendar} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Joined:</Text>
+                                <Text>{formatDate(tenantData?.createdAt || tenant.createdAt)}</Text>
+                              </HStack>
+                              <HStack>
+                                <Icon as={FiUser} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Gender:</Text>
+                                <Text>{tenantData?.gender || tenant?.gender || 'Not specified'}</Text>
+                              </HStack>
+                              <HStack>
+                                <Icon as={FiUser} color="gray.500" />
+                                <Text fontSize="sm" color="gray.600" minW="80px">Type:</Text>
+                                <Badge colorScheme={(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'blue' : 'purple'}>
+                                  {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                                </Badge>
                               </HStack>
                             </VStack>
                           </CardBody>
                         </Card>
-                      ))}
-                    </Grid>
-                  )}
-                </TabPanel>
-              </TabPanels>
-            </Tabs>
-          </VStack>
-        </ModalBody>
-      </ModalContent>
-    </Modal>
+
+                        <Card>
+                          <CardHeader>
+                            <Heading size="sm">
+                              <HStack spacing={2}>
+                                <Icon as={FiMapPin} color="blue.500" />
+                                <Text>Location & Distance</Text>
+                              </HStack>
+                            </Heading>
+                          </CardHeader>
+                          <CardBody>
+                            <VStack spacing={4} align="stretch">
+                              {/* Distance to Campus - Prominent Display */}
+                              {(tenantData?.distanceToCampus || tenant?.distanceToCampus) && (
+                                <Box>
+                                  <Text fontSize="sm" color="gray.600" mb={2}>Distance to Campus:</Text>
+                                  <HStack spacing={3}>
+                                    <Badge 
+                                      colorScheme={getDistanceColor(tenantData?.distanceToCampus || tenant?.distanceToCampus)}
+                                      variant="solid"
+                                      fontSize="md"
+                                      px={3}
+                                      py={1}
+                                    >
+                                      {formatDistance(tenantData?.distanceToCampus || tenant?.distanceToCampus)}
+                                    </Badge>
+                                    <Text fontSize="sm" color="gray.500">
+                                      {getDistanceCategory(tenantData?.distanceToCampus || tenant?.distanceToCampus)}
+                                    </Text>
+                                  </HStack>
+                                </Box>
+                              )}
+                              
+                              <Divider />
+                              
+                              {/* Address */}
+                              <HStack align="flex-start">
+                                <Icon as={FiMapPin} color="gray.500" mt={1} />
+                                <VStack align="flex-start" spacing={1}>
+                                  <Text fontSize="sm" color="gray.600">Home Address:</Text>
+                                  <Text fontSize="sm">
+                                    {tenantData?.address || tenant?.address || 'Not provided'}
+                                  </Text>
+                                </VStack>
+                              </HStack>
+
+                              {/* Current Room */}
+                              {(tenantData?.currentRoomAssignment || tenant?.current_room) && (
+                                <HStack>
+                                  <Icon as={FiHome} color="gray.500" />
+                                  <Text fontSize="sm" color="gray.600" minW="80px">Current Room:</Text>
+                                  <VStack align="flex-start" spacing={0}>
+                                    <Text fontWeight="medium">
+                                      Room {tenantData?.currentRoomAssignment?.roomNumber || tenant?.current_room?.number}
+                                    </Text>
+                                    <Text fontSize="xs" color="gray.500">
+                                      {tenantData?.currentRoomAssignment?.roomType || tenant?.current_room?.type}
+                                    </Text>
+                                  </VStack>
+                                </HStack>
+                              )}
+                            </VStack>
+                          </CardBody>
+                        </Card>
+                      </Grid>
+                    )}
+                  </TabPanel>
+
+                  {/* Bookings */}
+                  <TabPanel px={0}>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="60px" />
+                        <Skeleton height="60px" />
+                      </VStack>
+                    ) : bookings.length === 0 ? (
+                      <Alert status="info">
+                        <AlertIcon />
+                        No bookings found for this tenant
+                      </Alert>
+                    ) : (
+                      <Table variant="simple" size="sm">
+                        <Thead>
+                          <Tr>
+                            <Th>Room</Th>
+                            <Th>Period</Th>
+                            <Th>Type</Th>
+                            <Th>Amount</Th>
+                            <Th>Status</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {bookings.map((booking) => (
+                            <Tr key={booking.bookingId || booking.booking_id}>
+                              <Td>
+                                <VStack align="flex-start" spacing={0}>
+                                  <Text fontWeight="medium">
+                                    Room {booking.room?.name || booking.roomName || booking.room_number || booking.roomId || 'N/A'}
+                                  </Text>
+                                  <Text fontSize="xs" color="gray.500">
+                                    {booking.room?.classification?.name || booking.roomType || booking.room_type || 'N/A'}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td>
+                                <VStack align="flex-start" spacing={0}>
+                                  <Text fontSize="sm">
+                                    {formatDate(booking.checkInDate || booking.check_in_date)} -
+                                  </Text>
+                                  <Text fontSize="sm">
+                                    {formatDate(booking.checkOutDate || booking.check_out_date)}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td>
+                                <Badge variant="outline">
+                                  {booking.room?.rentalType?.name || booking.rentalType || booking.rental_type || 'Standard'}
+                                </Badge>
+                              </Td>
+                              <Td>{formatCurrency(booking.totalAmount || booking.total_amount || 0)}</Td>
+                              <Td>
+                                <Badge colorScheme={getStatusColor(booking.status || booking.bookingStatus)}>
+                                  {booking.status || booking.bookingStatus}
+                                </Badge>
+                              </Td>
+                            </Tr>
+                          ))}
+                        </Tbody>
+                      </Table>
+                    )}
+                  </TabPanel>
+
+                  {/* Payments */}
+                  <TabPanel px={0}>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="60px" />
+                        <Skeleton height="60px" />
+                      </VStack>
+                    ) : payments.length === 0 ? (
+                      <Alert status="info">
+                        <AlertIcon />
+                        No payments found for this tenant
+                      </Alert>
+                    ) : (
+                      <Table variant="simple" size="sm">
+                        <Thead>
+                          <Tr>
+                            <Th>Invoice</Th>
+                            <Th>Amount</Th>
+                            <Th>Method</Th>
+                            <Th>Date</Th>
+                            <Th>Status</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {payments.map((payment) => (
+                            <Tr key={payment.paymentId || payment.payment_id}>
+                              <Td>
+                                <VStack align="flex-start" spacing={0}>
+                                  <Text fontWeight="medium">
+                                    #{payment.invoiceNumber || payment.invoice_number || payment.invoiceId || 'N/A'}
+                                  </Text>
+                                  <Text fontSize="xs" color="gray.500">
+                                    {payment.description || 'Payment'}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td>{formatCurrency(payment.amount || 0)}</Td>
+                              <Td>
+                                <Badge variant="outline">
+                                  {payment.paymentMethod || payment.payment_method || 'N/A'}
+                                </Badge>
+                              </Td>
+                              <Td>{payment.paymentDate ? formatDate(payment.paymentDate || payment.payment_date) : 'Pending'}</Td>
+                              <Td>
+                                <Badge colorScheme={getStatusColor(payment.paymentStatus || payment.status)}>
+                                  {payment.paymentStatus || payment.status}
+                                </Badge>
+                              </Td>
+                            </Tr>
+                          ))}
+                        </Tbody>
+                      </Table>
+                    )}
+                  </TabPanel>
+
+                  {/* Documents */}
+                  <TabPanel px={0}>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="60px" />
+                        <Skeleton height="60px" />
+                      </VStack>
+                    ) : documents.length === 0 ? (
+                      <Alert status="warning">
+                        <AlertIcon />
+                        No documents uploaded by this tenant
+                      </Alert>
+                    ) : (
+                      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
+                        {documents.map((document) => (
+                          <Card key={document.docId || document.doc_id} size="sm">
+                            <CardBody>
+                              <VStack spacing={3} align="stretch">
+                                <HStack justify="space-between">
+                                  <VStack align="flex-start" spacing={0}>
+                                    <Text fontWeight="medium" fontSize="sm">
+                                      {document.documentTypeName || document.doc_type_name}
+                                    </Text>
+                                    <Text fontSize="xs" color="gray.500">
+                                      {document.fileName || document.file_name}
+                                    </Text>
+                                  </VStack>
+                                  <Badge colorScheme={getStatusColor(document.status)}>
+                                    {document.status}
+                                  </Badge>
+                                </HStack>
+                                
+                                {document.isImage && document.content && (
+                                  <Box 
+                                    cursor="pointer" 
+                                    onClick={() => handlePreviewDocument(document)}
+                                    _hover={{ opacity: 0.8 }}
+                                  >
+                                    <Image
+                                      src={`data:${document.fileType};base64,${document.content}`}
+                                      alt={document.fileName || document.file_name}
+                                      borderRadius="md"
+                                      maxH="100px"
+                                      objectFit="cover"
+                                      w="100%"
+                                    />
+                                  </Box>
+                                )}
+                                
+                                <HStack justify="space-between" fontSize="xs" color="gray.500">
+                                  <Text>Uploaded: {formatDate(document.uploadedAt || document.uploaded_at)}</Text>
+                                  <HStack spacing={1}>
+                                    <Button 
+                                      size="xs" 
+                                      leftIcon={<FiEye />} 
+                                      variant="outline"
+                                      onClick={() => handlePreviewDocument(document)}
+                                    >
+                                      Preview
+                                    </Button>
+                                    <Button 
+                                      size="xs" 
+                                      leftIcon={<FiDownload />} 
+                                      variant="outline"
+                                      onClick={() => handleDownloadDocument(document)}
+                                    >
+                                      Download
+                                    </Button>
+                                  </HStack>
+                                </HStack>
+                              </VStack>
+                            </CardBody>
+                          </Card>
+                        ))}
+                      </Grid>
+                    )}
+                  </TabPanel>
+                </TabPanels>
+              </Tabs>
+            </VStack>
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+
+    {/* Document Preview Modal */}
+    <DocumentPreviewModal
+      isOpen={isPreviewOpen}
+      onClose={onPreviewClose}
+      document={selectedDocument}
+    />
+    </>
   );
 };
 

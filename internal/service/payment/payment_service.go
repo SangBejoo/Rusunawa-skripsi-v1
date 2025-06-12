@@ -28,6 +28,7 @@ type PaymentService struct {
 type StorageProvider interface {
 	SaveFile(ctx context.Context, content []byte, path string) (string, error)
 	GenerateThumbnail(ctx context.Context, content []byte, maxSize int) ([]byte, error)
+	GetFile(ctx context.Context, path string) ([]byte, error)
 }
 
 // NewPaymentService creates a new paymentService instance
@@ -581,4 +582,79 @@ func mapMidtransStatus(transactionStatus string) entity.PaymentStatus {
 	default:
 		return entity.PaymentPending
 	}
+}
+
+// GetPaymentMethods retrieves available payment methods
+func (s *PaymentService) GetPaymentMethods(ctx context.Context, enabledOnly bool, category string) ([]entity.PaymentMethod, error) {
+	// For now, return hardcoded payment methods
+	// In a real implementation, this would query a database
+
+	methods := []entity.PaymentMethod{
+		{
+			MethodID:          1,
+			Name:              "manual_transfer",
+			DisplayName:       "Manual Bank Transfer",
+			Description:       "Transfer bank manual dengan upload bukti pembayaran",
+			Enabled:           true,
+			Category:          "manual",
+			Type:              "manual_transfer",
+			SupportedChannels: []string{"bank_transfer"},
+			Config: &entity.PaymentMethodConfig{
+				MinAmount:            10000,
+				MaxAmount:            10000000,
+				Currency:             "IDR",
+				SupportedBanks:       []string{"BCA", "BNI", "Mandiri", "BRI"},
+				RequiresVerification: true,
+				ProcessingTimeHours:  24,
+				Instructions:         "Transfer ke salah satu rekening bank yang tersedia dan upload bukti transfer",
+			},
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		},
+		{
+			MethodID:          2,
+			Name:              "midtrans",
+			DisplayName:       "Midtrans Payment Gateway",
+			Description:       "Pembayaran online melalui Midtrans (Kartu Kredit, Transfer Bank, E-Wallet)",
+			Enabled:           true,
+			Category:          "online",
+			Type:              "midtrans",
+			SupportedChannels: []string{"credit_card", "bank_transfer", "gopay", "shopeepay", "qris"},
+			Config: &entity.PaymentMethodConfig{
+				MinAmount:            1000,
+				MaxAmount:            50000000,
+				Currency:             "IDR",
+				SupportedBanks:       []string{"BCA", "BNI", "Mandiri", "BRI", "CIMB", "Permata"},
+				RequiresVerification: false,
+				ProcessingTimeHours:  1,
+				Instructions:         "Pilih metode pembayaran yang diinginkan dan ikuti instruksi pada halaman Midtrans",
+			},
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		},
+	}
+
+	// Filter by enabled status if requested
+	if enabledOnly {
+		var enabledMethods []entity.PaymentMethod
+		for _, method := range methods {
+			if method.Enabled {
+				enabledMethods = append(enabledMethods, method)
+			}
+		}
+		methods = enabledMethods
+	}
+
+	// Filter by category if specified
+	if category != "" && category != "all" {
+		var filteredMethods []entity.PaymentMethod
+		for _, method := range methods {
+			if method.Category == category {
+				filteredMethods = append(filteredMethods, method)
+			}
+		}
+		methods = filteredMethods
+	}
+
+	return methods, nil
 }

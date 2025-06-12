@@ -30,18 +30,18 @@ const Dashboard = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
     useEffect(() => {
     const fetchDashboardData = async () => {
-      if (!tenant?.id) return;
+      if (!tenant?.tenantId) return;
       
       try {
         // Fetch active bookings
-        const bookingsResponse = await bookingService.getTenantBookings(tenant.id, 'active');
+        const bookingsResponse = await bookingService.getTenantBookings(tenant.tenantId, 'active');
         setActiveBookings(bookingsResponse.bookings || []);
         
-        // Fetch invoices and payments
-        const invoicesResponse = await invoiceService.getTenantInvoices();
+        // Fetch invoices and payments using tenant-specific endpoints
+        const invoicesResponse = await paymentService.getTenantInvoices(tenant.tenantId);
         const invoices = invoicesResponse.invoices || [];
         
-        const paymentsResponse = await paymentService.getPayments();
+        const paymentsResponse = await paymentService.getTenantPayments(tenant.tenantId);
         const payments = paymentsResponse.payments || [];
         
         // Filter pending and overdue invoices
@@ -73,7 +73,7 @@ const Dashboard = () => {
     };
     
     fetchDashboardData();
-  }, [tenant]);
+  }, [tenant?.tenantId]);
   
   const renderLoadingState = () => (
     <VStack spacing={8} py={10}>

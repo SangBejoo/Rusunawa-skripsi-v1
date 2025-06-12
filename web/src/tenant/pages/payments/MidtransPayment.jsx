@@ -25,6 +25,7 @@ import { FaArrowLeft, FaCreditCard, FaExternalLinkAlt, FaCheckCircle, FaTimesCir
 import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import paymentService from '../../services/paymentService';
+import invoiceService from '../../services/invoiceService';
 import { validateId } from '../../utils/apiUtils';
 
 const MidtransPayment = () => {
@@ -46,7 +47,6 @@ const MidtransPayment = () => {
   useEffect(() => {
     fetchData();
   }, [bookingId, invoiceId]);
-
   const fetchData = async () => {
     try {
       setLoading(true);
@@ -72,9 +72,30 @@ const MidtransPayment = () => {
           throw new Error(`Invalid invoice ID: ${invoiceId}`);
         }
         
-        // Fetch invoice details if needed
-        // const invoiceResponse = await invoiceService.getInvoice(validInvoiceId);
-        // setInvoice(invoiceResponse.invoice);
+        // Fetch invoice details and related booking
+        try {
+          const invoiceResponse = await invoiceService.getInvoice(validInvoiceId);
+          if (invoiceResponse && invoiceResponse.invoice) {
+            setInvoice(invoiceResponse.invoice);
+            
+            // If invoice has booking info, try to fetch booking details
+            const bookingId = invoiceResponse.invoice.bookingId || invoiceResponse.invoice.booking_id;
+            if (bookingId && !booking) {
+              try {
+                const bookingResponse = await bookingService.getBooking(bookingId);
+                if (bookingResponse && bookingResponse.booking) {
+                  setBooking(bookingResponse.booking);
+                }
+              } catch (bookingError) {
+                console.warn('Could not fetch booking for invoice:', bookingError);
+                // Continue without booking details
+              }
+            }
+          }
+        } catch (invoiceError) {
+          console.warn('Could not fetch invoice details:', invoiceError);
+          // Continue without invoice details - user can still create payment
+        }
       }
       
       // Use payment URL from state if available
@@ -89,44 +110,64 @@ const MidtransPayment = () => {
       setLoading(false);
     }
   };
-
   const handleCreateMidtransPayment = async () => {
     try {
       setProcessing(true);
       
-      if (!booking) {
-        throw new Error('Booking information is required');
-      }
-      
-      // Create Midtrans payment via the payment service
-      const response = await paymentService.generateInvoiceWithMidtrans({
-        booking_id: booking.bookingId,
-        tenant_id: booking.tenantId,
-        due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        notes: 'Payment via Midtrans',
-        items: [
-          {
-            description: 'Room rental payment',
-            quantity: 1,
-            unit_price: booking.totalAmount,
-            total: booking.totalAmount
-          }
-        ],
-        enable_midtrans: true
-      });
-      
-      if (response.midtransRedirectUrl) {
-        setPaymentUrl(response.midtransRedirectUrl);
+      // Handle both booking-based and invoice-based flows
+      if (invoiceId) {
+        // Invoice-based flow: use Snap token generation
+        const response = await paymentService.generateSnapToken(null, invoiceId);
         
-        toast({
-          title: 'Payment Link Generated',
-          description: 'Your Midtrans payment link has been created successfully.',
-          status: 'success',
-          duration: 5000,
-          isClosable: true,
+        if (response.redirectUrl || response.redirect_url) {
+          const redirectUrl = response.redirectUrl || response.redirect_url;
+          setPaymentUrl(redirectUrl);
+          
+          toast({
+            title: 'Payment Link Generated',
+            description: 'Your Midtrans payment link has been created successfully.',
+            status: 'success',
+            duration: 5000,
+            isClosable: true,
+          });
+        } else {
+          throw new Error('Failed to generate Midtrans payment link from invoice');
+        }
+        
+      } else if (bookingId && booking) {
+        // Booking-based flow: generate invoice with Midtrans
+        const response = await paymentService.generateInvoiceWithMidtrans({
+          booking_id: booking.bookingId || booking.booking_id,
+          tenant_id: booking.tenantId || booking.tenant_id,
+          due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          notes: 'Payment via Midtrans',
+          items: [
+            {
+              description: 'Room rental payment',
+              quantity: 1,
+              unit_price: booking.totalAmount || booking.total_amount || booking.amount || 0,
+              total: booking.totalAmount || booking.total_amount || booking.amount || 0
+            }
+          ],
+          enable_midtrans: true
         });
+        
+        if (response.midtransRedirectUrl) {
+          setPaymentUrl(response.midtransRedirectUrl);
+          
+          toast({
+            title: 'Payment Link Generated',
+            description: 'Your Midtrans payment link has been created successfully.',
+            status: 'success',
+            duration: 5000,
+            isClosable: true,
+          });
+        } else {
+          throw new Error('Failed to generate Midtrans payment link from booking');
+        }
+        
       } else {
-        throw new Error('Failed to generate Midtrans payment link');
+        throw new Error('Either booking or invoice information is required');
       }
       
     } catch (err) {

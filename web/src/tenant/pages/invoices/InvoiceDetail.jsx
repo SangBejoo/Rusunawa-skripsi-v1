@@ -59,6 +59,7 @@ import {
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import invoiceService from '../../services/invoiceService';
+import paymentService from '../../services/paymentService';
 import { formatCurrency, getStatusColor } from '../../components/helpers/typeConverters';
 import { formatDate, formatDateTime } from '../../components/helpers/dateFormatter';
 
@@ -80,23 +81,83 @@ const InvoiceDetail = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const paymentBg = useColorModeValue('green.50', 'green.900');
   const pendingBg = useColorModeValue('yellow.50', 'yellow.900');
-
   // Fetch invoice data
   useEffect(() => {
     const fetchInvoiceData = async () => {
       try {
         setLoading(true);
-        const response = await invoiceService.getInvoice(invoiceId);
+        
+        // Get tenant information from auth context or localStorage
+        const tenantData = JSON.parse(localStorage.getItem('tenant') || '{}');
+        const tenantId = tenantData.tenantId || tenantData.tenant_id;
+        
+        if (!tenantId) {
+          throw new Error('Tenant information not found');
+        }
+        
+        // Use tenant-specific endpoint with includes
+        const response = await invoiceService.getTenantInvoiceById(tenantId, invoiceId, {
+          includePayments: true,
+          includeItems: true,
+          includeProofMetadata: true
+        });
         
         if (!response || !response.invoice) {
           throw new Error('Invoice not found');
         }
         
-        setInvoice(response.invoice);
+        const invoiceData = response.invoice;
         
-        // Set booking data if available
-        if (response.invoice.booking) {
-          setBooking(response.invoice.booking);
+        // Map the response fields to match the expected structure
+        const mappedInvoice = {
+          ...invoiceData,
+          invoice_no: invoiceData.invoiceNo || invoiceData.invoice_no,
+          invoice_id: invoiceData.invoiceId || invoiceData.invoice_id,
+          amount: invoiceData.totalAmount || invoiceData.amount,
+          total_amount: invoiceData.totalAmount || invoiceData.amount,
+          issued_at: invoiceData.createdAt || invoiceData.issued_at,
+          due_date: invoiceData.dueDate || invoiceData.due_date,
+          paid_at: invoiceData.paidAt || invoiceData.paid_at,
+          booking_id: invoiceData.bookingId || invoiceData.booking_id,
+          tenant_id: invoiceData.tenantId || invoiceData.tenant_id
+        };
+        
+        setInvoice(mappedInvoice);
+        
+        // Fetch related booking data if booking_id exists
+        if (mappedInvoice.booking_id || mappedInvoice.bookingId) {
+          try {
+            const bookingResponse = await fetch(`/v1/bookings/${mappedInvoice.booking_id || mappedInvoice.bookingId}`, {
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                'Content-Type': 'application/json'
+              }
+            });
+            
+            if (bookingResponse.ok) {
+              const bookingData = await bookingResponse.json();
+              
+              // Fetch tenant information
+              const tenantResponse = await fetch(`/v1/tenants/${tenantId}`, {
+                headers: {
+                  'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                  'Content-Type': 'application/json'
+                }
+              });
+              
+              if (tenantResponse.ok) {
+                const tenantData = await tenantResponse.json();
+                setBooking({
+                  ...bookingData.booking,
+                  tenant: tenantData.tenant
+                });
+              } else {
+                setBooking(bookingData.booking);
+              }
+            }
+          } catch (error) {
+            console.warn('Could not fetch booking details:', error);
+          }
         }
         
         // If invoice has a receipt, load it
@@ -113,20 +174,37 @@ const InvoiceDetail = () => {
     
     fetchInvoiceData();
   }, [invoiceId]);
-  
-  // Load receipt image if available
+    // Load receipt image if available
   const loadReceiptImage = async (invoiceData) => {
-    if (!invoiceData.payment || !invoiceData.payment.payment_id) return;
+    // Check if there are payments associated with the invoice
+    if (!invoiceData.payments || invoiceData.payments.length === 0) return;
     
     try {
       setReceiptLoading(true);
-      const paymentId = invoiceData.payment.payment_id;
       
-      // Convert arraybuffer to base64 for display
-      const imageBlob = await invoiceService.getReceiptImage(paymentId);
-      const base64 = arrayBufferToBase64(imageBlob);
+      // Find the first payment with a proof
+      const paymentWithProof = invoiceData.payments.find(payment => 
+        payment.proof_id || payment.payment_proof || payment.has_proof
+      );
       
-      setReceiptImage(`data:image/jpeg;base64,${base64}`);
+      if (!paymentWithProof) {
+        console.log('No payment proof found');
+        return;
+      }
+      
+      const paymentId = paymentWithProof.payment_id || paymentWithProof.id;
+      
+      // Try to get the payment proof image
+      const imageData = await paymentService.getPaymentProofImage(paymentId, {
+        format: 'jpeg',
+        encoding: 'base64',
+        maxWidth: 800,
+        maxHeight: 600
+      });
+      
+      if (imageData && imageData.base64Content) {
+        setReceiptImage(`data:${imageData.fileType || 'image/jpeg'};base64,${imageData.base64Content}`);
+      }
     } catch (error) {
       console.error('Error loading receipt image:', error);
       // Don't show error toast as this is not critical
@@ -265,14 +343,14 @@ const InvoiceDetail = () => {
                 align={{ base: 'flex-start', md: 'center' }} 
                 direction={{ base: 'column', md: 'row' }}
                 gap={{ base: 4, md: 0 }}
-              >
-                <Box>
+              >                <Box>
                   <Heading as="h1" size="xl" display="flex" alignItems="center">
                     <Icon as={FaFileInvoice} mr={3} color="brand.500" />
-                    Invoice #{invoice.invoice_no}
+                    Invoice #{invoice.invoice_no || 'Unknown'}
                   </Heading>
                   <Text color="gray.500" mt={1}>
-                    Issued on {formatDate(invoice.issued_at)}
+                    Issued on {invoice.issued_at || invoice.createdAt ? 
+                      formatDate(invoice.issued_at || invoice.createdAt) : 'N/A'}
                   </Text>
                 </Box>
                 
@@ -300,8 +378,7 @@ const InvoiceDetail = () => {
                   Payment is required to confirm your booking.
                 </Alert>
               )}
-              
-              {/* Invoice Details */}
+                {/* Invoice Details */}
               <Card bg={bg} borderWidth="1px" borderColor={borderColor} borderRadius="md">
                 <CardHeader pb={0}>
                   <Heading size="md">Invoice Details</Heading>
@@ -321,7 +398,7 @@ const InvoiceDetail = () => {
                       <List spacing={3}>
                         <ListItem display="flex" justifyContent="space-between">
                           <Text color="gray.500">Invoice Number:</Text>
-                          <Text fontWeight="medium">{invoice.invoice_no}</Text>
+                          <Text fontWeight="medium">{invoice.invoice_no || 'N/A'}</Text>
                         </ListItem>
                         <ListItem display="flex" justifyContent="space-between">
                           <Text color="gray.500">Payment Method:</Text>
@@ -329,12 +406,23 @@ const InvoiceDetail = () => {
                         </ListItem>
                         <ListItem display="flex" justifyContent="space-between">
                           <Text color="gray.500">Due Date:</Text>
-                          <Text fontWeight="medium">{formatDate(invoice.due_date)}</Text>
+                          <Text fontWeight="medium">
+                            {invoice.due_date ? formatDate(invoice.due_date) : 'N/A'}
+                          </Text>
+                        </ListItem>
+                        <ListItem display="flex" justifyContent="space-between">
+                          <Text color="gray.500">Issue Date:</Text>
+                          <Text fontWeight="medium">
+                            {invoice.issued_at || invoice.createdAt ? 
+                              formatDate(invoice.issued_at || invoice.createdAt) : 'N/A'}
+                          </Text>
                         </ListItem>
                         {isPaid && (
                           <ListItem display="flex" justifyContent="space-between">
                             <Text color="gray.500">Paid On:</Text>
-                            <Text fontWeight="medium">{formatDate(invoice.paid_at)}</Text>
+                            <Text fontWeight="medium">
+                              {invoice.paid_at ? formatDate(invoice.paid_at) : 'N/A'}
+                            </Text>
                           </ListItem>
                         )}
                       </List>
@@ -357,26 +445,29 @@ const InvoiceDetail = () => {
                           <Th isNumeric>Amount</Th>
                         </Tr>
                       </Thead>
-                      <Tbody>
-                        <Tr>
+                      <Tbody>                        <Tr>
                           <Td>
-                            <Text fontWeight="medium">{booking.room?.name || 'Room'}</Text>
+                            <Text fontWeight="medium">{booking?.room?.name || 'Room Rental'}</Text>
                             <Text fontSize="sm" color="gray.500">
-                              {formatDate(booking.check_in)} - {formatDate(booking.check_out)}
+                              {booking?.check_in && booking?.check_out ? 
+                                `${formatDate(booking.check_in)} - ${formatDate(booking.check_out)}` :
+                                'Service period'
+                              }
                             </Text>
                           </Td>
-                          <Td isNumeric>{formatCurrency(booking.total_amount)}</Td>
+                          <Td isNumeric>
+                            {formatCurrency(booking?.total_amount || invoice.amount || invoice.total_amount || 0)}
+                          </Td>
                         </Tr>
                       </Tbody>
                     </Table>
                     
                     <Divider my={4} />
-                    
-                    <Flex justify="flex-end">
+                      <Flex justify="flex-end">
                       <Box textAlign="right">
                         <Text color="gray.500">Total Amount</Text>
                         <Text fontWeight="bold" fontSize="xl" color="brand.500">
-                          {formatCurrency(invoice.amount)}
+                          {formatCurrency(invoice.amount || invoice.total_amount || 0)}
                         </Text>
                       </Box>
                     </Flex>
@@ -452,11 +543,10 @@ const InvoiceDetail = () => {
                   </Flex>
                   
                   <Divider />
-                  
-                  <Stat>
+                    <Stat>
                     <StatLabel>Total Amount</StatLabel>
                     <StatNumber color={isPaid ? 'green.500' : 'brand.500'}>
-                      {formatCurrency(invoice.amount)}
+                      {formatCurrency(invoice.amount || invoice.total_amount || 0)}
                     </StatNumber>
                   </Stat>
                   

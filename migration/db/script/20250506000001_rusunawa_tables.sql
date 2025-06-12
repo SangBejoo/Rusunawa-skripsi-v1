@@ -1,4 +1,5 @@
--- Simplified PostgreSQL schema for Rusunawa room rental application
+-- Optimized PostgreSQL schema for Rusunawa room rental application
+-- Removed unnecessary components and simplified complex triggers/functions
 
 -- Enable required extensions for distance calculation
 CREATE EXTENSION IF NOT EXISTS cube;
@@ -23,13 +24,14 @@ CREATE TABLE IF NOT EXISTS users (
 -- TENANT MANAGEMENT
 CREATE TABLE IF NOT EXISTS tenant_types (
     type_id SERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL        -- mahasiswa_putri, mahasiswa_putra, non_mahasiswa
+    name TEXT UNIQUE NOT NULL        -- mahasiswa, non_mahasiswa
 );
 
 -- Insert the tenant types
 INSERT INTO tenant_types (type_id, name) VALUES 
     (1, 'mahasiswa'),
-    (2, 'non_mahasiswa');
+    (2, 'non_mahasiswa')
+ON CONFLICT (type_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS tenants (
     tenant_id SERIAL PRIMARY KEY,
@@ -42,23 +44,23 @@ CREATE TABLE IF NOT EXISTS tenants (
     home_latitude NUMERIC(10,7),      -- For distance calculation
     home_longitude NUMERIC(10,7),
     distance_to_campus NUMERIC(10,2), -- in kilometers
+    is_verified BOOLEAN DEFAULT FALSE,
+    verification_token VARCHAR(255),
+    token_expires_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    CONSTRAINT check_student_nim CHECK (
+        (type_id = 2) OR -- non-mahasiswa doesn't need NIM
+        (type_id = 1 AND nim IS NOT NULL) -- mahasiswa must have NIM
+    )
 );
 
--- Modify the tenants table to ensure students (mahasiswa) must have a NIM
-ALTER TABLE tenants ADD CONSTRAINT check_student_nim CHECK (
-    (type_id = 3) OR -- non-mahasiswa doesn't need NIM
-    (type_id IN (1, 2) AND nim IS NOT NULL) -- mahasiswa must have NIM
-);
-
--- DOCUMENT MANAGEMENT
+-- DOCUMENT MANAGEMENT (Simplified)
 CREATE TABLE IF NOT EXISTS document_types (
     doc_type_id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL CHECK (name IN ('ktp', 'surat_perjanjian'))
 );
 
--- Only allow these two types
 INSERT INTO document_types (name) VALUES
     ('ktp'),
     ('surat_perjanjian')
@@ -73,9 +75,6 @@ CREATE TABLE IF NOT EXISTS tenant_documents (
     file_type TEXT,
     content BYTEA,
     is_image BOOLEAN DEFAULT false,
-    image_width INTEGER,
-    image_height INTEGER,
-    thumbnail_url TEXT,
     status TEXT DEFAULT 'pending',
     notes TEXT,
     approved_by INTEGER REFERENCES users(user_id),
@@ -113,13 +112,13 @@ CREATE TABLE IF NOT EXISTS rooms (
     rental_type_id INTEGER NOT NULL REFERENCES rental_types(rental_type_id),
     rate_id INTEGER REFERENCES room_rates(rate_id),
     rate NUMERIC(12,2) NOT NULL,     -- Actual rate applied
-    capacity INTEGER,
+    capacity INTEGER DEFAULT 4,
     description TEXT,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
--- Room features
+-- Room features (Simplified)
 CREATE TABLE IF NOT EXISTS room_features (
     feature_id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
@@ -133,26 +132,10 @@ CREATE TABLE IF NOT EXISTS room_amenities (
     PRIMARY KEY (room_id, feature_id)
 );
 
--- Room availability tracking
-CREATE TABLE IF NOT EXISTS room_availability (
-    availability_id SERIAL PRIMARY KEY,
-    room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
-    date DATE NOT NULL,
-    is_available BOOLEAN NOT NULL DEFAULT true,
-    UNIQUE(room_id, date)
-);
-
--- PAYMENT SYSTEM
--- Payment Status Types
+-- PAYMENT SYSTEM (Simplified)
 CREATE TYPE payment_status AS ENUM('pending', 'verified', 'failed', 'refunded', 'expired');
-
--- Payment Method Types
 CREATE TYPE payment_method AS ENUM('manual', 'midtrans');
-
--- Invoice Status Types
 CREATE TYPE invoice_status AS ENUM('unpaid', 'partially_paid', 'paid');
-
--- BOOKING SYSTEM
 CREATE TYPE booking_status AS ENUM('pending', 'approved', 'rejected', 'cancelled', 'completed');
 
 -- Bookings table stores reservation information
@@ -162,9 +145,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     room_id INTEGER NOT NULL REFERENCES rooms(room_id),
     check_in DATE NOT NULL,
     check_out DATE NOT NULL,
-    total_amount NUMERIC(12,2) NOT NULL,  -- Total booking amount calculated in application logic
+    total_amount NUMERIC(12,2) NOT NULL,
     status booking_status DEFAULT 'pending',
-    payment_status VARCHAR(20) DEFAULT 'unpaid',
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );

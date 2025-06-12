@@ -21,7 +21,6 @@ import {
   FaEllipsisV, 
   FaEdit, 
   FaTrash, 
-  FaCreditCard,
   FaFileInvoice
 } from 'react-icons/fa';
 
@@ -32,7 +31,6 @@ import {
  * @param {Function} props.onView - View booking handler
  * @param {Function} props.onEdit - Edit booking handler
  * @param {Function} props.onCancel - Cancel booking handler
- * @param {Function} props.onPayment - Payment handler
  * @param {Function} props.onInvoice - Invoice handler
  * @returns {JSX.Element} BookingActionButtons component
  */
@@ -41,7 +39,6 @@ const BookingActionButtons = ({
   onView, 
   onEdit, 
   onCancel, 
-  onPayment, 
   onInvoice 
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -69,9 +66,13 @@ const BookingActionButtons = ({
       });
     }
   };
-
+  
   const canCancel = booking.status === 'pending' || booking.status === 'confirmed';
-  const needsPayment = booking.status === 'pending' || booking.paymentStatus === 'pending';
+  
+  // Enhanced payment status detection - check for completed payments
+  const hasCompletedPayment = booking.payments && booking.payments.some(p => 
+    p.status === 'success' || p.status === 'verified' || p.status === 'settlement' || p.status === 'capture'
+  );
 
   return (
     <>
@@ -85,17 +86,6 @@ const BookingActionButtons = ({
           View
         </Button>
 
-        {needsPayment && (
-          <Button
-            size="sm"
-            leftIcon={<Icon as={FaCreditCard} />}
-            onClick={() => onPayment(booking)}
-            colorScheme="blue"
-          >
-            Pay
-          </Button>
-        )}
-
         <Menu>
           <MenuButton
             as={Button}
@@ -104,7 +94,7 @@ const BookingActionButtons = ({
             rightIcon={<Icon as={FaEllipsisV} />}
           />
           <MenuList>
-            {booking.paymentStatus === 'paid' && (
+            {hasCompletedPayment && (
               <MenuItem
                 icon={<Icon as={FaFileInvoice} />}
                 onClick={() => onInvoice(booking)}

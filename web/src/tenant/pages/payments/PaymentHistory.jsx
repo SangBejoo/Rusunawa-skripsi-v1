@@ -91,11 +91,12 @@ const PaymentHistory = () => {
   const { tenant } = useTenantAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  
-  // Colors for UI
+    // Colors for UI
   const boxBgColor = useColorModeValue('white', 'gray.800');
   const cardBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const tableHeaderBg = useColorModeValue('gray.50', 'gray.600');
+  const hoverBg = useColorModeValue('gray.50', 'gray.600');
   
   // Filter options
   const dateFilters = [
@@ -124,21 +125,57 @@ const PaymentHistory = () => {
         const paymentsResponse = await paymentService.getTenantPayments(tenant.tenantId);
         console.log('Payments response:', paymentsResponse);
 
-        // Fetch invoices using the correct endpoint
+        // Fetch invoices using the correct endpoint  
         const invoicesResponse = await paymentService.getTenantInvoices(tenant.tenantId);
         console.log('Invoices response:', invoicesResponse);
 
-        // Process the data
-        const payments = paymentsResponse.payments || [];
-        const invoices = invoicesResponse.invoices || [];
+        // Process the data and map field names correctly
+        const rawPayments = paymentsResponse.payments || [];
+        const rawInvoices = invoicesResponse.invoices || [];
+        
+        // Map payments to consistent field structure
+        const payments = rawPayments.map(payment => ({
+          ...payment,
+          // Map ID fields
+          payment_id: payment.paymentId || payment.payment_id,
+          invoice_id: payment.invoiceId || payment.invoice_id,
+          booking_id: payment.bookingId || payment.booking_id,
+          tenant_id: payment.tenantId || payment.tenant_id,
+          transaction_id: payment.transactionId || payment.transaction_id,
+          // Map status and method fields
+          payment_method: payment.paymentMethod || payment.payment_method || 'Bank Transfer',
+          payment_channel: payment.paymentChannel || payment.payment_channel || 'unknown',
+          // Map date fields
+          created_at: payment.createdAt || payment.created_at,
+          updated_at: payment.updatedAt || payment.updated_at,
+          paid_at: payment.paidAt || payment.paid_at,
+          // Keep amount as is (it's correct in the response)
+          amount: payment.amount || 0
+        }));
+        
+        // Map invoices to consistent field structure
+        const invoices = rawInvoices.map(invoice => ({
+          ...invoice,
+          // Use totalAmount if amount is 0 or missing
+          amount: invoice.amount || invoice.totalAmount || 0,
+          // Map date fields
+          issued_at: invoice.createdAt || invoice.issued_at,
+          due_date: invoice.dueDate || invoice.due_date,
+          paid_at: invoice.paidAt || invoice.paid_at,
+          // Map ID fields
+          invoice_id: invoice.invoiceId || invoice.invoice_id,
+          invoice_no: invoice.invoiceNo || invoice.invoice_no,
+          booking_id: invoice.bookingId || invoice.booking_id,
+          tenant_id: invoice.tenantId || invoice.tenant_id
+        }));
 
-        // Calculate statistics
+        // Calculate statistics using the correct amount field and status
         const stats = {
           totalPaid: payments
-            .filter(p => p.status === 'success')
+            .filter(p => p.status === 'verified' || p.status === 'success')
             .reduce((sum, p) => sum + (p.amount || 0), 0),
           pendingAmount: payments
-            .filter(p => p.status === 'pending')
+            .filter(p => p.status === 'pending' || p.status === 'waiting_approval')
             .reduce((sum, p) => sum + (p.amount || 0), 0),
           totalTransactions: payments.length,
           averageAmount: payments.length > 0 
@@ -180,14 +217,14 @@ const PaymentHistory = () => {
   }, [paymentData.payments, searchTerm, statusFilter, dateFilter]);
   
   const fetchPaymentHistory = async () => {
-    if (!tenant?.id) return;
+    if (!tenant?.tenantId) return;
     
     setLoading(true);
     try {
-      // Fetch payments
-      const paymentsResponse = await paymentService.getPayments();
-      // Fetch invoices
-      const invoicesResponse = await invoiceService.getTenantInvoices();
+      // Fetch payments using tenant-specific endpoint
+      const paymentsResponse = await paymentService.getTenantPayments(tenant.tenantId);
+      // Fetch invoices using tenant-specific endpoint
+      const invoicesResponse = await paymentService.getTenantInvoices(tenant.tenantId);
       
       const payments = paymentsResponse.payments || [];
       const invoices = invoicesResponse.invoices || [];
@@ -235,14 +272,16 @@ const PaymentHistory = () => {
     };
   };
   
+  // Filter payments
   const filterPayments = () => {
     let filtered = [...paymentData.payments];
     
     // Filter by search term
     if (searchTerm) {
       filtered = filtered.filter(payment => 
-        payment.payment_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        payment.invoice_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (payment.payment_id || payment.paymentId)?.toString().toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (payment.invoice_id || payment.invoiceId)?.toString().toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (payment.transaction_id || payment.transactionId)?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         payment.notes?.toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
@@ -265,13 +304,13 @@ const PaymentHistory = () => {
       if (daysAgo) {
         const cutoffDate = new Date(now.getTime() - (daysAgo * 24 * 60 * 60 * 1000));
         filtered = filtered.filter(payment => 
-          new Date(payment.created_at) >= cutoffDate
+          new Date(payment.created_at || payment.createdAt) >= cutoffDate
         );
       }
     }
     
     // Sort by date (newest first)
-    filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    filtered.sort((a, b) => new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt));
     
     setFilteredPayments(filtered);
   };
@@ -564,7 +603,7 @@ const PaymentHistory = () => {
               ) : (
                 <TableContainer>
                   <Table variant="simple">
-                    <Thead bg={useColorModeValue('gray.50', 'gray.600')}>
+                    <Thead bg={tableHeaderBg}>
                       <Tr>
                         <Th>Payment ID</Th>
                         <Th>Amount</Th>
@@ -576,15 +615,15 @@ const PaymentHistory = () => {
                     </Thead>
                     <Tbody>
                       {filteredPayments.map((payment) => (
-                        <Tr key={payment.payment_id} _hover={{ bg: useColorModeValue('gray.50', 'gray.600') }}>
+                        <Tr key={payment.payment_id || payment.paymentId} _hover={{ bg: hoverBg }}>
                           <Td>
                             <VStack align="start" spacing={1}>
                               <Text fontFamily="mono" fontSize="sm" fontWeight="medium">
-                                {payment.payment_id}
+                                {payment.payment_id || payment.paymentId}
                               </Text>
-                              {payment.invoice_id && (
+                              {(payment.invoice_id || payment.invoiceId) && (
                                 <Text fontSize="xs" color="gray.500">
-                                  Invoice: {payment.invoice_id}
+                                  Invoice: {payment.invoice_id || payment.invoiceId}
                                 </Text>
                               )}
                             </VStack>
@@ -596,7 +635,7 @@ const PaymentHistory = () => {
                           </Td>
                           <Td>
                             <Badge variant="subtle" colorScheme="blue">
-                              {payment.payment_method || 'Unknown'}
+                              {payment.payment_method || payment.paymentMethod || 'Bank Transfer'}
                             </Badge>
                           </Td>
                           <Td>
@@ -615,10 +654,10 @@ const PaymentHistory = () => {
                           <Td>
                             <VStack align="start" spacing={0}>
                               <Text fontSize="sm">
-                                {formatDate(payment.created_at)}
+                                {formatDate(payment.created_at || payment.createdAt)}
                               </Text>
                               <Text fontSize="xs" color="gray.500">
-                                {formatDateTime(payment.created_at).split(' ')[1]}
+                                {formatDateTime(payment.created_at || payment.createdAt).split(' ')[1]}
                               </Text>
                             </VStack>
                           </Td>
@@ -632,22 +671,22 @@ const PaymentHistory = () => {
                                   onClick={() => handleViewPayment(payment)}
                                 />
                               </Tooltip>
-                              {payment.status === 'success' && (
+                              {(payment.status === 'verified' || payment.status === 'success') && (
                                 <Tooltip label="Download Receipt">
                                   <IconButton
                                     icon={<FaDownload />}
                                     size="sm"
                                     variant="ghost"
                                     colorScheme="green"
-                                    onClick={() => handleDownloadReceipt(payment.payment_id)}
+                                    onClick={() => handleDownloadReceipt(payment.payment_id || payment.paymentId)}
                                   />
                                 </Tooltip>
                               )}
-                              {payment.invoice_id && (
+                              {(payment.invoice_id || payment.invoiceId) && (
                                 <Tooltip label="View Invoice">
                                   <IconButton
                                     as={RouterLink}
-                                    to={`/tenant/invoices/${payment.invoice_id}`}
+                                    to={`/tenant/invoices/${payment.invoice_id || payment.invoiceId}`}
                                     icon={<FaReceipt />}
                                     size="sm"
                                     variant="ghost"
@@ -682,18 +721,18 @@ const PaymentHistory = () => {
                     .slice(0, 6)
                     .map((invoice) => (
                       <Card
-                        key={invoice.invoice_id}
+                        key={invoice.invoice_id || invoice.invoiceId}
                         size="sm"
                         variant="outline"
                         cursor="pointer"
                         _hover={{ borderColor: 'brand.500', shadow: 'md' }}
-                        onClick={() => navigate(`/tenant/invoices/${invoice.invoice_id}`)}
+                        onClick={() => navigate(`/tenant/invoices/${invoice.invoice_id || invoice.invoiceId}`)}
                       >
                         <CardBody>
                           <VStack align="start" spacing={2}>
                             <HStack justify="space-between" width="100%">
                               <Text fontWeight="semibold" fontSize="sm">
-                                #{invoice.invoice_no}
+                                #{invoice.invoice_no || invoice.invoiceNo}
                               </Text>
                               <Badge
                                 colorScheme={invoice.status === 'paid' ? 'green' : 'yellow'}
@@ -743,7 +782,7 @@ const PaymentHistory = () => {
                     <Box>
                       <Text fontSize="sm" color="gray.500">Payment ID</Text>
                       <Text fontWeight="medium" fontFamily="mono">
-                        {selectedPayment.payment_id}
+                        {selectedPayment.payment_id || selectedPayment.paymentId}
                       </Text>
                     </Box>
                     <Box>
@@ -768,16 +807,28 @@ const PaymentHistory = () => {
                     <Box>
                       <Text fontSize="sm" color="gray.500">Method</Text>
                       <Text fontWeight="medium">
-                        {selectedPayment.payment_method || 'Unknown'}
+                        {selectedPayment.payment_method || selectedPayment.paymentMethod || 'Bank Transfer'}
+                      </Text>
+                    </Box>
+                    <Box>
+                      <Text fontSize="sm" color="gray.500">Transaction ID</Text>
+                      <Text fontFamily="mono" fontSize="sm">
+                        {selectedPayment.transaction_id || selectedPayment.transactionId || 'N/A'}
+                      </Text>
+                    </Box>
+                    <Box>
+                      <Text fontSize="sm" color="gray.500">Channel</Text>
+                      <Text fontWeight="medium">
+                        {selectedPayment.payment_channel || selectedPayment.paymentChannel || 'N/A'}
                       </Text>
                     </Box>
                     <Box>
                       <Text fontSize="sm" color="gray.500">Created</Text>
-                      <Text>{formatDateTime(selectedPayment.created_at)}</Text>
+                      <Text>{formatDateTime(selectedPayment.created_at || selectedPayment.createdAt)}</Text>
                     </Box>
                     <Box>
                       <Text fontSize="sm" color="gray.500">Updated</Text>
-                      <Text>{formatDateTime(selectedPayment.updated_at)}</Text>
+                      <Text>{formatDateTime(selectedPayment.updated_at || selectedPayment.updatedAt)}</Text>
                     </Box>
                   </SimpleGrid>
 
@@ -791,13 +842,13 @@ const PaymentHistory = () => {
                     </>
                   )}
 
-                  {selectedPayment.receipt_image && (
+                  {selectedPayment.paymentProof && (
                     <>
                       <Divider />
                       <Box>
                         <Text fontSize="sm" color="gray.500" mb={2}>Payment Proof</Text>
                         <Image
-                          src={`data:${selectedPayment.receipt_file_type};base64,${selectedPayment.receipt_image}`}
+                          src={selectedPayment.paymentProof}
                           alt="Payment proof"
                           maxH="300px"
                           objectFit="contain"
@@ -811,20 +862,20 @@ const PaymentHistory = () => {
 
                   <Divider />
                   <HStack justify="flex-end" spacing={3}>
-                    {selectedPayment.status === 'success' && (
+                    {(selectedPayment.status === 'verified' || selectedPayment.status === 'success') && (
                       <Button
                         leftIcon={<FaDownload />}
                         colorScheme="green"
                         variant="outline"
-                        onClick={() => handleDownloadReceipt(selectedPayment.payment_id)}
+                        onClick={() => handleDownloadReceipt(selectedPayment.payment_id || selectedPayment.paymentId)}
                       >
                         Download Receipt
                       </Button>
                     )}
-                    {selectedPayment.invoice_id && (
+                    {(selectedPayment.invoice_id || selectedPayment.invoiceId) && (
                       <Button
                         as={RouterLink}
-                        to={`/tenant/invoices/${selectedPayment.invoice_id}`}
+                        to={`/tenant/invoices/${selectedPayment.invoice_id || selectedPayment.invoiceId}`}
                         leftIcon={<FaReceipt />}
                         colorScheme="blue"
                         variant="outline"

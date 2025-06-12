@@ -245,7 +245,6 @@ const paymentService = {
       throw error.response?.data || { message: 'Failed to process payment callback' };
     }
   },
-
   /**
    * Create manual payment
    * @param {Object} paymentData - Manual payment data
@@ -254,7 +253,11 @@ const paymentService = {
   createManualPayment: async (paymentData) => {
     try {
       const config = getConfig();
-      console.log('Creating manual payment:', paymentData);
+      console.log('=== PaymentService.createManualPayment ===');
+      console.log('API_URL:', API_URL);
+      console.log('Full endpoint:', `${API_URL}/payments/manual`);
+      console.log('Config:', config);
+      console.log('Payment data being sent:', JSON.stringify(paymentData, null, 2));
       
       const response = await axios.post(
         `${API_URL}/payments/manual`,
@@ -262,10 +265,16 @@ const paymentService = {
         config
       );
       
-      console.log('Manual payment response:', response.data);
+      console.log('=== Manual payment API response ===');
+      console.log('Status:', response.status);
+      console.log('Response data:', response.data);
       return response.data;
     } catch (error) {
-      console.error('Error creating manual payment:', error);
+      console.error('=== Manual payment API error ===');
+      console.error('Error status:', error.response?.status);
+      console.error('Error response:', error.response?.data);
+      console.error('Error message:', error.message);
+      console.error('Full error:', error);
       throw error.response?.data || { message: 'Failed to create manual payment' };
     }
   },
@@ -409,21 +418,6 @@ const paymentService = {
   },
   
   /**
-   * Get tenant payment history
-   * @param {number} tenantId - The tenant ID
-   * @returns {Promise<Object>} The payment history
-   */
-  getPaymentHistory: async (tenantId) => {
-    try {
-      const response = await axios.get(`${API_URL}/tenants/${tenantId}/payment-history`, getConfig());
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching payment history:', error);
-      throw error.response?.data || { message: 'Failed to fetch payment history' };
-    }
-  },
-
-  /**
    * Get tenant invoice history
    * @param {number} tenantId - The tenant ID
    * @returns {Promise<Object>} The invoice history
@@ -437,7 +431,22 @@ const paymentService = {
       throw error.response?.data || { message: 'Failed to fetch tenant invoices' };
     }
   },
-  
+
+  /**
+   * Get tenant payment history
+   * @param {number} tenantId - The tenant ID
+   * @returns {Promise<Object>} The payment history
+   */
+  getTenantPayments: async (tenantId) => {
+    try {
+      const response = await axios.get(`${API_URL}/tenants/${tenantId}/payments`, getConfig());
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching tenant payments:', error);
+      throw error.response?.data || { message: 'Failed to fetch tenant payments' };
+    }
+  },
+
   /**
    * Get payment status for a booking
    * @param {number} bookingId - The booking ID
@@ -630,14 +639,280 @@ const paymentService = {
         `${API_URL}/tenants/${tenantId}/payments`,
         config
       );
-      
-      console.log('Tenant payments response:', response.data);
+        console.log('Tenant payments response:', response.data);
       return response.data;
     } catch (error) {
       console.error(`Error fetching payments for tenant ${tenantId}:`, error);
       throw error.response?.data || { message: 'Failed to fetch tenant payments' };
     }
-  }
+  },
+
+  /**
+   * Generate Snap token for Midtrans payment
+   * @param {number} bookingId - The booking ID (optional)
+   * @param {number} invoiceId - The invoice ID (optional)
+   * @returns {Promise<Object>} The Snap token response
+   */
+  generateSnapToken: async (bookingId, invoiceId) => {
+    try {
+      const config = getConfig();
+      const endpoint = `${API_URL}/payments/snap-token`;
+      
+      const requestData = {};
+      if (bookingId) requestData.booking_id = bookingId;
+      if (invoiceId) requestData.invoice_id = invoiceId;
+      
+      console.log('Generating Snap token with data:', requestData);
+      
+      const response = await axios.post(endpoint, requestData, config);
+      
+      console.log('Snap token response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('Error generating Snap token:', error);
+      throw error.response?.data || { message: 'Failed to generate Snap token' };
+    }
+  },
+
+  /**
+   * Get tenant payments with proof details
+   * @param {number} tenantId - The tenant ID
+   * @param {Object} params - Filter parameters
+   * @returns {Promise<Object>} Enhanced payment list with proof details
+   */
+  getTenantPaymentsWithProof: async (tenantId, params = {}) => {
+    try {
+      console.log('Getting tenant payments with proof for tenant:', tenantId, 'with params:', params);
+      
+      const config = getConfig();
+      const queryParams = new URLSearchParams();
+      
+      // Add filter parameters
+      if (params.status) queryParams.append('status', params.status);
+      if (params.paymentMethod) queryParams.append('payment_method', params.paymentMethod);
+      if (params.paymentChannel) queryParams.append('payment_channel', params.paymentChannel);
+      if (params.dateFrom) queryParams.append('date_from', params.dateFrom);
+      if (params.dateTo) queryParams.append('date_to', params.dateTo);
+      if (params.page) queryParams.append('page', params.page);
+      if (params.limit) queryParams.append('limit', params.limit);
+      if (params.sortBy) queryParams.append('sort_by', params.sortBy);
+      if (params.sortOrder) queryParams.append('sort_order', params.sortOrder);
+      if (params.includeProofMetadata) queryParams.append('include_proof_metadata', params.includeProofMetadata);
+      if (params.includeInvoiceDetails) queryParams.append('include_invoice_details', params.includeInvoiceDetails);
+      
+      const queryString = queryParams.toString();
+      const url = `${API_URL}/tenants/${tenantId}/payments/with-proof${queryString ? `?${queryString}` : ''}`;
+      
+      const response = await fetch(url, config);
+      const data = await response.json();
+      
+      console.log('Tenant payments with proof response:', data);
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to get tenant payments with proof');
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('Error getting tenant payments with proof:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Get tenant invoice by ID with optional includes
+   * @param {number} tenantId - The tenant ID
+   * @param {number} invoiceId - The invoice ID
+   * @param {Object} options - Include options
+   * @returns {Promise<Object>} Invoice details
+   */
+  getTenantInvoiceById: async (tenantId, invoiceId, options = {}) => {
+    try {
+      console.log('Getting tenant invoice:', { tenantId, invoiceId, options });
+      
+      const config = getConfig();
+      const queryParams = new URLSearchParams();
+      
+      if (options.includePayments) queryParams.append('include_payments', options.includePayments);
+      if (options.includeItems) queryParams.append('include_items', options.includeItems);
+      if (options.includeProofMetadata) queryParams.append('include_proof_metadata', options.includeProofMetadata);
+      
+      const queryString = queryParams.toString();
+      const url = `${API_URL}/tenants/${tenantId}/invoices/${invoiceId}${queryString ? `?${queryString}` : ''}`;
+      
+      const response = await fetch(url, config);
+      const data = await response.json();
+      
+      console.log('Tenant invoice response:', data);
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to get tenant invoice');
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('Error getting tenant invoice:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Get payment proof image with enhanced options
+   * @param {number} paymentId - The payment ID
+   * @param {Object} options - Image options (format, encoding, quality, zoom)
+   * @returns {Promise<Object>} Image data
+   */
+  getPaymentProofImage: async (paymentId, options = {}) => {
+    try {
+      console.log('Getting payment proof image for payment:', paymentId, 'with options:', options);
+      
+      const config = {
+        ...getConfig(),
+        headers: {
+          ...getConfig().headers,
+          'Accept': options.encoding === 'base64' ? 'application/json' : 'image/*',
+        }
+      };
+      
+      // Build URL with path parameters
+      let url = `${API_URL}/payments/${paymentId}/proof/image`;
+      
+      if (options.format) {
+        url += `/${options.format}`;
+        if (options.quality) {
+          url += `/${options.quality}`;
+          if (options.zoomLevel) {
+            url += `/${options.zoomLevel}`;
+          }
+        }
+      }
+      
+      // Add query parameters
+      const queryParams = new URLSearchParams();
+      if (options.encoding) queryParams.append('encoding', options.encoding);
+      if (options.maxWidth) queryParams.append('max_width', options.maxWidth);
+      if (options.maxHeight) queryParams.append('max_height', options.maxHeight);
+      
+      const queryString = queryParams.toString();
+      if (queryString) {
+        url += `?${queryString}`;
+      }
+      
+      const response = await fetch(url, config);
+      
+      if (!response.ok) {
+        throw new Error('Failed to get payment proof image');
+      }
+      
+      if (options.encoding === 'base64') {
+        const data = await response.json();
+        console.log('Payment proof image (base64) response:', data);
+        return data;
+      } else {
+        const blob = await response.blob();
+        const arrayBuffer = await blob.arrayBuffer();
+        const imageContent = new Uint8Array(arrayBuffer);
+        console.log('Payment proof image (binary) response size:', imageContent.length);
+        return {
+          imageContent,
+          fileType: response.headers.get('content-type') || 'image/jpeg'
+        };
+      }
+    } catch (error) {
+      console.error('Error getting payment proof image:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Get payment proof thumbnail with size options
+   * @param {number} paymentId - The payment ID
+   * @param {Object} options - Thumbnail options (size, format, encoding)
+   * @returns {Promise<Object>} Thumbnail image data
+   */
+  getPaymentProofThumbnail: async (paymentId, options = {}) => {
+    try {
+      console.log('Getting payment proof thumbnail for payment:', paymentId, 'with options:', options);
+      
+      const config = {
+        ...getConfig(),
+        headers: {
+          ...getConfig().headers,
+          'Accept': options.encoding === 'base64' ? 'application/json' : 'image/*',
+        }
+      };
+      
+      // Build URL with path parameters
+      let url = `${API_URL}/payments/${paymentId}/proof/thumbnail`;
+      
+      if (options.size) {
+        url += `/${options.size}`;
+        if (options.format) {
+          url += `/${options.format}`;
+        }
+      }
+      
+      // Add query parameters
+      const queryParams = new URLSearchParams();
+      if (options.encoding) queryParams.append('encoding', options.encoding);
+      if (options.forceRegenerate) queryParams.append('force_regenerate', options.forceRegenerate);
+      
+      const queryString = queryParams.toString();
+      if (queryString) {
+        url += `?${queryString}`;
+      }
+      
+      const response = await fetch(url, config);
+      
+      if (!response.ok) {
+        throw new Error('Failed to get payment proof thumbnail');
+      }
+      
+      if (options.encoding === 'base64') {
+        const data = await response.json();
+        console.log('Payment proof thumbnail (base64) response:', data);
+        return data;
+      } else {
+        const blob = await response.blob();
+        const arrayBuffer = await blob.arrayBuffer();
+        const imageContent = new Uint8Array(arrayBuffer);
+        console.log('Payment proof thumbnail (binary) response size:', imageContent.length);
+        return {
+          imageContent,
+          fileType: response.headers.get('content-type') || 'image/jpeg'
+        };
+      }
+    } catch (error) {
+      console.error('Error getting payment proof thumbnail:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Get payment proof metadata
+   * @param {number} paymentId - The payment ID
+   * @returns {Promise<Object>} Payment proof metadata
+   */
+  getPaymentProofMetadata: async (paymentId) => {
+    try {
+      console.log('Getting payment proof metadata for payment:', paymentId);
+      
+      const config = getConfig();
+      const response = await fetch(`${API_URL}/payments/${paymentId}/proof/metadata`, config);
+      const data = await response.json();
+      
+      console.log('Payment proof metadata response:', data);
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to get payment proof metadata');
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('Error getting payment proof metadata:', error);
+      throw error;
+    }
+  },
 };
 
 export default paymentService;

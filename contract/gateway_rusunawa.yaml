@@ -261,6 +261,13 @@ http:
     - selector: base.IssueService.UpdateIssueStatus
       put: /v1/issues/{issue_id}/status
       body: "*"
+      
+    # Issue image endpoint - MISSING in current gateway
+    - selector: base.IssueService.GetIssueImage
+      get: /v1/issues/{issue_id}/image
+      additional_bindings:
+        - get: /v1/issues/{issue_id}/image/{format}
+        - get: /v1/issues/{issue_id}/image/{format}/{encoding}
 
     # NIM update endpoint
     - selector: base.TenantService.UpdateTenantNIM
@@ -312,8 +319,7 @@ http:
       
     - selector: base.AnalyticsService.GetDashboardSummary
       get: /v1/analytics/dashboard-summary
-      
-    # Simplified Payment Service endpoints
+        # Simplified Payment Service endpoints
     - selector: base.PaymentService.GetPayment
       get: /v1/payments/{payment_id}
       
@@ -327,10 +333,13 @@ http:
       post: /v1/invoices/generate
       body: "*"
       
+    - selector: base.PaymentService.GenerateSnapToken
+      post: /v1/midtrans/snap-token
+      body: "*"
+      
     - selector: base.PaymentService.CreateManualPayment
       post: /v1/payments/manual
       body: "*"
-      
     - selector: base.PaymentService.VerifyManualPayment
       post: /v1/payments/{payment_id}/verify
       body: "*"
@@ -344,10 +353,50 @@ http:
     - selector: base.PaymentService.GetTenantInvoices
       get: /v1/tenants/{tenant_id}/invoices
       
+    # New tenant-specific invoice by ID endpoint
+    - selector: base.PaymentService.GetTenantInvoiceById
+      get: /v1/tenants/{tenant_id}/invoices/{invoice_id}
+      
+    # Enhanced tenant payments with proof
+    - selector: base.PaymentService.GetTenantPaymentsWithProof
+      get: /v1/tenants/{tenant_id}/payments/with-proof
+      
+    # Payment proof image endpoints with enhanced features
+    - selector: base.PaymentService.GetPaymentProofImage
+      get: /v1/payments/{payment_id}/proof/image
+      additional_bindings:
+        - get: /v1/payments/{payment_id}/proof/image/{format}
+        - get: /v1/payments/{payment_id}/proof/image/{format}/{quality}
+        - get: /v1/payments/{payment_id}/proof/image/{format}/{quality}/{zoom_level}
+        
+    - selector: base.PaymentService.GetPaymentProofThumbnail
+      get: /v1/payments/{payment_id}/proof/thumbnail
+      additional_bindings:
+        - get: /v1/payments/{payment_id}/proof/thumbnail/{size}
+        - get: /v1/payments/{payment_id}/proof/thumbnail/{size}/{format}
+      
     - selector: base.PaymentService.GetPaymentMethods
       get: /v1/payment-methods
       
     - selector: base.PaymentService.HandleMidtransCallback
-      post: /v1/payments/midtrans-callback
+      post: /v1/payments/midtrans/callback
+      body: "*"
+      
+    # Admin Payment Management endpoints
+    - selector: base.AdminPaymentService.GetPendingManualPayments
+      get: /v1/admin/payments/pending
+      
+    - selector: base.AdminPaymentService.VerifyManualPayment
+      post: /v1/admin/payments/{payment_id}/verify
+      body: "*"
+      
+    - selector: base.AdminPaymentService.GetPaymentProofDetails
+      get: /v1/admin/payments/{payment_id}/proof
+      
+    - selector: base.AdminPaymentService.GetManualPaymentStats
+      get: /v1/admin/payments/stats
+      
+    - selector: base.AdminPaymentService.BulkVerifyPayments
+      post: /v1/admin/payments/bulk-verify
       body: "*"
 

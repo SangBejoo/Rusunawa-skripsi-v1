@@ -55,12 +55,23 @@ func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.
 
 // GetTenantDocuments gets documents for a tenant
 func (h *DocumentHandler) GetTenantDocuments(ctx context.Context, req *base.GetTenantDocumentsRequest) (*base.GetTenantDocumentsResponse, error) {
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
 	docs, total, err := h.documentUsecase.GetTenantDocuments(
 		ctx,
 		int(req.TenantId), // Convert proto int32 to int
 		req.DocumentType,
-		int(req.Page),
-		int(req.Limit),
+		page,
+		limit,
 	)
 
 	if err != nil {
@@ -240,7 +251,18 @@ func (h *DocumentHandler) VerifyDocumentStatus(ctx context.Context, req *base.Ve
 
 // GetPendingDocuments gets pending documents
 func (h *DocumentHandler) GetPendingDocuments(ctx context.Context, req *base.GetPendingDocumentsRequest) (*base.GetDocumentsResponse, error) {
-	docs, total, err := h.documentUsecase.GetPendingDocuments(ctx, int(req.Page), int(req.Limit))
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	docs, total, err := h.documentUsecase.GetPendingDocuments(ctx, page, limit)
 
 	if err != nil {
 		return &base.GetDocumentsResponse{
@@ -268,7 +290,18 @@ func (h *DocumentHandler) GetPendingDocuments(ctx context.Context, req *base.Get
 
 // GetDocumentsByStatus gets documents by status
 func (h *DocumentHandler) GetDocumentsByStatus(ctx context.Context, req *base.GetDocumentsByStatusRequest) (*base.GetDocumentsResponse, error) {
-	docs, total, err := h.documentUsecase.GetDocumentsByStatus(ctx, req.Status, int(req.Page), int(req.Limit))
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	docs, total, err := h.documentUsecase.GetDocumentsByStatus(ctx, req.Status, page, limit)
 
 	if err != nil {
 		return &base.GetDocumentsResponse{
@@ -368,7 +401,6 @@ func convertEntityDocumentToProto(doc *entity.Document) *base.Document {
 	if doc == nil {
 		return nil
 	}
-
 	result := &base.Document{
 		DocId:        int32(doc.DocID),
 		TenantId:     int32(doc.TenantID),
@@ -382,9 +414,10 @@ func convertEntityDocumentToProto(doc *entity.Document) *base.Document {
 		CreatedAt:    timestampFromTime(doc.CreatedAt),
 		UpdatedAt:    timestampFromTime(doc.UpdatedAt),
 		IsImage:      doc.IsImage,
-		ImageWidth:   doc.ImageWidth.Int32,  // Use .Int32 to get the int32 value from sql.NullInt32
-		ImageHeight:  doc.ImageHeight.Int32, // Use .Int32 to get the int32 value from sql.NullInt32
+		ImageWidth:   doc.ImageWidth.Int32,    // Use .Int32 to get the int32 value from sql.NullInt32
+		ImageHeight:  doc.ImageHeight.Int32,   // Use .Int32 to get the int32 value from sql.NullInt32
 		ThumbnailUrl: doc.ThumbnailURL.String, // Use .String to get the string value from sql.NullString
+		Content:      doc.Content,             // Add the missing Content field mapping
 	}
 
 	if doc.ApprovedBy.Valid {

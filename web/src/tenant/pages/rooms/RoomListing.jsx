@@ -25,6 +25,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import RoomCard from '../../components/room/RoomCard';
 import roomService from '../../services/roomService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { calculateRoomOccupancy } from '../../utils/roomUtils';
 
 const RoomListing = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -66,7 +67,18 @@ const RoomListing = () => {
         
         // Get room data using our service
         const response = await roomService.getRooms(params);
-        setRooms(response.rooms || []);
+        
+        // Adapt rooms to include occupancy information
+        const adaptedRooms = (response.rooms || []).map(room => ({
+          ...room,
+          // Ensure proper field mapping for component compatibility
+          room_id: room.roomId,
+          id: room.roomId,
+          // Calculate occupancy from occupants array
+          occupancy: calculateRoomOccupancy(room)
+        }));
+        
+        setRooms(adaptedRooms);
         
         // Update URL with search parameters
         setSearchParams({

@@ -2,34 +2,34 @@ import React, { useState, useEffect } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
+  Button,
   Container,
   Heading,
   Text,
-  Button,
-  Stack,
-  HStack,
   VStack,
+  HStack,
+  Flex,
   Badge,
-  Card,
-  CardHeader,
-  CardBody,
-  CardFooter,
-  SimpleGrid,
+  Icon,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  TableContainer,
   Spinner,
+  useColorModeValue,
   Alert,
   AlertIcon,
-  Tabs,
-  TabList,
-  Tab,
-  TabPanels,
-  TabPanel,
-  Icon,
-  Flex,
-  useColorModeValue,
-  useBreakpointValue,
-  InputGroup,
-  InputLeftElement,
-  Input,
+  Card,
+  CardBody,
+  CardHeader,
+  CardFooter,
+  SimpleGrid,
+  Progress,
+  Tooltip,
+  IconButton,
   Menu,
   MenuButton,
   MenuList,
@@ -38,75 +38,59 @@ import {
   Tag,
   TagLabel,
   TagCloseButton,
-  Progress,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  StatArrow,
+  Select,
+  Input,
+  InputGroup,
+  InputLeftElement,
+  useBreakpointValue,
   useToast,
-  Tooltip,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalCloseButton,
-  useDisclosure
+  Tabs,
+  TabList,
+  Tab,
+  TabPanels,
+  TabPanel
 } from '@chakra-ui/react';
 import {
-  FaCalendar,
-  FaCheckCircle,
-  FaTimesCircle,
-  FaSpinner,
-  FaHotel,
   FaCalendarAlt,
-  FaSearch,
-  FaChevronDown,
-  FaFilter,
   FaMoneyBillWave,
-  FaCreditCard,
-  FaExclamationTriangle,
   FaEye,
-  FaReceipt,
+  FaSearch,
+  FaFilter,
+  FaSortAmountDown,
+  FaSortAmountUp,
+  FaCheckCircle,
+  FaClock,
+  FaCheck,
+  FaTimes,
+  FaKey,
+  FaSignOutAlt,
   FaDownload,
+  FaHistory,
+  FaEllipsisV,
+  FaPlus,
+  FaHotel,
   FaChartLine,
-  FaSync
+  FaReceipt,
+  FaChevronDown
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
-import enhancedBookingService from '../../services/enhancedBookingService';
-import { useEnhancedPayments, usePaymentAnalytics, usePaymentNotifications } from '../../hooks/useEnhancedPayments';
-import { formatDate } from '../../components/helpers/dateFormatter';
-import { formatCurrency } from '../../components/helpers/typeConverters';
-import PaymentStatusIndicator from '../payment/PaymentStatusIndicator';
-import BookingActionButtons from './BookingActionButtons';
+import bookingService from '../../services/bookingService';
+import { formatCurrency } from '../../utils/formatUtils';
+import { formatDate } from '../../utils/dateUtils';
+import { useTenantAuth } from '../../context/tenantAuthContext';
 
 const EnhancedBookingsList = () => {
   const navigate = useNavigate();
   const toast = useToast();
-  const { isOpen, onOpen, onClose } = useDisclosure();
   
-  // Enhanced payment hooks
-  const {
-    getBookingPayments,
-    isLoading: paymentLoading,
-    error: paymentError
-  } = useEnhancedPayments();
-  
-  const {
-    analytics,
-    refreshAnalytics,
-    isLoading: analyticsLoading
-  } = usePaymentAnalytics();
-  
-  const { notifications, markAsRead } = usePaymentNotifications();
+  // Auth context
+  const { user, tenant } = useTenantAuth();
   
   // State management
   const [bookings, setBookings] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedBooking, setSelectedBooking] = useState(null);
   const [filters, setFilters] = useState({
     status: '',
     startDate: '',
@@ -115,7 +99,6 @@ const EnhancedBookingsList = () => {
     paymentStatus: ''
   });
   const [activeFilters, setActiveFilters] = useState([]);
-  const [showAnalytics, setShowAnalytics] = useState(false);
   
   // Responsive settings
   const isMobile = useBreakpointValue({ base: true, md: false });
@@ -123,67 +106,86 @@ const EnhancedBookingsList = () => {
   // Colors
   const cardBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-  const analyticsCardBg = useColorModeValue('gray.50', 'gray.800');
+  const highlightColor = useColorModeValue('gray.50', 'gray.600');
   
-  useEffect(() => {
-    fetchBookingsWithAnalytics();
-    refreshAnalytics();
-  }, [activeTab, activeFilters]);
+  // Helper functions
+  const formatDateRange = (startDate, endDate) => {
+    if (!startDate || !endDate) return 'N/A';
+    return `${formatDate(startDate)} - ${formatDate(endDate)}`;
+  };
+
+  const calculateDuration = (startDate, endDate) => {
+    if (!startDate || !endDate) return 0;
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const diffTime = Math.abs(end - start);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays;
+  };
   
-  // Auto-refresh every 30 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!loading) {
-        fetchBookingsWithAnalytics(true); // Silent refresh
-      }
-    }, 30000);
+  // Fetch bookings from API
+  const fetchBookings = async () => {
+    if (!tenant?.tenantId) {
+      console.log('No tenant ID available');
+      setLoading(false);
+      return;
+    }
     
-    return () => clearInterval(interval);
-  }, [loading]);
-  
-  // Fetch bookings with payment analytics
-  const fetchBookingsWithAnalytics = async (silent = false) => {
+    setLoading(true);
+    setError(null);
+    
     try {
-      if (!silent) setLoading(true);
+      console.log('Fetching bookings for tenant:', tenant.tenantId);
       
-      // Build query parameters
-      const params = {};
+      // Call the service with proper parameters
+      const response = await bookingService.getTenantBookings(tenant.tenantId);
+      console.log('Bookings response:', response);
       
-      // Filter by status based on active tab
-      if (activeTab !== 'all') {
-        params.status = activeTab;
+      if (response?.bookings) {
+        // Map the bookings to ensure proper field names
+        const mappedBookings = response.bookings.map(booking => ({
+          ...booking,
+          // Map ID fields consistently
+          booking_id: booking.bookingId || booking.booking_id,
+          bookingId: booking.bookingId || booking.booking_id,
+          tenant_id: booking.tenantId || booking.tenant_id,
+          room_id: booking.roomId || booking.room_id,
+          // Map date fields with fallbacks
+          check_in: booking.checkInDate || booking.check_in,
+          check_out: booking.checkOutDate || booking.check_out,
+          start_date: booking.checkInDate || booking.start_date,
+          end_date: booking.checkOutDate || booking.end_date,
+          checkInDate: booking.checkInDate || booking.check_in,
+          checkOutDate: booking.checkOutDate || booking.check_out,
+          created_at: booking.createdAt || booking.created_at,
+          updated_at: booking.updatedAt || booking.updated_at,
+          // Map amount fields
+          total_amount: booking.totalAmount || booking.total_amount,
+          totalAmount: booking.totalAmount || booking.total_amount,
+          amount: booking.totalAmount || booking.amount,
+          // Map status fields
+          payment_status: booking.paymentStatus || booking.payment_status || 'pending',
+          paymentStatus: booking.paymentStatus || booking.payment_status || 'pending'
+        }));
+        
+        setBookings(mappedBookings);
+      } else {
+        console.warn('No bookings data in response');
+        setBookings([]);
       }
-      
-      // Add other filters
-      if (filters.startDate) params.start_date = filters.startDate;
-      if (filters.endDate) params.end_date = filters.endDate;
-      if (filters.searchQuery) params.search = filters.searchQuery;
-      if (filters.paymentStatus) params.payment_status = filters.paymentStatus;
-      
-      const response = await enhancedBookingService.getBookingsWithAnalytics(params);
-      
-      if (!response || !response.bookings) {
-        throw new Error('Failed to fetch bookings');
-      }
-      
-      setBookings(response.bookings);
-      setError(null);
     } catch (error) {
       console.error('Error fetching bookings:', error);
-      if (!silent) {
-        setError(error.message || 'Failed to load bookings');
-        toast({
-          title: 'Error',
-          description: 'Failed to load bookings',
-          status: 'error',
-          duration: 3000,
-          isClosable: true,
-        });
-      }
+      setError(error?.message || 'Failed to load bookings. Please try again later.');
+      setBookings([]);
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   };
+
+  // Fetch bookings when component mounts or tenant changes
+  useEffect(() => {
+    fetchBookings();
+  }, [tenant?.tenantId]); // Use tenantId instead of tenant.id
   
   // Handle booking action
   const handleBookingAction = async (bookingId, action) => {
@@ -196,7 +198,7 @@ const EnhancedBookingsList = () => {
         case 'cancel':
           const confirmed = window.confirm('Are you sure you want to cancel this booking?');
           if (confirmed) {
-            await enhancedBookingService.cancelBookingWithPayment(bookingId, 'User cancellation');
+            await bookingService.cancelBooking(bookingId);
             toast({
               title: 'Booking Cancelled',
               description: 'Your booking has been cancelled successfully.',
@@ -204,7 +206,7 @@ const EnhancedBookingsList = () => {
               duration: 3000,
               isClosable: true,
             });
-            fetchBookingsWithAnalytics();
+            fetchBookings();
           }
           break;
           
@@ -221,28 +223,14 @@ const EnhancedBookingsList = () => {
           break;
           
         case 'download_receipt':
-          try {
-            const payments = await getBookingPayments(bookingId);
-            const successfulPayment = payments.find(p => p.status === 'success');
-            if (successfulPayment) {
-              // Download receipt logic here
-              toast({
-                title: 'Receipt Downloaded',
-                description: 'Payment receipt has been downloaded.',
-                status: 'success',
-                duration: 2000,
-                isClosable: true,
-              });
-            }
-          } catch (error) {
-            toast({
-              title: 'Download Failed',
-              description: 'Failed to download receipt.',
-              status: 'error',
-              duration: 3000,
-              isClosable: true,
-            });
-          }
+          // Download receipt logic here
+          toast({
+            title: 'Receipt Downloaded',
+            description: 'Payment receipt has been downloaded.',
+            status: 'success',
+            duration: 2000,
+            isClosable: true,
+          });
           break;
           
         default:
@@ -341,179 +329,219 @@ const EnhancedBookingsList = () => {
     ).join(' ');
   };
   
-  // Render booking card
-  const renderBookingCard = (booking) => (
-    <Card 
-      key={booking.bookingId} 
-      variant="outline" 
-      borderColor={borderColor}
-      _hover={{ 
-        shadow: 'lg', 
-        transform: 'translateY(-2px)',
-        transition: 'all 0.2s ease-in-out'
-      }}
-      position="relative"
-    >
-      <CardHeader bg={cardBg} pb={3}>
-        <HStack justifyContent="space-between" align="flex-start">
-          <VStack align="flex-start" spacing={1}>
-            <Text fontSize="lg" fontWeight="bold">#{booking.bookingId}</Text>
-            <Text fontSize="sm" color="gray.500">{booking.room?.name || `Room #${booking.roomId}`}</Text>
-          </VStack>
-          
-          <VStack align="flex-end" spacing={2}>
+  // Calculate payment progress with invoice consideration
+  const calculatePaymentProgress = (booking) => {
+    // If we have invoice data, use that
+    if (booking.invoice && booking.invoice.status === 'paid') {
+      return 100;
+    }
+    
+    // Check if booking has completed payments
+    if (booking.payments && booking.payments.length > 0) {
+      const totalPaid = booking.payments
+        .filter(p => p.status === 'verified' || p.status === 'success' || p.status === 'settlement')
+        .reduce((sum, p) => sum + (p.amount || 0), 0);
+      
+      const totalAmount = booking.total_amount || booking.totalAmount || booking.amount || 0;
+      
+      if (totalAmount > 0) {
+        return Math.min((totalPaid / totalAmount) * 100, 100);
+      }
+    }
+    
+    // Fallback to basic status check
+    const paymentStatus = booking.payment_status || booking.paymentStatus;
+    if (paymentStatus === 'paid' || paymentStatus === 'completed') {
+      return 100;
+    }
+    
+    return 0;
+  };
+
+  // Enhanced status info that considers payment status
+  const getStatusInfo = (status, paymentStatus = null, paymentProgress = 0) => {
+    // If payment is completed, show as paid regardless of booking status
+    if (paymentProgress >= 100 || paymentStatus === 'paid') {
+      return {
+        text: 'Paid',
+        color: 'green',
+        icon: FaCheckCircle
+      };
+    }
+    
+    switch (status?.toLowerCase()) {
+      case 'pending':
+        return {
+          text: 'Pending Payment',
+          color: 'yellow',
+          icon: FaClock
+        };
+      case 'approved':
+        return {
+          text: paymentProgress > 0 ? 'Payment Processing' : 'Approved',
+          color: paymentProgress > 0 ? 'blue' : 'green',
+          icon: paymentProgress > 0 ? FaClock : FaCheck
+        };
+      case 'checked_in':
+        return {
+          text: 'Checked In',
+          color: 'blue',
+          icon: FaKey
+        };
+      case 'completed':
+        return {
+          text: 'Completed',
+          color: 'green',
+          icon: FaCheckCircle
+        };
+      case 'cancelled':
+        return {
+          text: 'Cancelled',
+          color: 'red',
+          icon: FaTimes
+        };
+      case 'rejected':
+        return {
+          text: 'Rejected',
+          color: 'red',
+          icon: FaTimes
+        };
+      default:
+        return {
+          text: status || 'Unknown',
+          color: 'gray',
+          icon: FaClock
+        };
+    }
+  };
+
+  // Render booking row
+  const renderBookingRow = (booking) => {
+    const paymentProgress = calculatePaymentProgress(booking);
+    const paymentStatus = booking.payment_status || booking.paymentStatus;
+    const statusInfo = getStatusInfo(booking.status, paymentStatus, paymentProgress);
+    const isOverdue = booking.status === 'pending' && new Date(booking.check_in || booking.start_date) < new Date();
+
+    return (
+      <Tr key={booking.bookingId} 
+          _hover={{ 
+            bg: 'gray.100',
+            transition: 'background-color 0.2s'
+          }}
+          cursor="pointer"
+          onClick={() => handleBookingAction(booking.bookingId, 'view')}
+      >
+        <Td>
+          <HStack>
             <Badge colorScheme={getStatusColor(booking.status)} borderRadius="full">
               {formatStatus(booking.status)}
             </Badge>
-            <PaymentStatusIndicator status={booking.paymentStatus} size="sm" />
-          </VStack>
-        </HStack>
-      </CardHeader>
-      
-      <CardBody>
-        <VStack spacing={3} align="stretch">
-          <HStack justify="space-between">
-            <HStack>
-              <Icon as={FaCalendar} color="brand.500" />
-              <Text fontSize="sm">
-                {formatDate(booking.checkInDate)} - {formatDate(booking.checkOutDate)}
-              </Text>
-            </HStack>
             <Text fontSize="sm" color="gray.500">
-              {Math.ceil((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / (1000 * 60 * 60 * 24))} days
+              #{booking.bookingId}
             </Text>
           </HStack>
-          
-          <HStack justify="space-between">
-            <HStack>
-              <Icon as={FaMoneyBillWave} color="green.500" />
-              <Text fontSize="sm">Total Amount</Text>
-            </HStack>
-            <Text fontWeight="bold" color="brand.500">
-              {formatCurrency(booking.totalAmount || 0)}
+        </Td>
+        
+        <Td>
+          <Text fontSize="sm">
+            {booking.room?.name || `Room #${booking.roomId}`}
+          </Text>
+        </Td>
+        
+        <Td>
+          <HStack spacing={2}>
+            <Icon as={FaCalendarAlt} color="brand.500" />
+            <Text fontSize="sm">
+              {formatDate(booking.checkInDate)} - {formatDate(booking.checkOutDate)}
             </Text>
           </HStack>
-          
-          {booking.paymentAmount > 0 && (
-            <HStack justify="space-between">
-              <HStack>
-                <Icon as={FaCheckCircle} color="green.500" />
-                <Text fontSize="sm">Paid Amount</Text>
-              </HStack>
-              <Text fontWeight="medium" color="green.600">
-                {formatCurrency(booking.paymentAmount)}
-              </Text>
-            </HStack>
-          )}
-          
+        </Td>
+        
+        <Td isNumeric>
+          <Text fontWeight="bold" color="brand.500">
+            {formatCurrency(booking.totalAmount || 0)}
+          </Text>
+        </Td>
+        
+        <Td isNumeric>
+          <Text fontWeight="medium" color="green.600">
+            {formatCurrency(booking.paymentAmount)}
+          </Text>
+        </Td>
+        
+        <Td>
           {/* Progress bar for payment */}
-          {booking.totalAmount > 0 && (
-            <Box>
-              <Flex justify="space-between" mb={1}>
-                <Text fontSize="xs" color="gray.500">Payment Progress</Text>
-                <Text fontSize="xs" color="gray.500">
-                  {Math.round((booking.paymentAmount / booking.totalAmount) * 100)}%
-                </Text>
-              </Flex>
-              <Progress 
-                value={(booking.paymentAmount / booking.totalAmount) * 100} 
-                colorScheme="green" 
-                size="sm" 
-                borderRadius="full"
-              />
-            </Box>
-          )}
-        </VStack>
-      </CardBody>      <CardFooter pt={0}>
-        <BookingActionButtons
-          booking={booking}
-          onView={(booking) => handleBookingAction(booking.bookingId, 'view')}
-          onEdit={(booking) => handleBookingAction(booking.bookingId, 'edit')}
-          onCancel={(booking) => handleBookingAction(booking.bookingId, 'cancel')}
-          onPayment={(booking) => handleBookingAction(booking.bookingId, 'pay')}
-          onInvoice={(booking) => handleBookingAction(booking.bookingId, 'invoice')}
-        />
-      </CardFooter>
-    </Card>
-  );
-  
-  // Render analytics summary
-  const renderAnalyticsSummary = () => {
-    if (!analytics || analyticsLoading) {
-      return (
-        <Card bg={analyticsCardBg} mb={6}>
-          <CardBody>
-            <Flex align="center" justify="center" py={8}>
-              <Spinner size="lg" color="brand.500" />
+          <Box>
+            <Flex justify="space-between" mb={1}>
+              <Text fontSize="xs" color="gray.500">Payment Progress</Text>
+              <Text fontSize="xs" color="gray.500">
+                {Math.round((booking.paymentAmount / booking.totalAmount) * 100)}%
+              </Text>
             </Flex>
-          </CardBody>
-        </Card>
-      );
-    }
-    
-    return (
-      <Card bg={analyticsCardBg} mb={6}>
-        <CardHeader>
-          <HStack justify="space-between">
-            <Text fontWeight="bold">Booking Analytics</Text>
-            <Button 
+            <Progress 
+              value={(booking.paymentAmount / booking.totalAmount) * 100} 
+              colorScheme="green" 
               size="sm" 
-              variant="ghost" 
-              leftIcon={<FaSync />}
-              onClick={refreshAnalytics}
-              isLoading={analyticsLoading}
-            >
-              Refresh
-            </Button>
+              borderRadius="full"
+            />
+          </Box>
+        </Td>
+        
+        <Td>
+          <HStack spacing={2}>
+            <IconButton
+              aria-label="View Booking"
+              icon={<FaEye />}
+              size="sm"
+              colorScheme="blue"
+              variant="outline"
+              onClick={() => handleBookingAction(booking.bookingId, 'view')}
+            />
+            
+            <Menu>
+              <MenuButton
+                as={IconButton}
+                aria-label="More Actions"
+                icon={<FaEllipsisV />}
+                size="sm"
+                variant="outline"
+                colorScheme="gray"
+              />
+              <MenuList>
+                <MenuItem 
+                  onClick={() => handleBookingAction(booking.bookingId, 'pay')}
+                >
+                  Pay Now
+                </MenuItem>
+                <MenuItem 
+                  onClick={() => handleBookingAction(booking.bookingId, 'checkin')}
+                  isDisabled={booking.status !== 'approved'}
+                >
+                  Check In
+                </MenuItem>
+                <MenuItem 
+                  onClick={() => handleBookingAction(booking.bookingId, 'checkout')}
+                  isDisabled={booking.status !== 'checked_in'}
+                >
+                  Check Out
+                </MenuItem>
+                <MenuDivider />
+                <MenuItem 
+                  onClick={() => handleBookingAction(booking.bookingId, 'cancel')}
+                  color="red.500"
+                >
+                  Cancel Booking
+                </MenuItem>
+              </MenuList>
+            </Menu>
           </HStack>
-        </CardHeader>
-        <CardBody>
-          <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
-            <Stat>
-              <StatLabel>Total Bookings</StatLabel>
-              <StatNumber>{analytics.totalBookings || 0}</StatNumber>
-              <StatHelpText>
-                <StatArrow type="increase" />
-                +{analytics.bookingGrowth || 0}% this month
-              </StatHelpText>
-            </Stat>
-            
-            <Stat>
-              <StatLabel>Total Spent</StatLabel>
-              <StatNumber fontSize="lg">
-                {formatCurrency(analytics.totalSpent || 0)}
-              </StatNumber>
-              <StatHelpText>
-                <StatArrow type="increase" />
-                +{analytics.spendingGrowth || 0}% this month
-              </StatHelpText>
-            </Stat>
-            
-            <Stat>
-              <StatLabel>Payment Success Rate</StatLabel>
-              <StatNumber>{analytics.paymentSuccessRate || 0}%</StatNumber>
-              <StatHelpText>
-                Last 30 days
-              </StatHelpText>
-            </Stat>
-            
-            <Stat>
-              <StatLabel>Pending Payments</StatLabel>
-              <StatNumber color="orange.500">
-                {formatCurrency(analytics.pendingPayments || 0)}
-              </StatNumber>
-              <StatHelpText>
-                Needs attention
-              </StatHelpText>
-            </Stat>
-          </SimpleGrid>
-        </CardBody>
-      </Card>
+        </Td>
+      </Tr>
     );
   };
   
-  // Render bookings list
-  const renderBookings = (bookingsToRender) => {
+  // Render bookings table
+  const renderBookingsTable = (bookingsToRender) => {
     if (!bookingsToRender || bookingsToRender.length === 0) {
       return (
         <Alert status="info" borderRadius="md">
@@ -524,9 +552,24 @@ const EnhancedBookingsList = () => {
     }
 
     return (
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
-        {bookingsToRender.map(renderBookingCard)}
-      </SimpleGrid>
+      <TableContainer borderRadius="md" overflow="hidden">
+        <Table variant="simple">
+          <Thead>
+            <Tr>
+              <Th>Status</Th>
+              <Th>Room</Th>
+              <Th>Dates</Th>
+              <Th isNumeric>Total Amount</Th>
+              <Th isNumeric>Paid Amount</Th>
+              <Th>Payment Progress</Th>
+              <Th>Actions</Th>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {bookingsToRender.map(renderBookingRow)}
+          </Tbody>
+        </Table>
+      </TableContainer>
     );
   };
   
@@ -534,6 +577,185 @@ const EnhancedBookingsList = () => {
   const filterBookingsByStatus = (status) => {
     if (status === 'all') return bookings;
     return bookings.filter(b => b.status === status);
+  };
+  
+  // Render booking card for mobile view
+  const renderBookingCard = (booking) => {
+    const paymentProgress = calculatePaymentProgress(booking);
+    const paymentStatus = booking.payment_status || booking.paymentStatus;
+    const statusInfo = getStatusInfo(booking.status, paymentStatus, paymentProgress);
+    const isOverdue = booking.status === 'pending' && new Date(booking.check_in || booking.start_date) < new Date();
+
+    return (
+      <Card
+        key={booking.bookingId || booking.booking_id}
+        bg={cardBg}
+        borderWidth="1px"
+        borderColor={isOverdue ? 'red.300' : borderColor}
+        borderRadius="lg"
+        overflow="hidden"
+        transition="all 0.2s"
+        _hover={{ transform: 'translateY(-2px)', shadow: 'md' }}
+      >
+        <CardHeader bg={highlightColor} py={3}>
+          <HStack justify="space-between" align="center">
+            <HStack spacing={3}>
+              <Text fontWeight="bold" fontSize="lg">
+                #{booking.bookingId || booking.booking_id}
+              </Text>
+              <Text fontWeight="medium">
+                {booking.room?.name || 'Room'}
+              </Text>
+            </HStack>
+            <HStack spacing={2}>
+              <Badge
+                colorScheme={statusInfo.color}
+                display="flex"
+                alignItems="center"
+                px={2}
+                py={1}
+                borderRadius="md"
+                fontSize="xs"
+              >
+                <Icon as={statusInfo.icon} mr={1} boxSize={3} />
+                {statusInfo.text}
+              </Badge>
+              <Badge colorScheme="gray" fontSize="xs">
+                {paymentProgress >= 100 ? 'paid' : (booking.paymentStatus || booking.payment_status || 'pending')}
+              </Badge>
+            </HStack>
+          </HStack>
+        </CardHeader>
+
+        <CardBody p={4}>
+          <VStack spacing={4} align="stretch">
+            <HStack justify="space-between">
+              <HStack>
+                <Icon as={FaCalendarAlt} color="brand.500" />
+                <Text fontSize="sm">
+                  {formatDateRange(
+                    booking.checkInDate || booking.check_in || booking.start_date,
+                    booking.checkOutDate || booking.check_out || booking.end_date
+                  )}
+                </Text>
+              </HStack>
+              <Text fontSize="sm" color="gray.500">
+                {calculateDuration(
+                  booking.checkInDate || booking.check_in || booking.start_date,
+                  booking.checkOutDate || booking.check_out || booking.end_date
+                )} days
+              </Text>
+            </HStack>
+
+            <HStack justify="space-between">
+              <HStack>
+                <Icon as={FaMoneyBillWave} color="green.500" />
+                <Text fontSize="sm">Total Amount</Text>
+              </HStack>
+              <Text fontWeight="bold" color="brand.500">
+                {formatCurrency(booking.totalAmount || booking.total_amount || booking.amount || 0)}
+              </Text>
+            </HStack>
+
+            {/* Payment Progress */}
+            <Box>
+              <HStack justify="space-between" mb={1}>
+                <Text fontSize="xs" color="gray.600">Payment Progress</Text>
+                <Text fontSize="xs" color="gray.600">{Math.round(paymentProgress)}%</Text>
+              </HStack>
+              <Progress
+                value={paymentProgress}
+                colorScheme={paymentProgress === 100 ? 'green' : 'blue'}
+                size="sm"
+                borderRadius="full"
+              />
+            </Box>
+          </VStack>
+        </CardBody>
+
+        <CardFooter pt={0}>
+          <HStack spacing={2} width="100%">
+            <Button
+              flex="1"
+              size="sm"
+              variant="outline"
+              leftIcon={<FaEye />}
+              onClick={() => handleViewBooking(booking)}
+            >
+              View
+            </Button>
+            
+            {/* Remove all Pay button logic - only keep booking status actions */}
+            {booking.status === 'approved' && (
+              <Button
+                flex="1"
+                size="sm"
+                colorScheme="green"
+                leftIcon={<FaKey />}
+                onClick={() => navigate(`/tenant/bookings/${booking.bookingId || booking.booking_id}/check-in`)}
+              >
+                Check In
+              </Button>
+            )}
+            
+            {booking.status === 'checked_in' && (
+              <Button
+                flex="1"
+                size="sm"
+                colorScheme="blue"
+                leftIcon={<FaSignOutAlt />}
+                onClick={() => navigate(`/tenant/bookings/${booking.bookingId || booking.booking_id}/check-out`)}
+              >
+                Check Out
+              </Button>
+            )}
+
+            <Menu>
+              <MenuButton
+                as={IconButton}
+                icon={<FaEllipsisV />}
+                size="sm"
+                variant="ghost"
+                aria-label="More options"
+              />
+              <MenuList>
+                <MenuItem
+                  icon={<FaEye />}
+                  onClick={() => handleViewBooking(booking)}
+                >
+                  View Details
+                </MenuItem>
+                {/* Completely remove Pay Now menu item */}
+                <MenuItem
+                  icon={<FaDownload />}
+                  onClick={() => handleDownloadBooking(booking)}
+                >
+                  Download Confirmation
+                </MenuItem>
+                <MenuDivider />
+                <MenuItem
+                  icon={<FaHistory />}
+                  onClick={() => navigate(`/tenant/payments/history?booking=${booking.bookingId || booking.booking_id}`)}
+                >
+                  Payment History
+                </MenuItem>
+              </MenuList>
+            </Menu>
+          </HStack>
+        </CardFooter>
+      </Card>
+    );
+  };
+  
+  // Handle booking view
+  const handleViewBooking = (booking) => {
+    navigate(`/tenant/bookings/${booking.bookingId || booking.booking_id}`);
+  };
+
+  // Handle booking download
+  const handleDownloadBooking = (booking) => {
+    console.log('Download booking confirmation for:', booking.bookingId || booking.booking_id);
+    // Implement download logic here
   };
   
   return (
@@ -555,40 +777,24 @@ const EnhancedBookingsList = () => {
             <VStack spacing={2}>
               <Button
                 leftIcon={<FaChartLine />}
-                variant={showAnalytics ? "solid" : "outline"}
+                variant="solid"
                 colorScheme="brand"
                 size="sm"
-                onClick={() => setShowAnalytics(!showAnalytics)}
+                onClick={() => navigate('/tenant/analytics')}
               >
-                {showAnalytics ? 'Hide' : 'Show'} Analytics
+                View Analytics
               </Button>
               
-              {notifications.length > 0 && (
-                <Button
-                  leftIcon={<FaReceipt />}
-                  variant="outline"
-                  size="sm"
-                  onClick={onOpen}
-                  position="relative"
-                >
-                  Notifications
-                  <Badge
-                    position="absolute"
-                    top="-5px"
-                    right="-5px"
-                    colorScheme="red"
-                    borderRadius="full"
-                    fontSize="xs"
-                  >
-                    {notifications.filter(n => !n.read).length}
-                  </Badge>
-                </Button>
-              )}
+              <Button
+                leftIcon={<FaReceipt />}
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/tenant/notifications')}
+              >
+                Notifications
+              </Button>
             </VStack>
           </HStack>
-          
-          {/* Analytics Summary */}
-          {showAnalytics && renderAnalyticsSummary()}
           
           {/* Filters and Search */}
           <Card bg={cardBg} borderWidth="1px" borderColor={borderColor} borderRadius="md">
@@ -694,7 +900,7 @@ const EnhancedBookingsList = () => {
                     <Spinner size="xl" color="brand.500" thickness="4px" />
                   </Flex>
                 ) : (
-                  renderBookings(filterBookingsByStatus('all'))
+                  renderBookingsTable(filterBookingsByStatus('all'))
                 )}
               </TabPanel>
               
@@ -706,62 +912,13 @@ const EnhancedBookingsList = () => {
                       <Spinner size="xl" color="brand.500" thickness="4px" />
                     </Flex>
                   ) : (
-                    renderBookings(filterBookingsByStatus(status))
+                    renderBookingsTable(filterBookingsByStatus(status))
                   )}
                 </TabPanel>
               ))}
             </TabPanels>
           </Tabs>
         </VStack>
-        
-        {/* Notifications Modal */}
-        <Modal isOpen={isOpen} onClose={onClose} size="md">
-          <ModalOverlay />
-          <ModalContent>
-            <ModalHeader>Recent Notifications</ModalHeader>
-            <ModalCloseButton />
-            <ModalBody>
-              <VStack spacing={3} align="stretch">
-                {notifications.length === 0 ? (
-                  <Text color="gray.500" textAlign="center" py={8}>
-                    No notifications yet
-                  </Text>
-                ) : (
-                  notifications.map((notification, index) => (
-                    <Card 
-                      key={index} 
-                      variant={notification.read ? "outline" : "filled"}
-                      bg={notification.read ? "transparent" : "blue.50"}
-                    >
-                      <CardBody py={3}>
-                        <VStack align="stretch" spacing={2}>
-                          <HStack justify="space-between">
-                            <Text fontWeight="medium" fontSize="sm">
-                              {notification.title}
-                            </Text>
-                            <Badge 
-                              colorScheme={notification.type === 'success' ? 'green' : 
-                                         notification.type === 'error' ? 'red' : 'blue'}
-                              fontSize="xs"
-                            >
-                              {notification.type}
-                            </Badge>
-                          </HStack>
-                          <Text fontSize="sm" color="gray.600">
-                            {notification.message}
-                          </Text>
-                          <Text fontSize="xs" color="gray.500">
-                            {new Date(notification.timestamp).toLocaleString()}
-                          </Text>
-                        </VStack>
-                      </CardBody>
-                    </Card>
-                  ))
-                )}
-              </VStack>
-            </ModalBody>
-          </ModalContent>
-        </Modal>
       </Container>
     </TenantLayout>
   );

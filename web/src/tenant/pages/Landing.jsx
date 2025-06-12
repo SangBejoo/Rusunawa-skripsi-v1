@@ -65,24 +65,24 @@ const TenantLanding = () => {
 
   const roomTypes = [
     {
-      name: 'Single Room',
-      price: 'Rp 1,500,000',
-      period: '/month',
-      features: ['Private room', 'Shared bathroom', 'WiFi included', 'Study desk'],
+      name: 'Daily Room',
+      price: 'Rp 100,000',
+      period: '/day',
+      features: ['Shared room', 'Shared bathroom', 'WiFi included', 'Study desk'],
       popular: false
     },
     {
-      name: 'Double Room',
-      price: 'Rp 2,200,000',
+      name: 'Monthly Room',
+      price: 'Rp 2,500,000',
       period: '/month',
       features: ['Shared room', 'Private bathroom', 'WiFi included', 'Study desk', 'Wardrobe'],
       popular: true
     },
     {
-      name: 'Premium Room',
-      price: 'Rp 3,000,000',
+      name: 'VIP Room',
+      price: 'Rp 3,500,000',
       period: '/month',
-      features: ['Private room', 'Private bathroom', 'WiFi included', 'Study desk', 'Air conditioning', 'Balcony'],
+      features: ['Private room', 'Private bathroom', 'WiFi included', 'Study desk', 'Air conditioning', 'Mini fridge'],
       popular: false
     }
   ];

@@ -10,6 +10,7 @@ import {
 import { Link as RouterLink } from 'react-router-dom';
 import { formatDate } from '../../utils/dateUtils';
 import issueService from '../../services/issueService';
+import IssueImagePreview from './IssueImagePreview';
 
 const IssueCard = ({ issue }) => {
   const boxBg = useColorModeValue('white', 'gray.700');
@@ -76,19 +77,16 @@ const IssueCard = ({ issue }) => {
           </Text>
         </Flex>
       )}
-      
-      <Text noOfLines={2} mb={3}>
+        <Text noOfLines={2} mb={3}>
         {issue.description}
       </Text>
       
-      {issue.has_image_attachment && thumbnailUrl && (
+      {issue.has_image_attachment && (
         <Box mb={3}>
-          <Image 
-            src={thumbnailUrl}
-            alt="Issue image"
-            height="100px"
-            objectFit="cover"
-            borderRadius="md"
+          <IssueImagePreview 
+            issue={issue} 
+            showThumbnail={true} 
+            size="100px" 
           />
         </Box>
       )}

@@ -182,6 +182,124 @@ const paymentService = {
     } catch (error) {
       throw new Error(error.message || 'Failed to send invoice reminder');
     }
+  },
+
+  // Admin Payment Management Methods
+  /**
+   * Get pending manual payments for admin verification
+   */
+  getPendingManualPayments: async (page = 1, limit = 20) => {
+    try {
+      const response = await api.get('/v1/admin/payments/pending', {
+        params: { page, limit }
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch pending manual payments');
+    }
+  },
+
+  /**
+   * Verify manual payment (approve or reject)
+   */
+  verifyManualPayment: async (paymentId, verificationData) => {
+    try {
+      const response = await api.post(`/v1/admin/payments/${paymentId}/verify`, verificationData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to verify payment');
+    }
+  },
+
+  /**
+   * Get payment proof details including metadata and image data
+   */
+  getPaymentProofDetails: async (paymentId, includeImageData = false) => {
+    try {
+      const response = await api.get(`/v1/admin/payments/${paymentId}/proof`, {
+        params: { include_image_data: includeImageData }
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch payment proof details');
+    }
+  },
+
+  /**
+   * Get manual payment statistics for admin dashboard
+   */
+  getManualPaymentStats: async () => {
+    try {
+      const response = await api.get('/v1/admin/payments/stats');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch manual payment statistics');
+    }
+  },
+
+  /**
+   * Bulk verify payments
+   */
+  bulkVerifyPayments: async (verificationData) => {
+    try {
+      const response = await api.post('/v1/admin/payments/bulk-verify', verificationData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to bulk verify payments');
+    }
+  },
+
+  /**
+   * Download payment proof image
+   */
+  downloadPaymentProof: async (paymentId) => {
+    try {
+      const response = await api.get(`/v1/admin/payments/${paymentId}/proof`, {
+        params: { include_image_data: true },
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to download payment proof');
+    }
+  },
+
+  /**
+   * Get payment details with full information
+   */
+  getPaymentDetails: async (paymentId) => {
+    try {
+      const response = await api.get(`/v1/payments/${paymentId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch payment details');
+    }
+  },
+
+  /**
+   * Send payment reminder to tenant
+   */
+  sendPaymentReminder: async (paymentId) => {
+    try {
+      const response = await api.post(`/v1/payments/${paymentId}/reminder`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to send payment reminder');
+    }
+  },
+
+  /**
+   * Get all payments (for backward compatibility)
+   */
+  getAllPayments: async (params = {}) => {
+    return this.getPayments(params);
+  },
+
+  /**
+   * Get payment stats (for backward compatibility)
+   */
+  getPaymentStats: async () => {
+    return this.getPaymentStatistics();
   }
 };
 

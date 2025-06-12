@@ -53,6 +53,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	tenantRepository := tenantRepo.NewTenantRepository(repo.DB)
 	tenantAuthRepository := tenantRepo.NewTenantAuthRepository(repo.DB)
 	documentRepository := documentRepo.NewDocumentRepository(repo.DB)
+	documentRepositoryConcrete := documentRepo.NewConcreteDocumentRepository(repo.DB)
 	policyRepository := documentRepo.NewPolicyRepository(repo.DB)
 	roomRepository := roomRepo.NewRoomRepository(repo.DB)
 	roomAvailabilityRepository := roomRepo.NewRoomAvailabilityRepository(repo.DB)
@@ -60,10 +61,9 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	bookingApprovalRepository := bookingRepo.NewBookingApprovalRepository(repo.DB)
 	issueRepository := issueRepo.NewIssueRepository(repo.DB)
 	analyticsRepository := analyticsRepo.NewAnalyticsRepository(repo.DB)
-	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB)
-
-	// Payment & Midtrans repositories (Simplified)
-	paymentRepository := paymentRepo.NewSQLPaymentRepository(repo.DB)
+	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB) // Payment & Midtrans repositories (Simplified)
+	paymentRepository := paymentRepo.NewPaymentRepository(repo.DB)
+	paymentRepositorySQL := paymentRepo.NewSQLPaymentRepository(repo.DB)
 	invoiceRepository := paymentRepo.NewSQLInvoiceRepository(repo.DB)
 	midtransRepository := paymentRepo.NewSQLMidtransRepository(repo.DB)
 
@@ -96,14 +96,19 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	midtransConfig := config.NewMidtransConfig()
 	midtransConfig.LoadFromEnv()
 	midtransConfig.Validate()
-
 	// Initialize Midtrans client
 	midtransClient := midtrans.NewMidtransClient(midtransConfig)
 
 	// Initialize usecases
 	authUc := authUsecase.NewAuthUsecase(userRepository, authRepository, jwtManager)
 	userUc := userUsecase.NewUserUsecase(userRepository)
-	tenantUc := tenantUsecase.NewTenantUsecase(tenantRepository)
+	tenantUc := tenantUsecase.NewTenantUsecase(
+		tenantRepository,
+		bookingRepository,
+		paymentRepository,
+		invoiceRepository,
+		documentRepositoryConcrete,
+	)
 
 	// Create tenant email verification usecase
 	tenantEmailVerificationUc := tenantUsecase.NewTenantEmailVerificationUsecase(
@@ -128,16 +133,15 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		*userRepository,   // Dereference to pass as value
 	)
 
-	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
-
-	// Initialize payment usecase with all required parameters (only once)
+	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository) // Initialize payment usecase with all required parameters (only once)
 	paymentUc := paymentUsecase.NewPaymentUseCase(
-		paymentRepository,
+		paymentRepositorySQL,
 		invoiceRepository,
 		midtransRepository,
 		midtransClient,
 		bookingRepository,
 		tenantRepository,
+		roomUc,
 		storageProvider,
 	)
 
@@ -147,7 +151,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		bookingApprovalRepository,
 		roomUc,
 		tenantRepository,
-		paymentRepository,
+		paymentRepositorySQL,
 		invoiceRepository,
 		paymentUc,
 	)
@@ -167,7 +171,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	documentServer := documentHandler.NewDocumentHandler(documentUc)
 	roomServer := roomHandler.NewRoomHandler(*roomUc)
 	bookingServer := booking.NewBookingHandler(bookingUc)
-	paymentServer := paymentHandler.NewPaymentGRPCHandler(paymentUc)
+	paymentServer := paymentHandler.NewPaymentGRPCHandler(paymentUc, storageProvider)
 	issueServer := issueHandler.NewIssueHandler(issueUc)
 	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
 	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)

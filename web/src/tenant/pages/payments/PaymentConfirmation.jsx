@@ -214,10 +214,9 @@ const PaymentConfirmation = () => {
       }
       
       // Update payment status based on results
-      if (statusResult) {
-        const status = statusResult.status?.toLowerCase();
+      if (statusResult) {        const status = statusResult.status?.toLowerCase();
         
-        if (status === 'success' || status === 'settlement' || status === 'capture' || status === 'paid') {
+        if (status === 'success' || status === 'settlement' || status === 'capture' || status === 'paid' || status === 'verified') {
           setPaymentStatus('success');
           setProgress(100);
           
@@ -232,7 +231,7 @@ const PaymentConfirmation = () => {
           }
           
           return true;
-        } else if (status === 'failure' || status === 'cancel' || status === 'expire' || status === 'failed') {
+        } else if (status === 'failure' || status === 'cancel' || status === 'expire' || status === 'failed' || status === 'deny') {
           setPaymentStatus('failed');
           setProgress(0);
           
