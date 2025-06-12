@@ -55,16 +55,6 @@ import {
   FormLabel,
   Input,
   Select,
-  Step,
-  StepDescription,
-  StepIcon,
-  StepIndicator,
-  StepNumber,
-  StepSeparator,
-  StepStatus,
-  StepTitle,
-  Stepper,
-  useSteps,
   Flex
 } from '@chakra-ui/react';
 import {
@@ -102,34 +92,6 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
   const [activeTab, setActiveTab] = useState(0);
   const toast = useToast();
 
-  const steps = [
-    { title: 'Application Submitted', description: 'Tenant submitted booking request' },
-    { title: 'Document Review', description: 'Reviewing submitted documents' },
-    { title: 'Background Check', description: 'Verifying tenant information' },
-    { title: 'Approval Decision', description: 'Final approval or rejection' },
-    { title: 'Contract Signing', description: 'Legal agreement execution' },
-    { title: 'Payment Processing', description: 'Initial payment collection' },
-    { title: 'Move-in Ready', description: 'Ready for occupancy' }
-  ];
-
-  const { activeStep, setActiveStep } = useSteps({
-    index: getStepIndex(booking?.status),
-    count: steps.length,
-  });
-
-  function getStepIndex(status) {
-    switch (status) {
-      case 'pending': return 0;
-      case 'document_review': return 1;
-      case 'background_check': return 2;
-      case 'approved': return 3;
-      case 'contract_signed': return 4;
-      case 'payment_received': return 5;
-      case 'active': return 6;
-      default: return 0;
-    }
-  }
-
   useEffect(() => {
     if (isOpen && booking) {
       fetchBookingDetails();
@@ -139,17 +101,40 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
   const fetchBookingDetails = async () => {
     try {
       setLoading(true);
-      const [detailsRes, documentsRes, paymentsRes, commentsRes] = await Promise.all([
-        bookingService.getBookingDetails(booking.id),
-        bookingService.getBookingDocuments(booking.id),
-        bookingService.getBookingPayments(booking.id),
-        bookingService.getBookingComments(booking.id)
+      const [detailsRes, documentsRes, paymentsRes, commentsRes] = await Promise.allSettled([
+        bookingService.getBookingById(booking.bookingId),
+        bookingService.getBookingDocuments(booking.bookingId),
+        bookingService.getBookingPayments(booking.bookingId),
+        bookingService.getBookingComments(booking.bookingId)
       ]);
 
-      setBookingDetails(detailsRes.data);
-      setDocuments(documentsRes.data || []);
-      setPayments(paymentsRes.data || []);
-      setComments(commentsRes.data || []);
+      // Handle details response
+      if (detailsRes.status === 'fulfilled') {
+        setBookingDetails(detailsRes.value.booking || detailsRes.value);
+      } else {
+        setBookingDetails(booking); // Use passed booking as fallback
+      }
+
+      // Handle documents response
+      if (documentsRes.status === 'fulfilled') {
+        setDocuments(documentsRes.value.data || []);
+      } else {
+        setDocuments([]);
+      }
+
+      // Handle payments response
+      if (paymentsRes.status === 'fulfilled') {
+        setPayments(paymentsRes.value.data || []);
+      } else {
+        setPayments([]);
+      }
+
+      // Handle comments response
+      if (commentsRes.status === 'fulfilled') {
+        setComments(commentsRes.value.data || []);
+      } else {
+        setComments([]);
+      }
     } catch (error) {
       toast({
         title: 'Error',
@@ -158,6 +143,11 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         duration: 3000,
         isClosable: true,
       });
+      // Use fallback data
+      setBookingDetails(booking);
+      setDocuments([]);
+      setPayments([]);
+      setComments([]);
     } finally {
       setLoading(false);
     }
@@ -165,7 +155,11 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
 
   const handleApproveBooking = async () => {
     try {
-      await bookingService.approveBooking(booking.id);
+      // Get current user ID from auth context or localStorage
+      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
+      
+      await bookingService.approveBooking(booking.bookingId, approverId, 'Approved through booking detail modal');
       toast({
         title: 'Success',
         description: 'Booking approved successfully',
@@ -178,7 +172,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to approve booking',
+        description: error.message || 'Failed to approve booking',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -199,7 +193,11 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
     }
 
     try {
-      await bookingService.rejectBooking(booking.id, { reason: rejectionReason });
+      // Get current user ID from auth context or localStorage
+      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
+      
+      await bookingService.rejectBooking(booking.bookingId, approverId, rejectionReason);
       toast({
         title: 'Success',
         description: 'Booking rejected successfully',
@@ -213,7 +211,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to reject booking',
+        description: error.message || 'Failed to reject booking',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -225,7 +223,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
     if (!newComment.trim()) return;
 
     try {
-      await bookingService.addBookingComment(booking.id, {
+      await bookingService.addBookingComment(booking.bookingId, {
         comment: newComment,
         type: 'admin_note'
       });
@@ -278,7 +276,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         <ModalHeader>
           <HStack>
             <FiFileText />
-            <Text>Booking Details - {booking.booking_id}</Text>
+            <Text>Booking Details - BOOK-{booking.bookingId}</Text>
             <Badge colorScheme={getStatusColor(booking.status)} ml={2}>
               {booking.status}
             </Badge>
@@ -293,51 +291,22 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
             </Center>
           ) : (
             <VStack spacing={6} align="stretch">
-              {/* Booking Progress */}
-              <Card>
-                <CardHeader>
-                  <Heading size="md">Booking Progress</Heading>
-                </CardHeader>
-                <CardBody>
-                  <Stepper index={activeStep} orientation="horizontal" size="sm">
-                    {steps.map((step, index) => (
-                      <Step key={index}>
-                        <StepIndicator>
-                          <StepStatus
-                            complete={<StepIcon />}
-                            incomplete={<StepNumber />}
-                            active={<StepNumber />}
-                          />
-                        </StepIndicator>
-
-                        <Box flexShrink="0">
-                          <StepTitle>{step.title}</StepTitle>
-                          <StepDescription>{step.description}</StepDescription>
-                        </Box>
-
-                        <StepSeparator />
-                      </Step>
-                    ))}
-                  </Stepper>
-                </CardBody>
-              </Card>
-
               {/* Booking Overview */}
               <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={6}>
                 <Card>
                   <CardBody>
                     <Stat>
                       <StatLabel>Tenant Information</StatLabel>
-                      <StatNumber fontSize="lg">{booking.tenant_name}</StatNumber>
+                      <StatNumber fontSize="lg">{booking.tenant?.user?.fullName}</StatNumber>
                       <StatHelpText>
                         <VStack align="start" spacing={1}>
                           <HStack spacing={1}>
                             <FiMail size={12} />
-                            <Text fontSize="xs">{booking.tenant_email}</Text>
+                            <Text fontSize="xs">{booking.tenant?.user?.email}</Text>
                           </HStack>
                           <HStack spacing={1}>
                             <FiPhone size={12} />
-                            <Text fontSize="xs">{booking.tenant_phone}</Text>
+                            <Text fontSize="xs">{booking.tenant?.phone}</Text>
                           </HStack>
                         </VStack>
                       </StatHelpText>
@@ -349,9 +318,9 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                   <CardBody>
                     <Stat>
                       <StatLabel>Room Details</StatLabel>
-                      <StatNumber>{booking.room_number}</StatNumber>
+                      <StatNumber>{booking.room?.name}</StatNumber>
                       <StatHelpText>
-                        Floor {booking.room_floor} • {booking.room_type}
+                        {booking.room?.classification?.name} • {booking.room?.rentalType?.name}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
@@ -362,10 +331,10 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                     <Stat>
                       <StatLabel>Application Date</StatLabel>
                       <StatNumber fontSize="lg">
-                        {new Date(booking.created_at).toLocaleDateString()}
+                        {new Date(booking.createdAt).toLocaleDateString()}
                       </StatNumber>
                       <StatHelpText>
-                        {new Date(booking.created_at).toLocaleTimeString()}
+                        {new Date(booking.createdAt).toLocaleTimeString()}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
@@ -374,11 +343,13 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Monthly Rate</StatLabel>
+                      <StatLabel>Total Amount</StatLabel>
                       <StatNumber color="green.500">
-                        ${booking.monthly_rate?.toLocaleString()}
+                        Rp {booking.totalAmount?.toLocaleString()}
                       </StatNumber>
-                      <StatHelpText>Per month</StatHelpText>
+                      <StatHelpText>
+                        Check-in: {new Date(booking.checkInDate).toLocaleDateString()}
+                      </StatHelpText>
                     </Stat>
                   </CardBody>
                 </Card>
@@ -450,23 +421,23 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                           <HStack spacing={4}>
                             <Avatar 
                               size="xl" 
-                              name={booking.tenant_name}
+                              name={booking.tenant?.user?.fullName}
                               src={bookingDetails?.tenant_photo}
                             />
                             <VStack align="start" spacing={2}>
                               <Text fontSize="xl" fontWeight="bold">
-                                {booking.tenant_name}
+                                {booking.tenant?.user?.fullName}
                               </Text>
                               <HStack spacing={4}>
                                 <Badge colorScheme="blue">
-                                  {bookingDetails?.tenant_gender}
+                                  {booking.tenant?.gender === 'L' ? 'Male' : 'Female'}
                                 </Badge>
                                 <Text color="gray.600">
-                                  Age: {bookingDetails?.tenant_age}
+                                  Type: {booking.tenant?.tenantType?.name}
                                 </Text>
                               </HStack>
                               <Text color="gray.600">
-                                {bookingDetails?.tenant_occupation}
+                                NIM: {booking.tenant?.nim}
                               </Text>
                             </VStack>
                           </HStack>
@@ -476,15 +447,15 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                               <Text fontWeight="bold">Contact Information</Text>
                               <HStack>
                                 <FiMail />
-                                <Text>{booking.tenant_email}</Text>
+                                <Text>{booking.tenant?.user?.email}</Text>
                               </HStack>
                               <HStack>
                                 <FiPhone />
-                                <Text>{booking.tenant_phone}</Text>
+                                <Text>{booking.tenant?.phone}</Text>
                               </HStack>
                               <HStack>
                                 <FiMapPin />
-                                <Text>{bookingDetails?.tenant_address}</Text>
+                                <Text>{booking.tenant?.address}</Text>
                               </HStack>
                             </VStack>
 

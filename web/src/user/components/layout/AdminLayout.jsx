@@ -42,6 +42,7 @@ import {
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
+import rusunawa_logo from '../../../assets/images/rusunawa-logo.png';
 
 const navigation = [
   { name: 'Dashboard', href: '/admin/dashboard', icon: FiHome, badge: null },
@@ -147,10 +148,19 @@ const SidebarContent = ({ onClose, ...rest }) => {
       zIndex={100}
       {...rest}
     >
-      <Flex h="20" alignItems="center" mx="8">
-        <Text fontSize="2xl" fontFamily="monospace" fontWeight="bold" color="brand.500">
-          Rusunawa Admin
-        </Text>
+      <Flex h="20" alignItems="center" mx="4" justify="center">
+        <VStack spacing={2}>
+          <Box>
+            <img 
+              src={rusunawa_logo}
+              alt="Rusunawa Logo" 
+              style={{ maxHeight: '40px', width: 'auto' }}
+            />
+          </Box>
+          <Text fontSize="sm" fontFamily="monospace" fontWeight="bold" color="brand.500" textAlign="center">
+            Rusunawa Admin
+          </Text>
+        </VStack>
       </Flex>
       <VStack spacing={1} align="stretch">
         {navigation.map((item, index) => (
@@ -190,15 +200,21 @@ const MobileNav = ({ onOpen, ...rest }) => {
         icon={<FiMenu />}
       />
 
-      <Text
-        display={{ base: 'flex', md: 'none' }}
-        fontSize="2xl"
-        fontFamily="monospace"
-        fontWeight="bold"
-        color="brand.500"
-      >
-        Rusunawa
-      </Text>
+      <HStack spacing={2} display={{ base: 'flex', md: 'none' }}>
+        <img 
+          src={rusunawa_logo}
+          alt="Rusunawa Logo" 
+          style={{ maxHeight: '25px', width: 'auto' }}
+        />
+        <Text
+          fontSize="lg"
+          fontFamily="monospace"
+          fontWeight="bold"
+          color="brand.500"
+        >
+          Rusunawa
+        </Text>
+      </HStack>
 
       <HStack spacing={{ base: '0', md: '6' }}>
         <Menu>

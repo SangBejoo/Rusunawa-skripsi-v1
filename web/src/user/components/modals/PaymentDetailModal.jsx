@@ -54,14 +54,29 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
       fetchPaymentProof();
     }
   }, [isOpen, payment]);
-
   const fetchPaymentProof = async () => {
     if (!payment?.id) return;
     
     try {
       setProofLoading(true);
-      const response = await paymentService.getPaymentProofDetails(payment.id);
-      setPaymentProof(response);
+      
+      // Check if payment proof is already embedded in payment object
+      if (payment.paymentProof) {
+        setPaymentProof({
+          proof_url: payment.paymentProof.base64Content ? 
+            `data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.base64Content}` : 
+            null,
+          proof_notes: payment.paymentProof.notes || '',
+          file_name: payment.paymentProof.fileName || '',
+          file_type: payment.paymentProof.fileType || '',
+          uploaded_at: payment.paymentProof.uploadedAt,
+          proof_data: payment.paymentProof.imageContent, // For download
+        });
+      } else {
+        // Fallback: fetch proof details from API
+        const response = await paymentService.getPaymentProofDetails(payment.id);
+        setPaymentProof(response);
+      }
     } catch (error) {
       console.error('Failed to fetch payment proof:', error);
       setPaymentProof(null);
@@ -69,20 +84,54 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
       setProofLoading(false);
     }
   };
-
   const handleDownloadProof = async () => {
     try {
-      const response = await paymentService.getPaymentProofDetails(payment.id, true);
-      if (response.proof_data) {
-        const blob = new Blob([response.proof_data], { type: 'image/jpeg' });
+      if (paymentProof?.proof_data) {
+        // Use embedded image data
+        const blob = new Blob([new Uint8Array(paymentProof.proof_data)], { 
+          type: paymentProof.file_type || 'image/jpeg' 
+        });
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `payment-proof-${payment.id}.jpg`;
+        link.download = paymentProof.file_name || `payment-proof-${payment.id}.jpg`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
+      } else if (payment?.paymentProof?.base64Content) {
+        // Fallback: convert base64 to blob
+        const proof = payment.paymentProof;
+        const byteCharacters = atob(proof.base64Content);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: proof.fileType || 'image/jpeg' });
+        
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = proof.fileName || `payment-proof-${payment.id}.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      } else {
+        // Last resort: fetch from API
+        const response = await paymentService.getPaymentProofDetails(payment.id, true);
+        if (response.proof_data) {
+          const blob = new Blob([response.proof_data], { type: 'image/jpeg' });
+          const url = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `payment-proof-${payment.id}.jpg`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          window.URL.revokeObjectURL(url);
+        }
       }
     } catch (error) {
       toast({

@@ -1109,10 +1109,7 @@ service PaymentService {
     
     // Payment methods
     rpc GetPaymentMethods(GetPaymentMethodsRequest) returns (GetPaymentMethodsResponse){};
-    
-    // Payment proof image with enhanced features
-    rpc GetPaymentProofImage(GetPaymentProofImageRequest) returns (GetPaymentProofImageResponse){};
-    rpc GetPaymentProofThumbnail(GetPaymentProofThumbnailRequest) returns (GetPaymentProofImageResponse){};
+      // Payment proof is now included directly in payment/invoice responses
     
     // Midtrans callback
     rpc HandleMidtransCallback(HandleMidtransCallbackRequest) returns (HandleMidtransCallbackResponse){};
@@ -1335,15 +1332,6 @@ message PaymentsSummary {
     int32 successful_payments = 5;
     int32 pending_payments = 6;
     int32 failed_payments = 7;
-}
-
-// Enhanced payment proof thumbnail request
-message GetPaymentProofThumbnailRequest {
-    int32 payment_id = 1;
-    string size = 2; // "small", "medium", "large" or specific like "150x150"
-    string format = 3; // "jpeg", "png", "webp"
-    string encoding = 4; // "binary", "base64"
-    bool force_regenerate = 5; // Force regenerate thumbnail
 }
 
 // ===================================================================
@@ -1800,34 +1788,6 @@ message GetPaymentProofRequest {
 message GetPaymentProofResponse {
     PaymentProof proof = 1;
     MessageStatusResponse status = 2;
-}
-
-message GetPaymentProofImageRequest {
-    int32 payment_id = 1;
-    string format = 2; // optional: "jpeg", "png", "webp" 
-    string encoding = 3; // optional: "binary", "base64"
-    int32 max_width = 4; // optional: maximum width to resize to
-    int32 max_height = 5; // optional: maximum height to resize to
-    string quality = 6; // optional: "low", "medium", "high", "original"
-    bool progressive = 7; // optional: progressive JPEG loading
-    bool optimize = 8; // optional: optimize for web
-    string zoom_level = 9; // optional: "fit", "fill", "stretch", or percentage like "150%"
-    string crop_mode = 10; // optional: "center", "top", "bottom", "left", "right"
-    bool include_metadata = 11; // optional: include EXIF metadata
-}
-
-message GetPaymentProofImageResponse {
-    bytes image_content = 1; // binary image data when encoding=binary
-    string base64_content = 2; // base64 encoded string when encoding=base64
-    string file_type = 3; // MIME type like "image/jpeg"
-    string content_encoding = 4; // "binary" or "base64"
-    ImageMetadata metadata = 5; // image metadata
-    ImageMetadata original_metadata = 6; // original image metadata
-    int32 file_size = 7; // processed image file size
-    int32 original_file_size = 8; // original image file size
-    string processing_info = 9; // info about transformations applied
-    google.protobuf.Timestamp last_modified = 10; // when image was last processed
-    MessageStatusResponse status = 11;
 }
 
 message VerifyPaymentRequest {

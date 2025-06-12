@@ -54,14 +54,28 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
       setVerificationNotes('');
     }
   }, [isOpen, payment]);
-
   const fetchPaymentProof = async () => {
     if (!payment?.id) return;
     
     try {
       setProofLoading(true);
-      const response = await paymentService.getPaymentProofDetails(payment.id);
-      setPaymentProof(response);
+      
+      // Check if payment proof is already embedded in payment object
+      if (payment.paymentProof) {
+        setPaymentProof({
+          proof_url: payment.paymentProof.base64Content ? 
+            `data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.base64Content}` : 
+            null,
+          proof_notes: payment.paymentProof.notes || '',
+          file_name: payment.paymentProof.fileName || '',
+          file_type: payment.paymentProof.fileType || '',
+          uploaded_at: payment.paymentProof.uploadedAt,
+        });
+      } else {
+        // Fallback: fetch proof details from API
+        const response = await paymentService.getPaymentProofDetails(payment.id);
+        setPaymentProof(response);
+      }
     } catch (error) {
       console.error('Failed to fetch payment proof:', error);
       setPaymentProof(null);

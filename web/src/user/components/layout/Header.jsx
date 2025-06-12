@@ -17,6 +17,7 @@ import {
 } from '@chakra-ui/react';
 import { FiMenu, FiBell, FiChevronDown } from 'react-icons/fi';
 import { useAuth } from '../../context/authContext';
+import rusunawa_logo from '../../../assets/images/rusunawa-logo.png';
 
 const Header = ({ onOpen, ...rest }) => {
   const { user, logout } = useAuth();
@@ -41,14 +42,20 @@ const Header = ({ onOpen, ...rest }) => {
         icon={<FiMenu />}
       />
 
-      <Text
-        display={{ base: 'flex', md: 'none' }}
-        fontSize="2xl"
-        fontFamily="monospace"
-        fontWeight="bold"
-      >
-        Rusunawa
-      </Text>
+      <HStack spacing={2} display={{ base: 'flex', md: 'none' }}>
+        <img 
+          src={rusunawa_logo}
+          alt="Rusunawa Logo" 
+          style={{ maxHeight: '25px', width: 'auto' }}
+        />
+        <Text
+          fontSize="lg"
+          fontFamily="monospace"
+          fontWeight="bold"
+        >
+          Rusunawa
+        </Text>
+      </HStack>
 
       <HStack spacing={{ base: '0', md: '6' }}>
         <IconButton

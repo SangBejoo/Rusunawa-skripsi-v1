@@ -64,12 +64,17 @@ const documentService = {
   /**
    * Approve document
    * @param {number} documentId - Document ID
+   * @param {number} approverId - Approver user ID
    * @param {string} comment - Approval comment
    * @returns {Promise} - Approval response
    */
-  approveDocument: async (documentId, comment = '') => {
+  approveDocument: async (documentId, approverId, comment = '') => {
     try {
-      const response = await api.post(`/documents/${documentId}/approve`, { comment });
+      const response = await api.post(`/documents/${documentId}/approve`, { 
+        approverId,
+        approved: true,
+        comment 
+      });
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to approve document');
@@ -79,12 +84,17 @@ const documentService = {
   /**
    * Reject document
    * @param {number} documentId - Document ID
+   * @param {number} approverId - Approver user ID
    * @param {string} reason - Rejection reason
    * @returns {Promise} - Rejection response
    */
-  rejectDocument: async (documentId, reason) => {
+  rejectDocument: async (documentId, approverId, reason) => {
     try {
-      const response = await api.post(`/documents/${documentId}/reject`, { reason });
+      const response = await api.post(`/documents/${documentId}/reject`, { 
+        approverId,
+        approved: false,
+        reason 
+      });
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to reject document');

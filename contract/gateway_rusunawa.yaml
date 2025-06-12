@@ -352,28 +352,13 @@ http:
       
     - selector: base.PaymentService.GetTenantInvoices
       get: /v1/tenants/{tenant_id}/invoices
-      
-    # New tenant-specific invoice by ID endpoint
+        # New tenant-specific invoice by ID endpoint
     - selector: base.PaymentService.GetTenantInvoiceById
       get: /v1/tenants/{tenant_id}/invoices/{invoice_id}
       
     # Enhanced tenant payments with proof
     - selector: base.PaymentService.GetTenantPaymentsWithProof
       get: /v1/tenants/{tenant_id}/payments/with-proof
-      
-    # Payment proof image endpoints with enhanced features
-    - selector: base.PaymentService.GetPaymentProofImage
-      get: /v1/payments/{payment_id}/proof/image
-      additional_bindings:
-        - get: /v1/payments/{payment_id}/proof/image/{format}
-        - get: /v1/payments/{payment_id}/proof/image/{format}/{quality}
-        - get: /v1/payments/{payment_id}/proof/image/{format}/{quality}/{zoom_level}
-        
-    - selector: base.PaymentService.GetPaymentProofThumbnail
-      get: /v1/payments/{payment_id}/proof/thumbnail
-      additional_bindings:
-        - get: /v1/payments/{payment_id}/proof/thumbnail/{size}
-        - get: /v1/payments/{payment_id}/proof/thumbnail/{size}/{format}
       
     - selector: base.PaymentService.GetPaymentMethods
       get: /v1/payment-methods

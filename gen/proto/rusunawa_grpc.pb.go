@@ -4101,8 +4101,6 @@ const (
 	PaymentService_GetTenantInvoiceById_FullMethodName        = "/base.PaymentService/GetTenantInvoiceById"
 	PaymentService_GetTenantPaymentsWithProof_FullMethodName  = "/base.PaymentService/GetTenantPaymentsWithProof"
 	PaymentService_GetPaymentMethods_FullMethodName           = "/base.PaymentService/GetPaymentMethods"
-	PaymentService_GetPaymentProofImage_FullMethodName        = "/base.PaymentService/GetPaymentProofImage"
-	PaymentService_GetPaymentProofThumbnail_FullMethodName    = "/base.PaymentService/GetPaymentProofThumbnail"
 	PaymentService_HandleMidtransCallback_FullMethodName      = "/base.PaymentService/HandleMidtransCallback"
 )
 
@@ -4135,9 +4133,6 @@ type PaymentServiceClient interface {
 	GetTenantPaymentsWithProof(ctx context.Context, in *GetTenantPaymentsWithProofRequest, opts ...grpc.CallOption) (*GetTenantPaymentsWithProofResponse, error)
 	// Payment methods
 	GetPaymentMethods(ctx context.Context, in *GetPaymentMethodsRequest, opts ...grpc.CallOption) (*GetPaymentMethodsResponse, error)
-	// Payment proof image with enhanced features
-	GetPaymentProofImage(ctx context.Context, in *GetPaymentProofImageRequest, opts ...grpc.CallOption) (*GetPaymentProofImageResponse, error)
-	GetPaymentProofThumbnail(ctx context.Context, in *GetPaymentProofThumbnailRequest, opts ...grpc.CallOption) (*GetPaymentProofImageResponse, error)
 	// Midtrans callback
 	HandleMidtransCallback(ctx context.Context, in *HandleMidtransCallbackRequest, opts ...grpc.CallOption) (*HandleMidtransCallbackResponse, error)
 }
@@ -4280,26 +4275,6 @@ func (c *paymentServiceClient) GetPaymentMethods(ctx context.Context, in *GetPay
 	return out, nil
 }
 
-func (c *paymentServiceClient) GetPaymentProofImage(ctx context.Context, in *GetPaymentProofImageRequest, opts ...grpc.CallOption) (*GetPaymentProofImageResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPaymentProofImageResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetPaymentProofImage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *paymentServiceClient) GetPaymentProofThumbnail(ctx context.Context, in *GetPaymentProofThumbnailRequest, opts ...grpc.CallOption) (*GetPaymentProofImageResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPaymentProofImageResponse)
-	err := c.cc.Invoke(ctx, PaymentService_GetPaymentProofThumbnail_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *paymentServiceClient) HandleMidtransCallback(ctx context.Context, in *HandleMidtransCallbackRequest, opts ...grpc.CallOption) (*HandleMidtransCallbackResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HandleMidtransCallbackResponse)
@@ -4339,9 +4314,6 @@ type PaymentServiceServer interface {
 	GetTenantPaymentsWithProof(context.Context, *GetTenantPaymentsWithProofRequest) (*GetTenantPaymentsWithProofResponse, error)
 	// Payment methods
 	GetPaymentMethods(context.Context, *GetPaymentMethodsRequest) (*GetPaymentMethodsResponse, error)
-	// Payment proof image with enhanced features
-	GetPaymentProofImage(context.Context, *GetPaymentProofImageRequest) (*GetPaymentProofImageResponse, error)
-	GetPaymentProofThumbnail(context.Context, *GetPaymentProofThumbnailRequest) (*GetPaymentProofImageResponse, error)
 	// Midtrans callback
 	HandleMidtransCallback(context.Context, *HandleMidtransCallbackRequest) (*HandleMidtransCallbackResponse, error)
 	mustEmbedUnimplementedPaymentServiceServer()
@@ -4392,12 +4364,6 @@ func (UnimplementedPaymentServiceServer) GetTenantPaymentsWithProof(context.Cont
 }
 func (UnimplementedPaymentServiceServer) GetPaymentMethods(context.Context, *GetPaymentMethodsRequest) (*GetPaymentMethodsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentMethods not implemented")
-}
-func (UnimplementedPaymentServiceServer) GetPaymentProofImage(context.Context, *GetPaymentProofImageRequest) (*GetPaymentProofImageResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentProofImage not implemented")
-}
-func (UnimplementedPaymentServiceServer) GetPaymentProofThumbnail(context.Context, *GetPaymentProofThumbnailRequest) (*GetPaymentProofImageResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentProofThumbnail not implemented")
 }
 func (UnimplementedPaymentServiceServer) HandleMidtransCallback(context.Context, *HandleMidtransCallbackRequest) (*HandleMidtransCallbackResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method HandleMidtransCallback not implemented")
@@ -4657,42 +4623,6 @@ func _PaymentService_GetPaymentMethods_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PaymentService_GetPaymentProofImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPaymentProofImageRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetPaymentProofImage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GetPaymentProofImage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetPaymentProofImage(ctx, req.(*GetPaymentProofImageRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _PaymentService_GetPaymentProofThumbnail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPaymentProofThumbnailRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PaymentServiceServer).GetPaymentProofThumbnail(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PaymentService_GetPaymentProofThumbnail_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).GetPaymentProofThumbnail(ctx, req.(*GetPaymentProofThumbnailRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _PaymentService_HandleMidtransCallback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(HandleMidtransCallbackRequest)
 	if err := dec(in); err != nil {
@@ -4769,14 +4699,6 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetPaymentMethods",
 			Handler:    _PaymentService_GetPaymentMethods_Handler,
-		},
-		{
-			MethodName: "GetPaymentProofImage",
-			Handler:    _PaymentService_GetPaymentProofImage_Handler,
-		},
-		{
-			MethodName: "GetPaymentProofThumbnail",
-			Handler:    _PaymentService_GetPaymentProofThumbnail_Handler,
 		},
 		{
 			MethodName: "HandleMidtransCallback",

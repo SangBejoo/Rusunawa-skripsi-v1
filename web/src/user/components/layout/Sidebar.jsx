@@ -9,8 +9,10 @@ import {
   Icon,
   Link,
   Badge,
+  HStack,
 } from '@chakra-ui/react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
+import rusunawa_logo from '../../../assets/images/rusunawa-logo.png';
 import {
   FiHome,
   FiTrendingUp,
@@ -52,9 +54,18 @@ const SidebarContent = ({ onClose, ...rest }) => {
       {...rest}
     >
       <Flex h="20" alignItems="center" mx="8" justifyContent="space-between">
-        <Text fontSize="2xl" fontFamily="monospace" fontWeight="bold">
-          Rusunawa Admin
-        </Text>
+        <HStack spacing={3}>
+          <Box>
+            <img
+              src={rusunawa_logo}
+              alt="Rusunawa Logo"
+              style={{ maxHeight: '35px', width: 'auto' }}
+            />
+          </Box>
+          <Text fontSize="xl" fontFamily="monospace" fontWeight="bold">
+            Rusunawa Admin
+          </Text>
+        </HStack>
         <CloseButton display={{ base: 'flex', md: 'none' }} onClick={onClose} />
       </Flex>
       <VStack spacing={1} align="stretch" px={4}>

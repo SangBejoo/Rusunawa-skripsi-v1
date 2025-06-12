@@ -25,6 +25,7 @@ import {
 import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
+import rusunawa_logo from '../../../assets/images/rusunawa-logo.png';
 
 const Login = () => {
   const [formData, setFormData] = useState({
@@ -104,25 +105,10 @@ const Login = () => {
           <VStack spacing={4}>
             <Box>
               <Image 
-                src="/logo.png" 
+                src={rusunawa_logo}
                 alt="Rusunawa Logo" 
-                maxH="80px" 
-                fallback={
-                  <Box 
-                    w="80px" 
-                    h="80px" 
-                    bg="brand.500" 
-                    borderRadius="lg" 
-                    display="flex"
-                    alignItems="center"
-                    justifyContent="center"
-                    color="white"
-                    fontSize="2xl"
-                    fontWeight="bold"
-                  >
-                    R
-                  </Box>
-                }
+                maxH="80px"
+                mx="auto"
               />
             </Box>
             <VStack spacing={2}>

@@ -1,20 +1,47 @@
 import api from '../utils/apiClient';
 
+/**
+ * Payment Service
+ * Handles all payment-related API operations
+ */
 const paymentService = {
+  // ===================================================================
+  // PAYMENT LISTING & RETRIEVAL
+  // ===================================================================
+
   /**
    * Get all payments with pagination and filters
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Payments response
    */
   getPayments: async (params = {}) => {
     try {
-      const response = await api.get('/payments', { params });
+      console.log('PaymentService: Making request with params:', params);
+      
+      // Clean up params - remove undefined/null values
+      const cleanParams = Object.keys(params).reduce((acc, key) => {
+        if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+          acc[key] = params[key];
+        }
+        return acc;
+      }, {});
+      
+      console.log('PaymentService: Clean params:', cleanParams);
+      
+      const response = await api.get('/payments', { params: cleanParams });
+      console.log('PaymentService: API response:', response);
+      
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payments');
+      console.error('PaymentService: Error details:', error.response?.data || error);
+      throw new Error(error.response?.data?.status?.message || error.message || 'Failed to fetch payments');
     }
   },
 
   /**
    * Get payment by ID
+   * @param {number} paymentId - Payment ID
+   * @returns {Promise<Object>} Payment details
    */
   getPaymentById: async (paymentId) => {
     try {
@@ -26,7 +53,73 @@ const paymentService = {
   },
 
   /**
-   * Create manual payment
+   * Get payments by tenant
+   * @param {number} tenantId - Tenant ID
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Tenant's payments
+   */
+  getPaymentsByTenant: async (tenantId, params = {}) => {
+    try {
+      const response = await api.get(`/tenants/${tenantId}/payments`, { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch tenant payments');
+    }
+  },
+
+  /**
+   * Get payments by booking
+   * @param {number} bookingId - Booking ID
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Booking's payments
+   */
+  getPaymentsByBooking: async (bookingId, params = {}) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}/payments`, { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch booking payments');
+    }
+  },
+
+  // ===================================================================
+  // PAYMENT MANAGEMENT
+  // ===================================================================
+
+  /**
+   * Verify payment (admin)
+   * @param {number} paymentId - Payment ID
+   * @param {Object} verificationData - Verification data
+   * @returns {Promise<Object>} Verification result
+   */
+  verifyPayment: async (paymentId, verificationData = {}) => {
+    try {
+      const response = await api.post(`/payments/${paymentId}/verify`, verificationData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to verify payment');
+    }
+  },
+
+  /**
+   * Reject payment (admin)
+   * @param {number} paymentId - Payment ID
+   * @param {Object} rejectionData - Rejection data with reason
+   * @returns {Promise<Object>} Rejection result
+   */
+  rejectPayment: async (paymentId, rejectionData) => {
+    try {
+      const response = await api.post(`/payments/${paymentId}/reject`, rejectionData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to reject payment');
+    }
+  },
+
+  /**
+   * Create manual payment record
+   * @param {Object} paymentData - Payment data
+   * @returns {Promise<Object>} Created payment
    */
   createManualPayment: async (paymentData) => {
     try {
@@ -38,82 +131,35 @@ const paymentService = {
   },
 
   /**
-   * Verify payment
+   * Upload payment proof
+   * @param {number} paymentId - Payment ID
+   * @param {File} proofFile - Proof document file
+   * @returns {Promise<Object>} Upload result
    */
-  verifyPayment: async (paymentId, verificationData) => {
+  uploadPaymentProof: async (paymentId, proofFile) => {
     try {
-      const response = await api.post(`/payments/${paymentId}/verify`, verificationData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to verify payment');
-    }
-  },
-
-  /**
-   * Get pending payments
-   */
-  getPendingPayments: async (params = {}) => {
-    try {
-      const response = await api.get('/payments/pending', { params });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch pending payments');
-    }
-  },
-
-  /**
-   * Process Midtrans callback
-   */
-  processMidtransCallback: async (callbackData) => {
-    try {
-      const response = await api.post('/payments/midtrans-callback', callbackData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to process Midtrans callback');
-    }
-  },
-
-  /**
-   * Get payment statistics
-   */
-  getPaymentStatistics: async (period = '30d') => {
-    try {
-      const response = await api.get(`/payments/statistics?period=${period}`);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payment statistics');
-    }
-  },
-
-  /**
-   * Get payment reports
-   */
-  getPaymentReports: async (params = {}) => {
-    try {
-      const response = await api.get('/payments/reports', { params });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payment reports');
-    }
-  },
-
-  /**
-   * Export payments
-   */
-  exportPayments: async (params = {}) => {
-    try {
-      const response = await api.get('/payments/export', { 
-        params,
-        responseType: 'blob'
+      const formData = new FormData();
+      formData.append('proof', proofFile);
+      
+      const response = await api.post(`/payments/${paymentId}/proof`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
       });
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to export payments');
+      throw new Error(error.message || 'Failed to upload payment proof');
     }
   },
 
+  // ===================================================================
+  // INVOICES & REPORTING
+  // ===================================================================
+
   /**
    * Get all invoices
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Invoices response
    */
   getInvoices: async (params = {}) => {
     try {
@@ -126,6 +172,8 @@ const paymentService = {
 
   /**
    * Get invoice by ID
+   * @param {number} invoiceId - Invoice ID
+   * @returns {Promise<Object>} Invoice details
    */
   getInvoiceById: async (invoiceId) => {
     try {
@@ -137,169 +185,84 @@ const paymentService = {
   },
 
   /**
-   * Generate invoice
+   * Generate payment report
+   * @param {Object} reportParams - Report parameters
+   * @returns {Promise<Blob>} Report file
    */
-  generateInvoice: async (invoiceData) => {
+  generatePaymentReport: async (reportParams = {}) => {
     try {
-      const response = await api.post('/invoices/generate', invoiceData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to generate invoice');
-    }
-  },
-
-  /**
-   * Update invoice
-   */
-  updateInvoice: async (invoiceId, invoiceData) => {
-    try {
-      const response = await api.put(`/invoices/${invoiceId}`, invoiceData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to update invoice');
-    }
-  },
-
-  /**
-   * Delete invoice
-   */
-  deleteInvoice: async (invoiceId) => {
-    try {
-      const response = await api.delete(`/invoices/${invoiceId}`);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to delete invoice');
-    }
-  },
-
-  /**
-   * Send invoice reminder
-   */
-  sendInvoiceReminder: async (invoiceId) => {
-    try {
-      const response = await api.post(`/invoices/${invoiceId}/reminder`);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to send invoice reminder');
-    }
-  },
-
-  // Admin Payment Management Methods
-  /**
-   * Get pending manual payments for admin verification
-   */
-  getPendingManualPayments: async (page = 1, limit = 20) => {
-    try {
-      const response = await api.get('/v1/admin/payments/pending', {
-        params: { page, limit }
+      const response = await api.get('/reports/payments', { 
+        params: reportParams,
+        responseType: 'blob' 
       });
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to fetch pending manual payments');
+      throw new Error(error.message || 'Failed to generate payment report');
     }
   },
 
   /**
-   * Verify manual payment (approve or reject)
+   * Get payment statistics
+   * @returns {Promise<Object>} Payment statistics
    */
-  verifyManualPayment: async (paymentId, verificationData) => {
+  getPaymentStatistics: async () => {
     try {
-      const response = await api.post(`/v1/admin/payments/${paymentId}/verify`, verificationData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to verify payment');
-    }
-  },
-
-  /**
-   * Get payment proof details including metadata and image data
-   */
-  getPaymentProofDetails: async (paymentId, includeImageData = false) => {
-    try {
-      const response = await api.get(`/v1/admin/payments/${paymentId}/proof`, {
-        params: { include_image_data: includeImageData }
+      // Since statistics endpoint is not available, we'll calculate from payments data
+      const response = await api.get('/payments');
+      const payments = response.data?.payments || [];
+      
+      // Calculate statistics from payments data
+      const stats = payments.reduce((acc, payment) => {
+        const amount = payment.amount || 0;
+        
+        acc.total_count++;
+        acc.total_amount += amount;
+        
+        switch (payment.status?.toLowerCase()) {
+          case 'verified':
+            acc.verified_count++;
+            acc.verified_amount += amount;
+            break;
+          case 'pending':
+            acc.pending_count++;
+            acc.pending_amount += amount;
+            break;
+          case 'rejected':
+            acc.rejected_count++;
+            acc.rejected_amount += amount;
+            break;
+          default:
+            break;
+        }
+        
+        return acc;
+      }, {
+        total_amount: 0,
+        verified_amount: 0,
+        pending_amount: 0,
+        rejected_amount: 0,
+        total_count: 0,
+        verified_count: 0,
+        pending_count: 0,
+        rejected_count: 0
       });
-      return response.data;
+      
+      console.log('Calculated payment statistics:', stats);
+      return stats;
     } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payment proof details');
+      console.error('Failed to fetch payment statistics:', error);
+      // Return default stats structure if API fails
+      return {
+        total_amount: 0,
+        verified_amount: 0,
+        pending_amount: 0,
+        rejected_amount: 0,
+        total_count: 0,
+        verified_count: 0,
+        pending_count: 0,
+        rejected_count: 0
+      };
     }
-  },
-
-  /**
-   * Get manual payment statistics for admin dashboard
-   */
-  getManualPaymentStats: async () => {
-    try {
-      const response = await api.get('/v1/admin/payments/stats');
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch manual payment statistics');
-    }
-  },
-
-  /**
-   * Bulk verify payments
-   */
-  bulkVerifyPayments: async (verificationData) => {
-    try {
-      const response = await api.post('/v1/admin/payments/bulk-verify', verificationData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to bulk verify payments');
-    }
-  },
-
-  /**
-   * Download payment proof image
-   */
-  downloadPaymentProof: async (paymentId) => {
-    try {
-      const response = await api.get(`/v1/admin/payments/${paymentId}/proof`, {
-        params: { include_image_data: true },
-        responseType: 'blob'
-      });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to download payment proof');
-    }
-  },
-
-  /**
-   * Get payment details with full information
-   */
-  getPaymentDetails: async (paymentId) => {
-    try {
-      const response = await api.get(`/v1/payments/${paymentId}`);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payment details');
-    }
-  },
-
-  /**
-   * Send payment reminder to tenant
-   */
-  sendPaymentReminder: async (paymentId) => {
-    try {
-      const response = await api.post(`/v1/payments/${paymentId}/reminder`);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to send payment reminder');
-    }
-  },
-
-  /**
-   * Get all payments (for backward compatibility)
-   */
-  getAllPayments: async (params = {}) => {
-    return this.getPayments(params);
-  },
-
-  /**
-   * Get payment stats (for backward compatibility)
-   */
-  getPaymentStats: async () => {
-    return this.getPaymentStatistics();
   }
 };
 

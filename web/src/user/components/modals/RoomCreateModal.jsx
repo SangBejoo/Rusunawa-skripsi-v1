@@ -200,13 +200,17 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     try {
       setLoading(true);
       
+      // Get current user for audit trail
+      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+      
       const roomData = {
         name: formData.name,
         description: formData.description,
         capacity: formData.capacity,
         classification_id: parseInt(formData.classification_id),
         rental_type_id: parseInt(formData.rental_type_id),
-        amenities: selectedAmenities
+        amenities: selectedAmenities,
+        created_by: currentUser.userId || currentUser.user_id || 1 // Add creator tracking
       };
 
       await roomService.createRoom(roomData);

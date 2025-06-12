@@ -210,10 +210,19 @@ const TenantManagement = () => {
   const getDistanceColor = (distance) => {
     if (!distance) return 'gray';
     const dist = parseFloat(distance);
-    if (dist <= 5) return 'green';
-    if (dist <= 10) return 'yellow';
-    if (dist <= 20) return 'orange';
-    return 'red';
+    if (dist > 20) return 'green';  // Far distances are now high priority (green)
+    if (dist > 10) return 'yellow'; // Medium-far distances are medium priority
+    if (dist > 5) return 'orange';  // Medium-close distances are lower priority
+    return 'red';                  // Closest distances are lowest priority (red)
+  };
+
+  const getDistanceCategory = (distance) => {
+    if (!distance) return 'Unknown';
+    const dist = parseFloat(distance);
+    if (dist > 20) return 'Far - High Priority';
+    if (dist > 10) return 'Medium Distance - Medium Priority';
+    if (dist > 5) return 'Close - Low Priority';
+    return 'Very Close - Lowest Priority';
   };
 
   const formatDistance = (distance) => {

@@ -323,7 +323,7 @@ func (s *PaymentService) CreateManualPayment(ctx context.Context, params entity.
 	var imageContent []byte
 	var proof *entity.PaymentProof
 
-	if params.Content != nil && len(params.Content) > 0 {
+	if len(params.Content) > 0 {
 		// If content is base64 encoded, decode it
 		if params.ContentEncoding == "base64" {
 			imageContent, err = base64.StdEncoding.DecodeString(string(params.Content))

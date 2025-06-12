@@ -85,9 +85,6 @@ func (a *PaymentServiceAdapter) GetPaymentMethods(ctx context.Context, req *base
 }
 
 // GetPaymentProofImage delegates to the handler
-func (a *PaymentServiceAdapter) GetPaymentProofImage(ctx context.Context, req *base.GetPaymentProofImageRequest) (*base.GetPaymentProofImageResponse, error) {
-	return a.handler.GetPaymentProofImage(ctx, req)
-}
 
 // GenerateSnapToken delegates to the handler
 func (a *PaymentServiceAdapter) GenerateSnapToken(ctx context.Context, req *base.GenerateSnapTokenRequest) (*base.GenerateSnapTokenResponse, error) {

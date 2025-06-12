@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Flex,
-  Text,
   Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Flex,
+  Grid,
+  Heading,
+  Text,
+  VStack,
+  HStack,
   Table,
   Thead,
   Tbody,
@@ -11,403 +18,392 @@ import {
   Th,
   Td,
   Badge,
-  Input,
-  Select,
-  InputGroup,
-  InputLeftElement,
-  HStack,
-  VStack,
+  Avatar,
   IconButton,
-  useDisclosure,
-  Alert,
-  AlertIcon,
-  Spinner,
-  Center,
-  useToast,
   Menu,
   MenuButton,
   MenuList,
   MenuItem,
-  Grid,
-  GridItem,
-  Card,
-  CardBody,
+  InputGroup,
+  InputLeftElement,
+  Input,
+  Select,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  Skeleton,
+  Alert,
+  AlertIcon,
+  useDisclosure,
+  useToast,
   Stat,
   StatLabel,
   StatNumber,
   StatHelpText,
-  Avatar,
-  Progress,
-  SimpleGrid,
   Tabs,
   TabList,
   TabPanels,
   Tab,
   TabPanel,
-  Checkbox,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  ModalCloseButton,
+  Image,
   FormControl,
   FormLabel,
   Textarea,
-  Image,
-  useColorModeValue,
   Divider,
-  NumberInput,
-  NumberInputField,
-  Tooltip
+  Tooltip,
+  Icon,
+  Tag,
+  TagLeftIcon,
+  TagLabel,
+  Center,
+  Spinner
 } from '@chakra-ui/react';
 import {
   FiSearch,
   FiFilter,
-  FiEye,
-  FiCheck,
-  FiX,
-  FiDollarSign,
   FiMoreVertical,
-  FiCalendar,
-  FiUser,
+  FiEye,
+  FiEdit,
+  FiTrash2,
+  FiPlus,
   FiDownload,
-  FiAlertCircle,
-  FiCheckCircle,
-  FiFileText,
+  FiUser,
+  FiCalendar,
+  FiDollarSign,
   FiCreditCard,
-  FiTrendingUp,
-  FiTrendingDown,
+  FiCheckCircle,
+  FiXCircle,
   FiClock,
-  FiSend,
-  FiRefreshCw,
-  FiImage,
-  FiUsers,
-  FiTarget,
-  FiActivity
+  FiFileText,
+  FiAlertCircle,
+  FiThumbsUp,
+  FiThumbsDown,
+  FiPrinter,
+  FiBarChart2,
+  FiLock,
+  FiUnlock
 } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import paymentService from '../../services/paymentService';
-import PaymentDetailModal from '../../components/modals/PaymentDetailModal';
-import PaymentVerificationModal from '../../components/modals/PaymentVerificationModal';
-import BulkVerificationModal from '../../components/modals/BulkVerificationModal';
 
 const PaymentManagement = () => {
+  // ===================================================================
+  // STATE MANAGEMENT
+  // ===================================================================
   const [payments, setPayments] = useState([]);
-  const [pendingPayments, setPendingPayments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
+  const [error, setError] = useState(null);
   const [selectedPayment, setSelectedPayment] = useState(null);
-  const [selectedPayments, setSelectedPayments] = useState([]);
-  const [activeTab, setActiveTab] = useState(0);
   const [stats, setStats] = useState({
-    total_revenue: 0,
+    total_amount: 0,
+    verified_amount: 0,
     pending_amount: 0,
-    monthly_revenue: 0,
-    overdue_amount: 0,
-    total_payments: 0,
-    pending_payments: 0,
-    completed_payments: 0,
-    failed_payments: 0,
-    pending_count: 0,
+    rejected_amount: 0,
+    total_count: 0,
     verified_count: 0,
+    pending_count: 0,
     rejected_count: 0
-  });  const { 
-    isOpen: isDetailOpen, 
-    onOpen: onDetailOpen, 
-    onClose: onDetailClose 
-  } = useDisclosure();
+  });
+  const [filters, setFilters] = useState({
+    search: '',
+    status: '',
+    paymentMethod: '',
+    dateRange: '',
+    sortBy: 'createdAt',
+    sortOrder: 'desc'
+  });
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0
+  });
+  const [verificationReason, setVerificationReason] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [processingAction, setProcessingAction] = useState(false);
 
-  const { 
-    isOpen: isVerificationOpen, 
-    onOpen: onVerificationOpen, 
-    onClose: onVerificationClose 
-  } = useDisclosure();
-
-  const { 
-    isOpen: isBulkVerificationOpen, 
-    onOpen: onBulkVerificationOpen, 
-    onClose: onBulkVerificationClose 
-  } = useDisclosure();
-
+  // Modal controls
+  const detailsModal = useDisclosure();
+  const verifyModal = useDisclosure();
+  const rejectModal = useDisclosure();
+  
   const toast = useToast();
-  const cardBg = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
+
+  // ===================================================================
+  // DATA FETCHING
+  // ===================================================================
   useEffect(() => {
     fetchPayments();
-    fetchPendingPayments();
-    fetchPaymentStats();
-  }, []);
+  }, [filters, pagination.page]);
+
+  // Separate useEffect for stats calculation after payments are loaded
+  useEffect(() => {
+    if (payments.length > 0) {
+      const calculatedStats = payments.reduce((acc, payment) => {
+        const amount = payment.amount || 0;
+        
+        acc.total_count++;
+        acc.total_amount += amount;
+        
+        switch (payment.status?.toLowerCase()) {
+          case 'verified':
+            acc.verified_count++;
+            acc.verified_amount += amount;
+            break;
+          case 'pending':
+            acc.pending_count++;
+            acc.pending_amount += amount;
+            break;
+          case 'rejected':
+            acc.rejected_count++;
+            acc.rejected_amount += amount;
+            break;
+          default:
+            break;
+        }
+        
+        return acc;
+      }, {
+        total_amount: 0,
+        verified_amount: 0,
+        pending_amount: 0,
+        rejected_amount: 0,
+        total_count: 0,
+        verified_count: 0,
+        pending_count: 0,
+        rejected_count: 0
+      });
+      
+      setStats(calculatedStats);
+    } else {
+      // Reset stats when no payments
+      setStats({
+        total_amount: 0,
+        verified_amount: 0,
+        pending_amount: 0,
+        rejected_amount: 0,
+        total_count: 0,
+        verified_count: 0,
+        pending_count: 0,
+        rejected_count: 0
+      });
+    }
+  }, [payments]);
 
   const fetchPayments = async () => {
     try {
       setLoading(true);
-      const response = await paymentService.getAllPayments();
-      setPayments(response.data || []);
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to fetch payments',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      
+      // Simplify the parameters to avoid SQL parameter mismatch
+      const params = {};
+      
+      // Only add parameters if they have values
+      if (filters.search) params.search = filters.search;
+      if (filters.status) params.status = filters.status;
+      if (filters.paymentMethod) params.payment_method = filters.paymentMethod;
+      if (filters.dateRange) params.date_range = filters.dateRange;
+      if (pagination.page > 1) params.page = pagination.page;
+      if (pagination.limit !== 10) params.limit = pagination.limit;
+      if (filters.sortBy !== 'createdAt') params.sort_by = filters.sortBy;
+      if (filters.sortOrder !== 'desc') params.sort_order = filters.sortOrder;
+      
+      console.log('Sending payment request with params:', params);
+      
+      const response = await paymentService.getPayments(params);
+      console.log('Payments API response:', response);
+      
+      // Check for API error response
+      if (response.status && response.status.status === 'error') {
+        throw new Error(response.status.message || 'Failed to fetch payments');
+      }
+      
+      // Extract payments array properly
+      const paymentsList = response?.payments || [];
+      setPayments(paymentsList);
+      
+      setPagination(prev => ({
+        ...prev,
+        total: response.totalCount || 0
+      }));
+      
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+      console.error('Error fetching payments:', err);
+      // Set empty payments array on error
+      setPayments([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchPendingPayments = async () => {
+  const fetchPaymentDetails = async (paymentId) => {
     try {
-      const response = await paymentService.getPendingManualPayments();
-      setPendingPayments(response.payments || []);
-    } catch (error) {
-      console.error('Failed to fetch pending payments:', error);
-      setPendingPayments([]);
-    }
-  };
-
-  const fetchPaymentStats = async () => {
-    try {
-      const [generalStats, adminStats] = await Promise.all([
-        paymentService.getPaymentStats(),
-        paymentService.getManualPaymentStats()
-      ]);
-      
-      setStats({
-        ...(generalStats.data || {}),
-        ...(adminStats || {}),
-        total_revenue: generalStats.data?.total_revenue || 0,
-        pending_amount: generalStats.data?.pending_amount || 0,
-        monthly_revenue: generalStats.data?.monthly_revenue || 0,
-        overdue_amount: generalStats.data?.overdue_amount || 0,
-        total_payments: generalStats.data?.total_payments || 0,
-        pending_payments: generalStats.data?.pending_payments || 0,
-        completed_payments: generalStats.data?.completed_payments || 0,
-        failed_payments: generalStats.data?.failed_payments || 0,
-        pending_count: adminStats?.pending_count || 0,
-        verified_count: adminStats?.verified_count || 0,
-        rejected_count: adminStats?.rejected_count || 0
+      const response = await paymentService.getPaymentById(paymentId);
+      setSelectedPayment(response.payment);
+      detailsModal.onOpen();
+    } catch (err) {
+      console.error('Error fetching payment details:', err);
+      toast({
+        title: 'Error',
+        description: err.message,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
       });
-    } catch (error) {
-      console.error('Failed to fetch payment stats:', error);
     }
   };
-  const handleViewPayment = (payment) => {
+
+  // ===================================================================
+  // EVENT HANDLERS
+  // ===================================================================
+  const handleViewDetails = (payment) => {
     setSelectedPayment(payment);
-    onDetailOpen();
-  };  const handleVerifyPayment = (payment) => {
-    setSelectedPayment(payment);
-    onVerificationOpen();
+    detailsModal.onOpen();
   };
 
-  const handleQuickVerifyPayment = async (paymentId, approved) => {
+  const handleVerifyPayment = async () => {
+    setProcessingAction(true);
     try {
-      const verificationData = {
-        approved,
-        verifier_id: 1, // Replace with actual admin ID
-        verification_notes: approved ? 'Quick approval' : 'Quick rejection'
-      };
-
-      await paymentService.verifyManualPayment(paymentId, verificationData);
+      await paymentService.verifyPayment(selectedPayment.paymentId, {
+        notes: verificationReason
+      });
       
       toast({
-        title: 'Success',
-        description: `Payment ${approved ? 'approved' : 'rejected'} successfully`,
+        title: 'Payment Verified',
+        description: 'Payment has been successfully verified.',
         status: 'success',
         duration: 3000,
         isClosable: true,
       });
       
-      await refreshData();
-    } catch (error) {
+      // Refresh data - remove fetchPaymentStats call
+      fetchPayments();
+      
+      // Close modal and reset
+      verifyModal.onClose();
+      setVerificationReason('');
+    } catch (err) {
       toast({
         title: 'Error',
-        description: 'Failed to verify payment',
+        description: err.message,
         status: 'error',
-        duration: 3000,
+        duration: 5000,
         isClosable: true,
       });
+    } finally {
+      setProcessingAction(false);
     }
   };
 
-  const handleBulkVerification = () => {
-    if (selectedPayments.length === 0) {
+  const handleRejectPayment = async () => {
+    if (!rejectionReason.trim()) {
       toast({
-        title: 'Warning',
-        description: 'Please select payments to verify',
+        title: 'Validation Error',
+        description: 'Please provide a reason for rejection.',
         status: 'warning',
         duration: 3000,
         isClosable: true,
       });
       return;
     }
-    onBulkVerificationOpen();
-  };
-
-  const handlePaymentSelection = (paymentId, isSelected) => {
-    if (isSelected) {
-      setSelectedPayments([...selectedPayments, paymentId]);
-    } else {
-      setSelectedPayments(selectedPayments.filter(id => id !== paymentId));
-    }
-  };
-
-  const handleSelectAllPayments = (isSelected) => {
-    if (isSelected) {
-      const pendingPaymentIds = pendingPayments.map(p => p.id);
-      setSelectedPayments(pendingPaymentIds);
-    } else {
-      setSelectedPayments([]);
-    }
-  };
-
-  const refreshData = async () => {
-    await Promise.all([
-      fetchPayments(),
-      fetchPendingPayments(),
-      fetchPaymentStats()
-    ]);
-  };
-
-  const handleSendReminder = async (paymentId) => {
-    try {
-      await paymentService.sendPaymentReminder(paymentId);
-      toast({
-        title: 'Success',
-        description: 'Payment reminder sent successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to send reminder',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-
-  const handleDownloadProof = async (paymentId) => {
-    try {
-      const response = await paymentService.getPaymentProofDetails(paymentId, true);
-      if (response.proof_data) {
-        // Create blob and download
-        const blob = new Blob([response.proof_data], { type: 'image/jpeg' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `payment-proof-${paymentId}.jpg`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-      }
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to download payment proof',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-
-  const filteredPayments = payments.filter(payment => {
-    const matchesSearch = payment.tenant_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         payment.invoice_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         payment.room_number?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = !statusFilter || payment.status === statusFilter;
-    const matchesType = !typeFilter || payment.payment_type === typeFilter;
-    const matchesDate = !dateFilter || 
-                       (dateFilter === 'today' && isToday(payment.due_date)) ||
-                       (dateFilter === 'week' && isThisWeek(payment.due_date)) ||
-                       (dateFilter === 'month' && isThisMonth(payment.due_date)) ||
-                       (dateFilter === 'overdue' && isOverdue(payment.due_date, payment.status));
     
-    return matchesSearch && matchesStatus && matchesType && matchesDate;
-  });
-
-  const isToday = (date) => {
-    const today = new Date();
-    const paymentDate = new Date(date);
-    return paymentDate.toDateString() === today.toDateString();
+    setProcessingAction(true);
+    try {
+      await paymentService.rejectPayment(selectedPayment.paymentId, {
+        reason: rejectionReason
+      });
+      
+      toast({
+        title: 'Payment Rejected',
+        description: 'Payment has been rejected.',
+        status: 'info',
+        duration: 3000,
+        isClosable: true,
+      });
+      
+      // Refresh data - remove fetchPaymentStats call
+      fetchPayments();
+      
+      // Close modal and reset
+      rejectModal.onClose();
+      setRejectionReason('');
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err.message,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setProcessingAction(false);
+    }
   };
 
-  const isThisWeek = (date) => {
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const paymentDate = new Date(date);
-    return paymentDate >= weekAgo && paymentDate <= now;
+  const handleExportData = async () => {
+    try {
+      const blob = await paymentService.generatePaymentReport(filters);
+      
+      // Create a download link and trigger download
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = 'payments-report.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: 'Failed to generate payment report',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    }
   };
 
-  const isThisMonth = (date) => {
-    const now = new Date();
-    const paymentDate = new Date(date);
-    return paymentDate.getMonth() === now.getMonth() && 
-           paymentDate.getFullYear() === now.getFullYear();
-  };
-
-  const isOverdue = (dueDate, status) => {
-    if (status === 'completed' || status === 'verified') return false;
-    const today = new Date();
-    const due = new Date(dueDate);
-    return due < today;
-  };
-
+  // ===================================================================
+  // UTILITY FUNCTIONS
+  // ===================================================================
   const getStatusColor = (status) => {
-    switch (status) {
-      case 'pending': return 'orange';
-      case 'completed': return 'blue';
+    switch (status?.toLowerCase()) {
       case 'verified': return 'green';
-      case 'failed': return 'red';
-      case 'overdue': return 'red';
-      case 'partial': return 'yellow';
+      case 'pending': return 'yellow';
+      case 'rejected': return 'red';
+      case 'cancelled': return 'orange';
+      case 'expired': return 'gray';
       default: return 'gray';
     }
   };
 
-  const getPaymentTypeColor = (type) => {
-    switch (type) {
-      case 'rent': return 'blue';
-      case 'deposit': return 'purple';
-      case 'utility': return 'orange';
-      case 'maintenance': return 'red';
-      case 'late_fee': return 'red';
-      default: return 'gray';
+  const getStatusIcon = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'verified': return FiCheckCircle;
+      case 'pending': return FiClock;
+      case 'rejected': return FiXCircle;
+      case 'cancelled': return FiAlertCircle;
+      case 'expired': return FiLock;
+      default: return FiFileText;
     }
   };
-  const onPaymentUpdated = () => {
-    refreshData();
+
+  const getMethodIcon = (method) => {
+    switch (method?.toLowerCase()) {
+      case 'midtrans': return FiCreditCard;
+      case 'manual': return FiDollarSign;
+      default: return FiCreditCard;
+    }
   };
 
-  if (loading) {
-    return (
-      <AdminLayout>
-        <Center h="400px">
-          <Spinner size="xl" color="blue.500" />
-        </Center>
-      </AdminLayout>
-    );
-  }
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR'
-    }).format(amount || 0);
-  };
-
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('id-ID', {
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -416,532 +412,504 @@ const PaymentManagement = () => {
     });
   };
 
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0
+    }).format(amount || 0);
+  };
+
+  // ===================================================================
+  // RENDER METHODS
+  // ===================================================================
+  const renderPaymentStats = () => {
+    return (
+      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={6} mb={6}>
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Total Transactions</StatLabel>
+              <StatNumber color="blue.500">
+                {stats.total_count}
+              </StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiBarChart2 />
+                  <Text>{formatCurrency(stats.total_amount)}</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Verified Payments</StatLabel>
+              <StatNumber color="green.500">
+                {stats.verified_count}
+              </StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiCheckCircle />
+                  <Text>{formatCurrency(stats.verified_amount)}</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Pending Payments</StatLabel>
+              <StatNumber color="yellow.500">
+                {stats.pending_count}
+              </StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiClock />
+                  <Text>{formatCurrency(stats.pending_amount)}</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <Stat>
+              <StatLabel>Rejected Payments</StatLabel>
+              <StatNumber color="red.500">
+                {stats.rejected_count}
+              </StatNumber>
+              <StatHelpText>
+                <HStack>
+                  <FiXCircle />
+                  <Text>{formatCurrency(stats.rejected_amount)}</Text>
+                </HStack>
+              </StatHelpText>
+            </Stat>
+          </CardBody>
+        </Card>
+      </Grid>
+    );
+  };
+
+  // ===================================================================
+  // MAIN RENDER
+  // ===================================================================
+  if (loading) {
+    return (
+      <AdminLayout>
+        <Box p={6}>
+          <Flex justify="space-between" align="center" mb={6}>
+            <Heading size="lg">Payment Management</Heading>
+          </Flex>
+          <Center h="400px">
+            <VStack spacing={4}>
+              <Spinner size="xl" color="blue.500" />
+              <Text>Loading payment data...</Text>
+            </VStack>
+          </Center>
+        </Box>
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout>
       <Box p={6}>
+        {/* Header */}
         <Flex justify="space-between" align="center" mb={6}>
-          <VStack align="start" spacing={1}>
-            <Text fontSize="2xl" fontWeight="bold">Payment Management</Text>
-            <Text color="gray.600">Monitor payments, verify manual transactions, and manage invoices</Text>
+          <VStack align="flex-start" spacing={1}>
+            <Heading size="lg">Payment Management</Heading>
+            <Text color="gray.600">Track and manage all payments and transactions</Text>
           </VStack>
           <HStack spacing={3}>
-            <Button 
-              leftIcon={<FiRefreshCw />} 
-              onClick={refreshData}
-              variant="outline"
-            >
-              Refresh
+            <Button leftIcon={<FiDownload />} variant="outline" onClick={handleExportData}>
+              Export
             </Button>
-            <Button 
-              leftIcon={<FiDownload />} 
-              colorScheme="blue" 
-              variant="outline"
-            >
-              Export Report
+            <Button leftIcon={<FiPlus />} colorScheme="brand">
+              Record Manual Payment
             </Button>
           </HStack>
         </Flex>
 
-        {/* Enhanced Stats Cards */}
-        <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={6} mb={6}>
-          <Card bg={cardBg} borderColor={borderColor}>
-            <CardBody>
-              <Stat>
-                <StatLabel color="gray.600">Total Revenue</StatLabel>
-                <StatNumber color="green.500" fontSize="2xl">
-                  {formatCurrency(stats.total_revenue)}
-                </StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiTrendingUp color="green" />
-                    <Text>Monthly: {formatCurrency(stats.monthly_revenue)}</Text>
-                  </HStack>
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
+        {/* Statistics */}
+        {renderPaymentStats()}
 
-          <Card bg={cardBg} borderColor={borderColor}>
-            <CardBody>
-              <Stat>
-                <StatLabel color="gray.600">Pending Verification</StatLabel>
-                <StatNumber color="orange.500" fontSize="2xl">
-                  {stats.pending_count}
-                </StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiClock color="orange" />
-                    <Text>Amount: {formatCurrency(stats.pending_amount)}</Text>
-                  </HStack>
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
-
-          <Card bg={cardBg} borderColor={borderColor}>
-            <CardBody>
-              <Stat>
-                <StatLabel color="gray.600">Verified Payments</StatLabel>
-                <StatNumber color="green.500" fontSize="2xl">
-                  {stats.verified_count}
-                </StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiCheckCircle color="green" />
-                    <Text>This month</Text>
-                  </HStack>
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
-
-          <Card bg={cardBg} borderColor={borderColor}>
-            <CardBody>
-              <Stat>
-                <StatLabel color="gray.600">Rejected/Failed</StatLabel>
-                <StatNumber color="red.500" fontSize="2xl">
-                  {stats.rejected_count}
-                </StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiX color="red" />
-                    <Text>Requires attention</Text>
-                  </HStack>
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
-        </Grid>
-
-        {/* Main Content with Tabs */}
-        <Card bg={cardBg} borderColor={borderColor}>
+        {/* Filters */}
+        <Card mb={6}>
           <CardBody>
-            <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed">
-              <TabList>
-                <Tab>
-                  <HStack>
-                    <FiClock />
-                    <Text>Pending Verification</Text>
-                    {stats.pending_count > 0 && (
-                      <Badge colorScheme="orange" borderRadius="full">
-                        {stats.pending_count}
-                      </Badge>
-                    )}
-                  </HStack>
-                </Tab>
-                <Tab>
-                  <HStack>
-                    <FiFileText />
-                    <Text>All Payments</Text>
-                  </HStack>
-                </Tab>
-                <Tab>
-                  <HStack>
-                    <FiActivity />
-                    <Text>Analytics</Text>
-                  </HStack>
-                </Tab>
-              </TabList>
+            <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
+              <InputGroup>
+                <InputLeftElement pointerEvents="none">
+                  <FiSearch color="gray.400" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search by transaction ID, tenant..."
+                  value={filters.search}
+                  onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
+                />
+              </InputGroup>
 
-              <TabPanels>
-                {/* Pending Verification Tab */}
-                <TabPanel>
-                  <VStack align="stretch" spacing={4}>
-                    <Flex justify="space-between" align="center">
-                      <Text fontSize="lg" fontWeight="semibold">
-                        Manual Payments Requiring Verification
-                      </Text>
-                      <HStack>
-                        {selectedPayments.length > 0 && (
-                          <Button
-                            size="sm"
-                            colorScheme="blue"
-                            onClick={handleBulkVerification}
-                            leftIcon={<FiUsers />}
-                          >
-                            Bulk Verify ({selectedPayments.length})
-                          </Button>
-                        )}
-                      </HStack>
-                    </Flex>
+              <Select
+                placeholder="Payment Status"
+                value={filters.status}
+                onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
+              >
+                <option value="verified">Verified</option>
+                <option value="pending">Pending</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="expired">Expired</option>
+              </Select>
 
-                    {pendingPayments.length === 0 ? (
-                      <Center py={10}>
-                        <VStack>
-                          <FiCheckCircle size={48} color="gray" />
-                          <Text color="gray.500" fontSize="lg">
-                            No pending payments for verification
-                          </Text>
-                          <Text color="gray.400" fontSize="sm">
-                            All manual payments have been processed
-                          </Text>
-                        </VStack>
-                      </Center>
-                    ) : (
-                      <Table variant="simple">
-                        <Thead>
-                          <Tr>
-                            <Th>
-                              <Checkbox
-                                isChecked={selectedPayments.length === pendingPayments.length}
-                                isIndeterminate={selectedPayments.length > 0 && selectedPayments.length < pendingPayments.length}
-                                onChange={(e) => handleSelectAllPayments(e.target.checked)}
-                              />
-                            </Th>
-                            <Th>Tenant</Th>
-                            <Th>Amount</Th>
-                            <Th>Payment Date</Th>
-                            <Th>Type</Th>
-                            <Th>Proof</Th>
-                            <Th>Actions</Th>
-                          </Tr>
-                        </Thead>
-                        <Tbody>
-                          {pendingPayments.map((payment) => (
-                            <Tr key={payment.id}>
-                              <Td>
-                                <Checkbox
-                                  isChecked={selectedPayments.includes(payment.id)}
-                                  onChange={(e) => handlePaymentSelection(payment.id, e.target.checked)}
-                                />
-                              </Td>
-                              <Td>
-                                <VStack align="start" spacing={1}>
-                                  <Text fontWeight="medium">{payment.tenant_name}</Text>
-                                  <Text fontSize="sm" color="gray.500">
-                                    Room {payment.room_number}
-                                  </Text>
-                                </VStack>
-                              </Td>
-                              <Td>
-                                <VStack align="start" spacing={1}>
-                                  <Text fontWeight="semibold" color="green.600">
-                                    {formatCurrency(payment.amount)}
-                                  </Text>
-                                  <Text fontSize="sm" color="gray.500">
-                                    {payment.payment_method}
-                                  </Text>
-                                </VStack>
-                              </Td>
-                              <Td>
-                                <Text fontSize="sm">
-                                  {formatDate(payment.payment_date)}
-                                </Text>
-                              </Td>
-                              <Td>
-                                <Badge colorScheme={getPaymentTypeColor(payment.payment_type)}>
-                                  {payment.payment_type}
-                                </Badge>
-                              </Td>
-                              <Td>
-                                {payment.proof?.file_url ? (
-                                  <HStack>
-                                    <IconButton
-                                      size="sm"
-                                      icon={<FiEye />}
-                                      onClick={() => handleViewPayment(payment)}
-                                      aria-label="View proof"
-                                    />
-                                    <IconButton
-                                      size="sm"
-                                      icon={<FiDownload />}
-                                      onClick={() => handleDownloadProof(payment.id)}
-                                      aria-label="Download proof"
-                                    />
-                                  </HStack>
-                                ) : (
-                                  <Text fontSize="sm" color="gray.400">No proof</Text>
-                                )}
-                              </Td>
-                              <Td>
-                                <HStack>
-                                  <Tooltip label="Approve Payment">
-                                    <IconButton
-                                      size="sm"
-                                      colorScheme="green"
-                                      icon={<FiCheck />}
-                                      onClick={() => handleQuickVerifyPayment(payment.id, true)}
-                                      aria-label="Approve"
-                                    />
-                                  </Tooltip>
-                                  <Tooltip label="Reject Payment">
-                                    <IconButton
-                                      size="sm"
-                                      colorScheme="red"
-                                      icon={<FiX />}
-                                      onClick={() => handleQuickVerifyPayment(payment.id, false)}
-                                      aria-label="Reject"
-                                    />
-                                  </Tooltip>
-                                  <Menu>
-                                    <MenuButton
-                                      as={IconButton}
-                                      size="sm"
-                                      icon={<FiMoreVertical />}
-                                      variant="ghost"
-                                      aria-label="More actions"
-                                    />
-                                    <MenuList>
-                                      <MenuItem
-                                        icon={<FiEye />}
-                                        onClick={() => handleViewPayment(payment)}
-                                      >
-                                        View Details
-                                      </MenuItem>
-                                      <MenuItem
-                                        icon={<FiFileText />}
-                                        onClick={() => handleVerifyPayment(payment)}
-                                      >
-                                        Detailed Verification
-                                      </MenuItem>
-                                      <MenuItem
-                                        icon={<FiImage />}
-                                        onClick={() => handleDownloadProof(payment.id)}
-                                      >
-                                        Download Proof
-                                      </MenuItem>
-                                    </MenuList>
-                                  </Menu>
-                                </HStack>
-                              </Td>
-                            </Tr>
-                          ))}
-                        </Tbody>
-                      </Table>
-                    )}
-                  </VStack>
-                </TabPanel>
+              <Select
+                placeholder="Payment Method"
+                value={filters.paymentMethod}
+                onChange={(e) => setFilters(prev => ({ ...prev, paymentMethod: e.target.value }))}
+              >
+                <option value="midtrans">Midtrans</option>
+                <option value="manual">Manual Transfer</option>
+              </Select>
 
-                {/* All Payments Tab */}
-                <TabPanel>
-                  <VStack align="stretch" spacing={4}>
-                    {/* Filter Controls */}
-                    <Flex wrap="wrap" gap={4} align="center">
-                      <InputGroup maxW="300px">
-                        <InputLeftElement>
-                          <FiSearch color="gray" />
-                        </InputLeftElement>
-                        <Input
-                          placeholder="Search tenant, invoice, room..."
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                      </InputGroup>
-                      
-                      <Select 
-                        placeholder="All Status" 
-                        maxW="150px"
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="completed">Completed</option>
-                        <option value="verified">Verified</option>
-                        <option value="failed">Failed</option>
-                        <option value="overdue">Overdue</option>
-                      </Select>
-                      
-                      <Select 
-                        placeholder="All Types" 
-                        maxW="150px"
-                        value={typeFilter}
-                        onChange={(e) => setTypeFilter(e.target.value)}
-                      >
-                        <option value="rent">Rent</option>
-                        <option value="deposit">Deposit</option>
-                        <option value="utility">Utility</option>
-                        <option value="maintenance">Maintenance</option>
-                        <option value="late_fee">Late Fee</option>
-                      </Select>
-                      
-                      <Select 
-                        placeholder="All Dates" 
-                        maxW="150px"
-                        value={dateFilter}
-                        onChange={(e) => setDateFilter(e.target.value)}
-                      >
-                        <option value="today">Today</option>
-                        <option value="week">This Week</option>
-                        <option value="month">This Month</option>
-                        <option value="overdue">Overdue</option>
-                      </Select>
-                    </Flex>
-
-                    {/* Payments Table */}
-                    <Table variant="simple">
-                      <Thead>
-                        <Tr>
-                          <Th>Tenant</Th>
-                          <Th>Amount</Th>
-                          <Th>Status</Th>
-                          <Th>Type</Th>
-                          <Th>Due Date</Th>
-                          <Th>Actions</Th>
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {filteredPayments.map((payment) => (
-                          <Tr key={payment.id}>
-                            <Td>
-                              <HStack>
-                                <Avatar size="sm" name={payment.tenant_name} />
-                                <VStack align="start" spacing={0}>
-                                  <Text fontWeight="medium">{payment.tenant_name}</Text>
-                                  <Text fontSize="sm" color="gray.500">
-                                    {payment.room_number} • {payment.invoice_number}
-                                  </Text>
-                                </VStack>
-                              </HStack>
-                            </Td>
-                            <Td>
-                              <VStack align="start" spacing={0}>
-                                <Text fontWeight="semibold">
-                                  {formatCurrency(payment.amount)}
-                                </Text>
-                                <Text fontSize="sm" color="gray.500">
-                                  {payment.payment_method}
-                                </Text>
-                              </VStack>
-                            </Td>
-                            <Td>
-                              <Badge colorScheme={getStatusColor(payment.status)}>
-                                {payment.status}
-                              </Badge>
-                            </Td>
-                            <Td>
-                              <Badge colorScheme={getPaymentTypeColor(payment.payment_type)}>
-                                {payment.payment_type}
-                              </Badge>
-                            </Td>
-                            <Td>
-                              <Text fontSize="sm" color={isOverdue(payment.due_date, payment.status) ? 'red.500' : 'gray.600'}>
-                                {formatDate(payment.due_date)}
-                              </Text>
-                            </Td>
-                            <Td>
-                              <Menu>
-                                <MenuButton
-                                  as={IconButton}
-                                  size="sm"
-                                  icon={<FiMoreVertical />}
-                                  variant="ghost"
-                                  aria-label="More actions"
-                                />
-                                <MenuList>
-                                  <MenuItem
-                                    icon={<FiEye />}
-                                    onClick={() => handleViewPayment(payment)}
-                                  >
-                                    View Details
-                                  </MenuItem>
-                                  {payment.status === 'pending' && (
-                                    <>
-                                      <MenuItem
-                                        icon={<FiCheck />}
-                                        onClick={() => handleVerifyPayment(payment)}
-                                      >
-                                        Verify Payment
-                                      </MenuItem>
-                                      <MenuItem
-                                        icon={<FiSend />}
-                                        onClick={() => handleSendReminder(payment.id)}
-                                      >
-                                        Send Reminder
-                                      </MenuItem>
-                                    </>
-                                  )}
-                                  <MenuItem
-                                    icon={<FiDownload />}
-                                    onClick={() => handleDownloadProof(payment.id)}
-                                  >
-                                    Download Proof
-                                  </MenuItem>
-                                </MenuList>
-                              </Menu>
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                    </Table>
-                  </VStack>
-                </TabPanel>
-
-                {/* Analytics Tab */}
-                <TabPanel>
-                  <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
-                    <Card>
-                      <CardBody>
-                        <Stat>
-                          <StatLabel>Payment Success Rate</StatLabel>
-                          <StatNumber>
-                            {Math.round((stats.verified_count / (stats.verified_count + stats.rejected_count) * 100) || 0)}%
-                          </StatNumber>
-                          <Progress 
-                            value={Math.round((stats.verified_count / (stats.verified_count + stats.rejected_count) * 100) || 0)} 
-                            colorScheme="green" 
-                            size="sm"
-                            mt={2}
-                          />
-                        </Stat>
-                      </CardBody>
-                    </Card>
-
-                    <Card>
-                      <CardBody>
-                        <Stat>
-                          <StatLabel>Average Processing Time</StatLabel>
-                          <StatNumber>2.5 hrs</StatNumber>
-                          <StatHelpText>For manual verifications</StatHelpText>
-                        </Stat>
-                      </CardBody>
-                    </Card>
-
-                    <Card>
-                      <CardBody>
-                        <Stat>
-                          <StatLabel>Monthly Collection Rate</StatLabel>
-                          <StatNumber>94.2%</StatNumber>
-                          <StatHelpText>
-                            <FiTrendingUp color="green" />
-                            +3.2% from last month
-                          </StatHelpText>
-                        </Stat>
-                      </CardBody>
-                    </Card>
-                  </SimpleGrid>
-                </TabPanel>
-              </TabPanels>
-            </Tabs>
+              <Select
+                placeholder="Date Range"
+                value={filters.dateRange}
+                onChange={(e) => setFilters(prev => ({ ...prev, dateRange: e.target.value }))}
+              >
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="30days">Last 30 Days</option>
+                <option value="90days">Last 90 Days</option>
+              </Select>
+            </Grid>
           </CardBody>
         </Card>
 
-        {/* Modals */}
-        <PaymentDetailModal
-          isOpen={isDetailOpen}
-          onClose={onDetailClose}
-          payment={selectedPayment}
-          onPaymentUpdated={onPaymentUpdated}
-        />
+        {/* Payments Table */}
+        <Card>
+          <CardBody p={0}>
+            <Box overflowX="auto">
+              <Table variant="simple">
+                <Thead bg="gray.50">
+                  <Tr>
+                    <Th>Payment ID</Th>
+                    <Th>Tenant</Th>
+                    <Th>Amount</Th>
+                    <Th>Method</Th>
+                    <Th>Date</Th>
+                    <Th>Status</Th>
+                    <Th>Actions</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {error ? (
+                    <Tr>
+                      <Td colSpan={7}>
+                        <Alert status="error">
+                          <AlertIcon />
+                          {error}
+                        </Alert>
+                      </Td>
+                    </Tr>
+                  ) : payments.length === 0 ? (
+                    <Tr>
+                      <Td colSpan={7} textAlign="center" py={8}>
+                        <VStack spacing={3}>
+                          <Icon as={FiDollarSign} boxSize={10} color="gray.400" />
+                          <Text color="gray.500">No payments found</Text>
+                          <Text fontSize="sm" color="gray.400">Try adjusting your filters</Text>
+                        </VStack>
+                      </Td>
+                    </Tr>
+                  ) : (
+                    payments.map((payment) => (
+                      <Tr key={payment.paymentId}>
+                        <Td>
+                          <HStack>
+                            <Icon as={getMethodIcon(payment.paymentMethod)} color="blue.500" />
+                            <Text fontWeight="medium">#{payment.paymentId}</Text>
+                          </HStack>
+                          <Text fontSize="xs" color="gray.500">
+                            {payment.transactionId || `INV-${payment.invoiceId}`}
+                          </Text>
+                        </Td>
+                        <Td>
+                          <HStack spacing={3}>
+                            <Avatar size="sm" name={`Tenant ${payment.tenantId}`} />
+                            <VStack align="flex-start" spacing={0}>
+                              <Text fontWeight="medium">Tenant #{payment.tenantId}</Text>
+                              <Text fontSize="xs" color="gray.500">
+                                Booking #{payment.bookingId}
+                              </Text>
+                            </VStack>
+                          </HStack>
+                        </Td>
+                        <Td fontWeight="medium">
+                          {formatCurrency(payment.amount)}
+                        </Td>
+                        <Td>
+                          <Badge colorScheme={payment.paymentMethod === 'midtrans' ? 'blue' : 'purple'}>
+                            {payment.paymentMethod}
+                          </Badge>
+                          <Text fontSize="xs" color="gray.500" mt={1}>
+                            {payment.paymentChannel || 'N/A'}
+                          </Text>
+                        </Td>
+                        <Td>
+                          <Text>{formatDate(payment.createdAt)}</Text>
+                          {payment.paidAt && (
+                            <Text fontSize="xs" color="green.500">
+                              Paid: {formatDate(payment.paidAt)}
+                            </Text>
+                          )}
+                        </Td>
+                        <Td>
+                          <Badge colorScheme={getStatusColor(payment.status)}>
+                            <HStack spacing={1}>
+                              <Icon as={getStatusIcon(payment.status)} />
+                              <Text>{payment.status}</Text>
+                            </HStack>
+                          </Badge>
+                        </Td>
+                        <Td>
+                          <Menu>
+                            <MenuButton
+                              as={IconButton}
+                              icon={<FiMoreVertical />}
+                              variant="ghost"
+                              size="sm"
+                            />
+                            <MenuList>
+                              <MenuItem
+                                icon={<FiEye />}
+                                onClick={() => handleViewDetails(payment)}
+                              >
+                                View Details
+                              </MenuItem>
+                              
+                              {payment.status === 'pending' && (
+                                <>
+                                  <MenuItem
+                                    icon={<FiCheckCircle />}
+                                    color="green.500"
+                                    onClick={() => {
+                                      setSelectedPayment(payment);
+                                      verifyModal.onOpen();
+                                    }}
+                                  >
+                                    Verify Payment
+                                  </MenuItem>
+                                  <MenuItem
+                                    icon={<FiXCircle />}
+                                    color="red.500"
+                                    onClick={() => {
+                                      setSelectedPayment(payment);
+                                      rejectModal.onOpen();
+                                    }}
+                                  >
+                                    Reject Payment
+                                  </MenuItem>
+                                </>
+                              )}
+                              
+                              <MenuItem
+                                icon={<FiFileText />}
+                                onClick={() => {
+                                  // View/download receipt
+                                }}
+                              >
+                                View Receipt
+                              </MenuItem>
+                            </MenuList>
+                          </Menu>
+                        </Td>
+                      </Tr>
+                    ))
+                  )}
+                </Tbody>
+              </Table>
+            </Box>
 
-        <PaymentVerificationModal
-          isOpen={isVerificationOpen}
-          onClose={onVerificationClose}
-          payment={selectedPayment}
-          onPaymentUpdated={onPaymentUpdated}
-        />
+            {/* Pagination */}
+            {!loading && payments.length > 0 && (
+              <Flex justify="space-between" align="center" p={4} borderTop="1px" borderColor="gray.200">
+                <Text fontSize="sm" color="gray.600">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
+                  {pagination.total} payments
+                </Text>
+                <HStack spacing={2}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    isDisabled={pagination.page === 1}
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    isDisabled={pagination.page * pagination.limit >= pagination.total}
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                  >
+                    Next
+                  </Button>
+                </HStack>
+              </Flex>
+            )}
+          </CardBody>
+        </Card>
 
-        <BulkVerificationModal
-          isOpen={isBulkVerificationOpen}
-          onClose={onBulkVerificationClose}
-          paymentIds={selectedPayments}
-          onPaymentUpdated={() => {
-            onPaymentUpdated();
-            setSelectedPayments([]);
-          }}
-        />
-      </Box>
-    </AdminLayout>
-  );
-};
+        {/* Payment Details Modal */}
+        <Modal isOpen={detailsModal.isOpen} onClose={detailsModal.onClose} size="xl">
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>
+              <HStack>
+                <Icon as={FiDollarSign} />
+                <Text>Payment Details</Text>
+              </HStack>
+            </ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              {selectedPayment && (
+                <VStack spacing={4} align="stretch">
+                  <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
+                    <VStack align="flex-start" spacing={2}>
+                      <Text fontSize="sm" color="gray.600">Payment ID</Text>
+                      <Text fontWeight="medium">#{selectedPayment.paymentId}</Text>
+                    </VStack>
+                    <VStack align="flex-start" spacing={2}>
+                      <Text fontSize="sm" color="gray.600">Amount</Text>
+                      <Text fontSize="lg" fontWeight="bold" color="green.500">
+                        {formatCurrency(selectedPayment.amount)}
+                      </Text>
+                    </VStack>
+                    <VStack align="flex-start" spacing={2}>
+                      <Text fontSize="sm" color="gray.600">Status</Text>
+                      <Badge colorScheme={getStatusColor(selectedPayment.status)}>
+                        {selectedPayment.status}
+                      </Badge>
+                    </VStack>
+                    <VStack align="flex-start" spacing={2}>
+                      <Text fontSize="sm" color="gray.600">Method</Text>
+                      <Text>{selectedPayment.paymentMethod}</Text>
+                    </VStack>
+                  </Grid>
+                  
+                  {selectedPayment.notes && (
+                    <Box>
+                      <Text fontSize="sm" color="gray.600" mb={2}>Notes</Text>
+                      <Text>{selectedPayment.notes}</Text>
+                    </Box>
+                  )}
+                </VStack>
+              )}
+            </ModalBody>
+            <ModalFooter>
+              <Button onClick={detailsModal.onClose}>Close</Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
 
-export default PaymentManagement;
+        {/* Verify Payment Modal */}
+        <Modal isOpen={verifyModal.isOpen} onClose={verifyModal.onClose}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Verify Payment</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <VStack spacing={4} align="stretch">
+                <Alert status="info" borderRadius="md">
+                  <AlertIcon />
+                  <Box>
+                    <Text fontWeight="bold">Confirm Payment Verification</Text>
+                    <Text fontSize="sm">
+                      You are about to verify payment #{selectedPayment?.paymentId} for {formatCurrency(selectedPayment?.amount)}.
+                    </Text>
+                  </Box>
+                </Alert>
+                
+                <FormControl>
+                  <FormLabel>Verification Notes (Optional)</FormLabel>
+                  <Textarea
+                    placeholder="Add any notes about this verification"
+                    value={verificationReason}
+                    onChange={(e) => setVerificationReason(e.target.value)}
+                  />
+                </FormControl>
+              </VStack>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="outline" mr={3} onClick={verifyModal.onClose} isDisabled={processingAction}>
+                Cancel
+              </Button>
+              <Button
+                colorScheme="green"
+                onClick={handleVerifyPayment}
+                isLoading={processingAction}
+                loadingText="Verifying..."
+              >
+                Verify Payment
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+
+        {/* Reject Payment Modal */}
+        <Modal isOpen={rejectModal.isOpen} onClose={rejectModal.onClose}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Reject Payment</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <VStack spacing={4} align="stretch">
+                <Alert status="warning" borderRadius="md">
+                  <AlertIcon />
+                  <Box>
+                    <Text fontWeight="bold">Confirm Payment Rejection</Text>
+                    <Text fontSize="sm">
+                      You are about to reject payment #{selectedPayment?.paymentId} for {formatCurrency(selectedPayment?.amount)}.
+                    </Text>
+                  </Box>
+                </Alert>
+                
+                                <FormControl isRequired>
+                                  <FormLabel>Rejection Reason</FormLabel>
+                                  <Textarea
+                                    placeholder="Provide a reason for rejecting this payment"
+                                    value={rejectionReason}
+                                    onChange={(e) => setRejectionReason(e.target.value)}
+                                    rows={4}
+                                  />
+                                </FormControl>
+                              </VStack>
+                            </ModalBody>
+                            <ModalFooter>
+                              <Button variant="outline" mr={3} onClick={rejectModal.onClose} isDisabled={processingAction}>
+                                Cancel
+                              </Button>
+                              <Button
+                                colorScheme="red"
+                                onClick={handleRejectPayment}
+                                isLoading={processingAction}
+                                loadingText="Rejecting..."
+                              >
+                                Reject Payment
+                              </Button>
+                            </ModalFooter>
+                          </ModalContent>
+                        </Modal>
+                      </Box>
+                    </AdminLayout>
+                  );
+                };
+                
+                export default PaymentManagement;

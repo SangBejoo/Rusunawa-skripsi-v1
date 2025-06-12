@@ -22,7 +22,6 @@ type PaymentGRPCHandler struct {
 
 // StorageProvider interface for file operations
 
-
 // NewPaymentGRPCHandler creates a new payment handler for gRPC
 func NewPaymentGRPCHandler(useCase paymentUC.PaymentUseCase, storageProvider StorageProvider) *PaymentGRPCHandler {
 	return &PaymentGRPCHandler{
@@ -534,101 +533,8 @@ func (h *PaymentGRPCHandler) GetPaymentMethods(ctx context.Context, req *proto.G
 	}, nil
 }
 
-// GetPaymentProofImage retrieves a payment proof image by payment ID
-func (h *PaymentGRPCHandler) GetPaymentProofImage(ctx context.Context, req *proto.GetPaymentProofImageRequest) (*proto.GetPaymentProofImageResponse, error) {
-	// Get payment proof by payment ID
-	proof, err := h.useCase.GetPaymentProofByPaymentID(ctx, int(req.PaymentId))
-	if err != nil {
-		return &proto.GetPaymentProofImageResponse{
-			Status: &proto.MessageStatusResponse{
-				Status:  "error",
-				Message: fmt.Sprintf("Failed to get payment proof: %v", err),
-			},
-		}, nil
-	}
-
-	if proof == nil {
-		return &proto.GetPaymentProofImageResponse{
-			Status: &proto.MessageStatusResponse{
-				Status:  "error",
-				Message: "Payment proof not found",
-			},
-		}, nil
-	}
-
-	// Default values for optional parameters
-	format := req.Format
-	if format == "" {
-		format = "jpeg"
-	}
-
-	encoding := req.Encoding
-	if encoding == "" {
-		encoding = "binary"
-	}
-
-	// Get image content from storage
-	var imageContent []byte
-	var fileType string
-
-	if proof.FileURL != "" {
-		// Load from storage provider
-		imageContent, err = h.storageProvider.GetFile(ctx, proof.FileURL)
-		if err != nil {
-			return &proto.GetPaymentProofImageResponse{
-				Status: &proto.MessageStatusResponse{
-					Status:  "error",
-					Message: fmt.Sprintf("Failed to load image from storage: %v", err),
-				},
-			}, nil
-		}
-		fileType = proof.FileType
-	} else {
-		return &proto.GetPaymentProofImageResponse{
-			Status: &proto.MessageStatusResponse{
-				Status:  "error",
-				Message: "Image file not available",
-			},
-		}, nil
-	}
-
-	// Apply format conversion if needed
-	if format != "original" && fileType != "image/"+format {
-		// Here you could add image format conversion logic
-		// For now, we'll keep the original format
-	}
-
-	// Resize if requested
-	if req.MaxWidth > 0 || req.MaxHeight > 0 {
-		// Here you could add image resizing logic
-		// For now, we'll keep the original size
-	}
-
-	// Build response based on encoding preference
-	response := &proto.GetPaymentProofImageResponse{
-		FileType:        fileType,
-		ContentEncoding: encoding,
-		Metadata: &proto.ImageMetadata{
-			Format:    format,
-			SizeBytes: int32(len(imageContent)),
-		},
-		Status: &proto.MessageStatusResponse{
-			Status:  "success",
-			Message: "Payment proof image retrieved successfully",
-		},
-	}
-
-	if encoding == "base64" {
-		// Return base64 encoded content
-		base64Content := base64.StdEncoding.EncodeToString(imageContent)
-		response.Base64Content = base64Content
-	} else {
-		// Return binary content
-		response.ImageContent = imageContent
-	}
-
-	return response, nil
-}
+// Removed GetPaymentProofImage and GetPaymentProofThumbnail methods
+// Image data is now included directly in payment/invoice responses via ToProto() methods
 
 // GetTenantInvoiceById retrieves an enhanced invoice by ID for a specific tenant
 func (h *PaymentGRPCHandler) GetTenantInvoiceById(ctx context.Context, req *proto.GetTenantInvoiceByIdRequest) (*proto.GetInvoiceResponse, error) {

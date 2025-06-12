@@ -36,13 +36,12 @@ type PaymentUseCase interface {
 	GetPendingManualPayments(ctx context.Context, page, limit int) ([]entity.PendingManualPayment, int, error)
 
 	// Invoice operations with Midtrans integration
-	GenerateInvoiceWithMidtrans(ctx context.Context, bookingID, tenantID int, dueDate time.Time, notes string, items []entity.InvoiceItem, enableMidtrans bool) (*entity.Invoice, *entity.MidtransToken, error)
-
-	// Manual payment operations
+	GenerateInvoiceWithMidtrans(ctx context.Context, bookingID, tenantID int, dueDate time.Time, notes string, items []entity.InvoiceItem, enableMidtrans bool) (*entity.Invoice, *entity.MidtransToken, error) // Manual payment operations
 	CreateManualPayment(ctx context.Context, params entity.ManualPaymentParams) (*entity.Payment, *entity.PaymentProof, error)
 	VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, notes string) (*entity.Payment, *entity.Invoice, error)
 	GetPaymentProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error)
 	GetPaymentProofMetadata(ctx context.Context, paymentID int) (*entity.PaymentProofMetadata, error)
+	GetPaymentProofDetails(ctx context.Context, paymentID int) (*entity.PaymentProofDetails, error)
 
 	// Midtrans payment operations
 	CreateMidtransPayment(ctx context.Context, req CreateMidtransPaymentRequest) (*entity.Payment, error)

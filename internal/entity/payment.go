@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"encoding/base64"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -313,6 +314,11 @@ func (p *Payment) ToProto() *base.Payment {
 		protoPayment.PaidAt = timestamppb.New(*p.PaymentDate)
 	}
 
+	// Include payment proof with image data if available (simplified manual payment flow)
+	if p.Proof != nil {
+		protoPayment.PaymentProof = p.Proof.ToProto()
+	}
+
 	return protoPayment
 }
 
@@ -340,13 +346,14 @@ func (pp *PaymentProof) ToProto() *base.PaymentProof {
 		protoProof.TransferDate = timestamppb.New(*pp.TransferDate)
 	}
 
-	// Include image content for preview if available
+	// Include image content for preview if available (simplified manual payment flow)
 	if len(pp.ImageContent) > 0 {
 		protoProof.ImageContent = pp.ImageContent
-		// Also provide base64 content if content encoding is base64
-		if pp.ContentEncoding == "base64" {
-			protoProof.Base64Content = pp.Base64Thumbnail
-		}
+		// Always provide base64 content for web preview regardless of original encoding
+		protoProof.Base64Content = base64.StdEncoding.EncodeToString(pp.ImageContent)
+	} else if pp.Base64Thumbnail != "" {
+		// Fallback to thumbnail if main image content is not available
+		protoProof.Base64Content = pp.Base64Thumbnail
 	}
 
 	return protoProof

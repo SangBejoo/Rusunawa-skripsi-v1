@@ -1384,3 +1384,42 @@ func CalculatePaymentPriority(payment entity.Payment, invoice *entity.Invoice) s
 
 	return "low"
 }
+
+// Removed GetPaymentProofImage and GetPaymentProofThumbnail methods
+// Image data is now included directly in payment/invoice responses via ToProto() methods
+
+// GetPaymentProofDetails retrieves detailed payment proof information for admin review
+func (uc *paymentUseCase) GetPaymentProofDetails(ctx context.Context, paymentID int) (*entity.PaymentProofDetails, error) {
+	// Get payment
+	payment, err := uc.paymentRepo.GetByID(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payment: %w", err)
+	}
+
+	// Get payment proof
+	proof, err := uc.paymentRepo.GetPaymentProofByPaymentID(ctx, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payment proof: %w", err)
+	}
+
+	// Build detailed response using the correct PaymentProofDetails struct fields
+	details := &entity.PaymentProofDetails{
+		Payment: *payment,
+		Proof:   proof,
+	}
+
+	// Get proof metadata if available
+	if proof != nil {
+		metadata, err := uc.paymentRepo.GetPaymentProofMetadata(ctx, paymentID)
+		if err == nil {
+			details.ProofMetadata = metadata
+		}
+
+		// Set file size information
+		if len(proof.ImageContent) > 0 {
+			details.FileSize = len(proof.ImageContent)
+		}
+	}
+
+	return details, nil
+}

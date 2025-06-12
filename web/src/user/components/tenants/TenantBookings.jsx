@@ -111,20 +111,20 @@ const TenantBookings = ({ bookings = [], isLoading = false, tenantId }) => {
             </Thead>
             <Tbody>
               {bookings.map((booking) => (
-                <Tr key={booking.id}>
-                  <Td>#{booking.id}</Td>
+                <Tr key={booking.bookingId || booking.id}>
+                  <Td>#{booking.bookingId || booking.id}</Td>
                   <Td>
                     <Link 
                       as={RouterLink} 
-                      to={`/admin/rooms/${booking.roomId}`}
+                      to={`/admin/rooms/${booking.roomId || booking.room?.roomId}`}
                       color="blue.500"
                       fontWeight="medium"
                     >
-                      {booking.roomName || `Room ${booking.roomId}`}
+                      {booking.room?.name || `Room ${booking.roomId || booking.room?.roomId}`}
                     </Link>
                   </Td>
-                  <Td>{formatDate(booking.checkIn || booking.checkInDate)}</Td>
-                  <Td>{formatDate(booking.checkOut || booking.checkOutDate)}</Td>
+                  <Td>{formatDate(booking.checkInDate)}</Td>
+                  <Td>{formatDate(booking.checkOutDate)}</Td>
                   <Td isNumeric>{formatCurrency(booking.totalAmount)}</Td>
                   <Td>
                     <Badge colorScheme={getStatusColor(booking.status)}>
@@ -135,7 +135,7 @@ const TenantBookings = ({ bookings = [], isLoading = false, tenantId }) => {
                   <Td>
                     <Button 
                       as={RouterLink}
-                      to={`/admin/bookings/${booking.id}`}
+                      to={`/admin/bookings/${booking.bookingId || booking.id}`}
                       size="xs"
                       colorScheme="blue"
                     >
