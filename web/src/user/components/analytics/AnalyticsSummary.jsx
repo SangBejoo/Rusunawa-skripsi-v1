@@ -1,0 +1,224 @@
+import React from 'react';
+import {
+  Card,
+  CardHeader,
+  CardBody,
+  Heading,
+  VStack,
+  HStack,
+  Text,
+  SimpleGrid,
+  Skeleton,
+  Alert,
+  AlertIcon,
+  useColorModeValue,
+  Icon,
+  Stat,
+  StatLabel,
+  StatNumber,
+  StatHelpText,
+  StatArrow
+} from '@chakra-ui/react';
+import { FiTrendingUp, FiUsers, FiDollarSign, FiHome } from 'react-icons/fi';
+
+const AnalyticsSummary = ({
+  data = null,
+  loading = false,
+  error = null,
+  title = "Analytics Summary",
+  period = "Current Period"
+}) => {
+  // Move all hooks to the top level
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const textColor = useColorModeValue('gray.600', 'gray.300');
+  const valueColor = useColorModeValue('gray.800', 'white');
+  const accentBg = useColorModeValue('gray.50', 'gray.600');
+  const greenBg = useColorModeValue('green.50', 'green.900');
+  const blueBg = useColorModeValue('blue.50', 'blue.900');
+  const purpleBg = useColorModeValue('purple.50', 'purple.900');
+  const orangeBg = useColorModeValue('orange.50', 'orange.900');
+
+  if (loading) {
+    return (
+      <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+        <CardHeader>
+          <Skeleton height="24px" width="200px" />
+        </CardHeader>
+        <CardBody>
+          <VStack spacing={4}>
+            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} w="full">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} height="80px" />
+              ))}
+            </SimpleGrid>
+          </VStack>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+        <CardHeader>
+          <Heading size="md">{title}</Heading>
+        </CardHeader>
+        <CardBody>
+          <Alert status="error" borderRadius="md">
+            <AlertIcon />
+            <VStack align="flex-start" spacing={1}>
+              <Text fontWeight="medium">Failed to load analytics summary</Text>
+              <Text fontSize="sm">{error}</Text>
+            </VStack>
+          </Alert>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+        <CardHeader>
+          <Heading size="md">{title}</Heading>
+        </CardHeader>
+        <CardBody>
+          <Alert status="info" borderRadius="md">
+            <AlertIcon />
+            <Text>No analytics data available</Text>
+          </Alert>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  // Safe data extraction
+  const monthlyRevenue = data.monthly?.monthlyRevenue || 0;
+  const monthlyBookings = data.monthly?.monthlyBookings || 0;
+  const monthlyGrowth = data.trends?.monthlyGrowth || 0;
+  const bookingsGrowth = data.trends?.bookingsGrowth || 0;
+  const totalRooms = data.overall?.totalRooms || 0;
+  const availableRooms = data.overall?.availableRooms || 0;
+  const occupancyRate = totalRooms > 0 ? ((totalRooms - availableRooms) / totalRooms * 100) : 0;
+
+  return (
+    <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+      <CardHeader>
+        <VStack align="flex-start" spacing={1}>
+          <Heading size="md">{title}</Heading>
+          <Text fontSize="sm" color={textColor}>{period}</Text>
+        </VStack>
+      </CardHeader>
+      <CardBody>
+        <VStack spacing={6} align="stretch">
+          {/* Key Performance Indicators */}
+          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+            {/* Monthly Revenue */}
+            <VStack spacing={3} p={4} bg={greenBg} borderRadius="md">
+              <HStack w="full" justify="space-between">
+                <Icon as={FiDollarSign} w={6} h={6} color="green.500" />
+                <Text fontSize="xs" color={textColor}>REVENUE</Text>
+              </HStack>
+              <Stat>
+                <StatLabel fontSize="sm">Monthly Revenue</StatLabel>
+                <StatNumber fontSize="xl">
+                  {new Intl.NumberFormat('id-ID', {
+                    style: 'currency',
+                    currency: 'IDR',
+                    minimumFractionDigits: 0
+                  }).format(monthlyRevenue)}
+                </StatNumber>
+                <StatHelpText mb={0}>
+                  <StatArrow type={monthlyGrowth >= 0 ? 'increase' : 'decrease'} />
+                  {Math.abs(monthlyGrowth).toFixed(1)}% from last month
+                </StatHelpText>
+              </Stat>
+            </VStack>
+
+            {/* Monthly Bookings */}
+            <VStack spacing={3} p={4} bg={blueBg} borderRadius="md">
+              <HStack w="full" justify="space-between">
+                <Icon as={FiUsers} w={6} h={6} color="blue.500" />
+                <Text fontSize="xs" color={textColor}>BOOKINGS</Text>
+              </HStack>
+              <Stat>
+                <StatLabel fontSize="sm">Monthly Bookings</StatLabel>
+                <StatNumber fontSize="xl">{monthlyBookings}</StatNumber>
+                <StatHelpText mb={0}>
+                  <StatArrow type={bookingsGrowth >= 0 ? 'increase' : 'decrease'} />
+                  {Math.abs(bookingsGrowth).toFixed(1)}% from last month
+                </StatHelpText>
+              </Stat>
+            </VStack>
+
+            {/* Room Occupancy */}
+            <VStack spacing={3} p={4} bg={purpleBg} borderRadius="md">
+              <HStack w="full" justify="space-between">
+                <Icon as={FiHome} w={6} h={6} color="purple.500" />
+                <Text fontSize="xs" color={textColor}>OCCUPANCY</Text>
+              </HStack>
+              <Stat>
+                <StatLabel fontSize="sm">Room Occupancy</StatLabel>
+                <StatNumber fontSize="xl">{occupancyRate.toFixed(1)}%</StatNumber>
+                <StatHelpText mb={0}>
+                  {totalRooms - availableRooms} of {totalRooms} rooms
+                </StatHelpText>
+              </Stat>
+            </VStack>
+
+            {/* Performance Score */}
+            <VStack spacing={3} p={4} bg={orangeBg} borderRadius="md">
+              <HStack w="full" justify="space-between">
+                <Icon as={FiTrendingUp} w={6} h={6} color="orange.500" />
+                <Text fontSize="xs" color={textColor}>PERFORMANCE</Text>
+              </HStack>
+              <Stat>
+                <StatLabel fontSize="sm">Performance Score</StatLabel>
+                <StatNumber fontSize="xl">
+                  {((monthlyGrowth + bookingsGrowth + occupancyRate) / 3).toFixed(0)}%
+                </StatNumber>
+                <StatHelpText mb={0}>
+                  Overall system performance
+                </StatHelpText>
+              </Stat>
+            </VStack>
+          </SimpleGrid>
+
+          {/* Summary Insights */}
+          <VStack spacing={3} p={4} bg={accentBg} borderRadius="md">
+            <Text fontSize="sm" fontWeight="semibold" color={valueColor}>
+              Key Insights
+            </Text>
+            <VStack spacing={2} align="stretch">
+              <HStack justify="space-between">
+                <Text fontSize="sm" color={textColor}>Daily Average Revenue</Text>
+                <Text fontSize="sm" fontWeight="medium" color={valueColor}>
+                  {new Intl.NumberFormat('id-ID', {
+                    style: 'currency',
+                    currency: 'IDR',
+                    minimumFractionDigits: 0
+                  }).format(data.trends?.dailyAverage || 0)}
+                </Text>
+              </HStack>
+              <HStack justify="space-between">
+                <Text fontSize="sm" color={textColor}>Active Bookings</Text>
+                <Text fontSize="sm" fontWeight="medium" color={valueColor}>
+                  {data.overall?.activeBookings || 0}
+                </Text>
+              </HStack>
+              <HStack justify="space-between">
+                <Text fontSize="sm" color={textColor}>Pending Payments</Text>
+                <Text fontSize="sm" fontWeight="medium" color={valueColor}>
+                  {data.overall?.pendingPayments || 0}
+                </Text>
+              </HStack>
+            </VStack>
+          </VStack>
+        </VStack>
+      </CardBody>
+    </Card>
+  );
+};
+
+export default AnalyticsSummary;

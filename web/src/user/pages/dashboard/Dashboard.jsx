@@ -22,7 +22,8 @@ import {
   AlertIcon,
   useColorModeValue,
   Icon,
-  Flex
+  Flex,
+  SimpleGrid
 } from '@chakra-ui/react';
 import {
   FiUsers,
@@ -30,11 +31,56 @@ import {
   FiDollarSign,
   FiAlertTriangle,
   FiTrendingUp,
-  FiTrendingDown
+  FiTrendingDown,
+  FiMapPin,
+  FiFileText
 } from 'react-icons/fi';
 import { MdApartment as FiBuilding } from 'react-icons/md';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend
+} from 'recharts';
 import AdminLayout from '../../components/layout/AdminLayout';
-import analyticsService from '../../services/analyticsService';
+import dashboardService from '../../services/dashboardService';
+
+// Chart colors for consistent theming
+const CHART_COLORS = [
+  '#3182CE', '#38A169', '#D69E2E', '#E53E3E', '#805AD5',
+  '#DD6B20', '#319795', '#C53030', '#9F7AEA', '#2B6CB0'
+];
+
+// Custom label function for pie charts
+const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, name }) => {
+  const RADIAN = Math.PI / 180;
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
+
+  if (percent < 0.05) return null; // Don't show labels for very small slices
+
+  return (
+    <text 
+      x={x} 
+      y={y} 
+      fill="white" 
+      textAnchor={x > cx ? 'start' : 'end'} 
+      dominantBaseline="central"
+      fontSize="12"
+      fontWeight="bold"
+    >
+      {`${(percent * 100).toFixed(0)}%`}
+    </text>
+  );
+};
 
 const StatCard = ({ title, value, change, icon, colorScheme = 'blue', isLoading }) => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -92,6 +138,27 @@ const QuickMetric = ({ label, value, progress, color = 'blue' }) => (
   </VStack>
 );
 
+const ChartCard = ({ title, children, isLoading }) => {
+  const cardBg = useColorModeValue('white', 'gray.700');
+  
+  return (
+    <Card bg={cardBg} h="400px">
+      <CardHeader>
+        <Heading size="md">{title}</Heading>
+      </CardHeader>
+      <CardBody>
+        {isLoading ? (
+          <Skeleton height="300px" />
+        ) : (
+          <Box height="300px">
+            {children}
+          </Box>
+        )}
+      </CardBody>
+    </Card>
+  );
+};
+
 const Dashboard = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -101,7 +168,7 @@ const Dashboard = () => {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
-        const data = await analyticsService.getDashboardSummary();
+        const data = await dashboardService.getDashboardData();
         setDashboardData(data);
         setError(null);
       } catch (err) {
@@ -139,233 +206,374 @@ const Dashboard = () => {
           <Text color="gray.600">
             Welcome back! Here's what's happening with your Rusunawa system today.
           </Text>
-        </Box>
-
-        {/* Key Metrics */}
+        </Box>        {/* Key Metrics */}
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={6}>
           <StatCard
             title="Total Tenants"
-            value={dashboardData?.total_tenants || '0'}
-            change={dashboardData?.tenant_growth}
+            value={dashboardData?.totalTenants || '0'}
             icon={FiUsers}
             colorScheme="blue"
             isLoading={loading}
           />
           <StatCard
             title="Available Rooms"
-            value={dashboardData?.available_rooms || '0'}
-            change={dashboardData?.room_availability_change}
+            value={dashboardData?.availableRooms || '0'}
             icon={FiBuilding}
             colorScheme="green"
             isLoading={loading}
           />
           <StatCard
             title="Active Bookings"
-            value={dashboardData?.active_bookings || '0'}
-            change={dashboardData?.booking_growth}
+            value={dashboardData?.activeBookings || '0'}
             icon={FiCalendar}
             colorScheme="orange"
             isLoading={loading}
           />
           <StatCard
             title="Monthly Revenue"
-            value={`Rp ${dashboardData?.monthly_revenue?.toLocaleString() || '0'}`}
-            change={dashboardData?.revenue_growth}
+            value={`Rp ${(dashboardData?.monthlyRevenue || 0).toLocaleString('id-ID')}`}
             icon={FiDollarSign}
             colorScheme="purple"
             isLoading={loading}
           />
-        </Grid>
+        </Grid>{/* Analytics Charts */}
+        <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
+          {/* Gender Distribution Chart */}
+          <ChartCard title="Distribusi Gender Penyewa" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.genderDistribution || {}).map(([key, value]) => ({
+                    name: key,
+                    value,
+                    percentage: ((value / (dashboardData?.totalTenants || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.genderDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
 
-        {/* Secondary Metrics and Charts */}
-        <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={6}>
-          {/* Occupancy Chart */}
+          {/* Distance Distribution Chart */}
+          <ChartCard title="Distribusi Jarak ke Kampus" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.distanceRanges || {}).map(([key, value]) => ({
+                  range: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="range" 
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                  fontSize={10}
+                />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#3182CE" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Tenant Type Distribution */}
+          <ChartCard title="Tipe Penyewa" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.tenantTypeDistribution || {}).map(([key, value]) => ({
+                    name: key,
+                    value,
+                    percentage: ((value / (dashboardData?.totalTenants || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.tenantTypeDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Booking Status Distribution */}
+          <ChartCard title="Status Booking" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.bookingStatusDistribution || {}).map(([key, value]) => ({
+                  status: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="status" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#38A169" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Room Classification Distribution */}
+          <ChartCard title="Klasifikasi Ruangan" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.roomClassificationDistribution || {}).map(([key, value]) => ({
+                    name: key.replace('_', ' ').toUpperCase(),
+                    value,
+                    percentage: ((value / (dashboardData?.totalRooms || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.roomClassificationDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>          {/* Document Verification Status */}
+          <ChartCard title="Status Verifikasi Dokumen" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.documentStats || {}).map(([key, value]) => ({
+                  status: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="status" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#D69E2E" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Payment Method Distribution */}
+          <ChartCard title="Metode Pembayaran" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.paymentMethodDistribution || {}).map(([key, value]) => ({
+                    name: key === 'manual' ? 'Manual Transfer' : key === 'midtrans' ? 'Midtrans Gateway' : key,
+                    value,
+                    percentage: ((value / (Object.values(dashboardData?.paymentMethodDistribution || {}).reduce((a, b) => a + b, 1))) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.paymentMethodDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Revenue by Payment Method */}
+          <ChartCard title="Pendapatan per Metode Pembayaran" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.revenueByPaymentMethod || {}).map(([key, value]) => ({
+                  method: key === 'manual' ? 'Manual' : key === 'midtrans' ? 'Midtrans' : key,
+                  revenue: value,
+                  formatted: `Rp ${value.toLocaleString('id-ID')}`
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="method" />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
+                <Bar dataKey="revenue" fill="#48BB78" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Monthly Revenue Trend */}
+          <ChartCard title="Tren Pendapatan Bulanan" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={dashboardData?.monthlyRevenueTrend || []}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="month" />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
+                <Bar dataKey="revenue" fill="#4299E1" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </SimpleGrid>{/* System Status & Quick Stats */}
+        <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={6}>
+          {/* System Status */}
           <Card bg={cardBg}>
             <CardHeader>
-              <Heading size="md">Room Occupancy Overview</Heading>
+              <Heading size="md">System Status</Heading>
             </CardHeader>
             <CardBody>
               {loading ? (
-                <Skeleton height="200px" />
-              ) : (
-                <VStack spacing={4} align="stretch">
-                  <QuickMetric
-                    label="Male Rooms"
-                    value={`${dashboardData?.occupancy?.male_occupied || 0}/${dashboardData?.occupancy?.male_total || 0}`}
-                    progress={((dashboardData?.occupancy?.male_occupied || 0) / (dashboardData?.occupancy?.male_total || 1)) * 100}
-                    color="blue"
-                  />
-                  <QuickMetric
-                    label="Female Rooms"
-                    value={`${dashboardData?.occupancy?.female_occupied || 0}/${dashboardData?.occupancy?.female_total || 0}`}
-                    progress={((dashboardData?.occupancy?.female_occupied || 0) / (dashboardData?.occupancy?.female_total || 1)) * 100}
-                    color="pink"
-                  />
-                  <QuickMetric
-                    label="VIP Rooms"
-                    value={`${dashboardData?.occupancy?.vip_occupied || 0}/${dashboardData?.occupancy?.vip_total || 0}`}
-                    progress={((dashboardData?.occupancy?.vip_occupied || 0) / (dashboardData?.occupancy?.vip_total || 1)) * 100}
-                    color="purple"
-                  />
-                  <QuickMetric
-                    label="Meeting Rooms"
-                    value={`${dashboardData?.occupancy?.meeting_occupied || 0}/${dashboardData?.occupancy?.meeting_total || 0}`}
-                    progress={((dashboardData?.occupancy?.meeting_occupied || 0) / (dashboardData?.occupancy?.meeting_total || 1)) * 100}
-                    color="orange"
-                  />
-                </VStack>
+                <HStack spacing={6}>
+                  <Skeleton height="60px" flex={1} />
+                  <Skeleton height="60px" flex={1} />
+                  <Skeleton height="60px" flex={1} />
+                </HStack>
+              ) : (                <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={6}>
+                  <VStack>
+                    <Icon as={FiUsers} w={8} h={8} color="blue.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Tenant System
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.totalTenants || 0} Active
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiBuilding} w={8} h={8} color="purple.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Room Management
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.availableRooms || 0} Available
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiCalendar} w={8} h={8} color="orange.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Booking System
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.activeBookings || 0} Active
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiDollarSign} w={8} h={8} color="green.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Payment Gateway
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {Object.keys(dashboardData?.paymentMethodDistribution || {}).length} Methods
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                </Grid>
               )}
             </CardBody>
           </Card>
 
-          {/* Quick Actions & Alerts */}
-          <VStack spacing={6} align="stretch">
-            {/* Pending Actions */}
-            <Card bg={cardBg}>
-              <CardHeader>
-                <Heading size="md">Pending Actions</Heading>
-              </CardHeader>
-              <CardBody>
-                {loading ? (
-                  <VStack spacing={3}>
-                    <Skeleton height="40px" />
-                    <Skeleton height="40px" />
-                    <Skeleton height="40px" />
-                  </VStack>
-                ) : (
-                  <VStack spacing={3} align="stretch">
-                    <HStack justify="space-between">
-                      <Text fontSize="sm">Booking Approvals</Text>
-                      <Badge colorScheme="orange">
-                        {dashboardData?.pending?.bookings || 0}
-                      </Badge>
+          {/* Quick Statistics */}
+          <Card bg={cardBg}>
+            <CardHeader>
+              <Heading size="md">Quick Statistics</Heading>
+            </CardHeader>
+            <CardBody>
+              {loading ? (
+                <VStack spacing={3}>
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                </VStack>
+              ) : (                <VStack spacing={4} align="stretch">
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiDollarSign} color="green.500" />
+                      <Text fontSize="sm">Total Revenue</Text>
                     </HStack>
-                    <HStack justify="space-between">
-                      <Text fontSize="sm">Payment Verification</Text>
-                      <Badge colorScheme="red">
-                        {dashboardData?.pending?.payments || 0}
-                      </Badge>
+                    <Badge colorScheme="green">
+                      Rp {(dashboardData?.totalRevenue || 0).toLocaleString('id-ID')}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiFileText} color="blue.500" />
+                      <Text fontSize="sm">Documents Pending</Text>
                     </HStack>
-                    <HStack justify="space-between">
-                      <Text fontSize="sm">Document Review</Text>
-                      <Badge colorScheme="blue">
-                        {dashboardData?.pending?.documents || 0}
-                      </Badge>
+                    <Badge colorScheme="orange">
+                      {dashboardData?.documentStats?.pending || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiMapPin} color="green.500" />
+                      <Text fontSize="sm">Nearby Tenants (&lt;5km)</Text>
                     </HStack>
-                    <HStack justify="space-between">
-                      <Text fontSize="sm">Open Issues</Text>
-                      <Badge colorScheme="yellow">
-                        {dashboardData?.pending?.issues || 0}
-                      </Badge>
+                    <Badge colorScheme="green">
+                      {dashboardData?.distanceRanges?.['Sangat Dekat (< 5km)'] || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiUsers} color="purple.500" />
+                      <Text fontSize="sm">Verified Tenants</Text>
                     </HStack>
-                  </VStack>
-                )}
-              </CardBody>
-            </Card>
-
-            {/* Recent Activity */}
-            <Card bg={cardBg}>
-              <CardHeader>
-                <Heading size="md">Recent Activity</Heading>
-              </CardHeader>
-              <CardBody>
-                {loading ? (
-                  <VStack spacing={3}>
-                    <Skeleton height="30px" />
-                    <Skeleton height="30px" />
-                    <Skeleton height="30px" />
-                  </VStack>
-                ) : (
-                  <VStack spacing={3} align="stretch">
-                    {dashboardData?.recent_activity?.slice(0, 5).map((activity, index) => (
-                      <HStack key={index} justify="space-between">
-                        <VStack spacing={0} align="flex-start">
-                          <Text fontSize="sm" fontWeight="medium">
-                            {activity.title}
-                          </Text>
-                          <Text fontSize="xs" color="gray.500">
-                            {activity.time}
-                          </Text>
-                        </VStack>
-                        <Badge size="sm" colorScheme={activity.type === 'success' ? 'green' : 'orange'}>
-                          {activity.type}
-                        </Badge>
-                      </HStack>
-                    )) || (
-                      <Text fontSize="sm" color="gray.500" textAlign="center">
-                        No recent activity
-                      </Text>
-                    )}
-                  </VStack>
-                )}
-              </CardBody>
-            </Card>
-          </VStack>
+                    <Badge colorScheme="purple">
+                      {dashboardData?.tenants?.filter(t => t.isVerified).length || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiCalendar} color="orange.500" />
+                      <Text fontSize="sm">Approved Bookings</Text>
+                    </HStack>
+                    <Badge colorScheme="blue">
+                      {dashboardData?.bookingStatusDistribution?.approved || 0}
+                    </Badge>
+                  </HStack>
+                </VStack>
+              )}
+            </CardBody>
+          </Card>
         </Grid>
-
-        {/* System Status */}
-        <Card bg={cardBg}>
-          <CardHeader>
-            <Heading size="md">System Status</Heading>
-          </CardHeader>
-          <CardBody>
-            {loading ? (
-              <HStack spacing={6}>
-                <Skeleton height="60px" flex={1} />
-                <Skeleton height="60px" flex={1} />
-                <Skeleton height="60px" flex={1} />
-                <Skeleton height="60px" flex={1} />
-              </HStack>
-            ) : (
-              <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={6}>
-                <VStack>
-                  <Icon as={FiUsers} w={8} h={8} color="blue.500" />
-                  <VStack spacing={0}>
-                    <Text fontSize="sm" fontWeight="semibold">
-                      User System
-                    </Text>
-                    <Badge colorScheme="green" size="sm">
-                      Online
-                    </Badge>
-                  </VStack>
-                </VStack>
-                <VStack>
-                  <Icon as={FiDollarSign} w={8} h={8} color="green.500" />
-                  <VStack spacing={0}>
-                    <Text fontSize="sm" fontWeight="semibold">
-                      Payment Gateway
-                    </Text>
-                    <Badge colorScheme="green" size="sm">
-                      Online
-                    </Badge>
-                  </VStack>
-                </VStack>
-                <VStack>
-                  <Icon as={FiBuilding} w={8} h={8} color="purple.500" />
-                  <VStack spacing={0}>
-                    <Text fontSize="sm" fontWeight="semibold">
-                      Room Management
-                    </Text>
-                    <Badge colorScheme="green" size="sm">
-                      Online
-                    </Badge>
-                  </VStack>
-                </VStack>
-                <VStack>
-                  <Icon as={FiAlertTriangle} w={8} h={8} color="orange.500" />
-                  <VStack spacing={0}>
-                    <Text fontSize="sm" fontWeight="semibold">
-                      Issue Tracking
-                    </Text>
-                    <Badge colorScheme="green" size="sm">
-                      Online
-                    </Badge>
-                  </VStack>
-                </VStack>
-              </Grid>
-            )}
-          </CardBody>
-        </Card>
       </VStack>
     </AdminLayout>
   );

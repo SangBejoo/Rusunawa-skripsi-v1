@@ -967,158 +967,7 @@ message DeleteNotificationRequest {
     int32 notification_id = 1;
 }
 
-// ===================================================================
-// Analytics Service
-// ===================================================================
-service AnalyticsService {
-    rpc GetRevenueAnalytics(RevenueAnalyticsRequest) returns (RevenueAnalyticsResponse){};
-    rpc GetOccupancyAnalytics(OccupancyAnalyticsRequest) returns (OccupancyAnalyticsResponse){};
-    rpc GetBookingTrendsAnalytics(BookingTrendsRequest) returns (BookingTrendsResponse){};
-    rpc GetRevenueForecasting(RevenueForecastingRequest) returns (RevenueForecastingResponse){};
-    rpc GetPopularRoomsAnalytics(PopularRoomsRequest) returns (PopularRoomsResponse){};
-    rpc GetTenantDemographics(TenantDemographicsRequest) returns (TenantDemographicsResponse){};
-    rpc GetDashboardSummary(DashboardSummaryRequest) returns (DashboardSummaryResponse){};
-}
 
-// Analytics Service Messages
-message RevenueAnalyticsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-    string group_by = 3;
-    bool include_unpaid = 4;
-}
-
-message RevenueData {
-    string period = 1;
-    double total_revenue = 2;
-    double paid_revenue = 3;
-    double pending_revenue = 4;
-    int32 transaction_count = 5;
-    string category = 6;
-}
-
-message RevenueAnalyticsResponse {
-    repeated RevenueData revenue_data = 1;
-    double total_revenue = 2;
-    double average_revenue = 3;
-    double growth_rate = 4;
-    MessageStatusResponse status = 5;
-}
-
-message OccupancyAnalyticsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-    string group_by = 3;
-}
-
-message OccupancyData {
-    string period = 1;
-    double occupancy_rate = 2;
-    int32 total_rooms = 3;
-    int32 occupied_rooms = 4;
-    string category = 5;
-}
-
-message OccupancyAnalyticsResponse {
-    repeated OccupancyData occupancy_data = 1;
-    double average_occupancy_rate = 2;
-    MessageStatusResponse status = 3;
-}
-
-message BookingTrendsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-    string group_by = 3;
-}
-
-message BookingTrendData {
-    string period = 1;
-    int32 new_bookings = 2;
-    int32 completed_bookings = 3;
-    int32 cancelled_bookings = 4;
-    double average_stay_duration = 5;
-    string category = 6;
-}
-
-message BookingTrendsResponse {
-    repeated BookingTrendData booking_data = 1;
-    int32 total_bookings = 2;
-    double average_stay_duration = 3;
-    MessageStatusResponse status = 4;
-}
-
-message RevenueForecastingRequest {
-    int32 forecast_months = 1;
-    google.protobuf.Timestamp start_from = 2;
-}
-
-message ForecastData {
-    string period = 1;
-    double forecasted_revenue = 2;
-    double confidence_low = 3;
-    double confidence_high = 4;
-}
-
-message RevenueForecastingResponse {
-    repeated ForecastData forecast = 1;
-    string model_type = 2;
-    double accuracy_score = 3;
-    MessageStatusResponse status = 4;
-}
-
-message PopularRoomsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-    int32 limit = 3;
-}
-
-message RoomPopularityData {
-    int32 room_id = 1;
-    string room_name = 2;
-    string classification = 3;
-    int32 booking_count = 4;
-    double occupancy_rate = 5;
-    double revenue = 6;
-}
-
-message PopularRoomsResponse {
-    repeated RoomPopularityData popular_rooms = 1;
-    MessageStatusResponse status = 2;
-}
-
-message TenantDemographicsRequest {
-    google.protobuf.Timestamp start_date = 1;
-    google.protobuf.Timestamp end_date = 2;
-}
-
-message DemographicData {
-    string category = 1;
-    string label = 2;
-    int32 count = 3;
-    double percentage = 4;
-}
-
-message TenantDemographicsResponse {
-    repeated DemographicData demographics = 1;
-    int32 total_tenants = 2;
-    MessageStatusResponse status = 3;
-}
-
-message DashboardSummaryRequest {
-    string time_range = 1;
-}
-
-message DashboardSummaryResponse {
-    double total_revenue = 1;
-    int32 total_bookings = 2;
-    int32 active_tenants = 3;
-    double occupancy_rate = 4;
-    int32 pending_approvals = 5;
-    double revenue_change = 6;
-    double occupancy_change = 7;
-    int32 bookings_change = 8;
-    MessageStatusResponse status = 9;
-}
 
 // ===================================================================
 // Payment Service - Simplified
@@ -1971,6 +1820,70 @@ message PaymentItem {
     string description = 3;
     double amount = 4;
     string category = 5;
+}
+
+// ===================================================================
+// Analytics Service
+// ===================================================================
+service Analytics {
+    rpc GetOverallMetrics(google.protobuf.Empty) returns (OverallMetricsResponse){};
+    rpc GetDailyAnalytics(DailyAnalyticsRequest) returns (DailyAnalyticsResponse){};
+    rpc GetMonthlyAnalytics(MonthlyAnalyticsRequest) returns (MonthlyAnalyticsResponse){};
+    rpc GetRevenueByMethod(RevenueByMethodRequest) returns (RevenueByMethodResponse){};
+}
+
+// Analytics Messages
+message OverallMetricsResponse {
+    double total_revenue = 1;
+    int32 total_bookings = 2;
+    int32 total_rooms = 3;
+    int32 active_bookings = 4;
+    int32 available_rooms = 5;
+    int32 pending_payments = 6;
+    int32 verified_payments = 7;
+    MessageStatusResponse status = 8;
+}
+
+message DailyAnalyticsRequest {
+    string date = 1; // YYYY-MM-DD format
+}
+
+message DailyAnalyticsResponse {
+    string date = 1;
+    double daily_revenue = 2;
+    int32 daily_bookings = 3;
+    int32 daily_payments = 4;
+    MessageStatusResponse status = 5;
+}
+
+message MonthlyAnalyticsRequest {
+    int32 year = 1;
+    int32 month = 2;
+}
+
+message MonthlyAnalyticsResponse {
+    int32 year = 1;
+    int32 month = 2;
+    double monthly_revenue = 3;
+    int32 monthly_bookings = 4;
+    int32 monthly_payments = 5;
+    MessageStatusResponse status = 6;
+}
+
+message RevenueByMethodRequest {
+    string start_date = 1; // YYYY-MM-DD format
+    string end_date = 2;   // YYYY-MM-DD format
+}
+
+message RevenueByMethodResponse {
+    repeated RevenueByMethodItem revenue = 1;
+    MessageStatusResponse status = 2;
+}
+
+message RevenueByMethodItem {
+    string payment_method = 1;
+    double amount = 2;
+    int32 count = 3;
 }
 
 

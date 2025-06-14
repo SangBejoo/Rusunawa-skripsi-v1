@@ -300,27 +300,7 @@ http:
     - selector: base.RoomService.GetRoomsByGender
       get: /v1/rooms/by-gender/{gender}
 
-    # Analytics Dashboard endpoints
-    - selector: base.AnalyticsService.GetRevenueAnalytics
-      get: /v1/analytics/revenue
-      
-    - selector: base.AnalyticsService.GetOccupancyAnalytics
-      get: /v1/analytics/occupancy
-      
-    - selector: base.AnalyticsService.GetBookingTrendsAnalytics
-      get: /v1/analytics/booking-trends
-      
-    - selector: base.AnalyticsService.GetRevenueForecasting
-      get: /v1/analytics/revenue-forecast
-      
-    - selector: base.AnalyticsService.GetPopularRoomsAnalytics
-      get: /v1/analytics/popular-rooms
-      
-    - selector: base.AnalyticsService.GetTenantDemographics
-      get: /v1/analytics/tenant-demographics
-      
-    - selector: base.AnalyticsService.GetDashboardSummary
-      get: /v1/analytics/dashboard-summary
+    
 
     # Simplified Payment Service endpoints
     - selector: base.PaymentService.GetPayment
@@ -365,4 +345,17 @@ http:
       
     - selector: base.PaymentService.HandleMidtransCallback
       post: /v1/payments/midtrans/callback
-      body: "*"
+   
+
+    # New Analytics endpoints
+    - selector: base.Analytics.GetOverallMetrics
+      get: /v1/analytics/metrics
+      
+    - selector: base.Analytics.GetDailyAnalytics
+      get: /v1/analytics/daily
+      
+    - selector: base.Analytics.GetMonthlyAnalytics
+      get: /v1/analytics/monthly
+      
+    - selector: base.Analytics.GetRevenueByMethod
+      get: /v1/analytics/revenue-by-method

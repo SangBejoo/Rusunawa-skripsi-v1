@@ -59,8 +59,10 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	bookingRepository := bookingRepo.NewBookingRepository(repo.DB)
 	bookingApprovalRepository := bookingRepo.NewBookingApprovalRepository(repo.DB)
 	issueRepository := issueRepo.NewIssueRepository(repo.DB)
-	analyticsRepository := analyticsRepo.NewAnalyticsRepository(repo.DB)
-	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB) // Payment & Midtrans repositories (Simplified)
+	analyticsRepository := analyticsRepo.NewRepository(repo.DB)
+	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB)
+
+	// Payment & Midtrans repositories (Simplified)
 	paymentRepository := paymentRepo.NewPaymentRepository(repo.DB)
 	paymentRepositorySQL := paymentRepo.NewSQLPaymentRepository(repo.DB)
 	invoiceRepository := paymentRepo.NewSQLInvoiceRepository(repo.DB)
@@ -87,8 +89,6 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		SenderName:   appConfig.Email.SenderName,
 		SenderEmail:  appConfig.Email.SenderEmail,
 	})
-
-	
 
 	// Initialize Midtrans configuration
 	midtransConfig := config.NewMidtransConfig()
@@ -149,12 +149,11 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		roomUc,
 		tenantRepository,
 		paymentRepositorySQL,
-		invoiceRepository,
-		paymentUc,
+		invoiceRepository, paymentUc,
 	)
 
 	issueUc := issueUsecase.NewIssueUsecase(issueRepository, tenantRepository, userRepository)
-	analyticsUc := analyticsUsecase.NewAnalyticsUsecase(analyticsRepository)
+	analyticsUc := analyticsUsecase.NewUseCase(analyticsRepository)
 	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository)
 
 	// Initialize handlers
@@ -170,7 +169,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	bookingServer := booking.NewBookingHandler(bookingUc)
 	paymentServer := paymentHandler.NewPaymentGRPCHandler(paymentUc)
 	issueServer := issueHandler.NewIssueHandler(issueUc)
-	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
+	analyticsServer := analyticsHandler.NewHandler(analyticsUc)
 	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)
 
 	// Create adapters for handlers that need the embedded unimplemented servers
@@ -188,6 +187,6 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	base.RegisterBookingServiceServer(server, bookingServer)
 	base.RegisterPaymentServiceServer(server, paymentServer)
 	base.RegisterIssueServiceServer(server, issueServer)
-	base.RegisterAnalyticsServiceServer(server, analyticsServer)
+	base.RegisterAnalyticsServer(server, analyticsServer)
 	base.RegisterNotificationServiceServer(server, notificationServer)
 }

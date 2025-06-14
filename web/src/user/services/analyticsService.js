@@ -2,290 +2,872 @@ import api from '../utils/apiClient';
 
 /**
  * Analytics Service
- * Handles all analytics and dashboard-related API operations
- * Updated to match backend gRPC-Gateway endpoints
+ * Handles all analytics-related API calls with proper error handling and data formatting
  */
 const analyticsService = {
-  // ===================================================================
-  // DASHBOARD ANALYTICS
-  // ===================================================================
-
   /**
-   * Get dashboard summary analytics
-   * @param {string} timeRange - Time range for analytics (optional)
-   * @returns {Promise<Object>} Dashboard summary data
+   * Get overall system metrics
+   * @returns {Promise<Object>} Overall metrics including revenue, bookings, rooms
    */
-  getDashboardSummary: async (timeRange = 'today') => {
+  getOverallMetrics: async () => {
     try {
-      const response = await api.get('/analytics/dashboard-summary', {
-        params: { time_range: timeRange }
-      });
-      return response.data;
-    } catch (error) {
-      console.error('Dashboard summary error:', error);
-      throw new Error(error.message || 'Failed to fetch dashboard summary');
-    }
-  },
-  // ===================================================================
-  // OCCUPANCY & REVENUE ANALYTICS
-  // ===================================================================
-
-  /**
-   * Get occupancy analytics
-   * @param {string} period - Time period (7d, 30d, 90d, 365d)
-   * @param {string} groupBy - Group by option (daily, weekly, monthly, classification)
-   * @returns {Promise<Object>} Occupancy analytics data
-   */
-  getOccupancyAnalytics: async (period = '30d', groupBy = 'monthly') => {
-    try {
-      // Convert period to date range
-      const { startDate, endDate } = convertPeriodToDateRange(period);
-      
-      const response = await api.get('/analytics/occupancy', {
-        params: {
-          start_date: startDate,
-          end_date: endDate,
-          group_by: groupBy
+      const response = await api.get('/analytics/metrics');
+      return {
+        success: true,
+        data: response.data,
+        metrics: {
+          totalRevenue: response.data.totalRevenue || 0,
+          totalBookings: response.data.totalBookings || 0,
+          totalRooms: response.data.totalRooms || 0,
+          activeBookings: response.data.activeBookings || 0,
+          availableRooms: response.data.availableRooms || 0,
+          pendingPayments: response.data.pendingPayments || 0,
+          verifiedPayments: response.data.verifiedPayments || 0
         }
-      });
-      return response.data;
+      };
     } catch (error) {
-      console.error('Occupancy analytics error:', error);
-      throw new Error(error.message || 'Failed to fetch occupancy analytics');
+      console.error('Get overall metrics error:', error);
+      return {
+        success: false,
+        error: error.response?.data?.status?.message || error.message || 'Failed to fetch overall metrics',
+        metrics: null
+      };
     }
   },
 
   /**
-   * Get revenue analytics
-   * @param {string} period - Time period (7d, 30d, 90d, 365d)
-   * @param {string} groupBy - Group by option (daily, weekly, monthly, classification, tenant_type)
-   * @param {boolean} includeUnpaid - Include unpaid revenues
-   * @returns {Promise<Object>} Revenue analytics data
+   * Get daily analytics for a specific date
+   * @param {string} date - Date in YYYY-MM-DD format (optional, defaults to today)
+   * @returns {Promise<Object>} Daily analytics data
    */
-  getRevenueAnalytics: async (period = '30d', groupBy = 'monthly', includeUnpaid = false) => {
+  getDailyAnalytics: async (date = null) => {
     try {
-      // Convert period to date range
-      const { startDate, endDate } = convertPeriodToDateRange(period);
+      const params = date ? { date } : {};
+      const response = await api.get('/analytics/daily', { params });
       
-      const response = await api.get('/analytics/revenue', {
-        params: {
-          start_date: startDate,
-          end_date: endDate,
-          group_by: groupBy,
-          include_unpaid: includeUnpaid
+      // Map API response fields to expected format
+      return {
+        success: true,
+        data: response.data,
+        analytics: {
+          date: date || new Date().toISOString().split('T')[0],
+          dailyRevenue: response.data.total_revenue || 0,
+          dailyBookings: response.data.total_bookings || 0,
+          dailyPayments: (response.data.pending_payments || 0) + (response.data.verified_payments || 0),
+          totalRooms: response.data.total_rooms || 0,
+          activeBookings: response.data.active_bookings || 0,
+          availableRooms: response.data.available_rooms || 0,
+          pendingPayments: response.data.pending_payments || 0,
+          verifiedPayments: response.data.verified_payments || 0
         }
-      });
-      return response.data;
+      };
     } catch (error) {
-      console.error('Revenue analytics error:', error);
-      throw new Error(error.message || 'Failed to fetch revenue analytics');
+      console.error('Get daily analytics error:', error);
+      return {
+        success: false,
+        error: error.response?.data?.status?.message || error.message || 'Failed to fetch daily analytics',
+        analytics: null
+      };
     }
   },
+
   /**
-   * Get revenue forecast
-   * @param {number} months - Number of months to forecast (default: 6)
-   * @returns {Promise<Object>} Revenue forecast data
-   */  getRevenueForecast: async (months = 6, options = {}) => {
+   * Get monthly analytics for a specific month
+   * @param {number} year - Year (optional, defaults to current year)
+   * @param {number} month - Month 1-12 (optional, defaults to current month)
+   * @returns {Promise<Object>} Monthly analytics data
+   */
+  getMonthlyAnalytics: async (year = null, month = null) => {
     try {
-      const response = await api.get('/analytics/revenue-forecast', {
-        params: { 
-          forecast_months: months,
-          start_from: new Date().toISOString()
+      const params = {};
+      if (year) params.year = year;
+      if (month) params.month = month;
+      
+      const response = await api.get('/analytics/monthly', { params });
+      return {
+        success: true,
+        data: response.data,
+        analytics: {
+          year: response.data.year || new Date().getFullYear(),
+          month: response.data.month || new Date().getMonth() + 1,
+          monthlyRevenue: response.data.monthlyRevenue || 0,
+          monthlyBookings: response.data.monthlyBookings || 0,
+          monthlyPayments: response.data.monthlyPayments || 0
         }
-      });
-      return response.data;
+      };
     } catch (error) {
-      console.error('Revenue forecast error:', error);
+      console.error('Get monthly analytics error:', error);
+      return {
+        success: false,
+        error: error.response?.data?.status?.message || error.message || 'Failed to fetch monthly analytics',
+        analytics: null
+      };
+    }
+  },
+
+  /**
+   * Get revenue breakdown by payment method
+   * @param {string} startDate - Start date in YYYY-MM-DD format (optional)
+   * @param {string} endDate - End date in YYYY-MM-DD format (optional)
+   * @returns {Promise<Object>} Revenue by payment method data
+   */
+  getRevenueByMethod: async (startDate = null, endDate = null) => {
+    try {
+      const params = {};
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
       
-      // Handle specific forecast errors more gracefully
-      const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch revenue forecast';
+      const response = await api.get('/analytics/revenue-by-method', { params });
       
-      // Check for specific forecast-related errors
-      if (errorMessage.includes('insufficient historical data') || 
-          errorMessage.includes('not enough data') ||
-          errorMessage.includes('minimum data required')) {
-        
-        // If fallback is enabled, return mock data for demonstration
-        if (options.enableFallback) {
-          console.warn('Using fallback forecast data due to insufficient historical data');
-          return analyticsService.generateFallbackForecast(months);
+      // Transform the revenue data to match component expectations
+      const transformedRevenue = (response.data.revenue || []).map(item => ({
+        name: item.paymentMethod || 'Unknown',
+        value: item.amount || 0,
+        count: item.count || 0,
+        paymentMethod: item.paymentMethod || 'Unknown',
+        amount: item.amount || 0
+      }));
+      
+      return {
+        success: true,
+        data: response.data,
+        revenue: transformedRevenue
+      };
+    } catch (error) {
+      console.error('Get revenue by method error:', error);
+      return {
+        success: false,
+        error: error.response?.data?.status?.message || error.message || 'Failed to fetch revenue by method',
+        revenue: []
+      };
+    }
+  },
+
+  /**
+   * Get comprehensive analytics dashboard data
+   * Combines multiple analytics endpoints for dashboard display
+   * @returns {Promise<Object>} Complete analytics dashboard data
+   */
+  getDashboardAnalytics: async () => {
+    try {
+      console.log('Fetching comprehensive dashboard analytics...');
+      
+      // Fetch all analytics data in parallel
+      const [overallMetrics, dailyAnalytics, monthlyAnalytics, revenueByMethod] = await Promise.all([
+        analyticsService.getOverallMetrics(),
+        analyticsService.getDailyAnalytics(),
+        analyticsService.getMonthlyAnalytics(),
+        analyticsService.getRevenueByMethod()
+      ]);
+
+      console.log('Analytics data fetched:', {
+        overall: overallMetrics.success,
+        daily: dailyAnalytics.success,
+        monthly: monthlyAnalytics.success,
+        revenue: revenueByMethod.success
+      });
+
+      // Check if critical data failed
+      if (!overallMetrics.success) {
+        console.warn('Overall metrics failed, using fallback data');
+      }
+
+      // Calculate additional derived metrics
+      const currentDate = new Date();
+      const lastMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
+      const lastMonthAnalytics = await analyticsService.getMonthlyAnalytics(
+        lastMonth.getFullYear(), 
+        lastMonth.getMonth() + 1
+      );
+
+      // Calculate month-over-month growth
+      const currentRevenue = monthlyAnalytics.success ? monthlyAnalytics.analytics.monthlyRevenue : 0;
+      const lastRevenue = lastMonthAnalytics.success ? lastMonthAnalytics.analytics.monthlyRevenue : 0;
+      const monthlyGrowth = lastRevenue > 0 
+        ? ((currentRevenue - lastRevenue) / lastRevenue * 100).toFixed(1)
+        : 0;
+
+      const currentBookings = monthlyAnalytics.success ? monthlyAnalytics.analytics.monthlyBookings : 0;
+      const lastBookings = lastMonthAnalytics.success ? lastMonthAnalytics.analytics.monthlyBookings : 0;
+      const bookingsGrowth = lastBookings > 0 
+        ? ((currentBookings - lastBookings) / lastBookings * 100).toFixed(1)
+        : 0;
+
+      return {
+        success: true,
+        overall: overallMetrics.success ? overallMetrics.metrics : {
+          totalRevenue: 0,
+          totalBookings: 0,
+          totalRooms: 0,
+          activeBookings: 0,
+          availableRooms: 0,
+          pendingPayments: 0,
+          verifiedPayments: 0
+        },
+        daily: dailyAnalytics.success ? dailyAnalytics.analytics : {
+          dailyRevenue: 0,
+          dailyBookings: 0,
+          dailyPayments: 0
+        },
+        monthly: monthlyAnalytics.success ? monthlyAnalytics.analytics : {
+          monthlyRevenue: 0,
+          monthlyBookings: 0,
+          monthlyPayments: 0
+        },
+        revenueByMethod: revenueByMethod.success ? revenueByMethod.revenue : [],
+        trends: {
+          monthlyGrowth: parseFloat(monthlyGrowth),
+          bookingsGrowth: parseFloat(bookingsGrowth),
+          dailyAverage: currentRevenue > 0 
+            ? currentRevenue / new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()
+            : 0
+        },
+        errors: {
+          overallError: !overallMetrics.success ? overallMetrics.error : null,
+          dailyError: !dailyAnalytics.success ? dailyAnalytics.error : null,
+          monthlyError: !monthlyAnalytics.success ? monthlyAnalytics.error : null,
+          revenueError: !revenueByMethod.success ? revenueByMethod.error : null
         }
-        
-        throw new Error('insufficient historical data for forecasting');
+      };
+    } catch (error) {
+      console.error('Get dashboard analytics error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to fetch dashboard analytics',
+        overall: {
+          totalRevenue: 0,
+          totalBookings: 0,
+          totalRooms: 0,
+          activeBookings: 0,
+          availableRooms: 0,
+          pendingPayments: 0,
+          verifiedPayments: 0
+        },
+        daily: null,
+        monthly: null,
+        revenueByMethod: [],
+        trends: null,
+        errors: {
+          overallError: error.message || 'Failed to fetch dashboard analytics'
+        }
+      };
+    }
+  },
+
+  /**
+   * Get analytics for a specific date range (simplified version)
+   * @param {string} startDate - Start date in YYYY-MM-DD format
+   * @param {string} endDate - End date in YYYY-MM-DD format
+   * @returns {Promise<Object>} Analytics data for the date range
+   */
+  getDateRangeAnalytics: async (startDate, endDate) => {
+    try {
+      // Get revenue by method for the date range
+      const revenueData = await analyticsService.getRevenueByMethod(startDate, endDate);
+      
+      if (!revenueData.success) {
+        throw new Error(revenueData.error);
+      }
+
+      return {
+        success: true,
+        dateRange: { startDate, endDate },
+        revenue: revenueData.revenue,
+        summary: {
+          totalRevenue: revenueData.revenue.reduce((sum, method) => sum + (method.amount || 0), 0),
+          totalTransactions: revenueData.revenue.reduce((sum, method) => sum + (method.count || 0), 0),
+          paymentMethods: revenueData.revenue.length
+        }
+      };
+    } catch (error) {
+      console.error('Get date range analytics error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to fetch date range analytics',
+        dateRange: { startDate, endDate },
+        revenue: [],
+        summary: null
+      };
+    }
+  },
+
+  /**
+   * Get analytics for multiple months for trend analysis
+   * @param {number} monthsBack - Number of months back to fetch (default: 6)
+   * @returns {Promise<Object>} Multi-month trend data
+   */
+  getMonthlyTrends: async (monthsBack = 6) => {
+    try {
+      const currentDate = new Date();
+      const monthlyData = [];
+
+      // Fetch data for each month
+      for (let i = monthsBack - 1; i >= 0; i--) {
+        const date = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
+        try {
+          const monthAnalytics = await analyticsService.getMonthlyAnalytics(
+            date.getFullYear(), 
+            date.getMonth() + 1
+          );
+          
+          if (monthAnalytics.success) {
+            monthlyData.push({
+              year: date.getFullYear(),
+              month: date.getMonth() + 1,
+              monthName: date.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }),
+              ...monthAnalytics.analytics
+            });
+          }
+        } catch (error) {
+          console.warn(`Failed to fetch analytics for ${date.getFullYear()}-${date.getMonth() + 1}:`, error);
+        }
+      }
+
+      return {
+        success: true,
+        trends: monthlyData,
+        summary: {
+          averageMonthlyRevenue: monthlyData.length > 0 
+            ? monthlyData.reduce((sum, month) => sum + (month.monthlyRevenue || 0), 0) / monthlyData.length 
+            : 0,
+          averageMonthlyBookings: monthlyData.length > 0 
+            ? monthlyData.reduce((sum, month) => sum + (month.monthlyBookings || 0), 0) / monthlyData.length 
+            : 0,
+          totalRevenue: monthlyData.reduce((sum, month) => sum + (month.monthlyRevenue || 0), 0),
+          totalBookings: monthlyData.reduce((sum, month) => sum + (month.monthlyBookings || 0), 0)
+        }
+      };
+    } catch (error) {
+      console.error('Get monthly trends error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to fetch monthly trends',
+        trends: [],
+        summary: null
+      };
+    }
+  },
+
+  /**
+   * Export analytics data in various formats
+   * @param {string} type - Export type ('csv', 'excel', 'pdf')
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Object>} Export result with download URL or blob
+   */
+  exportAnalytics: async (type = 'csv', params = {}) => {
+    try {
+      console.log(`Exporting analytics data as ${type}...`);
+      
+      // Get comprehensive analytics data
+      const dashboardData = await analyticsService.getDashboardAnalytics();
+      
+      if (!dashboardData.success) {
+        throw new Error('Failed to fetch analytics data for export');
+      }
+
+      // Prepare export data
+      const exportData = {
+        exportDate: new Date().toISOString(),
+        period: params.period || 'current',
+        overall: dashboardData.overall,
+        daily: dashboardData.daily,
+        monthly: dashboardData.monthly,
+        revenueByMethod: dashboardData.revenueByMethod,
+        trends: dashboardData.trends
+      };
+
+      switch (type.toLowerCase()) {
+        case 'csv':
+          return analyticsService.exportToCSV(exportData, params);
+        case 'excel':
+          return analyticsService.exportToExcel(exportData, params);
+        case 'pdf':
+          return analyticsService.exportToPDF(exportData, params);
+        default:
+          throw new Error(`Unsupported export type: ${type}`);
+      }
+    } catch (error) {
+      console.error('Export analytics error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to export analytics data'
+      };
+    }
+  },
+
+  /**
+   * Export analytics to CSV format
+   * @param {Object} data - Analytics data to export
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Object>} CSV export result
+   */
+  exportToCSV: async (data, params = {}) => {
+    try {
+      // Create CSV content
+      const csvRows = [];
+      
+      // Header
+      csvRows.push('Analytics Report');
+      csvRows.push(`Generated on: ${new Date(data.exportDate).toLocaleString('id-ID')}`);
+      csvRows.push('');
+      
+      // Overall Metrics
+      csvRows.push('Overall Metrics');
+      csvRows.push('Metric,Value');
+      csvRows.push(`Total Revenue,${data.overall.totalRevenue}`);
+      csvRows.push(`Total Bookings,${data.overall.totalBookings}`);
+      csvRows.push(`Total Rooms,${data.overall.totalRooms}`);
+      csvRows.push(`Active Bookings,${data.overall.activeBookings}`);
+      csvRows.push(`Available Rooms,${data.overall.availableRooms}`);
+      csvRows.push(`Pending Payments,${data.overall.pendingPayments}`);
+      csvRows.push(`Verified Payments,${data.overall.verifiedPayments}`);
+      csvRows.push('');
+      
+      // Monthly Data
+      if (data.monthly) {
+        csvRows.push('Monthly Performance');
+        csvRows.push('Metric,Value');
+        csvRows.push(`Year,${data.monthly.year}`);
+        csvRows.push(`Month,${data.monthly.month}`);
+        csvRows.push(`Monthly Revenue,${data.monthly.monthlyRevenue}`);
+        csvRows.push(`Monthly Bookings,${data.monthly.monthlyBookings}`);
+        csvRows.push(`Monthly Payments,${data.monthly.monthlyPayments}`);
+        csvRows.push('');
       }
       
-      throw new Error(errorMessage);
-    }
-  },
-
-  /**
-   * Generate fallback forecast data when historical data is insufficient
-   * @param {number} months - Number of months to forecast
-   * @returns {Object} Mock forecast data structure
-   */
-  generateFallbackForecast: (months = 6) => {
-    const baseRevenue = 2500000; // Base monthly revenue
-    const growth = 0.05; // 5% monthly growth
-    const variance = 0.15; // 15% variance for realism
-    
-    const forecast = [];
-    const currentDate = new Date();
-    
-    for (let i = 1; i <= months; i++) {
-      const futureDate = new Date(currentDate);
-      futureDate.setMonth(currentDate.getMonth() + i);
-      
-      // Calculate forecast with growth and some randomness
-      const trendRevenue = baseRevenue * Math.pow(1 + growth, i);
-      const randomFactor = 1 + (Math.random() - 0.5) * variance;
-      const forecastedRevenue = trendRevenue * randomFactor;
-      
-      // Calculate confidence intervals (±20%)
-      const confidenceLow = forecastedRevenue * 0.8;
-      const confidenceHigh = forecastedRevenue * 1.2;
-      
-      forecast.push({
-        period: `${futureDate.getFullYear()}-${String(futureDate.getMonth() + 1).padStart(2, '0')}`,
-        forecasted_revenue: Math.round(forecastedRevenue),
-        confidence_low: Math.round(confidenceLow),
-        confidence_high: Math.round(confidenceHigh)
-      });
-    }
-    
-    return {
-      forecast: forecast,
-      model_type: 'fallback_linear_trend',
-      accuracy_score: 0.6, // Lower accuracy for fallback
-      status: {
-        status: 'success',
-        message: 'Forecast generated using fallback model due to limited historical data'
+      // Daily Data
+      if (data.daily) {
+        csvRows.push('Daily Performance');
+        csvRows.push('Metric,Value');
+        csvRows.push(`Daily Revenue,${data.daily.dailyRevenue}`);
+        csvRows.push(`Daily Bookings,${data.daily.dailyBookings}`);
+        csvRows.push(`Daily Payments,${data.daily.dailyPayments}`);
+        csvRows.push('');
       }
-    };
-  },
-  // ===================================================================
-  // BOOKING & TENANT ANALYTICS
-  // ===================================================================
-
-  /**
-   * Get booking trends
-   * @param {string} period - Time period (7d, 30d, 90d, 365d)
-   * @param {string} groupBy - Group by option (daily, weekly, monthly, tenant_type)
-   * @returns {Promise<Object>} Booking trends data
-   */
-  getBookingTrends: async (period = '30d', groupBy = 'monthly') => {
-    try {
-      // Convert period to date range
-      const { startDate, endDate } = convertPeriodToDateRange(period);
       
-      const response = await api.get('/analytics/booking-trends', {
-        params: {
-          start_date: startDate,
-          end_date: endDate,
-          group_by: groupBy
-        }
-      });
-      return response.data;
+      // Revenue by Method
+      if (data.revenueByMethod && data.revenueByMethod.length > 0) {
+        csvRows.push('Revenue by Payment Method');
+        csvRows.push('Payment Method,Amount,Transaction Count');
+        data.revenueByMethod.forEach(method => {
+          csvRows.push(`${method.paymentMethod},${method.amount},${method.count}`);
+        });
+        csvRows.push('');
+      }
+      
+      // Trends
+      if (data.trends) {
+        csvRows.push('Trends Analysis');
+        csvRows.push('Metric,Value');
+        csvRows.push(`Monthly Growth,${data.trends.monthlyGrowth}%`);
+        csvRows.push(`Bookings Growth,${data.trends.bookingsGrowth}%`);
+        csvRows.push(`Daily Average Revenue,${data.trends.dailyAverage}`);
+      }
+      
+      // Create CSV blob
+      const csvContent = csvRows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      
+      // Create download URL
+      const url = window.URL.createObjectURL(blob);
+      const fileName = `analytics_report_${new Date().toISOString().split('T')[0]}.csv`;
+      
+      return {
+        success: true,
+        blob,
+        url,
+        fileName,
+        contentType: 'text/csv'
+      };
     } catch (error) {
-      console.error('Booking trends error:', error);
-      throw new Error(error.message || 'Failed to fetch booking trends');
+      console.error('CSV export error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to export CSV'
+      };
     }
   },
 
   /**
-   * Get booking statistics for dashboard
-   * @param {string} period - Time period (7d, 30d, 90d, 365d)
-   * @returns {Promise<Object>} Booking statistics
+   * Export analytics to Excel format (simplified CSV with .xlsx extension)
+   * @param {Object} data - Analytics data to export
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Object>} Excel export result
    */
-  getBookingStatistics: async (period = '30d') => {
+  exportToExcel: async (data, params = {}) => {
     try {
-      return await analyticsService.getBookingTrends(period);
+      // For now, use CSV format with xlsx extension
+      // In a real implementation, you'd use a library like xlsx or exceljs
+      const csvResult = await analyticsService.exportToCSV(data, params);
+      
+      if (!csvResult.success) {
+        throw new Error(csvResult.error);
+      }
+      
+      const fileName = `analytics_report_${new Date().toISOString().split('T')[0]}.xlsx`;
+      
+      return {
+        ...csvResult,
+        fileName,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      };
     } catch (error) {
-      console.error('Booking statistics error:', error);
-      throw new Error(error.message || 'Failed to fetch booking statistics');
+      console.error('Excel export error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to export Excel'
+      };
     }
   },
 
   /**
-   * Get tenant demographics
-   * @param {string} period - Time period (7d, 30d, 90d, 365d) - optional
-   * @returns {Promise<Object>} Tenant demographics data
+   * Export analytics to PDF format
+   * @param {Object} data - Analytics data to export
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Object>} PDF export result
    */
-  getTenantDemographics: async (period = '365d') => {
+  exportToPDF: async (data, params = {}) => {
     try {
-      // Convert period to date range
-      const { startDate, endDate } = convertPeriodToDateRange(period);
+      // Create HTML content for PDF
+      const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Analytics Report</title>
+          <style>
+            body { font-family: Arial, sans-serif; margin: 20px; }
+            .header { text-align: center; margin-bottom: 30px; }
+            .section { margin-bottom: 30px; }
+            .section h2 { color: #2D3748; border-bottom: 2px solid #E2E8F0; padding-bottom: 5px; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+            th, td { border: 1px solid #E2E8F0; padding: 8px; text-align: left; }
+            th { background-color: #F7FAFC; font-weight: bold; }
+            .metric-value { font-weight: bold; color: #2B6CB0; }
+            .currency { color: #38A169; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>Analytics Report</h1>
+            <p>Generated on: ${new Date(data.exportDate).toLocaleString('id-ID')}</p>
+          </div>
+          
+          <div class="section">
+            <h2>Overall Metrics</h2>
+            <table>
+              <tr><th>Metric</th><th>Value</th></tr>
+              <tr><td>Total Revenue</td><td class="metric-value currency">Rp ${data.overall.totalRevenue.toLocaleString('id-ID')}</td></tr>
+              <tr><td>Total Bookings</td><td class="metric-value">${data.overall.totalBookings}</td></tr>
+              <tr><td>Total Rooms</td><td class="metric-value">${data.overall.totalRooms}</td></tr>
+              <tr><td>Active Bookings</td><td class="metric-value">${data.overall.activeBookings}</td></tr>
+              <tr><td>Available Rooms</td><td class="metric-value">${data.overall.availableRooms}</td></tr>
+              <tr><td>Pending Payments</td><td class="metric-value">${data.overall.pendingPayments}</td></tr>
+              <tr><td>Verified Payments</td><td class="metric-value">${data.overall.verifiedPayments}</td></tr>
+            </table>
+          </div>
+          
+          ${data.monthly ? `
+          <div class="section">
+            <h2>Monthly Performance (${data.monthly.month}/${data.monthly.year})</h2>
+            <table>
+              <tr><th>Metric</th><th>Value</th></tr>
+              <tr><td>Monthly Revenue</td><td class="metric-value currency">Rp ${data.monthly.monthlyRevenue.toLocaleString('id-ID')}</td></tr>
+              <tr><td>Monthly Bookings</td><td class="metric-value">${data.monthly.monthlyBookings}</td></tr>
+              <tr><td>Monthly Payments</td><td class="metric-value">${data.monthly.monthlyPayments}</td></tr>
+            </table>
+          </div>
+          ` : ''}
+          
+          ${data.daily ? `
+          <div class="section">
+            <h2>Daily Performance</h2>
+            <table>
+              <tr><th>Metric</th><th>Value</th></tr>
+              <tr><td>Daily Revenue</td><td class="metric-value currency">Rp ${data.daily.dailyRevenue.toLocaleString('id-ID')}</td></tr>
+              <tr><td>Daily Bookings</td><td class="metric-value">${data.daily.dailyBookings}</td></tr>
+              <tr><td>Daily Payments</td><td class="metric-value">${data.daily.dailyPayments}</td></tr>
+            </table>
+          </div>
+          ` : ''}
+          
+          ${data.revenueByMethod && data.revenueByMethod.length > 0 ? `
+          <div class="section">
+            <h2>Revenue by Payment Method</h2>
+            <table>
+              <tr><th>Payment Method</th><th>Amount</th><th>Transactions</th></tr>
+              ${data.revenueByMethod.map(method => `
+                <tr>
+                  <td>${method.paymentMethod}</td>
+                  <td class="currency">Rp ${method.amount.toLocaleString('id-ID')}</td>
+                  <td>${method.count}</td>
+                </tr>
+              `).join('')}
+            </table>
+          </div>
+          ` : ''}
+          
+          ${data.trends ? `
+          <div class="section">
+            <h2>Trends Analysis</h2>
+            <table>
+              <tr><th>Metric</th><th>Value</th></tr>
+              <tr><td>Monthly Growth</td><td class="metric-value">${data.trends.monthlyGrowth}%</td></tr>
+              <tr><td>Bookings Growth</td><td class="metric-value">${data.trends.bookingsGrowth}%</td></tr>
+              <tr><td>Daily Average Revenue</td><td class="metric-value currency">Rp ${data.trends.dailyAverage.toLocaleString('id-ID')}</td></tr>
+            </table>
+          </div>
+          ` : ''}
+        </body>
+        </html>
+      `;
       
-      const response = await api.get('/analytics/tenant-demographics', {
-        params: {
-          start_date: startDate,
-          end_date: endDate
-        }
-      });
-      return response.data;
+      // Create HTML blob (browser will handle PDF conversion via print)
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const fileName = `analytics_report_${new Date().toISOString().split('T')[0]}.html`;
+      
+      return {
+        success: true,
+        blob,
+        url,
+        fileName,
+        contentType: 'text/html',
+        htmlContent // Include HTML content for PDF conversion
+      };
     } catch (error) {
-      console.error('Tenant demographics error:', error);
-      throw new Error(error.message || 'Failed to fetch tenant demographics');
+      console.error('PDF export error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to export PDF'
+      };
     }
-  },  // ===================================================================
-  // ROOM ANALYTICS
-  // ===================================================================
+  },
 
   /**
-   * Get popular rooms
-   * @param {number} limit - Number of rooms to return (default: 10)
-   * @param {string} period - Time period (7d, 30d, 90d, 365d)
-   * @returns {Promise<Object>} Popular rooms data
+   * Export comprehensive analytics report with all formats
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Object>} Comprehensive export result
    */
-  getPopularRooms: async (limit = 10, period = '30d') => {
+  exportComprehensive: async (params = {}) => {
     try {
-      // Convert period to date range
-      const { startDate, endDate } = convertPeriodToDateRange(period);
+      console.log('Creating comprehensive analytics export...');
       
-      const response = await api.get('/analytics/popular-rooms', {
-        params: {
-          start_date: startDate,
-          end_date: endDate,
-          limit: limit
-        }
+      // Get comprehensive analytics data
+      const dashboardData = await analyticsService.getDashboardAnalytics();
+      
+      if (!dashboardData.success) {
+        throw new Error('Failed to fetch analytics data for comprehensive export');
+      }
+
+      // Get additional trend data
+      const monthlyTrends = await analyticsService.getMonthlyTrends(6);
+      
+      // Prepare comprehensive export data
+      const exportData = {
+        exportDate: new Date().toISOString(),
+        period: params.period || 'comprehensive',
+        overall: dashboardData.overall,
+        daily: dashboardData.daily,
+        monthly: dashboardData.monthly,
+        revenueByMethod: dashboardData.revenueByMethod,
+        trends: dashboardData.trends,
+        monthlyTrends: monthlyTrends.success ? monthlyTrends.trends : []
+      };
+
+      // Create comprehensive CSV with all data
+      const csvRows = [];
+      
+      // Header
+      csvRows.push('COMPREHENSIVE ANALYTICS REPORT');
+      csvRows.push(`Generated on: ${new Date(exportData.exportDate).toLocaleString('id-ID')}`);
+      csvRows.push(`Report Period: ${exportData.period}`);
+      csvRows.push('=====================================');
+      csvRows.push('');
+      
+      // Executive Summary
+      csvRows.push('EXECUTIVE SUMMARY');
+      csvRows.push('================');
+      const occupancyRate = exportData.overall.totalRooms > 0 
+        ? ((exportData.overall.totalRooms - exportData.overall.availableRooms) / exportData.overall.totalRooms * 100).toFixed(1)
+        : 0;
+      csvRows.push(`Overall Performance Score: ${((exportData.trends?.monthlyGrowth || 0) + (exportData.trends?.bookingsGrowth || 0) + parseFloat(occupancyRate)) / 3}%`);
+      csvRows.push(`Room Occupancy Rate: ${occupancyRate}%`);
+      csvRows.push(`Monthly Growth Rate: ${exportData.trends?.monthlyGrowth || 0}%`);
+      csvRows.push(`Bookings Growth Rate: ${exportData.trends?.bookingsGrowth || 0}%`);
+      csvRows.push('');
+      
+      // Detailed Overall Metrics
+      csvRows.push('OVERALL METRICS');
+      csvRows.push('===============');
+      csvRows.push('Metric,Value,Description');
+      csvRows.push(`Total Revenue,${exportData.overall.totalRevenue},Total revenue from all verified payments`);
+      csvRows.push(`Total Bookings,${exportData.overall.totalBookings},Total number of bookings in the system`);
+      csvRows.push(`Total Rooms,${exportData.overall.totalRooms},Total rooms available in the system`);
+      csvRows.push(`Active Bookings,${exportData.overall.activeBookings},Currently active bookings`);
+      csvRows.push(`Available Rooms,${exportData.overall.availableRooms},Rooms currently available for booking`);
+      csvRows.push(`Pending Payments,${exportData.overall.pendingPayments},Payments awaiting verification`);
+      csvRows.push(`Verified Payments,${exportData.overall.verifiedPayments},Successfully verified payments`);
+      csvRows.push('');
+      
+      // Monthly Performance Details
+      if (exportData.monthly) {
+        csvRows.push('MONTHLY PERFORMANCE');
+        csvRows.push('==================');
+        csvRows.push(`Analysis Period: ${exportData.monthly.month}/${exportData.monthly.year}`);
+        csvRows.push('Metric,Value,Growth Rate');
+        csvRows.push(`Monthly Revenue,${exportData.monthly.monthlyRevenue},${exportData.trends?.monthlyGrowth || 0}%`);
+        csvRows.push(`Monthly Bookings,${exportData.monthly.monthlyBookings},${exportData.trends?.bookingsGrowth || 0}%`);
+        csvRows.push(`Monthly Payments,${exportData.monthly.monthlyPayments},N/A`);
+        csvRows.push('');
+      }
+      
+      // Daily Performance Details
+      if (exportData.daily) {
+        csvRows.push('DAILY PERFORMANCE');
+        csvRows.push('================');
+        csvRows.push(`Analysis Date: ${exportData.daily.date || 'Today'}`);
+        csvRows.push('Metric,Value,Percentage of Monthly Target');
+        const dailyToMonthlyRevenue = exportData.monthly?.monthlyRevenue > 0 
+          ? ((exportData.daily.dailyRevenue / exportData.monthly.monthlyRevenue) * 100).toFixed(1)
+          : 0;
+        const dailyToMonthlyBookings = exportData.monthly?.monthlyBookings > 0 
+          ? ((exportData.daily.dailyBookings / exportData.monthly.monthlyBookings) * 100).toFixed(1)
+          : 0;
+        csvRows.push(`Daily Revenue,${exportData.daily.dailyRevenue},${dailyToMonthlyRevenue}%`);
+        csvRows.push(`Daily Bookings,${exportData.daily.dailyBookings},${dailyToMonthlyBookings}%`);
+        csvRows.push(`Daily Payments,${exportData.daily.dailyPayments},N/A`);
+        csvRows.push('');
+      }
+      
+      // Revenue Analysis by Payment Method
+      if (exportData.revenueByMethod && exportData.revenueByMethod.length > 0) {
+        csvRows.push('REVENUE ANALYSIS BY PAYMENT METHOD');
+        csvRows.push('=================================');
+        const totalRevenue = exportData.revenueByMethod.reduce((sum, method) => sum + method.amount, 0);
+        csvRows.push('Payment Method,Amount,Transactions,Percentage,Average per Transaction');
+        exportData.revenueByMethod.forEach(method => {
+          const percentage = totalRevenue > 0 ? ((method.amount / totalRevenue) * 100).toFixed(1) : 0;
+          const average = method.count > 0 ? (method.amount / method.count).toFixed(0) : 0;
+          csvRows.push(`${method.paymentMethod},${method.amount},${method.count},${percentage}%,${average}`);
+        });
+        csvRows.push(`TOTAL,${totalRevenue},${exportData.revenueByMethod.reduce((sum, method) => sum + method.count, 0)},100.0%,${totalRevenue > 0 ? (totalRevenue / exportData.revenueByMethod.reduce((sum, method) => sum + method.count, 0)).toFixed(0) : 0}`);
+        csvRows.push('');
+      }
+      
+      // Monthly Trends Analysis
+      if (exportData.monthlyTrends && exportData.monthlyTrends.length > 0) {
+        csvRows.push('MONTHLY TRENDS ANALYSIS (LAST 6 MONTHS)');
+        csvRows.push('======================================');
+        csvRows.push('Month,Revenue,Bookings,Payments,Revenue Growth,Booking Growth');
+        
+        exportData.monthlyTrends.forEach((month, index) => {
+          const prevMonth = index > 0 ? exportData.monthlyTrends[index - 1] : null;
+          const revenueGrowth = prevMonth && prevMonth.monthlyRevenue > 0 
+            ? (((month.monthlyRevenue - prevMonth.monthlyRevenue) / prevMonth.monthlyRevenue) * 100).toFixed(1)
+            : '0.0';
+          const bookingGrowth = prevMonth && prevMonth.monthlyBookings > 0 
+            ? (((month.monthlyBookings - prevMonth.monthlyBookings) / prevMonth.monthlyBookings) * 100).toFixed(1)
+            : '0.0';
+          
+          csvRows.push(`${month.monthName},${month.monthlyRevenue},${month.monthlyBookings},${month.monthlyPayments},${revenueGrowth}%,${bookingGrowth}%`);
+        });
+        csvRows.push('');
+      }
+      
+      // Key Performance Indicators
+      csvRows.push('KEY PERFORMANCE INDICATORS');
+      csvRows.push('==========================');
+      csvRows.push('KPI,Value,Status,Target,Achievement');
+      
+      // Revenue per available room
+      const revenuePerRoom = exportData.overall.totalRooms > 0 
+        ? (exportData.overall.totalRevenue / exportData.overall.totalRooms).toFixed(0)
+        : 0;
+      
+      // Booking conversion rate (active bookings vs total rooms)
+      const bookingRate = exportData.overall.totalRooms > 0 
+        ? ((exportData.overall.activeBookings / exportData.overall.totalRooms) * 100).toFixed(1)
+        : 0;
+      
+      // Payment verification rate
+      const verificationRate = (exportData.overall.pendingPayments + exportData.overall.verifiedPayments) > 0 
+        ? ((exportData.overall.verifiedPayments / (exportData.overall.pendingPayments + exportData.overall.verifiedPayments)) * 100).toFixed(1)
+        : 0;
+      
+      csvRows.push(`Revenue per Room,Rp ${revenuePerRoom},${revenuePerRoom > 150000 ? 'Good' : 'Needs Improvement'},Rp 150000,${revenuePerRoom > 150000 ? '✓' : '✗'}`);
+      csvRows.push(`Occupancy Rate,${occupancyRate}%,${occupancyRate > 80 ? 'Excellent' : occupancyRate > 60 ? 'Good' : 'Needs Improvement'},80%,${occupancyRate > 80 ? '✓' : '✗'}`);
+      csvRows.push(`Booking Rate,${bookingRate}%,${bookingRate > 70 ? 'Good' : 'Needs Improvement'},70%,${bookingRate > 70 ? '✓' : '✗'}`);
+      csvRows.push(`Payment Verification Rate,${verificationRate}%,${verificationRate > 95 ? 'Excellent' : verificationRate > 85 ? 'Good' : 'Needs Improvement'},95%,${verificationRate > 95 ? '✓' : '✗'}`);
+      csvRows.push(`Monthly Growth Rate,${exportData.trends?.monthlyGrowth || 0}%,${(exportData.trends?.monthlyGrowth || 0) > 5 ? 'Good' : 'Stable'},5%,${(exportData.trends?.monthlyGrowth || 0) > 5 ? '✓' : '○'}`);
+      csvRows.push('');
+      
+      // Recommendations
+      csvRows.push('RECOMMENDATIONS');
+      csvRows.push('===============');
+      
+      const recommendations = [];
+      
+      if (occupancyRate < 60) {
+        recommendations.push('Increase marketing efforts to improve room occupancy rate');
+      }
+      if (verificationRate < 90) {
+        recommendations.push('Streamline payment verification process to reduce pending payments');
+      }
+      if ((exportData.trends?.monthlyGrowth || 0) < 0) {
+        recommendations.push('Analyze market trends and adjust pricing strategy to reverse negative growth');
+      }
+      if (revenuePerRoom < 150000) {
+        recommendations.push('Consider room rate optimization to increase revenue per room');
+      }
+      if (exportData.overall.availableRooms > exportData.overall.totalRooms * 0.5) {
+        recommendations.push('High room availability suggests need for better demand generation');
+      }
+      
+      if (recommendations.length === 0) {
+        recommendations.push('Performance is within target ranges - continue current strategies');
+        recommendations.push('Monitor trends closely for early indicators of changes');
+      }
+      
+      recommendations.forEach((rec, index) => {
+        csvRows.push(`${index + 1}. ${rec}`);
       });
-      return response.data;
+      csvRows.push('');
+      
+      // Footer
+      csvRows.push('=====================================');
+      csvRows.push('Report generated by Rusunawa Analytics System');
+      csvRows.push(`Data as of: ${new Date().toLocaleString('id-ID')}`);
+      csvRows.push('For questions about this report, contact the administration team');
+      
+      // Create comprehensive CSV
+      const csvContent = csvRows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const fileName = `comprehensive_analytics_report_${new Date().toISOString().split('T')[0]}.csv`;
+      
+      return {
+        success: true,
+        blob,
+        url,
+        fileName,
+        contentType: 'text/csv',
+        recordCount: csvRows.length,
+        dataPoints: {
+          overallMetrics: 7,
+          monthlyTrends: exportData.monthlyTrends.length,
+          paymentMethods: exportData.revenueByMethod.length,
+          kpis: 5,
+          recommendations: recommendations.length
+        }
+      };
     } catch (error) {
-      console.error('Popular rooms error:', error);
-      throw new Error(error.message || 'Failed to fetch popular rooms');
+      console.error('Comprehensive export error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to create comprehensive export'
+      };
     }
   }
-};
-
-/**
- * Helper function to convert period strings to date ranges
- * @param {string} period - Period string (7d, 30d, 90d, 365d)
- * @returns {Object} Object with startDate and endDate in ISO format
- */
-const convertPeriodToDateRange = (period) => {
-  const endDate = new Date();
-  const startDate = new Date();
-  
-  switch (period) {
-    case '7d':
-      startDate.setDate(endDate.getDate() - 7);
-      break;
-    case '30d':
-      startDate.setDate(endDate.getDate() - 30);
-      break;
-    case '90d':
-      startDate.setDate(endDate.getDate() - 90);
-      break;
-    case '365d':
-      startDate.setFullYear(endDate.getFullYear() - 1);
-      break;
-    default:
-      startDate.setDate(endDate.getDate() - 30); // Default to 30 days
-  }
-  
-  return {
-    startDate: startDate.toISOString(),
-    endDate: endDate.toISOString()
-  };
 };
 
 export default analyticsService;

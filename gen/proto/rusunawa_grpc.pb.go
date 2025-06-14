@@ -3788,344 +3788,6 @@ var NotificationService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	AnalyticsService_GetRevenueAnalytics_FullMethodName       = "/base.AnalyticsService/GetRevenueAnalytics"
-	AnalyticsService_GetOccupancyAnalytics_FullMethodName     = "/base.AnalyticsService/GetOccupancyAnalytics"
-	AnalyticsService_GetBookingTrendsAnalytics_FullMethodName = "/base.AnalyticsService/GetBookingTrendsAnalytics"
-	AnalyticsService_GetRevenueForecasting_FullMethodName     = "/base.AnalyticsService/GetRevenueForecasting"
-	AnalyticsService_GetPopularRoomsAnalytics_FullMethodName  = "/base.AnalyticsService/GetPopularRoomsAnalytics"
-	AnalyticsService_GetTenantDemographics_FullMethodName     = "/base.AnalyticsService/GetTenantDemographics"
-	AnalyticsService_GetDashboardSummary_FullMethodName       = "/base.AnalyticsService/GetDashboardSummary"
-)
-
-// AnalyticsServiceClient is the client API for AnalyticsService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// ===================================================================
-// Analytics Service
-// ===================================================================
-type AnalyticsServiceClient interface {
-	GetRevenueAnalytics(ctx context.Context, in *RevenueAnalyticsRequest, opts ...grpc.CallOption) (*RevenueAnalyticsResponse, error)
-	GetOccupancyAnalytics(ctx context.Context, in *OccupancyAnalyticsRequest, opts ...grpc.CallOption) (*OccupancyAnalyticsResponse, error)
-	GetBookingTrendsAnalytics(ctx context.Context, in *BookingTrendsRequest, opts ...grpc.CallOption) (*BookingTrendsResponse, error)
-	GetRevenueForecasting(ctx context.Context, in *RevenueForecastingRequest, opts ...grpc.CallOption) (*RevenueForecastingResponse, error)
-	GetPopularRoomsAnalytics(ctx context.Context, in *PopularRoomsRequest, opts ...grpc.CallOption) (*PopularRoomsResponse, error)
-	GetTenantDemographics(ctx context.Context, in *TenantDemographicsRequest, opts ...grpc.CallOption) (*TenantDemographicsResponse, error)
-	GetDashboardSummary(ctx context.Context, in *DashboardSummaryRequest, opts ...grpc.CallOption) (*DashboardSummaryResponse, error)
-}
-
-type analyticsServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewAnalyticsServiceClient(cc grpc.ClientConnInterface) AnalyticsServiceClient {
-	return &analyticsServiceClient{cc}
-}
-
-func (c *analyticsServiceClient) GetRevenueAnalytics(ctx context.Context, in *RevenueAnalyticsRequest, opts ...grpc.CallOption) (*RevenueAnalyticsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevenueAnalyticsResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetRevenueAnalytics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetOccupancyAnalytics(ctx context.Context, in *OccupancyAnalyticsRequest, opts ...grpc.CallOption) (*OccupancyAnalyticsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(OccupancyAnalyticsResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetOccupancyAnalytics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetBookingTrendsAnalytics(ctx context.Context, in *BookingTrendsRequest, opts ...grpc.CallOption) (*BookingTrendsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(BookingTrendsResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetBookingTrendsAnalytics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetRevenueForecasting(ctx context.Context, in *RevenueForecastingRequest, opts ...grpc.CallOption) (*RevenueForecastingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevenueForecastingResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetRevenueForecasting_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetPopularRoomsAnalytics(ctx context.Context, in *PopularRoomsRequest, opts ...grpc.CallOption) (*PopularRoomsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PopularRoomsResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetPopularRoomsAnalytics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetTenantDemographics(ctx context.Context, in *TenantDemographicsRequest, opts ...grpc.CallOption) (*TenantDemographicsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TenantDemographicsResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetTenantDemographics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *analyticsServiceClient) GetDashboardSummary(ctx context.Context, in *DashboardSummaryRequest, opts ...grpc.CallOption) (*DashboardSummaryResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DashboardSummaryResponse)
-	err := c.cc.Invoke(ctx, AnalyticsService_GetDashboardSummary_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// AnalyticsServiceServer is the server API for AnalyticsService service.
-// All implementations must embed UnimplementedAnalyticsServiceServer
-// for forward compatibility.
-//
-// ===================================================================
-// Analytics Service
-// ===================================================================
-type AnalyticsServiceServer interface {
-	GetRevenueAnalytics(context.Context, *RevenueAnalyticsRequest) (*RevenueAnalyticsResponse, error)
-	GetOccupancyAnalytics(context.Context, *OccupancyAnalyticsRequest) (*OccupancyAnalyticsResponse, error)
-	GetBookingTrendsAnalytics(context.Context, *BookingTrendsRequest) (*BookingTrendsResponse, error)
-	GetRevenueForecasting(context.Context, *RevenueForecastingRequest) (*RevenueForecastingResponse, error)
-	GetPopularRoomsAnalytics(context.Context, *PopularRoomsRequest) (*PopularRoomsResponse, error)
-	GetTenantDemographics(context.Context, *TenantDemographicsRequest) (*TenantDemographicsResponse, error)
-	GetDashboardSummary(context.Context, *DashboardSummaryRequest) (*DashboardSummaryResponse, error)
-	mustEmbedUnimplementedAnalyticsServiceServer()
-}
-
-// UnimplementedAnalyticsServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedAnalyticsServiceServer struct{}
-
-func (UnimplementedAnalyticsServiceServer) GetRevenueAnalytics(context.Context, *RevenueAnalyticsRequest) (*RevenueAnalyticsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueAnalytics not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetOccupancyAnalytics(context.Context, *OccupancyAnalyticsRequest) (*OccupancyAnalyticsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetOccupancyAnalytics not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetBookingTrendsAnalytics(context.Context, *BookingTrendsRequest) (*BookingTrendsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetBookingTrendsAnalytics not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetRevenueForecasting(context.Context, *RevenueForecastingRequest) (*RevenueForecastingResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueForecasting not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetPopularRoomsAnalytics(context.Context, *PopularRoomsRequest) (*PopularRoomsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPopularRoomsAnalytics not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetTenantDemographics(context.Context, *TenantDemographicsRequest) (*TenantDemographicsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetTenantDemographics not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) GetDashboardSummary(context.Context, *DashboardSummaryRequest) (*DashboardSummaryResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetDashboardSummary not implemented")
-}
-func (UnimplementedAnalyticsServiceServer) mustEmbedUnimplementedAnalyticsServiceServer() {}
-func (UnimplementedAnalyticsServiceServer) testEmbeddedByValue()                          {}
-
-// UnsafeAnalyticsServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to AnalyticsServiceServer will
-// result in compilation errors.
-type UnsafeAnalyticsServiceServer interface {
-	mustEmbedUnimplementedAnalyticsServiceServer()
-}
-
-func RegisterAnalyticsServiceServer(s grpc.ServiceRegistrar, srv AnalyticsServiceServer) {
-	// If the following call pancis, it indicates UnimplementedAnalyticsServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&AnalyticsService_ServiceDesc, srv)
-}
-
-func _AnalyticsService_GetRevenueAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevenueAnalyticsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetRevenueAnalytics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetRevenueAnalytics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetRevenueAnalytics(ctx, req.(*RevenueAnalyticsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetOccupancyAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(OccupancyAnalyticsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetOccupancyAnalytics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetOccupancyAnalytics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetOccupancyAnalytics(ctx, req.(*OccupancyAnalyticsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetBookingTrendsAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(BookingTrendsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetBookingTrendsAnalytics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetBookingTrendsAnalytics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetBookingTrendsAnalytics(ctx, req.(*BookingTrendsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetRevenueForecasting_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevenueForecastingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetRevenueForecasting(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetRevenueForecasting_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetRevenueForecasting(ctx, req.(*RevenueForecastingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetPopularRoomsAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PopularRoomsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetPopularRoomsAnalytics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetPopularRoomsAnalytics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetPopularRoomsAnalytics(ctx, req.(*PopularRoomsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetTenantDemographics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(TenantDemographicsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetTenantDemographics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetTenantDemographics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetTenantDemographics(ctx, req.(*TenantDemographicsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AnalyticsService_GetDashboardSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DashboardSummaryRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AnalyticsServiceServer).GetDashboardSummary(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AnalyticsService_GetDashboardSummary_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AnalyticsServiceServer).GetDashboardSummary(ctx, req.(*DashboardSummaryRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// AnalyticsService_ServiceDesc is the grpc.ServiceDesc for AnalyticsService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var AnalyticsService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "base.AnalyticsService",
-	HandlerType: (*AnalyticsServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "GetRevenueAnalytics",
-			Handler:    _AnalyticsService_GetRevenueAnalytics_Handler,
-		},
-		{
-			MethodName: "GetOccupancyAnalytics",
-			Handler:    _AnalyticsService_GetOccupancyAnalytics_Handler,
-		},
-		{
-			MethodName: "GetBookingTrendsAnalytics",
-			Handler:    _AnalyticsService_GetBookingTrendsAnalytics_Handler,
-		},
-		{
-			MethodName: "GetRevenueForecasting",
-			Handler:    _AnalyticsService_GetRevenueForecasting_Handler,
-		},
-		{
-			MethodName: "GetPopularRoomsAnalytics",
-			Handler:    _AnalyticsService_GetPopularRoomsAnalytics_Handler,
-		},
-		{
-			MethodName: "GetTenantDemographics",
-			Handler:    _AnalyticsService_GetTenantDemographics_Handler,
-		},
-		{
-			MethodName: "GetDashboardSummary",
-			Handler:    _AnalyticsService_GetDashboardSummary_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "rusunawa.proto",
-}
-
-const (
 	PaymentService_GetPayment_FullMethodName                  = "/base.PaymentService/GetPayment"
 	PaymentService_GetPayments_FullMethodName                 = "/base.PaymentService/GetPayments"
 	PaymentService_GetTenantPayments_FullMethodName           = "/base.PaymentService/GetTenantPayments"
@@ -4741,6 +4403,230 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HandleMidtransCallback",
 			Handler:    _PaymentService_HandleMidtransCallback_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
+
+const (
+	Analytics_GetOverallMetrics_FullMethodName   = "/base.Analytics/GetOverallMetrics"
+	Analytics_GetDailyAnalytics_FullMethodName   = "/base.Analytics/GetDailyAnalytics"
+	Analytics_GetMonthlyAnalytics_FullMethodName = "/base.Analytics/GetMonthlyAnalytics"
+	Analytics_GetRevenueByMethod_FullMethodName  = "/base.Analytics/GetRevenueByMethod"
+)
+
+// AnalyticsClient is the client API for Analytics service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ===================================================================
+// Analytics Service
+// ===================================================================
+type AnalyticsClient interface {
+	GetOverallMetrics(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*OverallMetricsResponse, error)
+	GetDailyAnalytics(ctx context.Context, in *DailyAnalyticsRequest, opts ...grpc.CallOption) (*DailyAnalyticsResponse, error)
+	GetMonthlyAnalytics(ctx context.Context, in *MonthlyAnalyticsRequest, opts ...grpc.CallOption) (*MonthlyAnalyticsResponse, error)
+	GetRevenueByMethod(ctx context.Context, in *RevenueByMethodRequest, opts ...grpc.CallOption) (*RevenueByMethodResponse, error)
+}
+
+type analyticsClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewAnalyticsClient(cc grpc.ClientConnInterface) AnalyticsClient {
+	return &analyticsClient{cc}
+}
+
+func (c *analyticsClient) GetOverallMetrics(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*OverallMetricsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OverallMetricsResponse)
+	err := c.cc.Invoke(ctx, Analytics_GetOverallMetrics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsClient) GetDailyAnalytics(ctx context.Context, in *DailyAnalyticsRequest, opts ...grpc.CallOption) (*DailyAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DailyAnalyticsResponse)
+	err := c.cc.Invoke(ctx, Analytics_GetDailyAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsClient) GetMonthlyAnalytics(ctx context.Context, in *MonthlyAnalyticsRequest, opts ...grpc.CallOption) (*MonthlyAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MonthlyAnalyticsResponse)
+	err := c.cc.Invoke(ctx, Analytics_GetMonthlyAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *analyticsClient) GetRevenueByMethod(ctx context.Context, in *RevenueByMethodRequest, opts ...grpc.CallOption) (*RevenueByMethodResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevenueByMethodResponse)
+	err := c.cc.Invoke(ctx, Analytics_GetRevenueByMethod_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AnalyticsServer is the server API for Analytics service.
+// All implementations must embed UnimplementedAnalyticsServer
+// for forward compatibility.
+//
+// ===================================================================
+// Analytics Service
+// ===================================================================
+type AnalyticsServer interface {
+	GetOverallMetrics(context.Context, *emptypb.Empty) (*OverallMetricsResponse, error)
+	GetDailyAnalytics(context.Context, *DailyAnalyticsRequest) (*DailyAnalyticsResponse, error)
+	GetMonthlyAnalytics(context.Context, *MonthlyAnalyticsRequest) (*MonthlyAnalyticsResponse, error)
+	GetRevenueByMethod(context.Context, *RevenueByMethodRequest) (*RevenueByMethodResponse, error)
+	mustEmbedUnimplementedAnalyticsServer()
+}
+
+// UnimplementedAnalyticsServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedAnalyticsServer struct{}
+
+func (UnimplementedAnalyticsServer) GetOverallMetrics(context.Context, *emptypb.Empty) (*OverallMetricsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOverallMetrics not implemented")
+}
+func (UnimplementedAnalyticsServer) GetDailyAnalytics(context.Context, *DailyAnalyticsRequest) (*DailyAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDailyAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServer) GetMonthlyAnalytics(context.Context, *MonthlyAnalyticsRequest) (*MonthlyAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetMonthlyAnalytics not implemented")
+}
+func (UnimplementedAnalyticsServer) GetRevenueByMethod(context.Context, *RevenueByMethodRequest) (*RevenueByMethodResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueByMethod not implemented")
+}
+func (UnimplementedAnalyticsServer) mustEmbedUnimplementedAnalyticsServer() {}
+func (UnimplementedAnalyticsServer) testEmbeddedByValue()                   {}
+
+// UnsafeAnalyticsServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to AnalyticsServer will
+// result in compilation errors.
+type UnsafeAnalyticsServer interface {
+	mustEmbedUnimplementedAnalyticsServer()
+}
+
+func RegisterAnalyticsServer(s grpc.ServiceRegistrar, srv AnalyticsServer) {
+	// If the following call pancis, it indicates UnimplementedAnalyticsServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&Analytics_ServiceDesc, srv)
+}
+
+func _Analytics_GetOverallMetrics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServer).GetOverallMetrics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Analytics_GetOverallMetrics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServer).GetOverallMetrics(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Analytics_GetDailyAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DailyAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServer).GetDailyAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Analytics_GetDailyAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServer).GetDailyAnalytics(ctx, req.(*DailyAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Analytics_GetMonthlyAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MonthlyAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServer).GetMonthlyAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Analytics_GetMonthlyAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServer).GetMonthlyAnalytics(ctx, req.(*MonthlyAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Analytics_GetRevenueByMethod_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevenueByMethodRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnalyticsServer).GetRevenueByMethod(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Analytics_GetRevenueByMethod_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnalyticsServer).GetRevenueByMethod(ctx, req.(*RevenueByMethodRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// Analytics_ServiceDesc is the grpc.ServiceDesc for Analytics service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var Analytics_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.Analytics",
+	HandlerType: (*AnalyticsServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetOverallMetrics",
+			Handler:    _Analytics_GetOverallMetrics_Handler,
+		},
+		{
+			MethodName: "GetDailyAnalytics",
+			Handler:    _Analytics_GetDailyAnalytics_Handler,
+		},
+		{
+			MethodName: "GetMonthlyAnalytics",
+			Handler:    _Analytics_GetMonthlyAnalytics_Handler,
+		},
+		{
+			MethodName: "GetRevenueByMethod",
+			Handler:    _Analytics_GetRevenueByMethod_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

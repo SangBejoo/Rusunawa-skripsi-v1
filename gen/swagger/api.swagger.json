@@ -36,10 +36,10 @@
       "name": "NotificationService"
     },
     {
-      "name": "AnalyticsService"
+      "name": "PaymentService"
     },
     {
-      "name": "PaymentService"
+      "name": "Analytics"
     }
   ],
   "consumes": [
@@ -49,14 +49,14 @@
     "application/json"
   ],
   "paths": {
-    "/v1/analytics/booking-trends": {
+    "/v1/analytics/daily": {
       "get": {
-        "operationId": "AnalyticsService_GetBookingTrendsAnalytics",
+        "operationId": "Analytics_GetDailyAnalytics",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseBookingTrendsResponse"
+              "$ref": "#/definitions/baseDailyAnalyticsResponse"
             }
           },
           "default": {
@@ -68,39 +68,26 @@
         },
         "parameters": [
           {
-            "name": "startDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "endDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "groupBy",
+            "name": "date",
+            "description": "YYYY-MM-DD format",
             "in": "query",
             "required": false,
             "type": "string"
           }
         ],
         "tags": [
-          "AnalyticsService"
+          "Analytics"
         ]
       }
     },
-    "/v1/analytics/dashboard-summary": {
+    "/v1/analytics/metrics": {
       "get": {
-        "operationId": "AnalyticsService_GetDashboardSummary",
+        "operationId": "Analytics_GetOverallMetrics",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseDashboardSummaryResponse"
+              "$ref": "#/definitions/baseOverallMetricsResponse"
             }
           },
           "default": {
@@ -110,27 +97,19 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "timeRange",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
         "tags": [
-          "AnalyticsService"
+          "Analytics"
         ]
       }
     },
-    "/v1/analytics/occupancy": {
+    "/v1/analytics/monthly": {
       "get": {
-        "operationId": "AnalyticsService_GetOccupancyAnalytics",
+        "operationId": "Analytics_GetMonthlyAnalytics",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseOccupancyAnalyticsResponse"
+              "$ref": "#/definitions/baseMonthlyAnalyticsResponse"
             }
           },
           "default": {
@@ -142,65 +121,14 @@
         },
         "parameters": [
           {
-            "name": "startDate",
+            "name": "year",
             "in": "query",
             "required": false,
-            "type": "string",
-            "format": "date-time"
+            "type": "integer",
+            "format": "int32"
           },
           {
-            "name": "endDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "groupBy",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "AnalyticsService"
-        ]
-      }
-    },
-    "/v1/analytics/popular-rooms": {
-      "get": {
-        "operationId": "AnalyticsService_GetPopularRoomsAnalytics",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/basePopularRoomsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "startDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "endDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "limit",
+            "name": "month",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -208,18 +136,18 @@
           }
         ],
         "tags": [
-          "AnalyticsService"
+          "Analytics"
         ]
       }
     },
-    "/v1/analytics/revenue": {
+    "/v1/analytics/revenue-by-method": {
       "get": {
-        "operationId": "AnalyticsService_GetRevenueAnalytics",
+        "operationId": "Analytics_GetRevenueByMethod",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseRevenueAnalyticsResponse"
+              "$ref": "#/definitions/baseRevenueByMethodResponse"
             }
           },
           "default": {
@@ -232,109 +160,21 @@
         "parameters": [
           {
             "name": "startDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "endDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "groupBy",
+            "description": "YYYY-MM-DD format",
             "in": "query",
             "required": false,
             "type": "string"
           },
           {
-            "name": "includeUnpaid",
-            "in": "query",
-            "required": false,
-            "type": "boolean"
-          }
-        ],
-        "tags": [
-          "AnalyticsService"
-        ]
-      }
-    },
-    "/v1/analytics/revenue-forecast": {
-      "get": {
-        "operationId": "AnalyticsService_GetRevenueForecasting",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseRevenueForecastingResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "forecastMonths",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "startFrom",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          }
-        ],
-        "tags": [
-          "AnalyticsService"
-        ]
-      }
-    },
-    "/v1/analytics/tenant-demographics": {
-      "get": {
-        "operationId": "AnalyticsService_GetTenantDemographics",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseTenantDemographicsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "startDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
             "name": "endDate",
+            "description": "YYYY-MM-DD format",
             "in": "query",
             "required": false,
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         ],
         "tags": [
-          "AnalyticsService"
+          "Analytics"
         ]
       }
     },
@@ -2305,12 +2145,60 @@
         },
         "parameters": [
           {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseHandleMidtransCallbackRequest"
-            }
+            "name": "orderId",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "statusCode",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "transactionStatus",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "transactionId",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "paymentType",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "grossAmount",
+            "in": "query",
+            "required": false,
+            "type": "number",
+            "format": "double"
+          },
+          {
+            "name": "signatureKey",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "transactionTime",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "fraudStatus",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -4720,56 +4608,6 @@
       },
       "title": "BookingApproval message for booking approval workflow"
     },
-    "baseBookingTrendData": {
-      "type": "object",
-      "properties": {
-        "period": {
-          "type": "string"
-        },
-        "newBookings": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "completedBookings": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "cancelledBookings": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "averageStayDuration": {
-          "type": "number",
-          "format": "double"
-        },
-        "category": {
-          "type": "string"
-        }
-      }
-    },
-    "baseBookingTrendsResponse": {
-      "type": "object",
-      "properties": {
-        "bookingData": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseBookingTrendData"
-          }
-        },
-        "totalBookings": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "averageStayDuration": {
-          "type": "number",
-          "format": "double"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseCallbackItem": {
       "type": "object",
       "properties": {
@@ -4970,62 +4808,26 @@
         }
       }
     },
-    "baseDashboardSummaryResponse": {
+    "baseDailyAnalyticsResponse": {
       "type": "object",
       "properties": {
-        "totalRevenue": {
+        "date": {
+          "type": "string"
+        },
+        "dailyRevenue": {
           "type": "number",
           "format": "double"
         },
-        "totalBookings": {
+        "dailyBookings": {
           "type": "integer",
           "format": "int32"
         },
-        "activeTenants": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "occupancyRate": {
-          "type": "number",
-          "format": "double"
-        },
-        "pendingApprovals": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "revenueChange": {
-          "type": "number",
-          "format": "double"
-        },
-        "occupancyChange": {
-          "type": "number",
-          "format": "double"
-        },
-        "bookingsChange": {
+        "dailyPayments": {
           "type": "integer",
           "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseDemographicData": {
-      "type": "object",
-      "properties": {
-        "category": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "count": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "percentage": {
-          "type": "number",
-          "format": "double"
         }
       }
     },
@@ -5219,26 +5021,6 @@
       ],
       "default": "DOCUMENT_TYPE_UNSPECIFIED",
       "title": "===================================================================\nEnumerations\n==================================================================="
-    },
-    "baseForecastData": {
-      "type": "object",
-      "properties": {
-        "period": {
-          "type": "string"
-        },
-        "forecastedRevenue": {
-          "type": "number",
-          "format": "double"
-        },
-        "confidenceLow": {
-          "type": "number",
-          "format": "double"
-        },
-        "confidenceHigh": {
-          "type": "number",
-          "format": "double"
-        }
-      }
     },
     "baseForgotPasswordRequest": {
       "type": "object",
@@ -5872,47 +5654,6 @@
         }
       }
     },
-    "baseHandleMidtransCallbackRequest": {
-      "type": "object",
-      "properties": {
-        "orderId": {
-          "type": "string"
-        },
-        "statusCode": {
-          "type": "string"
-        },
-        "transactionStatus": {
-          "type": "string"
-        },
-        "transactionId": {
-          "type": "string"
-        },
-        "paymentType": {
-          "type": "string"
-        },
-        "grossAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "signatureKey": {
-          "type": "string"
-        },
-        "transactionTime": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "fraudStatus": {
-          "type": "string"
-        },
-        "callbackData": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseCallbackItem"
-          }
-        }
-      }
-    },
     "baseHandleMidtransCallbackResponse": {
       "type": "object",
       "properties": {
@@ -6205,6 +5946,34 @@
       },
       "title": "===================================================================\nCommon Messages\n==================================================================="
     },
+    "baseMonthlyAnalyticsResponse": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "month": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "monthlyRevenue": {
+          "type": "number",
+          "format": "double"
+        },
+        "monthlyBookings": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "monthlyPayments": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseNotification": {
       "type": "object",
       "properties": {
@@ -6261,47 +6030,42 @@
       },
       "title": "NotificationType message for notification metadata"
     },
-    "baseOccupancyAnalyticsResponse": {
+    "baseOverallMetricsResponse": {
       "type": "object",
       "properties": {
-        "occupancyData": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseOccupancyData"
-          }
-        },
-        "averageOccupancyRate": {
+        "totalRevenue": {
           "type": "number",
           "format": "double"
         },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseOccupancyData": {
-      "type": "object",
-      "properties": {
-        "period": {
-          "type": "string"
-        },
-        "occupancyRate": {
-          "type": "number",
-          "format": "double"
+        "totalBookings": {
+          "type": "integer",
+          "format": "int32"
         },
         "totalRooms": {
           "type": "integer",
           "format": "int32"
         },
-        "occupiedRooms": {
+        "activeBookings": {
           "type": "integer",
           "format": "int32"
         },
-        "category": {
-          "type": "string"
+        "availableRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "pendingPayments": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "verifiedPayments": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
-      }
+      },
+      "title": "Analytics Messages"
     },
     "basePayment": {
       "type": "object",
@@ -6668,21 +6432,6 @@
         }
       }
     },
-    "basePopularRoomsResponse": {
-      "type": "object",
-      "properties": {
-        "popularRooms": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseRoomPopularityData"
-          }
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseRegisterRequest": {
       "type": "object",
       "properties": {
@@ -6783,76 +6532,31 @@
         }
       }
     },
-    "baseRevenueAnalyticsResponse": {
+    "baseRevenueByMethodItem": {
       "type": "object",
       "properties": {
-        "revenueData": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseRevenueData"
-          }
-        },
-        "totalRevenue": {
-          "type": "number",
-          "format": "double"
-        },
-        "averageRevenue": {
-          "type": "number",
-          "format": "double"
-        },
-        "growthRate": {
-          "type": "number",
-          "format": "double"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseRevenueData": {
-      "type": "object",
-      "properties": {
-        "period": {
+        "paymentMethod": {
           "type": "string"
         },
-        "totalRevenue": {
+        "amount": {
           "type": "number",
           "format": "double"
         },
-        "paidRevenue": {
-          "type": "number",
-          "format": "double"
-        },
-        "pendingRevenue": {
-          "type": "number",
-          "format": "double"
-        },
-        "transactionCount": {
+        "count": {
           "type": "integer",
           "format": "int32"
-        },
-        "category": {
-          "type": "string"
         }
       }
     },
-    "baseRevenueForecastingResponse": {
+    "baseRevenueByMethodResponse": {
       "type": "object",
       "properties": {
-        "forecast": {
+        "revenue": {
           "type": "array",
           "items": {
             "type": "object",
-            "$ref": "#/definitions/baseForecastData"
+            "$ref": "#/definitions/baseRevenueByMethodItem"
           }
-        },
-        "modelType": {
-          "type": "string"
-        },
-        "accuracyScore": {
-          "type": "number",
-          "format": "double"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -7117,33 +6821,6 @@
       },
       "title": "RoomOccupant message definition for Room occupant information"
     },
-    "baseRoomPopularityData": {
-      "type": "object",
-      "properties": {
-        "roomId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "roomName": {
-          "type": "string"
-        },
-        "classification": {
-          "type": "string"
-        },
-        "bookingCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "occupancyRate": {
-          "type": "number",
-          "format": "double"
-        },
-        "revenue": {
-          "type": "number",
-          "format": "double"
-        }
-      }
-    },
     "baseRoomRate": {
       "type": "object",
       "properties": {
@@ -7284,25 +6961,6 @@
         }
       },
       "title": "Booking summary for tenant detail view"
-    },
-    "baseTenantDemographicsResponse": {
-      "type": "object",
-      "properties": {
-        "demographics": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseDemographicData"
-          }
-        },
-        "totalTenants": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
     },
     "baseTenantDetailResponse": {
       "type": "object",
