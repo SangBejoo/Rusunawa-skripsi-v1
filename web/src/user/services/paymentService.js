@@ -39,16 +39,27 @@ const paymentService = {
   },
 
   /**
-   * Get payment by ID
+   * Get payment by ID with extended details
    * @param {number} paymentId - Payment ID
-   * @returns {Promise<Object>} Payment details
+   * @returns {Promise<Object>} Payment details with booking and tenant info
    */
   getPaymentById: async (paymentId) => {
     try {
       const response = await api.get(`/payments/${paymentId}`);
+      
+      // If we have booking ID, fetch booking details for additional context
+      if (response.data.payment?.bookingId) {
+        try {
+          const bookingResponse = await api.get(`/bookings/${response.data.payment.bookingId}`);
+          response.data.payment.booking = bookingResponse.data.booking;
+        } catch (bookingError) {
+          console.warn('Could not fetch booking details:', bookingError.message);
+        }
+      }
+      
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to fetch payment details');
+      throw new Error(error.response?.data?.status?.message || error.message || 'Failed to fetch payment details');
     }
   },
 
@@ -85,32 +96,50 @@ const paymentService = {
   // ===================================================================
   // PAYMENT MANAGEMENT
   // ===================================================================
-
   /**
-   * Verify payment (admin)
+   * Verify payment (admin) - Unified endpoint for both approve and reject
    * @param {number} paymentId - Payment ID
    * @param {Object} verificationData - Verification data
+   * @param {number} verificationData.verifierId - Admin user ID who is verifying
+   * @param {boolean} verificationData.approved - Whether payment is approved or rejected
+   * @param {string} verificationData.verificationNotes - Verification notes
+   * @param {string} verificationData.verifiedAt - Verification timestamp (ISO format)
    * @returns {Promise<Object>} Verification result
    */
   verifyPayment: async (paymentId, verificationData = {}) => {
     try {
-      const response = await api.post(`/payments/${paymentId}/verify`, verificationData);
+      // Ensure all required fields are present
+      const payload = {
+        verifierId: verificationData.verifierId || 1,
+        approved: Boolean(verificationData.approved),
+        verificationNotes: verificationData.verificationNotes || '',
+        verifiedAt: verificationData.verifiedAt || new Date().toISOString()
+      };
+      
+      console.log('Sending verification payload:', payload);
+      
+      const response = await api.post(`/payments/${paymentId}/verify`, payload);
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to verify payment');
+      console.error('Payment verification error:', error.response?.data || error);
+      throw new Error(error.response?.data?.status?.message || error.message || 'Failed to verify payment');
     }
   },
 
   /**
-   * Reject payment (admin)
+   * Reject payment (admin) - Now uses the unified verify endpoint
    * @param {number} paymentId - Payment ID
    * @param {Object} rejectionData - Rejection data with reason
    * @returns {Promise<Object>} Rejection result
    */
   rejectPayment: async (paymentId, rejectionData) => {
     try {
-      const response = await api.post(`/payments/${paymentId}/reject`, rejectionData);
-      return response.data;
+      return await paymentService.verifyPayment(paymentId, {
+        verifierId: rejectionData.verifierId || 1,
+        approved: false,
+        verificationNotes: rejectionData.reason || rejectionData.verificationNotes || '',
+        verifiedAt: new Date().toISOString()
+      });
     } catch (error) {
       throw new Error(error.message || 'Failed to reject payment');
     }

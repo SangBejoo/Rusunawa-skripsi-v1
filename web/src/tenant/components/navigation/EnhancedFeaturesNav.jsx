@@ -59,19 +59,7 @@ const EnhancedFeaturesNav = ({ compact = false }) => {
       routes: {
         list: '/tenant/issues/enhanced',
         report: '/tenant/issues/report/enhanced'
-      },
-      features: ['Photo Upload', 'Real-time Tracking', 'Status Updates', 'Progress Monitoring']
-    },
-    {
-      id: 'payments',
-      title: 'Payment Analytics',
-      description: 'Advanced payment insights and analytics',
-      icon: FaCreditCard,
-      color: 'green',
-      routes: {
-        analytics: '/tenant/payments/analytics'
-      },
-      features: ['Real-time Metrics', 'Trend Analysis', 'Export Reports', 'Predictive Analytics']
+      },      features: ['Photo Upload', 'Real-time Tracking', 'Status Updates', 'Progress Monitoring']
     },
     {
       id: 'bookings',
@@ -182,20 +170,7 @@ const EnhancedFeaturesNav = ({ compact = false }) => {
           onClick={() => navigate('/tenant/issues/report/enhanced')}
         >
           Report Issue
-        </Button>
-      </Tooltip>
-      
-      <Tooltip label="View Payment Analytics">
-        <Button
-          size="sm"
-          colorScheme="green"
-          variant={isCurrentPath('/tenant/payments/analytics') ? "solid" : "outline"}
-          leftIcon={<FaChartLine />}
-          onClick={() => navigate('/tenant/payments/analytics')}
-        >
-          Analytics
-        </Button>
-      </Tooltip>
+        </Button>      </Tooltip>
       
       <Tooltip label="Enhanced Room Booking">
         <Button

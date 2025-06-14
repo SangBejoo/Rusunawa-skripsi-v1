@@ -16,7 +16,6 @@ import (
 	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
-	"github.com/SangBejoo/Rusunawa/internal/util/storage"
 	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -81,9 +80,6 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	roomRepository := roomRepo.NewRoomRepository(repo.DB)
 	roomAvailabilityRepository := roomRepo.NewRoomAvailabilityRepository(repo.DB)
 
-	// Initialize storage provider for file uploads (payment proofs)
-	storageProvider := storage.NewLocalStorageProvider("storage/payment_proofs")
-
 	// Initialize room usecase
 	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
 
@@ -96,7 +92,6 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 		bookingRepository,
 		tenantRepository,
 		roomUc,
-		storageProvider,
 	)
 
 	// Create webhook middleware
@@ -108,7 +103,7 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	httpMux.HandleFunc("/v1/midtrans/callback", webhookMiddleware.HandleMidtransWebhook)
 	httpMux.HandleFunc("/tenant/payments/callback", webhookMiddleware.HandleMidtransCallback)
 	httpMux.HandleFunc("/v1/midtrans/snap-token", midtransHTTPHandler.HandleSnapTokenGeneration)
-	
+
 	// Add tenant dashboard redirect endpoint
 	httpMux.HandleFunc("/tenant/dashboard", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -172,7 +167,7 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 			</html>
 		`)
 	})
-	
+
 	// Add a simple test endpoint to debug routing
 	httpMux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

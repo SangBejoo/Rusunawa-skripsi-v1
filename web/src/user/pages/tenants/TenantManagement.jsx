@@ -61,12 +61,16 @@ import {
 import AdminLayout from '../../components/layout/AdminLayout';
 import TenantDetailModal from '../../components/modals/TenantDetailModal';
 import tenantService from '../../services/tenantService';
+import roomService from '../../services/roomService';
 
 const TenantManagement = () => {
   const [tenants, setTenants] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [invoicesData, setInvoicesData] = useState({}); // Store invoice data by tenant ID
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedTenant, setSelectedTenant] = useState(null);  const [filters, setFilters] = useState({
+  const [selectedTenant, setSelectedTenant] = useState(null);
+  const [tenantsEnhanced, setTenantsEnhanced] = useState(false);const [filters, setFilters] = useState({
     search: '',
     type: '',
     status: '',
@@ -82,12 +86,104 @@ const TenantManagement = () => {
   });
 
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const toast = useToast();
-
+  const toast = useToast();  useEffect(() => {
+    // First fetch rooms, then tenants, then invoices
+    const loadData = async () => {
+      await fetchRooms();
+      await fetchTenants();
+      await fetchAllInvoices();
+    };
+    loadData();
+  }, [filters, pagination.page]);  // Re-process tenants when rooms or invoices data changes
   useEffect(() => {
-    fetchTenants();
-  }, [filters, pagination.page]);
-
+    if (rooms.length > 0 && tenants.length > 0 && !tenantsEnhanced) {
+      console.log('Rooms and tenants loaded, enhancing data...');
+      enhanceTenantData();
+      setTenantsEnhanced(true);
+    }
+  }, [rooms, tenants, invoicesData, tenantsEnhanced]);
+  const fetchRooms = async () => {
+    try {
+      const response = await roomService.getRooms();
+      const roomsList = response?.rooms || response?.data?.rooms || [];
+      console.log('Rooms fetched:', roomsList);
+      console.log('Room occupants details:', roomsList.map(room => ({
+        roomId: room.roomId,
+        name: room.name,
+        occupants: room.occupants
+      })));
+      setRooms(roomsList);
+    } catch (err) {
+      console.error('Error fetching rooms:', err);
+    }
+  };
+  const enhanceTenantData = () => {
+    if (tenants.length === 0 || rooms.length === 0) return;
+    
+    console.log('Enhancing tenant data with room assignments and invoice statistics...');
+    const enhancedTenants = tenants.map(tenant => {
+      const tenantId = tenant.tenant_id || tenant.tenantId;
+      console.log(`Processing tenant ${tenantId} (${tenant.name || tenant.user?.fullName})`);
+      
+      // Find room where this tenant is an occupant
+      const assignedRoom = rooms.find(room => 
+        room.occupants?.some(occupant => {
+          const match = occupant.tenantId === tenantId && occupant.status === 'approved';
+          console.log(`  Checking room ${room.roomId} (${room.name}), occupant ${occupant.tenantId}, status ${occupant.status}, match: ${match}`);
+          return match;
+        })
+      );
+      
+      console.log(`  Tenant ${tenantId} assigned room:`, assignedRoom ? `${assignedRoom.roomId} (${assignedRoom.name})` : 'None');
+      
+      // Get the occupant details for additional info
+      const occupantDetails = assignedRoom?.occupants?.find(occupant => 
+        occupant.tenantId === tenantId && 
+        occupant.status === 'approved'
+      );
+      
+      // Calculate invoice-based statistics
+      const tenantInvoices = invoicesData[tenantId] || [];
+      console.log(`  Processing ${tenantInvoices.length} invoices for tenant ${tenantId}`);
+      
+      let totalPaid = 0;
+      let outstandingBalance = 0;
+      
+      tenantInvoices.forEach(invoice => {
+        const amount = parseFloat(invoice.amount) || 0;
+        if (invoice.status === 'paid') {
+          totalPaid += amount;
+        } else if (invoice.status === 'unpaid' || invoice.status === 'pending') {
+          outstandingBalance += amount;
+        }
+        console.log(`    Invoice ${invoice.invoice_id}: amount=${amount}, status=${invoice.status}`);
+      });
+      
+      console.log(`  Tenant ${tenantId} financial summary: totalPaid=${totalPaid}, outstanding=${outstandingBalance}`);
+      
+      return {
+        ...tenant,
+        current_room: assignedRoom ? {
+          ...assignedRoom,
+          number: assignedRoom.name,
+          type: assignedRoom.classification?.name || 'Standard',
+          occupant_details: occupantDetails
+        } : null,
+        computed_status: assignedRoom ? 'active' : (tenant.status || 'inactive'),
+        // Add invoice-based financial data
+        financial_summary: {
+          total_paid: totalPaid,
+          outstanding_balance: outstandingBalance,
+          total_invoices: tenantInvoices.length,
+          paid_invoices: tenantInvoices.filter(inv => inv.status === 'paid').length,
+          unpaid_invoices: tenantInvoices.filter(inv => inv.status === 'unpaid' || inv.status === 'pending').length
+        }
+      };
+    });
+    
+    setTenants(enhancedTenants);
+    console.log('Enhanced tenants with room info and financial data:', enhancedTenants?.[0]);
+  };
   const fetchTenants = async () => {
     try {
       setLoading(true);      const params = {
@@ -101,12 +197,24 @@ const TenantManagement = () => {
         sort_by: filters.sortBy,
         sort_order: filters.sortOrder
       };      const response = await tenantService.getTenants(params);
-      console.log('Tenants API response:', response);
-      
-      // Handle response structure - extract tenants array properly
+      console.log('Tenants API response:', response);      // Handle response structure - extract tenants array properly
       const tenantsList = response?.tenants || response?.data?.tenants || [];
+        // Store basic tenant data first
       setTenants(tenantsList);
-      console.log('First tenant in list:', tenantsList?.[0]);
+      setTenantsEnhanced(false); // Reset enhancement flag
+      
+      // Fetch invoices for the loaded tenants
+      if (tenantsList.length > 0) {
+        await fetchInvoicesForTenants(tenantsList);
+      }
+      
+      // If rooms are already loaded, enhance the data immediately
+      if (rooms.length > 0) {
+        setTimeout(() => {
+          enhanceTenantData();
+          setTenantsEnhanced(true);
+        }, 100);
+      }
       
       setPagination(prev => ({
         ...prev,
@@ -119,17 +227,123 @@ const TenantManagement = () => {
     } finally {
       setLoading(false);
     }
-  };  const handleViewDetails = async (tenantId) => {
+  };  const fetchInvoicesForTenants = async (tenantsList = tenants) => {
+    if (tenantsList.length === 0) return;
+    
+    try {
+      console.log('Fetching invoices for tenants:', tenantsList.length);
+      const invoicesMap = {};
+      
+      // Fetch invoices for each tenant
+      await Promise.all(
+        tenantsList.map(async (tenant) => {
+          const tenantId = tenant.tenant_id || tenant.tenantId;
+          if (tenantId) {
+            try {
+              const invoiceResponse = await tenantService.getTenantInvoices(tenantId);
+              const invoices = invoiceResponse?.invoices || invoiceResponse?.data?.invoices || [];
+              invoicesMap[tenantId] = invoices;
+              console.log(`Invoices for tenant ${tenantId}:`, invoices);
+            } catch (error) {
+              console.error(`Error fetching invoices for tenant ${tenantId}:`, error);
+              invoicesMap[tenantId] = [];
+            }
+          }
+        })
+      );
+      
+      setInvoicesData(invoicesMap);
+      console.log('All invoices fetched:', invoicesMap);
+    } catch (error) {
+      console.error('Error fetching invoices:', error);
+    }
+  };
+
+  const fetchAllInvoices = async () => {
+    return fetchInvoicesForTenants(tenants);
+  };
+
+  const handleViewDetails = async (tenantId) => {
     try {
       console.log('Attempting to fetch tenant details for ID:', tenantId);
-      const response = await tenantService.getTenantById(tenantId);
-      console.log('Received API response:', response);
+      
+      // Fetch tenant details
+      const tenantResponse = await tenantService.getTenantById(tenantId);
+      console.log('Received tenant API response:', tenantResponse);
       
       // Extract tenant data from the response structure
-      const tenantDetails = response?.tenant || response;
-      console.log('Extracted tenant details:', tenantDetails);
+      const tenantDetails = tenantResponse?.tenant || tenantResponse;      // Fetch additional tenant data (documents, payments, bookings)
+      console.log('Fetching additional data for tenant:', tenantId);
+        // Try to fetch payments directly first to debug
+      try {
+        console.log('Attempting direct payment fetch...');
+        const directPaymentResponse = await tenantService.getTenantPaymentHistory(tenantId);
+        console.log('Direct payment response:', directPaymentResponse);
+        
+        // Also try a direct axios call to double-check
+        const api = (await import('../../utils/apiClient')).default;
+        const axiosResponse = await api.get(`/tenants/${tenantId}/payments`);
+        console.log('Direct axios payment response:', axiosResponse.data);
+      } catch (directError) {
+        console.error('Direct payment fetch failed:', directError);
+      }
       
-      setSelectedTenant(tenantDetails);
+      const [documentsResponse, paymentsResponse, bookingsResponse] = await Promise.allSettled([
+        tenantService.getTenantDocuments(tenantId),
+        tenantService.getTenantPaymentHistory(tenantId),
+        tenantService.getTenantBookings(tenantId)
+      ]);
+        console.log('Documents response:', documentsResponse);
+      console.log('Payments response:', paymentsResponse);
+      console.log('Bookings response:', bookingsResponse);
+      
+      // Log any API failures
+      if (documentsResponse.status === 'rejected') {
+        console.error('Documents API failed:', documentsResponse.reason);
+      }
+      if (paymentsResponse.status === 'rejected') {
+        console.error('Payments API failed:', paymentsResponse.reason);
+      }
+      if (bookingsResponse.status === 'rejected') {
+        console.error('Bookings API failed:', bookingsResponse.reason);
+      }
+        // Find assigned room
+      const assignedRoom = rooms.find(room => 
+        room.occupants?.some(occupant => 
+          occupant.tenantId === tenantId && 
+          occupant.status === 'approved'
+        )
+      );
+      
+      // Get the occupant details for additional info
+      const occupantDetails = assignedRoom?.occupants?.find(occupant => 
+        occupant.tenantId === tenantId && 
+        occupant.status === 'approved'
+      );
+        // Enhance tenant details with additional information
+      const enhancedTenantDetails = {
+        ...tenantDetails,
+        current_room: assignedRoom ? {
+          ...assignedRoom,
+          number: assignedRoom.name,
+          type: assignedRoom.classification?.name || 'Standard',
+          occupant_details: occupantDetails
+        } : null,
+        computed_status: assignedRoom ? 'active' : (tenantDetails.status || 'inactive'),        documents: documentsResponse.status === 'fulfilled' ? 
+          (documentsResponse.value?.documents || documentsResponse.value?.data?.documents || []) : [],
+        payments: paymentsResponse.status === 'fulfilled' ? 
+          (paymentsResponse.value?.payments || paymentsResponse.value?.data?.payments || []) : [],
+        bookings: bookingsResponse.status === 'fulfilled' ? 
+          (bookingsResponse.value?.bookings || bookingsResponse.value?.data?.bookings || []) : []
+      };
+      
+      console.log('Extracted payments array:', enhancedTenantDetails.payments);
+      console.log('Extracted bookings array:', enhancedTenantDetails.bookings);
+      console.log('Extracted documents array:', enhancedTenantDetails.documents);
+      
+      console.log('Enhanced tenant details:', enhancedTenantDetails);
+      
+      setSelectedTenant(enhancedTenantDetails);
       onOpen();
     } catch (err) {
       console.error('Error fetching tenant details:', err);
@@ -188,6 +402,44 @@ const TenantManagement = () => {
         });
       }
     }
+  };
+
+  // Export tenants as CSV
+  const handleExport = () => {
+    if (!tenants || tenants.length === 0) {
+      alert('No tenant data to export.');
+      return;
+    }
+    // Define CSV headers
+    const headers = [
+      'ID', 'Name', 'Email', 'Phone', 'Type', 'Status', 'Room', 'Total Payments', 'Outstanding Balance'
+    ];
+    // Map tenants to CSV rows
+    const rows = tenants.map(tenant => [
+      tenant.tenant_id || tenant.tenantId || '',
+      tenant.name || tenant.user?.fullName || '',
+      tenant.email || tenant.user?.email || '',
+      tenant.phone || '',
+      tenant.type || tenant.tenantType?.name || '',
+      tenant.computed_status || tenant.status || '',
+      tenant.current_room?.number || '',
+      tenant.financial_summary?.total_paid || 0,
+      tenant.financial_summary?.outstanding_balance || 0
+    ]);
+    // Build CSV string
+    const csvContent = [headers, ...rows]
+      .map(row => row.map(field => `"${String(field).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+    // Download as file
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tenants_export.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const getStatusColor = (status) => {
@@ -254,12 +506,10 @@ const TenantManagement = () => {
             </Text>
           </VStack>
           <HStack spacing={3}>
-            <Button leftIcon={<FiDownload />} variant="outline">
+            <Button leftIcon={<FiDownload />} variant="outline" onClick={handleExport}>
               Export
             </Button>
-            <Button leftIcon={<FiPlus />} colorScheme="brand">
-              Add Tenant
-            </Button>
+            {/* Removed Add Tenant button */}
           </HStack>
         </Flex>        {/* Filters */}
         <Card>
@@ -358,8 +608,7 @@ const TenantManagement = () => {
         <Card>
           <CardBody p={0}>
             <Box overflowX="auto">
-              <Table variant="simple">
-                <Thead bg="gray.50">
+              <Table variant="simple">                <Thead bg="gray.50">
                   <Tr>                    <Th>Tenant</Th>
                     <Th>Type</Th>
                     <Th>Contact</Th>
@@ -370,6 +619,7 @@ const TenantManagement = () => {
                       </HStack>
                     </Th>
                     <Th>Room</Th>
+                    <Th>Financial</Th>
                     <Th>Status</Th>
                     <Th>Actions</Th>
                   </Tr>
@@ -424,8 +674,7 @@ const TenantManagement = () => {
                               {formatDistance(tenant.distanceToCampus)}
                             </Badge>
                           </HStack>
-                        </Td>
-                        <Td>
+                        </Td>                        <Td>
                           {tenant.current_room ? (
                             <VStack align="flex-start" spacing={0}>
                               <Text fontWeight="medium">
@@ -438,9 +687,32 @@ const TenantManagement = () => {
                           ) : (
                             <Text color="gray.500">No room assigned</Text>
                           )}
-                        </Td>                        <Td>
-                          <Badge colorScheme={getStatusColor(tenant.status)}>
-                            {String(tenant.status || 'Unknown')}
+                        </Td>
+
+                        {/* Financial Summary */}
+                        <Td>
+                          <VStack align="flex-start" spacing={1}>
+                            <HStack spacing={1}>
+                              <Icon as={FiCreditCard} color="green.500" size={12} />
+                              <Text fontSize="xs" color="green.600" fontWeight="medium">
+                                Paid: Rp {(tenant.financial_summary?.total_paid || 0).toLocaleString()}
+                              </Text>
+                            </HStack>
+                            {tenant.financial_summary?.outstanding_balance > 0 && (
+                              <HStack spacing={1}>
+                                <Icon as={FiCreditCard} color="red.500" size={12} />
+                                <Text fontSize="xs" color="red.600" fontWeight="medium">
+                                  Due: Rp {tenant.financial_summary.outstanding_balance.toLocaleString()}
+                                </Text>
+                              </HStack>
+                            )}
+                            <Text fontSize="xs" color="gray.500">
+                              {tenant.financial_summary?.total_invoices || 0} invoices
+                            </Text>
+                          </VStack>
+                        </Td><Td>
+                          <Badge colorScheme={getStatusColor(tenant.computed_status || tenant.status)}>
+                            {String(tenant.computed_status || tenant.status || 'Unknown')}
                           </Badge>
                         </Td>
                         <Td>

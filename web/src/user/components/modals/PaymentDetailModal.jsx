@@ -59,18 +59,19 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
     
     try {
       setProofLoading(true);
-      
-      // Check if payment proof is already embedded in payment object
+        // Check if payment proof is already embedded in payment object
       if (payment.paymentProof) {
         setPaymentProof({
-          proof_url: payment.paymentProof.base64Content ? 
-            `data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.base64Content}` : 
-            null,
+          proof_url: payment.paymentProof.imageContent ? 
+            `data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.imageContent}` : 
+            payment.paymentProof.base64Content ? 
+              `data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.base64Content}` : 
+              null,
           proof_notes: payment.paymentProof.notes || '',
           file_name: payment.paymentProof.fileName || '',
           file_type: payment.paymentProof.fileType || '',
           uploaded_at: payment.paymentProof.uploadedAt,
-          proof_data: payment.paymentProof.imageContent, // For download
+          proof_data: payment.paymentProof.imageContent || payment.paymentProof.base64Content, // For download
         });
       } else {
         // Fallback: fetch proof details from API

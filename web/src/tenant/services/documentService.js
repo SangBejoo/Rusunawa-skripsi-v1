@@ -65,9 +65,7 @@ const documentService = {
       console.error('Error uploading document:', error);
       throw error.response?.data || { message: 'Failed to upload document' };
     }
-  },
-
-  /**
+  },  /**
    * Delete a document
    * @param {number} documentId - The document ID
    * @returns {Promise<Object>} The delete response
@@ -77,18 +75,31 @@ const documentService = {
       const token = tenantAuthService.getToken();
       const tenant = tenantAuthService.getCurrentTenant();
       
-      if (!token || !tenant?.tenantId) {
-        throw new Error('No authenticated tenant found');
+      if (!token) {
+        throw new Error('No authentication token found');
+      }
+
+      if (!tenant?.tenantId) {
+        throw new Error('No tenant information found');
       }
 
       const config = { 
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        params: { tenantId: tenant.tenantId } // Add tenantId as query parameter
       };
 
-      const response = await axios.delete(`${API_BASE_URL}/v1/tenants/${tenant.tenantId}/documents/${documentId}`, config);
+      console.log(`Attempting to delete document ${documentId} for tenant ${tenant.tenantId}`);
+      console.log('Request URL:', `${API_BASE_URL}/v1/documents/${documentId}?tenantId=${tenant.tenantId}`);
+      
+      const response = await axios.delete(`${API_BASE_URL}/v1/documents/${documentId}`, config);
+      
+      console.log('Delete response:', response.data);
       return response.data;
     } catch (error) {
       console.error('Error deleting document:', error);
+      console.error('Error response:', error.response?.data);
+      console.error('Error status:', error.response?.status);
+      
       throw error.response?.data || { message: 'Failed to delete document' };
     }
   },

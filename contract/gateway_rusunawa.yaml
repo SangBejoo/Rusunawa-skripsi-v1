@@ -139,6 +139,9 @@ http:
     - selector: base.TenantDocumentService.GetDocumentsByStatus
       get: /v1/documents/by-status/{status}
       
+    - selector: base.TenantDocumentService.GetAllDocuments
+      get: /v1/documents/all
+      
     - selector: base.TenantDocumentService.BatchApproveDocuments
       post: /v1/documents/batch-approve
       body: "*"
@@ -293,8 +296,7 @@ http:
     # Add route for getting room rates
     - selector: base.RoomService.GetRoomRates
       get: /v1/room-rates
-      
-    # Add route for getting rooms by gender  
+        # Add route for getting rooms by gender  
     - selector: base.RoomService.GetRoomsByGender
       get: /v1/rooms/by-gender/{gender}
 
@@ -319,7 +321,8 @@ http:
       
     - selector: base.AnalyticsService.GetDashboardSummary
       get: /v1/analytics/dashboard-summary
-        # Simplified Payment Service endpoints
+
+    # Simplified Payment Service endpoints
     - selector: base.PaymentService.GetPayment
       get: /v1/payments/{payment_id}
       
@@ -328,7 +331,7 @@ http:
       
     - selector: base.PaymentService.GetTenantPayments
       get: /v1/tenants/{tenant_id}/payments
-      
+        
     - selector: base.PaymentService.GenerateInvoiceWithMidtrans
       post: /v1/invoices/generate
       body: "*"
@@ -340,6 +343,7 @@ http:
     - selector: base.PaymentService.CreateManualPayment
       post: /v1/payments/manual
       body: "*"
+      
     - selector: base.PaymentService.VerifyManualPayment
       post: /v1/payments/{payment_id}/verify
       body: "*"
@@ -352,13 +356,9 @@ http:
       
     - selector: base.PaymentService.GetTenantInvoices
       get: /v1/tenants/{tenant_id}/invoices
-        # New tenant-specific invoice by ID endpoint
+      
     - selector: base.PaymentService.GetTenantInvoiceById
       get: /v1/tenants/{tenant_id}/invoices/{invoice_id}
-      
-    # Enhanced tenant payments with proof
-    - selector: base.PaymentService.GetTenantPaymentsWithProof
-      get: /v1/tenants/{tenant_id}/payments/with-proof
       
     - selector: base.PaymentService.GetPaymentMethods
       get: /v1/payment-methods
@@ -366,22 +366,3 @@ http:
     - selector: base.PaymentService.HandleMidtransCallback
       post: /v1/payments/midtrans/callback
       body: "*"
-      
-    # Admin Payment Management endpoints
-    - selector: base.AdminPaymentService.GetPendingManualPayments
-      get: /v1/admin/payments/pending
-      
-    - selector: base.AdminPaymentService.VerifyManualPayment
-      post: /v1/admin/payments/{payment_id}/verify
-      body: "*"
-      
-    - selector: base.AdminPaymentService.GetPaymentProofDetails
-      get: /v1/admin/payments/{payment_id}/proof
-      
-    - selector: base.AdminPaymentService.GetManualPaymentStats
-      get: /v1/admin/payments/stats
-      
-    - selector: base.AdminPaymentService.BulkVerifyPayments
-      post: /v1/admin/payments/bulk-verify
-      body: "*"
-

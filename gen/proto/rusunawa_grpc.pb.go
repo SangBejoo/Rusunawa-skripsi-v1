@@ -1610,6 +1610,7 @@ const (
 	TenantDocumentService_VerifyDocumentStatus_FullMethodName   = "/base.TenantDocumentService/VerifyDocumentStatus"
 	TenantDocumentService_GetPendingDocuments_FullMethodName    = "/base.TenantDocumentService/GetPendingDocuments"
 	TenantDocumentService_GetDocumentsByStatus_FullMethodName   = "/base.TenantDocumentService/GetDocumentsByStatus"
+	TenantDocumentService_GetAllDocuments_FullMethodName        = "/base.TenantDocumentService/GetAllDocuments"
 	TenantDocumentService_BatchApproveDocuments_FullMethodName  = "/base.TenantDocumentService/BatchApproveDocuments"
 	TenantDocumentService_GetDocumentImage_FullMethodName       = "/base.TenantDocumentService/GetDocumentImage"
 	TenantDocumentService_GetDocumentThumbnail_FullMethodName   = "/base.TenantDocumentService/GetDocumentThumbnail"
@@ -1634,6 +1635,7 @@ type TenantDocumentServiceClient interface {
 	// Admin document approval endpoints
 	GetPendingDocuments(ctx context.Context, in *GetPendingDocumentsRequest, opts ...grpc.CallOption) (*GetDocumentsResponse, error)
 	GetDocumentsByStatus(ctx context.Context, in *GetDocumentsByStatusRequest, opts ...grpc.CallOption) (*GetDocumentsResponse, error)
+	GetAllDocuments(ctx context.Context, in *GetAllDocumentsRequest, opts ...grpc.CallOption) (*GetDocumentListResponse, error)
 	BatchApproveDocuments(ctx context.Context, in *BatchApproveDocumentsRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	// Document image rendering endpoints
 	GetDocumentImage(ctx context.Context, in *GetDocumentImageRequest, opts ...grpc.CallOption) (*DocumentImageResponse, error)
@@ -1748,6 +1750,16 @@ func (c *tenantDocumentServiceClient) GetDocumentsByStatus(ctx context.Context, 
 	return out, nil
 }
 
+func (c *tenantDocumentServiceClient) GetAllDocuments(ctx context.Context, in *GetAllDocumentsRequest, opts ...grpc.CallOption) (*GetDocumentListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDocumentListResponse)
+	err := c.cc.Invoke(ctx, TenantDocumentService_GetAllDocuments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantDocumentServiceClient) BatchApproveDocuments(ctx context.Context, in *BatchApproveDocumentsRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MessageStatusResponse)
@@ -1797,6 +1809,7 @@ type TenantDocumentServiceServer interface {
 	// Admin document approval endpoints
 	GetPendingDocuments(context.Context, *GetPendingDocumentsRequest) (*GetDocumentsResponse, error)
 	GetDocumentsByStatus(context.Context, *GetDocumentsByStatusRequest) (*GetDocumentsResponse, error)
+	GetAllDocuments(context.Context, *GetAllDocumentsRequest) (*GetDocumentListResponse, error)
 	BatchApproveDocuments(context.Context, *BatchApproveDocumentsRequest) (*MessageStatusResponse, error)
 	// Document image rendering endpoints
 	GetDocumentImage(context.Context, *GetDocumentImageRequest) (*DocumentImageResponse, error)
@@ -1840,6 +1853,9 @@ func (UnimplementedTenantDocumentServiceServer) GetPendingDocuments(context.Cont
 }
 func (UnimplementedTenantDocumentServiceServer) GetDocumentsByStatus(context.Context, *GetDocumentsByStatusRequest) (*GetDocumentsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetDocumentsByStatus not implemented")
+}
+func (UnimplementedTenantDocumentServiceServer) GetAllDocuments(context.Context, *GetAllDocumentsRequest) (*GetDocumentListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAllDocuments not implemented")
 }
 func (UnimplementedTenantDocumentServiceServer) BatchApproveDocuments(context.Context, *BatchApproveDocumentsRequest) (*MessageStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method BatchApproveDocuments not implemented")
@@ -2051,6 +2067,24 @@ func _TenantDocumentService_GetDocumentsByStatus_Handler(srv interface{}, ctx co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantDocumentService_GetAllDocuments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAllDocumentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantDocumentServiceServer).GetAllDocuments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantDocumentService_GetAllDocuments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantDocumentServiceServer).GetAllDocuments(ctx, req.(*GetAllDocumentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantDocumentService_BatchApproveDocuments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(BatchApproveDocumentsRequest)
 	if err := dec(in); err != nil {
@@ -2151,6 +2185,10 @@ var TenantDocumentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDocumentsByStatus",
 			Handler:    _TenantDocumentService_GetDocumentsByStatus_Handler,
+		},
+		{
+			MethodName: "GetAllDocuments",
+			Handler:    _TenantDocumentService_GetAllDocuments_Handler,
 		},
 		{
 			MethodName: "BatchApproveDocuments",
@@ -4703,278 +4741,6 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HandleMidtransCallback",
 			Handler:    _PaymentService_HandleMidtransCallback_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "rusunawa.proto",
-}
-
-const (
-	AdminPaymentService_GetPendingManualPayments_FullMethodName = "/base.AdminPaymentService/GetPendingManualPayments"
-	AdminPaymentService_VerifyManualPayment_FullMethodName      = "/base.AdminPaymentService/VerifyManualPayment"
-	AdminPaymentService_GetPaymentProofDetails_FullMethodName   = "/base.AdminPaymentService/GetPaymentProofDetails"
-	AdminPaymentService_GetManualPaymentStats_FullMethodName    = "/base.AdminPaymentService/GetManualPaymentStats"
-	AdminPaymentService_BulkVerifyPayments_FullMethodName       = "/base.AdminPaymentService/BulkVerifyPayments"
-)
-
-// AdminPaymentServiceClient is the client API for AdminPaymentService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// ===================================================================
-// Admin Payment Management Service
-// ===================================================================
-type AdminPaymentServiceClient interface {
-	// Get pending manual payments for admin review
-	GetPendingManualPayments(ctx context.Context, in *GetPendingManualPaymentsRequest, opts ...grpc.CallOption) (*GetPendingManualPaymentsResponse, error)
-	// Verify manual payment (approve/reject)
-	VerifyManualPayment(ctx context.Context, in *VerifyManualPaymentRequest, opts ...grpc.CallOption) (*VerifyManualPaymentResponse, error)
-	// Get detailed payment proof for review
-	GetPaymentProofDetails(ctx context.Context, in *GetPaymentProofDetailsRequest, opts ...grpc.CallOption) (*GetPaymentProofDetailsResponse, error)
-	// Get manual payment statistics for admin dashboard
-	GetManualPaymentStats(ctx context.Context, in *GetManualPaymentStatsRequest, opts ...grpc.CallOption) (*GetManualPaymentStatsResponse, error)
-	// Bulk verify multiple payments
-	BulkVerifyPayments(ctx context.Context, in *BulkVerifyPaymentsRequest, opts ...grpc.CallOption) (*BulkVerifyPaymentsResponse, error)
-}
-
-type adminPaymentServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewAdminPaymentServiceClient(cc grpc.ClientConnInterface) AdminPaymentServiceClient {
-	return &adminPaymentServiceClient{cc}
-}
-
-func (c *adminPaymentServiceClient) GetPendingManualPayments(ctx context.Context, in *GetPendingManualPaymentsRequest, opts ...grpc.CallOption) (*GetPendingManualPaymentsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPendingManualPaymentsResponse)
-	err := c.cc.Invoke(ctx, AdminPaymentService_GetPendingManualPayments_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *adminPaymentServiceClient) VerifyManualPayment(ctx context.Context, in *VerifyManualPaymentRequest, opts ...grpc.CallOption) (*VerifyManualPaymentResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(VerifyManualPaymentResponse)
-	err := c.cc.Invoke(ctx, AdminPaymentService_VerifyManualPayment_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *adminPaymentServiceClient) GetPaymentProofDetails(ctx context.Context, in *GetPaymentProofDetailsRequest, opts ...grpc.CallOption) (*GetPaymentProofDetailsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetPaymentProofDetailsResponse)
-	err := c.cc.Invoke(ctx, AdminPaymentService_GetPaymentProofDetails_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *adminPaymentServiceClient) GetManualPaymentStats(ctx context.Context, in *GetManualPaymentStatsRequest, opts ...grpc.CallOption) (*GetManualPaymentStatsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetManualPaymentStatsResponse)
-	err := c.cc.Invoke(ctx, AdminPaymentService_GetManualPaymentStats_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *adminPaymentServiceClient) BulkVerifyPayments(ctx context.Context, in *BulkVerifyPaymentsRequest, opts ...grpc.CallOption) (*BulkVerifyPaymentsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(BulkVerifyPaymentsResponse)
-	err := c.cc.Invoke(ctx, AdminPaymentService_BulkVerifyPayments_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// AdminPaymentServiceServer is the server API for AdminPaymentService service.
-// All implementations must embed UnimplementedAdminPaymentServiceServer
-// for forward compatibility.
-//
-// ===================================================================
-// Admin Payment Management Service
-// ===================================================================
-type AdminPaymentServiceServer interface {
-	// Get pending manual payments for admin review
-	GetPendingManualPayments(context.Context, *GetPendingManualPaymentsRequest) (*GetPendingManualPaymentsResponse, error)
-	// Verify manual payment (approve/reject)
-	VerifyManualPayment(context.Context, *VerifyManualPaymentRequest) (*VerifyManualPaymentResponse, error)
-	// Get detailed payment proof for review
-	GetPaymentProofDetails(context.Context, *GetPaymentProofDetailsRequest) (*GetPaymentProofDetailsResponse, error)
-	// Get manual payment statistics for admin dashboard
-	GetManualPaymentStats(context.Context, *GetManualPaymentStatsRequest) (*GetManualPaymentStatsResponse, error)
-	// Bulk verify multiple payments
-	BulkVerifyPayments(context.Context, *BulkVerifyPaymentsRequest) (*BulkVerifyPaymentsResponse, error)
-	mustEmbedUnimplementedAdminPaymentServiceServer()
-}
-
-// UnimplementedAdminPaymentServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedAdminPaymentServiceServer struct{}
-
-func (UnimplementedAdminPaymentServiceServer) GetPendingManualPayments(context.Context, *GetPendingManualPaymentsRequest) (*GetPendingManualPaymentsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPendingManualPayments not implemented")
-}
-func (UnimplementedAdminPaymentServiceServer) VerifyManualPayment(context.Context, *VerifyManualPaymentRequest) (*VerifyManualPaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VerifyManualPayment not implemented")
-}
-func (UnimplementedAdminPaymentServiceServer) GetPaymentProofDetails(context.Context, *GetPaymentProofDetailsRequest) (*GetPaymentProofDetailsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPaymentProofDetails not implemented")
-}
-func (UnimplementedAdminPaymentServiceServer) GetManualPaymentStats(context.Context, *GetManualPaymentStatsRequest) (*GetManualPaymentStatsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetManualPaymentStats not implemented")
-}
-func (UnimplementedAdminPaymentServiceServer) BulkVerifyPayments(context.Context, *BulkVerifyPaymentsRequest) (*BulkVerifyPaymentsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method BulkVerifyPayments not implemented")
-}
-func (UnimplementedAdminPaymentServiceServer) mustEmbedUnimplementedAdminPaymentServiceServer() {}
-func (UnimplementedAdminPaymentServiceServer) testEmbeddedByValue()                             {}
-
-// UnsafeAdminPaymentServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to AdminPaymentServiceServer will
-// result in compilation errors.
-type UnsafeAdminPaymentServiceServer interface {
-	mustEmbedUnimplementedAdminPaymentServiceServer()
-}
-
-func RegisterAdminPaymentServiceServer(s grpc.ServiceRegistrar, srv AdminPaymentServiceServer) {
-	// If the following call pancis, it indicates UnimplementedAdminPaymentServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&AdminPaymentService_ServiceDesc, srv)
-}
-
-func _AdminPaymentService_GetPendingManualPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPendingManualPaymentsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AdminPaymentServiceServer).GetPendingManualPayments(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AdminPaymentService_GetPendingManualPayments_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AdminPaymentServiceServer).GetPendingManualPayments(ctx, req.(*GetPendingManualPaymentsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AdminPaymentService_VerifyManualPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(VerifyManualPaymentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AdminPaymentServiceServer).VerifyManualPayment(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AdminPaymentService_VerifyManualPayment_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AdminPaymentServiceServer).VerifyManualPayment(ctx, req.(*VerifyManualPaymentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AdminPaymentService_GetPaymentProofDetails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPaymentProofDetailsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AdminPaymentServiceServer).GetPaymentProofDetails(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AdminPaymentService_GetPaymentProofDetails_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AdminPaymentServiceServer).GetPaymentProofDetails(ctx, req.(*GetPaymentProofDetailsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AdminPaymentService_GetManualPaymentStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetManualPaymentStatsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AdminPaymentServiceServer).GetManualPaymentStats(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AdminPaymentService_GetManualPaymentStats_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AdminPaymentServiceServer).GetManualPaymentStats(ctx, req.(*GetManualPaymentStatsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AdminPaymentService_BulkVerifyPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(BulkVerifyPaymentsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AdminPaymentServiceServer).BulkVerifyPayments(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AdminPaymentService_BulkVerifyPayments_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AdminPaymentServiceServer).BulkVerifyPayments(ctx, req.(*BulkVerifyPaymentsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// AdminPaymentService_ServiceDesc is the grpc.ServiceDesc for AdminPaymentService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var AdminPaymentService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "base.AdminPaymentService",
-	HandlerType: (*AdminPaymentServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "GetPendingManualPayments",
-			Handler:    _AdminPaymentService_GetPendingManualPayments_Handler,
-		},
-		{
-			MethodName: "VerifyManualPayment",
-			Handler:    _AdminPaymentService_VerifyManualPayment_Handler,
-		},
-		{
-			MethodName: "GetPaymentProofDetails",
-			Handler:    _AdminPaymentService_GetPaymentProofDetails_Handler,
-		},
-		{
-			MethodName: "GetManualPaymentStats",
-			Handler:    _AdminPaymentService_GetManualPaymentStats_Handler,
-		},
-		{
-			MethodName: "BulkVerifyPayments",
-			Handler:    _AdminPaymentService_BulkVerifyPayments_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

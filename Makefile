@@ -30,15 +30,14 @@ docker-run:
 # Database connection parameters
 DB_USER ?= postgres
 DB_PASSWORD ?= postgres
-DB_NAME ?= postgres
-DB_PORT ?= 5555
+DB_NAME ?= rusunawa
+DB_PORT ?= 5432
 
 # Existing migrate-up command (DESTRUCTIVE - DEV ONLY)
 migrate-up:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_rusunawa_tables.sql
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/SAFE_MIGRATION.sql
-
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/OPTIMIZED_SCHEMA.sql
+	
 # Safe production migration (NON-DESTRUCTIVE)
 migrate-production:
 	@echo "⚠️  Running SAFE production migration (preserves existing data)"

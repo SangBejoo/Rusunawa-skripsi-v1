@@ -134,9 +134,8 @@ const NavBar = () => {
                 to="/tenant/bookings" 
                 label="My Bookings" 
                 active={location.pathname.includes('/tenant/bookings')} 
-              />
-              <DesktopNavItem 
-                to="/tenant/dashboard/enhanced" 
+              />              <DesktopNavItem 
+                to="/tenant/dashboard" 
                 label="Dashboard" 
                 active={location.pathname.includes('/tenant/dashboard')} 
               />
@@ -144,16 +143,10 @@ const NavBar = () => {
                 to="/tenant/profile" 
                 label="Profile" 
                 active={location.pathname.includes('/tenant/profile')} 
-              />
-              <DesktopNavItem 
+              />              <DesktopNavItem 
                 to="/tenant/payments/history"
                 label="Payment History"
                 active={location.pathname.includes('/tenant/payments/history')}
-              />
-              <DesktopNavItem 
-                to="/tenant/payments/analytics"
-                label="Analytics"
-                active={location.pathname.includes('/tenant/payments/analytics')}
               />
               <DesktopNavItem 
                 to="/tenant/invoices/history"

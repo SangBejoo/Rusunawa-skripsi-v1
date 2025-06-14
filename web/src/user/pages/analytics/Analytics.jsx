@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Box,
   Grid,
-  GridItem,
   Card,
   CardHeader,
   CardBody,
@@ -23,12 +22,7 @@ import {
   useColorModeValue,
   Icon,
   Badge,
-  Progress,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  StatArrow
+  Progress
 } from '@chakra-ui/react';
 import {
   FiTrendingUp,
@@ -40,6 +34,10 @@ import {
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import analyticsService from '../../services/analyticsService';
+import RevenueChart from '../../components/analytics/RevenueChart';
+import OccupancyChart from '../../components/analytics/OccupancyChart';
+import BookingTrendsChart from '../../components/analytics/BookingTrendsChart';
+import ForecastChart from '../../components/analytics/ForecastChart';
 
 const MetricCard = ({ title, value, subtitle, icon, trend, colorScheme = 'blue' }) => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -81,59 +79,40 @@ const MetricCard = ({ title, value, subtitle, icon, trend, colorScheme = 'blue' 
 };
 
 const Analytics = () => {
+  const cardBg = useColorModeValue('white', 'gray.700');
   const [period, setPeriod] = useState('30d');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [analytics, setAnalytics] = useState({
-    occupancy: null,
     revenue: null,
+    occupancy: null,
     bookings: null,
-    demographics: null,
-    popularRooms: null,
-    forecast: null
+    forecast: null,
   });
+  const [forecastError, setForecastError] = useState(null);
 
-  const cardBg = useColorModeValue('white', 'gray.700');
+  const fetchAll = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [revenue, occupancy, bookings, forecast] = await Promise.all([
+        analyticsService.getRevenueAnalytics(period),
+        analyticsService.getOccupancyAnalytics(period),
+        analyticsService.getBookingTrends(period),
+        analyticsService.getRevenueForecast(6),
+      ]);
+      setAnalytics({ revenue, occupancy, bookings, forecast });
+      setForecastError(null);
+    } catch (err) {
+      setError(err.message || 'Failed to fetch analytics');
+      if (err.message?.toLowerCase().includes('forecast')) setForecastError(err.message);
+    }
+    setLoading(false);
+  };
 
   useEffect(() => {
-    const fetchAnalytics = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const [
-          occupancyData,
-          revenueData,
-          bookingData,
-          demographicsData,
-          popularRoomsData,
-          forecastData
-        ] = await Promise.all([
-          analyticsService.getOccupancyAnalytics(period),
-          analyticsService.getRevenueAnalytics(period),
-          analyticsService.getBookingTrends(period),
-          analyticsService.getTenantDemographics(),
-          analyticsService.getPopularRooms(10),
-          analyticsService.getRevenueForecast(6)
-        ]);
-
-        setAnalytics({
-          occupancy: occupancyData,
-          revenue: revenueData,
-          bookings: bookingData,
-          demographics: demographicsData,
-          popularRooms: popularRoomsData,
-          forecast: forecastData
-        });
-      } catch (err) {
-        setError(err.message);
-        console.error('Error fetching analytics:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchAnalytics();
+    fetchAll();
+    // eslint-disable-next-line
   }, [period]);
 
   const handleExport = async (type) => {
@@ -241,19 +220,18 @@ const Analytics = () => {
                         <Skeleton height="40px" />
                         <Skeleton height="40px" />
                       </VStack>
-                    ) : (
-                      <VStack spacing={4} align="stretch">
-                        {analytics.occupancy?.by_type?.map((type, index) => (
-                          <Box key={index}>
-                            <HStack justify="space-between" mb={2}>
-                              <Text fontSize="sm" fontWeight="medium">
-                                {type.name}
+                    ) : (                      <VStack spacing={4} align="stretch">
+                        {Array.isArray(analytics.occupancy?.by_type) && analytics.occupancy.by_type.length > 0 ? (
+                          analytics.occupancy.by_type.map((type, index) => (
+                            <Box key={index}>
+                              <HStack justify="space-between" mb={2}>
+                                <Text fontSize="sm" fontWeight="medium">
+                                  {type.name}
+                                </Text>
+                                <Text fontSize="sm">
+                                  {type.occupied}/{type.total} ({type.rate}%)
                               </Text>
-                              <Text fontSize="sm">
-                                {type.occupied}/{type.total} ({type.rate}%)
-                              </Text>
-                            </HStack>
-                            <Progress 
+                            </HStack>                            <Progress 
                               value={type.rate} 
                               colorScheme={
                                 type.rate >= 90 ? 'red' : 
@@ -263,7 +241,8 @@ const Analytics = () => {
                               borderRadius="full" 
                             />
                           </Box>
-                        )) || (
+                        ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No occupancy data available
                           </Text>
@@ -280,18 +259,19 @@ const Analytics = () => {
                   <CardBody>
                     {loading ? (
                       <Skeleton height="200px" />
-                    ) : (
-                      <VStack spacing={3} align="stretch">
-                        {analytics.occupancy?.trends?.map((trend, index) => (
-                          <HStack key={index} justify="space-between">
-                            <Text fontSize="sm">{trend.date}</Text>
-                            <Badge 
-                              colorScheme={trend.rate >= 80 ? 'green' : trend.rate >= 50 ? 'orange' : 'red'}
-                            >
-                              {trend.rate}%
-                            </Badge>
-                          </HStack>
-                        )) || (
+                    ) : (                      <VStack spacing={3} align="stretch">
+                        {Array.isArray(analytics.occupancy?.trends) && analytics.occupancy.trends.length > 0 ? (
+                          analytics.occupancy.trends.map((trend, index) => (
+                            <HStack key={index} justify="space-between">
+                              <Text fontSize="sm">{trend.date}</Text>
+                              <Badge 
+                                colorScheme={trend.rate >= 80 ? 'green' : trend.rate >= 50 ? 'orange' : 'red'}
+                              >
+                                {trend.rate}%
+                              </Badge>
+                            </HStack>
+                          ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No trend data available
                           </Text>
@@ -313,23 +293,24 @@ const Analytics = () => {
                   <CardBody>
                     {loading ? (
                       <Skeleton height="200px" />
-                    ) : (
-                      <VStack spacing={4} align="stretch">
-                        {analytics.revenue?.breakdown?.map((item, index) => (
-                          <HStack key={index} justify="space-between">
-                            <VStack align="flex-start" spacing={0}>
-                              <Text fontSize="sm" fontWeight="medium">
-                                {item.category}
+                    ) : (                      <VStack spacing={4} align="stretch">
+                        {Array.isArray(analytics.revenue?.breakdown) && analytics.revenue.breakdown.length > 0 ? (
+                          analytics.revenue.breakdown.map((item, index) => (
+                            <HStack key={index} justify="space-between">
+                              <VStack align="flex-start" spacing={0}>
+                                <Text fontSize="sm" fontWeight="medium">
+                                  {item.category}
+                                </Text>
+                                <Text fontSize="xs" color="gray.500">
+                                  {item.description}
+                                </Text>
+                              </VStack>
+                              <Text fontSize="sm" fontWeight="bold">
+                                Rp {item.amount?.toLocaleString()}
                               </Text>
-                              <Text fontSize="xs" color="gray.500">
-                                {item.description}
-                              </Text>
-                            </VStack>
-                            <Text fontSize="sm" fontWeight="bold">
-                              Rp {item.amount?.toLocaleString()}
-                            </Text>
-                          </HStack>
-                        )) || (
+                            </HStack>
+                          ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No revenue breakdown available
                           </Text>
@@ -337,38 +318,11 @@ const Analytics = () => {
                       </VStack>
                     )}
                   </CardBody>
-                </Card>
-
-                <Card bg={cardBg}>
-                  <CardHeader>
-                    <Heading size="md">Revenue Forecast</Heading>
-                  </CardHeader>
-                  <CardBody>
-                    {loading ? (
-                      <Skeleton height="200px" />
-                    ) : (
-                      <VStack spacing={3} align="stretch">
-                        {analytics.forecast?.monthly?.slice(0, 6).map((month, index) => (
-                          <HStack key={index} justify="space-between">
-                            <Text fontSize="sm">{month.month}</Text>
-                            <VStack align="flex-end" spacing={0}>
-                              <Text fontSize="sm" fontWeight="medium">
-                                Rp {month.projected?.toLocaleString()}
-                              </Text>
-                              <Text fontSize="xs" color="gray.500">
-                                {month.confidence}% confidence
-                              </Text>
-                            </VStack>
-                          </HStack>
-                        )) || (
-                          <Text color="gray.500" textAlign="center">
-                            No forecast data available
-                          </Text>
-                        )}
-                      </VStack>
-                    )}
-                  </CardBody>
-                </Card>
+                </Card>                <ForecastChart
+                  data={analytics.forecast?.forecast || []}
+                  loading={loading}
+                  error={forecastError}
+                />
               </Grid>
             </TabPanel>
 
@@ -382,23 +336,24 @@ const Analytics = () => {
                   <CardBody>
                     {loading ? (
                       <Skeleton height="200px" />
-                    ) : (
-                      <VStack spacing={4} align="stretch">
-                        {analytics.bookings?.patterns?.map((pattern, index) => (
-                          <Box key={index}>
-                            <HStack justify="space-between" mb={2}>
-                              <Text fontSize="sm">{pattern.period}</Text>
-                              <Text fontSize="sm" fontWeight="bold">
-                                {pattern.count} bookings
-                              </Text>
-                            </HStack>
-                            <Progress 
-                              value={(pattern.count / (analytics.bookings?.max_count || 1)) * 100} 
-                              colorScheme="blue" 
-                              size="sm" 
-                            />
-                          </Box>
-                        )) || (
+                    ) : (                      <VStack spacing={4} align="stretch">
+                        {Array.isArray(analytics.bookings?.patterns) && analytics.bookings.patterns.length > 0 ? (
+                          analytics.bookings.patterns.map((pattern, index) => (
+                            <Box key={index}>
+                              <HStack justify="space-between" mb={2}>
+                                <Text fontSize="sm">{pattern.period}</Text>
+                                <Text fontSize="sm" fontWeight="bold">
+                                  {pattern.count} bookings
+                                </Text>
+                              </HStack>
+                              <Progress 
+                                value={(pattern.count / (analytics.bookings?.max_count || 1)) * 100} 
+                                colorScheme="blue" 
+                                size="sm" 
+                              />
+                            </Box>
+                          ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No booking pattern data available
                           </Text>
@@ -418,24 +373,24 @@ const Analytics = () => {
                         <Skeleton height="40px" />
                         <Skeleton height="40px" />
                         <Skeleton height="40px" />
-                      </VStack>
-                    ) : (
+                      </VStack>                    ) : (
                       <VStack spacing={3} align="stretch">
-                        {analytics.popularRooms?.slice(0, 8).map((room, index) => (
-                          <HStack key={index} justify="space-between">
-                            <VStack align="flex-start" spacing={0}>
-                              <Text fontSize="sm" fontWeight="medium">
-                                Room {room.number}
-                              </Text>
-                              <Text fontSize="xs" color="gray.500">
-                                {room.type}
-                              </Text>
-                            </VStack>
-                            <Badge colorScheme="green">
+                        {Array.isArray(analytics.popularRooms) && analytics.popularRooms.length > 0 ? (
+                          analytics.popularRooms.slice(0, 8).map((room, index) => (
+                            <HStack key={index} justify="space-between">
+                              <VStack align="flex-start" spacing={0}>
+                                <Text fontSize="sm" fontWeight="medium">
+                                  Room {room.number}
+                                </Text>
+                                <Text fontSize="xs" color="gray.500">
+                                  {room.type}
+                                </Text>
+                              </VStack>                            <Badge colorScheme="green">
                               {room.booking_count} bookings
                             </Badge>
                           </HStack>
-                        )) || (
+                        ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No popular rooms data available
                           </Text>
@@ -461,23 +416,24 @@ const Analytics = () => {
                         <Skeleton height="40px" />
                         <Skeleton height="40px" />
                       </VStack>
-                    ) : (
-                      <VStack spacing={4} align="stretch">
-                        {analytics.demographics?.distribution?.map((demo, index) => (
-                          <Box key={index}>
-                            <HStack justify="space-between" mb={2}>
-                              <Text fontSize="sm">{demo.category}</Text>
-                              <Text fontSize="sm" fontWeight="bold">
-                                {demo.count} ({demo.percentage}%)
-                              </Text>
-                            </HStack>
-                            <Progress 
-                              value={demo.percentage} 
-                              colorScheme={index % 2 === 0 ? 'blue' : 'purple'} 
-                              size="sm" 
-                            />
-                          </Box>
-                        )) || (
+                    ) : (                      <VStack spacing={4} align="stretch">
+                        {Array.isArray(analytics.demographics?.distribution) && analytics.demographics.distribution.length > 0 ? (
+                          analytics.demographics.distribution.map((demo, index) => (
+                            <Box key={index}>
+                              <HStack justify="space-between" mb={2}>
+                                <Text fontSize="sm">{demo.category}</Text>
+                                <Text fontSize="sm" fontWeight="bold">
+                                  {demo.count} ({demo.percentage}%)
+                                </Text>
+                              </HStack>
+                              <Progress 
+                                value={demo.percentage} 
+                                colorScheme={index % 2 === 0 ? 'blue' : 'purple'} 
+                                size="sm" 
+                              />
+                            </Box>
+                          ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No demographic data available
                           </Text>
@@ -498,16 +454,17 @@ const Analytics = () => {
                         <Skeleton height="30px" />
                         <Skeleton height="30px" />
                       </VStack>
-                    ) : (
-                      <VStack spacing={3} align="stretch">
-                        {analytics.demographics?.locations?.map((location, index) => (
-                          <HStack key={index} justify="space-between">
-                            <Text fontSize="sm">{location.area}</Text>
-                            <Badge variant="outline">
-                              {location.count} tenants
-                            </Badge>
-                          </HStack>
-                        )) || (
+                    ) : (                      <VStack spacing={3} align="stretch">
+                        {Array.isArray(analytics.demographics?.locations) && analytics.demographics.locations.length > 0 ? (
+                          analytics.demographics.locations.map((location, index) => (
+                            <HStack key={index} justify="space-between">
+                              <Text fontSize="sm">{location.area}</Text>
+                              <Badge variant="outline">
+                                {location.count} tenants
+                              </Badge>
+                            </HStack>
+                          ))
+                        ) : (
                           <Text color="gray.500" textAlign="center">
                             No location data available
                           </Text>

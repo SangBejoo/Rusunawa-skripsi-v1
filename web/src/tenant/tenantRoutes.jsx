@@ -14,8 +14,7 @@ import EmailVerification from './pages/auth/EmailVerification';
 import VerificationPrompt from './pages/auth/VerificationPrompt';
 
 // Content pages
-import Dashboard from './pages/dashboard/Dashboard'; 
-import EnhancedDashboard from './pages/dashboard/EnhancedDashboard';
+import Dashboard from './pages/dashboard/Dashboard';
 import RoomsList from './pages/rooms/RoomsList';  
 import RoomListing from './pages/rooms/RoomListing';
 import RoomDetail from './pages/rooms/RoomDetail';
@@ -31,9 +30,6 @@ import Profile from './pages/profile/Profile';
 import Documents from './pages/profile/Documents';
 import UploadDocument from './pages/profile/UploadDocument';
 
-// Document pages
-import DocumentDetail from './pages/documents/DocumentDetail';
-
 // Payment pages
 import PaymentHistory from './pages/payments/PaymentHistory';
 import PaymentDetails from './pages/payments/PaymentDetails';
@@ -42,10 +38,12 @@ import PaymentMethodSelection from './pages/payments/PaymentMethodSelection';
 import ManualPayment from './pages/payments/ManualPayment';
 import MidtransPayment from './pages/payments/MidtransPayment';
 import MidtransCallback from './pages/payments/MidtransCallback';
+import CreateManualPayment from './pages/payments/CreateManualPayment';
 
 // Issues pages
 import IssuesPage from './pages/issues/IssuesPage';
 import ReportIssuePage from './pages/issues/ReportIssuePage';
+import IssueDetail from './pages/issues/IssueDetail';
 
 // Home page
 import TenantHome from './pages/home/TenantHome';
@@ -82,16 +80,9 @@ const TenantRoutes = () => {
       <Route path="/email-verification" element={<EmailVerification />} />
       <Route path="/verification-prompt" element={<VerificationPrompt />} />
 
-      {/* Protected Routes */}
-      <Route path="/dashboard" element={
+      {/* Protected Routes */}      <Route path="/dashboard" element={
         <ProtectedRoute>
           <TenantDashboard />
-        </ProtectedRoute>
-      } />
-      
-      <Route path="/dashboard/enhanced" element={
-        <ProtectedRoute>
-          <EnhancedDashboard />
         </ProtectedRoute>
       } />
 
@@ -108,12 +99,6 @@ const TenantRoutes = () => {
       } />      <Route path="/documents/upload" element={
         <ProtectedRoute>
           <UploadDocument />
-        </ProtectedRoute>
-      } />
-
-      <Route path="/documents/:documentId" element={
-        <ProtectedRoute>
-          <DocumentDetail />
         </ProtectedRoute>
       } />
 
@@ -186,6 +171,25 @@ const TenantRoutes = () => {
       <Route path="/payments/:paymentId" element={
         <ProtectedRoute>
           <PaymentDetails />
+        </ProtectedRoute>
+      } />
+
+      {/* New manual payment creation routes */}
+      <Route path="/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bookings/:bookingId/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
         </ProtectedRoute>
       } />
 

@@ -54,11 +54,11 @@ import tenantAuthService from '../../services/tenantAuthService';
 import { getFormattedRoomPrice, getRoomCapacityText, isRoomAvailable, validateDateSelectionByRentalType, calculateRoomOccupancy } from '../../utils/roomUtils';
 import { formatCurrency } from '../../components/helpers/typeConverters';
 import { defaultImages } from '../../utils/imageUtils';
+import { getRoomImage } from '../../../utils/roomImageUtils';
 
 // Helper to get default room image
 const getDefaultRoomImage = (room) => {
-  // You can customize this logic as needed
-  return defaultImages?.default || '';
+  return getRoomImage(room);
 };
 
 // Helper to display classification

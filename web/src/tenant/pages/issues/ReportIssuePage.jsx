@@ -50,6 +50,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import axios from 'axios';
 import { API_URL, getAuthHeader } from '../../utils/apiConfig';
+import issueService from '../../services/issueService'; // Make sure this path is correct
 
 const ReportIssuePage = () => {
   const { tenant } = useTenantAuth();
@@ -72,13 +73,9 @@ const ReportIssuePage = () => {
     location: '',
     contactPhone: ''
   });
-
   // Image state
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
-  const [imageBase64, setImageBase64] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [fileType, setFileType] = useState('');
 
   // Form validation
   const [errors, setErrors] = useState({});
@@ -142,36 +139,19 @@ const ReportIssuePage = () => {
         isClosable: true,
       });
       return;
-    }
-
-    // Set file data
+    }    // Set file data
     setSelectedImage(file);
-    setFileName(file.name);
-    setFileType(file.type);
     
     // Create image preview
     const previewUrl = URL.createObjectURL(file);
     setImagePreview(previewUrl);
-    
-    // Convert to base64
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      // Get base64 string without prefix (e.g., "data:image/jpeg;base64,")
-      const base64String = reader.result.split(',')[1];
-      setImageBase64(base64String);
-    };
-    reader.readAsDataURL(file);
   };
-
   const removeImage = () => {
     if (imagePreview) {
       URL.revokeObjectURL(imagePreview);
     }
     setSelectedImage(null);
     setImagePreview(null);
-    setImageBase64('');
-    setFileName('');
-    setFileType('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -202,8 +182,7 @@ const ReportIssuePage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!validateForm()) {
+      if (!validateForm()) {
       toast({
         title: 'Please fix the errors in the form',
         status: 'error',
@@ -213,44 +192,34 @@ const ReportIssuePage = () => {
       return;
     }
 
-    setIsSubmitting(true);
-    setUploadProgress(0);
+    // Check if tenant data is available
+    if (!tenant || (!tenant.tenantId && !tenant.id)) {
+      toast({
+        title: 'Authentication Error',
+        description: 'Unable to get tenant information. Please try logging in again.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+      return;
+    }
 
-    try {
-      // Log tenant object for debugging
+    setIsSubmitting(true);
+    setUploadProgress(0);    try {      // Log tenant object for debugging
       console.log('Tenant object structure:', tenant);
+      console.log('Tenant ID:', tenant?.tenantId || tenant?.id);
       
-      // Prepare issue data
+      // Prepare issue data according to API specification
       const issueData = {
-        bookingId: tenant?.bookingId || tenant?.booking_id || 0, // This still needs to be fixed
-        reportedByUserId: tenant?.userId || 0, // Updated to use the direct tenant.userId
-        description: formData.description,
-        fileName: fileName || null,
-        fileType: fileType || null,
-        content: imageBase64 || null,
-        title: formData.title,
-        category: formData.category,
-        priority: formData.priority,
-        location: formData.location,
-        contactPhone: formData.contactPhone
-      };      // Make API request
+        tenantId: tenant?.tenantId || tenant?.id || 0,
+        reportedByUserId: tenant?.userId || tenant?.id || 0,
+        description: formData.description
+      };
+
+      // Make API request using issueService with file upload
       console.log('Sending issue data:', issueData);
-      const response = await axios.post(
-        `${API_URL}/issues`,
-        issueData,
-        {
-          headers: {
-            ...getAuthHeader(),
-            'Content-Type': 'application/json' // Ensure proper content type
-          },
-          onUploadProgress: (progressEvent) => {
-            const percentCompleted = Math.round(
-              (progressEvent.loaded * 100) / progressEvent.total
-            );
-            setUploadProgress(percentCompleted);
-          }
-        }
-      );
+      console.log('Selected image file:', selectedImage);
+      const response = await issueService.reportIssue(issueData, selectedImage);
       
       toast({
         title: 'Issue Reported Successfully',
@@ -274,7 +243,7 @@ const ReportIssuePage = () => {
       // Navigate back to issues page
       setTimeout(() => {
         navigate('/tenant/issues');
-      }, 2000);    } catch (error) {
+      }, 2000);} catch (error) {
       console.error('Error submitting issue:', error);
       
       // Log detailed error information
@@ -442,7 +411,7 @@ const ReportIssuePage = () => {
                                     Remove
                                   </Button>
                                   <Text p={2} fontSize="sm" color="gray.500">
-                                    {fileName}
+                                    {selectedImage ? selectedImage.name : ''}
                                   </Text>
                                 </Box>
                               </Flex>

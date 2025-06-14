@@ -167,6 +167,18 @@ const tenantService = {
     } catch (error) {
       throw new Error(error.message || 'Failed to recalculate distance');
     }
+  },
+
+  /**
+   * Get tenant invoices
+   */
+  getTenantInvoices: async (tenantId, params = {}) => {
+    try {
+      const response = await api.get(`/tenants/${tenantId}/invoices`, { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch tenant invoices');
+    }
   }
 };
 

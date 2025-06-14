@@ -136,18 +136,9 @@ const EnhancedDashboard = () => {
           <Button
             leftIcon={<FaEye />}
             variant="outline"
-            onClick={() => navigate('/tenant/bookings/enhanced')}
-            size="lg"
+            onClick={() => navigate('/tenant/bookings/enhanced')}            size="lg"
           >
             View All Bookings
-          </Button>
-          <Button
-            leftIcon={<FaChartLine />}
-            variant="outline"
-            onClick={() => navigate('/tenant/payments/analytics')}
-            size="lg"
-          >
-            Payment Analytics
           </Button>
         </SimpleGrid>
       </CardBody>
@@ -448,17 +439,8 @@ const EnhancedDashboard = () => {
 
             <TabPanel px={0}>
               <Card bg={cardBg} shadow="md">
-                <CardBody>
-                  <Flex justify="space-between" align="center" mb={4}>
+                <CardBody>                  <Flex justify="space-between" align="center" mb={4}>
                     <Heading size="md">Payment Analytics Summary</Heading>
-                    <Button
-                      as={RouterLink}
-                      to="/tenant/payments/analytics"
-                      colorScheme="blue"
-                      size="sm"
-                    >
-                      Full Analytics
-                    </Button>
                   </Flex>
                   <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
                     <Stat>

@@ -3,7 +3,6 @@ package issue
 import (
 	"context"
 	"encoding/base64"
-	"mime/multipart"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -17,7 +16,6 @@ import (
 func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueRequest) (*base.ReportIssueResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.ReportIssue", "handler")
 	defer span.End()
-
 	// Validate request
 	if req.TenantId <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "Tenant ID is required")
@@ -28,23 +26,20 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 	if req.Description == "" {
 		return nil, status.Error(codes.InvalidArgument, "description is required")
 	}
+
 	var issue *entity.Issue
 	var err error
-
 	// Create the issue with or without image depending on content availability
 	if len(req.Content) > 0 {
-		// Create a mock file header for the image content
-		fileHeader := &multipart.FileHeader{
-			Filename: req.FileName,
-			Size:     int64(len(req.Content)),
-		}
-
-		issue, err = h.issueUsecase.ReportIssueWithImage(
+		// Content is already decoded bytes from gRPC-Gateway JSON conversion
+		issue, err = h.issueUsecase.ReportIssueWithImageContent(
 			ctx,
 			int(req.TenantId),
 			int(req.ReportedByUserId),
 			req.Description,
-			fileHeader,
+			req.Content, // Use the bytes directly
+			req.FileName,
+			req.FileType,
 		)
 	} else {
 		issue, err = h.issueUsecase.ReportIssue(

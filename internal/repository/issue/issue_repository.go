@@ -54,20 +54,20 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	query := `
 		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
 		       i.status, i.reported_at, i.resolved_at, i.image_file_url,
-		       i.image_file_type, i.image_thumbnail_url, 
+		       i.image_file_type, 
 		       COALESCE(i.has_image_attachment, false) as has_image_attachment
 		FROM issues i
 		WHERE i.issue_id = $1
 	`
-
 	issue := &entity.Issue{}
 	var resolvedAtNull sql.NullTime
-	var imageFileURLNull, imageFileTypeNull, imageThumbnailURLNull sql.NullString
+	var imageFileURLNull, imageFileTypeNull sql.NullString
+	var bookingIDNull, tenantIDNull sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&issue.IssueID,
-		&issue.BookingID,
-		&issue.TenantID,
+		&bookingIDNull,
+		&tenantIDNull,
 		&issue.ReportedBy,
 		&issue.Description,
 		&issue.Status,
@@ -75,7 +75,6 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		&resolvedAtNull,
 		&imageFileURLNull,
 		&imageFileTypeNull,
-		&imageThumbnailURLNull,
 		&issue.HasImageAttachment,
 	)
 
@@ -86,20 +85,35 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		return nil, err
 	}
 
+	// Handle nullable fields
+	if bookingIDNull.Valid {
+		bookingID := int(bookingIDNull.Int32)
+		issue.BookingID = &bookingID
+	}
+
+	if tenantIDNull.Valid {
+		tenantID := int(tenantIDNull.Int32)
+		issue.TenantID = &tenantID
+	}
 	if resolvedAtNull.Valid {
 		issue.ResolvedAt = &resolvedAtNull.Time
 	}
 
-	// Set image fields
+	// Handle image fields
 	if imageFileURLNull.Valid {
 		issue.ImageFileURL = imageFileURLNull.String
+	} else {
+		issue.ImageFileURL = ""
 	}
+
 	if imageFileTypeNull.Valid {
 		issue.ImageFileType = imageFileTypeNull.String
+	} else {
+		issue.ImageFileType = ""
 	}
-	if imageThumbnailURLNull.Valid {
-		issue.ImageThumbnailURL = imageThumbnailURLNull.String
-	}
+
+	// Set deprecated thumbnail URL (always empty)
+	issue.ImageThumbnailURL = ""
 
 	// Load image content if available
 	if issue.HasImageAttachment {
@@ -114,17 +128,20 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	if err == nil {
 		issue.Reporter = reporter
 	}
-
 	// Load booking details if booking ID is valid
-	booking, err := r.getBookingByID(ctx, issue.BookingID)
-	if err == nil {
-		issue.Booking = booking
+	if issue.BookingID != nil {
+		booking, err := r.getBookingByID(ctx, *issue.BookingID)
+		if err == nil {
+			issue.Booking = booking
+		}
 	}
 
 	// Load tenant details if tenant ID is valid
-	tenant, err := r.getTenantByID(ctx, issue.TenantID)
-	if err == nil {
-		issue.Tenant = tenant
+	if issue.TenantID != nil {
+		tenant, err := r.getTenantByID(ctx, *issue.TenantID)
+		if err == nil {
+			issue.Tenant = tenant
+		}
 	}
 
 	return issue, nil
@@ -181,16 +198,16 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 		return nil, 0, err
 	}
 	defer rows.Close()
-
 	var issues []*entity.Issue
 	for rows.Next() {
 		issue := &entity.Issue{}
 		var resolvedAtNull sql.NullTime
+		var bookingIDNull, tenantIDNull sql.NullInt32
 
 		err := rows.Scan(
 			&issue.IssueID,
-			&issue.BookingID,
-			&issue.TenantID,
+			&bookingIDNull,
+			&tenantIDNull,
 			&issue.ReportedBy,
 			&issue.Description,
 			&issue.Status,
@@ -199,6 +216,17 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 		)
 		if err != nil {
 			return nil, 0, err
+		}
+
+		// Handle nullable fields
+		if bookingIDNull.Valid {
+			bookingID := int(bookingIDNull.Int32)
+			issue.BookingID = &bookingID
+		}
+
+		if tenantIDNull.Valid {
+			tenantID := int(tenantIDNull.Int32)
+			issue.TenantID = &tenantID
 		}
 
 		if resolvedAtNull.Valid {
@@ -351,6 +379,7 @@ func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, image
 }
 
 // GetImageByIssueID retrieves image content for an issue
+// All image content is now stored in the database (issue_images table)
 func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) ([]byte, string, error) {
 	// First check if the issue has an image attachment
 	checkQuery := `

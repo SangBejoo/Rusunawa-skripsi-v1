@@ -161,21 +161,20 @@ const SimpleManualPayment = ({
       const reader = new FileReader();
       reader.onload = async () => {
         try {
-          const base64Content = reader.result.split(',')[1];
-
-          const paymentData = {
-            booking_id: bookingId,
-            invoice_id: invoiceId,
+          const base64Content = reader.result.split(',')[1];          const paymentData = {
+            bookingId: bookingId,
+            invoiceId: invoiceId,
             amount: amount,
-            payment_channel: 'bank_transfer',
+            paymentChannel: 'bank_transfer',
             notes: formData.notes || 'Manual bank transfer payment',
-            bank_name: formData.bankName,
-            account_number: formData.accountNumber,
-            account_holder_name: formData.accountHolderName,
-            transfer_date: new Date(formData.transferDate).toISOString(),
-            file_name: selectedFile.name,
-            file_type: selectedFile.type,
-            content: base64Content
+            bankName: formData.bankName,
+            accountNumber: formData.accountNumber,
+            accountHolderName: formData.accountHolderName,
+            transferDate: new Date(formData.transferDate).toISOString(),
+            fileName: selectedFile.name,
+            fileType: selectedFile.type,
+            imageContent: base64Content,
+            contentEncoding: 'base64'
           };
 
           const response = await paymentService.createManualPayment(paymentData);

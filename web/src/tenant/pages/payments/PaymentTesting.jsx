@@ -89,21 +89,21 @@ const PaymentTesting = () => {
 
   const testCreateManualPayment = async () => {
     try {
-      setLoading(true);
-      const paymentData = {
-        booking_id: testData.bookingId,
-        tenant_id: testData.tenantId,
-        invoice_id: testData.invoiceId,
+      setLoading(true);      const paymentData = {
+        bookingId: testData.bookingId,
+        tenantId: testData.tenantId,
+        invoiceId: testData.invoiceId,
         amount: testData.amount,
-        payment_channel: 'bank_transfer',
+        paymentChannel: 'bank_transfer',
         notes: 'Test manual payment',
-        bank_name: 'BCA',
-        account_number: '1234567890',
-        account_holder_name: 'Test User',
-        transfer_date: new Date().toISOString(),
-        file_name: 'test_receipt.jpg',
-        file_type: 'image/jpeg',
-        content: 'base64_dummy_content'
+        bankName: 'BCA',
+        accountNumber: '1234567890',
+        accountHolderName: 'Test User',
+        transferDate: new Date().toISOString(),
+        fileName: 'test_receipt.jpg',
+        fileType: 'image/jpeg',
+        imageContent: 'base64_dummy_content',
+        contentEncoding: 'base64'
       };
 
       const response = await paymentService.createManualPayment(paymentData);

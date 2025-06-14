@@ -61,3 +61,115 @@ type PolicyAgreement struct {
 	// Relations
 	Tenant *Tenant `db:"-"`
 }
+
+// DocumentListItem represents a simplified document item for list views
+type DocumentListItem struct {
+	DocID        int64          `json:"doc_id"`
+	TenantID     int64          `json:"tenant_id"`
+	TenantName   string         `json:"tenant_name"`
+	TenantNIM    string         `json:"tenant_nim"`
+	TenantEmail  string         `json:"tenant_email"`
+	DocTypeID    int64          `json:"doc_type_id"`
+	DocTypeName  string         `json:"doc_type_name"`
+	FileName     sql.NullString `json:"file_name"`
+	FileType     sql.NullString `json:"file_type"`
+	IsImage      bool           `json:"is_image"`
+	Status       DocumentStatus `json:"status"`
+	StatusText   string         `json:"status_text"`
+	ApprovedBy   sql.NullInt64  `json:"approved_by"`
+	ApprovedAt   sql.NullTime   `json:"approved_at"`
+	ApproverName string         `json:"approver_name"`
+	UploadedAt   time.Time      `json:"uploaded_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	HasThumbnail bool           `json:"has_thumbnail"`
+	FileSize     int64          `json:"file_size"`
+}
+
+// DocumentSummary represents document statistics for dashboard views
+type DocumentSummary struct {
+	TotalDocuments  int            `json:"total_documents"`
+	PendingCount    int            `json:"pending_count"`
+	ApprovedCount   int            `json:"approved_count"`
+	RejectedCount   int            `json:"rejected_count"`
+	DocumentsByType map[string]int `json:"documents_by_type"`
+	RecentUploads   int            `json:"recent_uploads_24h"`
+	AwaitingReview  int            `json:"awaiting_review"`
+}
+
+// GetStatusText returns a human-readable status text
+func (d *Document) GetStatusText() string {
+	switch d.Status {
+	case DocumentStatusPending:
+		return "Menunggu Persetujuan"
+	case DocumentStatusApproved:
+		return "Disetujui"
+	case DocumentStatusRejected:
+		return "Ditolak"
+	default:
+		return "Status Tidak Diketahui"
+	}
+}
+
+// GetFileSize returns the file size in bytes
+func (d *Document) GetFileSize() int64 {
+	return int64(len(d.Content))
+}
+
+// HasThumbnail checks if the document has a thumbnail
+func (d *Document) HasThumbnail() bool {
+	return d.ThumbnailURL.Valid && d.ThumbnailURL.String != ""
+}
+
+// IsRecentUpload checks if the document was uploaded within the last 24 hours
+func (d *Document) IsRecentUpload() bool {
+	return time.Since(d.UploadedAt) < 24*time.Hour
+}
+
+// GetProcessingDuration returns how long the document has been in processing
+func (d *Document) GetProcessingDuration() time.Duration {
+	if d.Status == DocumentStatusApproved || d.Status == DocumentStatusRejected {
+		if d.ApprovedAt.Valid {
+			return d.ApprovedAt.Time.Sub(d.UploadedAt)
+		}
+	}
+	return time.Since(d.UploadedAt)
+}
+
+// ToListItem converts Document to DocumentListItem for efficient list operations
+func (d *Document) ToListItem() *DocumentListItem {
+	item := &DocumentListItem{
+		DocID:        d.DocID,
+		TenantID:     d.TenantID,
+		DocTypeID:    d.DocTypeID,
+		FileName:     d.FileName,
+		FileType:     d.FileType,
+		IsImage:      d.IsImage,
+		Status:       d.Status,
+		StatusText:   d.GetStatusText(),
+		ApprovedBy:   d.ApprovedBy,
+		ApprovedAt:   d.ApprovedAt,
+		UploadedAt:   d.UploadedAt,
+		UpdatedAt:    d.UpdatedAt,
+		HasThumbnail: d.HasThumbnail(),
+		FileSize:     d.GetFileSize(),
+	}
+
+	// Set tenant information if available
+	if d.Tenant != nil {
+		item.TenantName = d.Tenant.Name
+		item.TenantNIM = d.Tenant.NIM
+		item.TenantEmail = d.Tenant.Email
+	}
+
+	// Set document type name if available
+	if d.DocType != nil {
+		item.DocTypeName = d.DocType.Name
+	}
+
+	// Set approver name if available
+	if d.Approver != nil {
+		item.ApproverName = d.Approver.Name
+	}
+
+	return item
+}

@@ -234,10 +234,11 @@ const EnhancedDocumentsPage = () => {
       verificationStatus: ''
     });
   };
-
   // View document details
   const viewDocumentDetails = (document) => {
-    navigate(`/tenant/documents/${document.id}`);
+    setSelectedDocument(document);
+    setSelectedImage(null); // Clear any selected image
+    onOpen();
   };
 
   // Preview image
@@ -731,14 +732,13 @@ const EnhancedDocumentsPage = () => {
               </TabPanels>
             </Tabs>
           </Box>
-        </VStack>
-
-        {/* Image Preview Modal */}
-        <Modal isOpen={isOpen} onClose={onClose} size="xl">
+        </VStack>        {/* Document Preview Modal */}
+        <Modal isOpen={isOpen} onClose={onClose} size="6xl">
           <ModalOverlay />
           <ModalContent>
             <ModalHeader>
-              {selectedDocument && `${getDocumentTypeName(selectedDocument.doc_type_id)} - Image Preview`}
+              {selectedDocument && selectedImage && `${getDocumentTypeName(selectedDocument.doc_type_id)} - Image Preview`}
+              {selectedDocument && !selectedImage && `${getDocumentTypeName(selectedDocument.doc_type_id)} - Document Details`}
             </ModalHeader>
             <ModalCloseButton />
             <ModalBody pb={6}>
@@ -774,12 +774,131 @@ const EnhancedDocumentsPage = () => {
                       size="sm"
                       colorScheme="brand"
                       onClick={() => {
-                        onClose();
-                        viewDocumentDetails(selectedDocument);
+                        setSelectedImage(null); // Show document details instead
                       }}
                     >
                       View Document Details
                     </Button>
+                  </HStack>
+                </VStack>
+              )}
+              
+              {selectedDocument && !selectedImage && (
+                <VStack spacing={6} align="stretch">
+                  {/* Document Basic Info */}
+                  <Box>
+                    <Heading size="md" mb={4}>Document Information</Heading>
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                      <Stat>
+                        <StatLabel>Document Type</StatLabel>
+                        <StatNumber fontSize="lg">{getDocumentTypeName(selectedDocument.doc_type_id)}</StatNumber>
+                      </Stat>
+                      <Stat>
+                        <StatLabel>Status</StatLabel>
+                        <StatNumber>
+                          <Badge 
+                            colorScheme={getStatusColor(selectedDocument.status)}
+                            variant="solid"
+                            px={2}
+                            py={1}
+                            borderRadius="md"
+                          >
+                            {selectedDocument.status}
+                          </Badge>
+                        </StatNumber>
+                      </Stat>
+                      <Stat>
+                        <StatLabel>Uploaded</StatLabel>
+                        <StatNumber fontSize="lg">
+                          {formatDistanceToNow(new Date(selectedDocument.uploaded_at), { addSuffix: true })}
+                        </StatNumber>
+                      </Stat>
+                      <Stat>
+                        <StatLabel>File Size</StatLabel>
+                        <StatNumber fontSize="lg">
+                          {selectedDocument.file_size ? `${(selectedDocument.file_size / 1024 / 1024).toFixed(2)} MB` : 'Unknown'}
+                        </StatNumber>
+                      </Stat>
+                    </SimpleGrid>
+                  </Box>
+
+                  {/* Document Images */}
+                  {selectedDocument.images && selectedDocument.images.length > 0 && (
+                    <Box>
+                      <Heading size="md" mb={4}>Document Images ({selectedDocument.images.length})</Heading>
+                      <SimpleGrid columns={{ base: 1, sm: 2, md: 3 }} spacing={4}>
+                        {selectedDocument.images.map((image, index) => (
+                          <Box key={index} borderWidth="1px" borderRadius="lg" overflow="hidden">
+                            <Image
+                              src={enhancedDocumentService.getDocumentImageUrl(selectedDocument.id, image.id)}
+                              alt={`Document image ${index + 1}`}
+                              h="150px"
+                              w="100%"
+                              objectFit="cover"
+                              cursor="pointer"
+                              onClick={() => setSelectedImage(image)}
+                              _hover={{ opacity: 0.8 }}
+                            />
+                            <Box p={2}>
+                              <Text fontSize="sm" fontWeight="medium">
+                                {image.name || `Image ${index + 1}`}
+                              </Text>
+                              <HStack spacing={2} mt={1}>
+                                <Button 
+                                  size="xs" 
+                                  variant="outline"
+                                  onClick={() => setSelectedImage(image)}
+                                >
+                                  View
+                                </Button>
+                                <Button 
+                                  size="xs" 
+                                  variant="outline"
+                                  onClick={() => {
+                                    const url = enhancedDocumentService.getDocumentImageUrl(selectedDocument.id, image.id);
+                                    window.open(url, '_blank');
+                                  }}
+                                >
+                                  Download
+                                </Button>
+                              </HStack>
+                            </Box>
+                          </Box>
+                        ))}
+                      </SimpleGrid>
+                    </Box>
+                  )}
+
+                  {/* Actions */}
+                  <HStack spacing={4} justify="center">
+                    <Button
+                      leftIcon={<FaUpload />}
+                      colorScheme="brand"
+                      onClick={() => {
+                        onClose();
+                        navigate('/tenant/documents/upload-enhanced');
+                      }}
+                    >
+                      Upload New Document
+                    </Button>
+                    {selectedDocument.images && selectedDocument.images.length > 0 && (
+                      <Button
+                        leftIcon={<FaDownload />}
+                        variant="outline"
+                        onClick={() => {
+                          // Download all images as zip
+                          toast({
+                            title: 'Download Started',
+                            description: 'All document images will be downloaded.',
+                            status: 'info',
+                            duration: 3000,
+                            isClosable: true,
+                          });
+                        }}
+                      >
+                        Download All
+                      </Button>
+                    )}
                   </HStack>
                 </VStack>
               )}

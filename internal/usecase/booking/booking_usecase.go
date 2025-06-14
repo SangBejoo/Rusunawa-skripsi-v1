@@ -27,9 +27,9 @@ type BookingUsecase struct {
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
 	tenantRepo          *tenantRepo.TenantRepository
 	roomUsecase         *roomUsecase.RoomUsecase
-	paymentRepo         paymentRepo.PaymentRepository  // Changed to interface type
-	invoiceRepo         paymentRepo.InvoiceRepository  // Added invoiceRepo field
-	paymentUseCase      PaymentUseCase                 // Add this field
+	paymentRepo         paymentRepo.PaymentRepository // Changed to interface type
+	invoiceRepo         paymentRepo.InvoiceRepository // Added invoiceRepo field
+	paymentUseCase      PaymentUseCase                // Add this field
 }
 
 // NewBookingUsecase creates a new booking usecase
@@ -39,7 +39,7 @@ func NewBookingUsecase(
 	roomUsecase *roomUsecase.RoomUsecase,
 	tenantRepo *tenantRepo.TenantRepository,
 	paymentRepo paymentRepo.PaymentRepository, // Changed to interface type
-	invoiceRepo paymentRepo.InvoiceRepository,  // Added invoiceRepo parameter
+	invoiceRepo paymentRepo.InvoiceRepository, // Added invoiceRepo parameter
 	paymentUseCase PaymentUseCase, // Add this parameter
 ) *BookingUsecase {
 	return &BookingUsecase{
@@ -199,7 +199,6 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	if err != nil {
 		return nil, fmt.Errorf("failed to get booking: %w", err)
 	}
-
 	// Prevent invalid state transitions
 	if booking.Status == entity.BookingStatusCancelled && status != string(entity.BookingStatusCancelled) {
 		return nil, errors.New("cannot change status of a cancelled booking")
@@ -209,6 +208,27 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 		return nil, errors.New("cannot change status of a completed booking")
 	}
 
+	// CRITICAL: Prevent cancellation of bookings with successful payments
+	if status == string(entity.BookingStatusCancelled) || status == string(entity.BookingStatusRejected) {
+		// Check if there are any successful payments for this booking
+		payments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check payment status: %w", err)
+		}
+
+		hasSuccessfulPayment := false
+		for _, payment := range payments {
+			if payment.Status == "paid" || payment.Status == "verified" || payment.Status == "completed" {
+				hasSuccessfulPayment = true
+				break
+			}
+		}
+
+		if hasSuccessfulPayment {
+			return nil, fmt.Errorf("cannot cancel/reject booking with successful payments - refund processing required")
+		}
+	}
+
 	// If cancelling, no need to update room availability anymore since we're using capacity
 	// Simply update the status
 
@@ -216,7 +236,6 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, status); err != nil {
 		return nil, fmt.Errorf("failed to update booking status: %w", err)
 	}
-
 	// Get updated booking
 	updatedBooking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
@@ -224,6 +243,29 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	}
 
 	return updatedBooking, nil
+}
+
+// ValidateBookingForPayment checks if a booking is valid for payment operations
+func (u *BookingUsecase) ValidateBookingForPayment(ctx context.Context, bookingID int) error {
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("booking not found: %w", err)
+	}
+
+	// Check booking status
+	switch booking.Status {
+	case entity.BookingStatusCancelled:
+		return errors.New("payment not allowed for cancelled booking")
+	case entity.BookingStatusRejected:
+		return errors.New("payment not allowed for rejected booking")
+	case entity.BookingStatusCompleted:
+		return errors.New("payment not allowed for completed booking")
+	case entity.BookingStatusApproved, entity.BookingStatusPending:
+		// These statuses allow payment
+		return nil
+	default:
+		return fmt.Errorf("payment not allowed for booking status: %s", booking.Status)
+	}
 }
 
 // ApproveBooking approves or rejects a booking

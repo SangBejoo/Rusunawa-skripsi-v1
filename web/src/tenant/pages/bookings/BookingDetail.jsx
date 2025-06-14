@@ -58,13 +58,14 @@ import {
   FaPhone,
   FaEnvelope
 } from 'react-icons/fa';
-import TenantLayout from '../../components/layout/TenantLayout';
+import { getRoomImage } from '../../../utils/roomImageUtils';
 import bookingService from '../../services/bookingService';
 import invoiceService from '../../services/invoiceService';
 import paymentService from '../../services/paymentService';
 import { formatCurrency } from '../../utils/formatUtils';
 import { formatDate } from '../../utils/dateUtils';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import TenantLayout from '../../components/layout/TenantLayout';
 
 const BookingDetail = () => {
   const { bookingId } = useParams();
@@ -78,6 +79,8 @@ const BookingDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [pendingPayment, setPendingPayment] = useState(null);
+  const [hasPendingPayment, setHasPendingPayment] = useState(false);
   
   // Colors
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -121,6 +124,38 @@ const BookingDetail = () => {
 
   const canCancel = (booking) => {
     return booking && ['pending', 'approved'].includes(booking.status?.toLowerCase());
+  };  const checkPendingPayments = async (invoiceId) => {
+    try {
+      if (!invoiceId) return;
+      
+      // Get tenant ID from localStorage or context
+      const tenantData = JSON.parse(localStorage.getItem('tenant') || '{}');
+      const tenantId = tenantData.tenantId || tenantData.tenant_id || tenantData.id;
+      
+      if (!tenantId) {
+        console.warn('No tenant ID available for payment check');
+        return;
+      }
+      
+      // Use the centralized function with exact API field matching
+      const result = await paymentService.checkPendingManualPayments(invoiceId, tenantId);
+      
+      if (result.hasPendingPayments && result.pendingPayments.length > 0) {
+        const pendingPayment = result.pendingPayments[0];
+        setPendingPayment(pendingPayment);
+        setHasPendingPayment(true);
+        
+        console.log('Found pending manual payment for booking:', pendingPayment);
+      } else {
+        setPendingPayment(null);
+        setHasPendingPayment(false);
+      }
+    } catch (error) {
+      console.error('Error checking pending payments:', error);
+      // Don't prevent form if we can't check - API might not be available
+      setPendingPayment(null);
+      setHasPendingPayment(false);
+    }
   };
 
   useEffect(() => {
@@ -182,11 +217,19 @@ const BookingDetail = () => {
                     invoice_id: relatedInvoice.invoiceId || relatedInvoice.invoice_id
                   };
                   setBooking(updatedBooking);
+                  
+                  // Check for pending payments for this invoice
+                  await checkPendingPayments(relatedInvoice.invoiceId || relatedInvoice.invoice_id);
                 }
               }
             } catch (invoicesError) {
               console.warn('Could not fetch invoices:', invoicesError);
             }
+          }
+          
+          // Also check for pending payments if we have an invoice_id directly
+          if (booking.invoice_id) {
+            await checkPendingPayments(booking.invoice_id);
           }
         }
       } catch (error) {
@@ -199,22 +242,72 @@ const BookingDetail = () => {
     
     fetchBookingDetails();
   }, [bookingId, tenant?.tenantId]);
-
-  // Get payment status with fallback to invoice status
+  // Get payment status with proper business logic considering booking status
   const getPaymentStatus = () => {
-    // If we have invoice data, use that as the source of truth
-    if (invoice) {
-      return invoice.status === 'paid' ? 'paid' : 'pending';
+    // CRITICAL: If booking is cancelled, payment should be considered invalid/refunded
+    if (booking?.status === 'cancelled' || booking?.status === 'canceled') {
+      return 'cancelled';
     }
     
-    // Otherwise use booking payment status
-    return booking?.payment_status || booking?.paymentStatus || 'pending';
+    // If booking is rejected, payment should be refunded
+    if (booking?.status === 'rejected') {
+      return 'refund_required';
+    }
+    
+    // Only for active/approved bookings, check actual payment status
+    if (booking?.status === 'approved' || booking?.status === 'confirmed') {
+      // If we have invoice data, use that as the source of truth
+      if (invoice) {
+        return invoice.status === 'paid' ? 'paid' : 'pending';
+      }
+      
+      // Otherwise use booking payment status
+      return booking?.payment_status || booking?.paymentStatus || 'pending';
+    }
+    
+    // For pending bookings, show pending payment
+    return 'pending';
   };
-
-  // Update the payment status display
+  // Update the payment status display with proper business logic
   const renderPaymentStatus = () => {
     const paymentStatus = getPaymentStatus();
     
+    // Handle cancelled booking - payment should be invalid
+    if (paymentStatus === 'cancelled') {
+      return (
+        <Alert status="error" borderRadius="md">
+          <AlertIcon />
+          <Box>
+            <Text fontWeight="bold">Booking Cancelled</Text>
+            <Text fontSize="sm">
+              This booking has been cancelled. If you made a payment, please contact administration for refund processing.
+              {invoice?.status === 'paid' && (
+                <Text color="red.600" fontWeight="bold" mt={1}>
+                  ⚠️ Payment detected for cancelled booking - Refund required
+                </Text>
+              )}
+            </Text>
+          </Box>
+        </Alert>
+      );
+    }
+    
+    // Handle rejected booking
+    if (paymentStatus === 'refund_required') {
+      return (
+        <Alert status="error" borderRadius="md">
+          <AlertIcon />
+          <Box>
+            <Text fontWeight="bold">Booking Rejected</Text>
+            <Text fontSize="sm">
+              This booking has been rejected. If you made a payment, it will be refunded.
+            </Text>
+          </Box>
+        </Alert>
+      );
+    }
+    
+    // Handle successful payment for active bookings
     if (paymentStatus === 'paid') {
       return (
         <Alert status="success" borderRadius="md">
@@ -230,6 +323,7 @@ const BookingDetail = () => {
       );
     }
     
+    // Handle pending payment
     return (
       <Alert status="warning" borderRadius="md">
         <AlertIcon />
@@ -341,8 +435,30 @@ const BookingDetail = () => {
               {formatBookingStatus(booking.status)}
             </Badge>
           </HStack>
+            {/* Status-specific alerts */}
           
-          {/* Status-specific alerts */}
+          {/* Data Consistency Warning - Critical Issue Detection */}
+          {(booking.status === 'cancelled' || booking.status === 'canceled' || booking.status === 'rejected') && 
+           invoice && invoice.status === 'paid' && (
+            <Alert status="error" mb={4} borderRadius="md" border="2px solid" borderColor="red.500">
+              <AlertIcon as={FaExclamationTriangle} />
+              <Box>
+                <AlertTitle color="red.600">⚠️ Data Inconsistency Detected</AlertTitle>
+                <AlertDescription>
+                  <Text fontWeight="bold" color="red.700">
+                    Critical Issue: This booking is {booking.status} but payment shows as completed.
+                  </Text>
+                  <Text fontSize="sm" mt={1}>
+                    This indicates a system error. Please contact administration immediately for refund processing.
+                    <br />
+                    <Text as="span" fontWeight="bold">Invoice: #{invoice.invoiceNo || invoice.invoice_no}</Text> | 
+                    <Text as="span" fontWeight="bold"> Amount: {formatCurrency(invoice.amount || invoice.total_amount)}</Text>
+                  </Text>
+                </AlertDescription>
+              </Box>
+            </Alert>
+          )}
+          
           {booking.status === 'pending' && (
             <Alert status="warning" mb={4} borderRadius="md">
               <AlertIcon as={FaExclamationTriangle} />
@@ -404,11 +520,10 @@ const BookingDetail = () => {
                   </Box>
                 </HStack>
               </VStack>
-              
-              {/* Room Image */}
+                {/* Room Image */}
               <Box>
                 <Image
-                  src={booking.room?.imageUrl || `https://source.unsplash.com/random/800x600/?hotel,room`}
+                  src={booking.room?.imageUrl || getRoomImage(booking.room)}
                   alt={booking.room?.name || 'Room image'}
                   borderRadius="md"
                   objectFit="cover"
@@ -477,15 +592,54 @@ const BookingDetail = () => {
           <Card bg={cardBg} borderWidth="1px" borderColor={borderColor} mt={6}>
             <CardHeader>
               <Heading size="md">Actions</Heading>
-            </CardHeader>
-            <CardBody>
-              <VStack spacing={4} align="stretch">
-                {booking.status === 'approved' && getPaymentStatus() !== 'paid' && (
+            </CardHeader>            <CardBody>              <VStack spacing={4} align="stretch">
+                {hasPendingPayment && pendingPayment ? (
+                  /* Pending Payment Warning */
+                  <Alert status="warning" borderRadius="md">
+                    <AlertIcon />
+                    <Box>
+                      <AlertTitle>Payment Already Submitted!</AlertTitle>
+                      <AlertDescription>
+                        You have already submitted a manual payment (#{pendingPayment.paymentId || pendingPayment.id}) for this booking 
+                        that is currently pending verification. Please wait for the payment to be processed 
+                        before submitting another payment.
+                      </AlertDescription>
+                      <HStack mt={3} spacing={3}>
+                        <Button
+                          size="sm"
+                          onClick={() => navigate('/tenant/payments/history')}
+                          colorScheme="orange"
+                          variant="outline"
+                        >
+                          View Payment History
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => navigate('/tenant/contact')}
+                          variant="outline"
+                        >
+                          Contact Support
+                        </Button>
+                        {invoice && (
+                          <Button
+                            as={RouterLink}
+                            to={`/tenant/invoices/${invoice.invoiceId || invoice.invoice_id}`}
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<FaFileInvoice />}
+                          >
+                            View Invoice
+                          </Button>
+                        )}
+                      </HStack>
+                    </Box>
+                  </Alert>
+                ) : booking.status === 'approved' && getPaymentStatus() !== 'paid' ? (
                   <>
                     <Text fontWeight="medium" color="green.600" mb={2}>
                       Your booking has been approved! Choose a payment method to proceed:
                     </Text>
-                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
                       <Button
                         as={RouterLink}
                         to={invoice ? 
@@ -511,11 +665,10 @@ const BookingDetail = () => {
                           width="100%"
                         >
                           View Full Invoice
-                        </Button>
-                      )}
+                        </Button>                      )}
                     </SimpleGrid>
                   </>
-                )}
+                ) : null}
                 
                 {canCancel(booking) && (
                   <Box pt={4} borderTopWidth="1px" borderTopColor={borderColor}>

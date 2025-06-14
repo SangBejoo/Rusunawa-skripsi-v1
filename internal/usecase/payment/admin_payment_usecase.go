@@ -30,7 +30,7 @@ type AdminPaymentUseCase interface {
 	UpdateInvoiceStatus(ctx context.Context, invoiceID int, status entity.InvoiceStatus) error
 
 	// Audit and Logs
-	GetPaymentAuditLog(ctx context.Context, paymentID int) ([]entity.PaymentAuditEntry, error)
+	
 	GetAdminActions(ctx context.Context, adminID int, dateRange entity.DateRange, page, limit int) ([]entity.AdminActionLog, int, error)
 
 	// Reporting
@@ -563,20 +563,12 @@ func (uc *adminPaymentUseCase) GetPaymentDetails(ctx context.Context, paymentID 
 		}
 	}
 
-	// Get audit log
-	auditLog, err := uc.GetPaymentAuditLog(ctx, paymentID)
-	if err != nil {
-		// Log error but continue
-		fmt.Printf("Warning: Failed to get audit log for payment %d: %v\n", paymentID, err)
-		auditLog = []entity.PaymentAuditEntry{}
-	}
 	details := &entity.AdminPaymentDetails{
 		Payment:       *payment, // Dereference pointer to value
 		Tenant:        tenant,
 		Booking:       booking,
 		Invoice:       invoice,
 		ProofMetadata: nil, // Will be set if proof exists
-		AuditLog:      auditLog,
 	}
 
 	return details, nil
@@ -631,10 +623,7 @@ func (uc *adminPaymentUseCase) UpdateInvoiceStatus(ctx context.Context, invoiceI
 	return nil
 }
 
-func (uc *adminPaymentUseCase) GetPaymentAuditLog(ctx context.Context, paymentID int) ([]entity.PaymentAuditEntry, error) {
-	// TODO: Implement audit log retrieval
-	return []entity.PaymentAuditEntry{}, nil
-}
+
 
 func (uc *adminPaymentUseCase) GetAdminActions(ctx context.Context, adminID int, dateRange entity.DateRange, page, limit int) ([]entity.AdminActionLog, int, error) {
 	return uc.auditLogger.GetActions(ctx, adminID, dateRange, page, limit)
@@ -658,7 +647,7 @@ func calculateDaysWaiting(createdAt time.Time) int {
 }
 
 // calculateAverageProcessingTime calculates average time to process manual payments
-func (uc *adminPaymentUseCase) calculateAverageProcessingTime(ctx context.Context, filter map[string]interface{}) (float64, error) {
+func (uc *adminPaymentUseCase) calculateAverageProcessingTime(_ context.Context, _ map[string]interface{}) (float64, error) {
 	// This would query payments with verified_at and created_at to calculate average
 	// For now, return 0 as placeholder
 	return 0, nil

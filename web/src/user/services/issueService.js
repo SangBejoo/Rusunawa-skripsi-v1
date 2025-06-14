@@ -60,14 +60,18 @@ const issueService = {
       throw new Error(error.message || 'Failed to update issue status');
     }
   },
-
   /**
    * Assign issue to user
+   * NOTE: This endpoint is not implemented yet in the backend
    */
   assignIssue: async (issueId, assignmentData) => {
     try {
-      const response = await api.post(`/issues/${issueId}/assign`, assignmentData);
-      return response.data;
+      // TEMPORARILY DISABLED - Backend doesn't support assignee system yet
+      throw new Error('Assignee system is not implemented in the backend yet. Please use status updates instead.');
+      
+      // This would be the correct implementation when backend supports it:
+      // const response = await api.post(`/issues/${issueId}/assign`, assignmentData);
+      // return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to assign issue');
     }
@@ -194,6 +198,70 @@ const issueService = {
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to export issues');
+    }
+  },  /**
+   * Get issue image (base64 format)
+   */
+  getIssueImage: async (issueId) => {
+    try {
+      const response = await api.get(`/issues/${issueId}/image`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issue image');
+    }
+  },
+
+  /**
+   * Get issue details (alias for getIssueById for consistency)
+   */
+  getIssueDetails: async (issueId) => {
+    return issueService.getIssueById(issueId);
+  },
+
+  /**
+   * Get issue comments (placeholder - not implemented in backend yet)
+   */
+  getIssueComments: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get issue attachments (placeholder - not implemented in backend yet)
+   */
+  getIssueAttachments: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get issue activity log (placeholder - not implemented in backend yet)
+   */
+  getIssueActivity: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get available assignees (placeholder - not implemented in backend yet)
+   */
+  getAvailableAssignees: async () => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Resolve issue (using status update endpoint)
+   */
+  resolveIssue: async (issueId, resolutionData) => {
+    try {
+      const response = await api.put(`/issues/${issueId}/status`, {
+        status: 'resolved',
+        ...resolutionData
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to resolve issue');
     }
   }
 };

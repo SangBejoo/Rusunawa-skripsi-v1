@@ -45,7 +45,7 @@ import tenantAuthService from '../../services/tenantAuthService';
 import { validateEmail, validatePassword, validateConfirmPassword, validateName, validatePhone, validateNIM } from '../../utils/validationUtils';
 import LocationPicker from '../../components/map/LocationPicker';
 import { useTenantAuth } from '../../context/tenantAuthContext';
-import placeholderImages from '../../../utils/placeholderImages';
+import rusunavaLogo from '../../../assets/images/rusunawa-logo.png';
 
 const steps = [
   { title: 'Account', description: 'Create account' },
@@ -580,16 +580,15 @@ const Register = () => {
         <Stack direction={{ base: 'column', md: 'row' }} spacing={8} align="flex-start">
           {/* Left side - Image and info */}
           <Box display={{ base: 'none', md: 'block' }} flexBasis={{ md: '40%', lg: '50%' }}>
-            <VStack align="start" spacing={6}>
-              <Image 
-                src={placeholderImages.banner} 
-                alt="Rusunawa PNJ" 
+            <VStack align="start" spacing={6}>              <Image 
+                src={rusunavaLogo} 
+                alt="Rusunawa PNJ Logo" 
                 borderRadius="md" 
                 boxShadow="md"
-                objectFit="cover"
+                objectFit="contain"
                 height="300px"
                 width="100%"
-                fallbackSrc={placeholderImages.banner}
+                fallbackSrc={rusunavaLogo}
               />
               <Heading as="h2" size="lg">
                 Join Rusunawa PNJ

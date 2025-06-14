@@ -36,13 +36,28 @@ func (r *SQLPaymentRepository) Create(ctx context.Context, payment *entity.Payme
 			$11, $12, $13, $14, $15
 		) RETURNING payment_id
 	`
+	// Handle nullable string fields
+	var transactionID, paymentURL, midtransToken, redirectURL interface{}
+
+	if payment.TransactionID != "" {
+		transactionID = payment.TransactionID
+	}
+	if payment.PaymentURL != "" {
+		paymentURL = payment.PaymentURL
+	}
+	if payment.MidtransToken != "" {
+		midtransToken = payment.MidtransToken
+	}
+	if payment.RedirectURL != "" {
+		redirectURL = payment.RedirectURL
+	}
 
 	err := r.db.QueryRowContext(
 		ctx, query,
 		payment.BookingID, payment.TenantID, payment.InvoiceID, payment.Amount, payment.Status,
-		payment.PaymentMethod, payment.PaymentChannel, payment.TransactionID, payment.PaymentURL,
+		payment.PaymentMethod, payment.PaymentChannel, transactionID, paymentURL,
 		payment.PaymentDate, payment.Notes, payment.CreatedAt, payment.UpdatedAt,
-		payment.MidtransToken, payment.RedirectURL,
+		midtransToken, redirectURL,
 	).Scan(&payment.ID)
 
 	return err
@@ -63,11 +78,11 @@ func (r *SQLPaymentRepository) GetByID(ctx context.Context, id int) (*entity.Pay
 	var payment entity.Payment
 	var paymentDate, verifiedAt sql.NullTime
 	var verifiedBy sql.NullInt32
-	var midtransToken, redirectURL sql.NullString
+	var midtransToken, redirectURL, transactionID, paymentURL sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionID, &paymentURL,
 		&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 		&midtransToken, &redirectURL,
 	)
@@ -94,9 +109,12 @@ func (r *SQLPaymentRepository) GetByID(ctx context.Context, id int) (*entity.Pay
 	if midtransToken.Valid {
 		payment.MidtransToken = midtransToken.String
 	}
-
 	if redirectURL.Valid {
 		payment.RedirectURL = redirectURL.String
+	}
+
+	if transactionID.Valid {
+		payment.TransactionID = transactionID.String
 	}
 
 	// Get payment proof if exists
@@ -173,11 +191,12 @@ func (r *SQLPaymentRepository) GetAll(ctx context.Context, filter map[string]int
 		var payment entity.Payment
 		var paymentDate, verifiedAt sql.NullTime
 		var verifiedBy sql.NullInt32
-		var midtransToken, redirectURL sql.NullString
+		var midtransToken, redirectURL, transactionIDValue sql.NullString
+		var paymentURL sql.NullString
 
 		err := rows.Scan(
 			&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 			&midtransToken, &redirectURL,
 		)
@@ -203,6 +222,14 @@ func (r *SQLPaymentRepository) GetAll(ctx context.Context, filter map[string]int
 
 		if redirectURL.Valid {
 			payment.RedirectURL = redirectURL.String
+		}
+
+		if transactionIDValue.Valid {
+			payment.TransactionID = transactionIDValue.String
+		}
+
+		if paymentURL.Valid {
+			payment.PaymentURL = paymentURL.String
 		}
 
 		payments = append(payments, payment)
@@ -278,11 +305,12 @@ func (r *SQLPaymentRepository) GetByTenantID(ctx context.Context, tenantID int, 
 		var payment entity.Payment
 		var paymentDate, verifiedAt sql.NullTime
 		var verifiedBy sql.NullInt32
-		var midtransToken, redirectURL sql.NullString
+		var midtransToken, redirectURL, transactionIDValue sql.NullString
+		var paymentURL sql.NullString
 
 		err := rows.Scan(
 			&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 			&midtransToken, &redirectURL,
 		)
@@ -308,6 +336,14 @@ func (r *SQLPaymentRepository) GetByTenantID(ctx context.Context, tenantID int, 
 
 		if redirectURL.Valid {
 			payment.RedirectURL = redirectURL.String
+		}
+
+		if transactionIDValue.Valid {
+			payment.TransactionID = transactionIDValue.String
+		}
+
+		if paymentURL.Valid {
+			payment.PaymentURL = paymentURL.String
 		}
 
 		payments = append(payments, payment)
@@ -339,11 +375,11 @@ func (r *SQLPaymentRepository) GetByTransactionID(ctx context.Context, transacti
 	var payment entity.Payment
 	var paymentDate, verifiedAt sql.NullTime
 	var verifiedBy sql.NullInt32
-	var midtransToken, redirectURL sql.NullString
+	var midtransToken, redirectURL, transactionIDValue, paymentURL sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, transactionID).Scan(
 		&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 		&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 		&midtransToken, &redirectURL,
 	)
@@ -373,6 +409,22 @@ func (r *SQLPaymentRepository) GetByTransactionID(ctx context.Context, transacti
 
 	if redirectURL.Valid {
 		payment.RedirectURL = redirectURL.String
+	}
+
+	if transactionIDValue.Valid {
+		payment.TransactionID = transactionIDValue.String
+	}
+
+	if paymentURL.Valid {
+		payment.PaymentURL = paymentURL.String
+	}
+
+	if transactionIDValue.Valid {
+		payment.TransactionID = transactionIDValue.String
+	}
+
+	if paymentURL.Valid {
+		payment.PaymentURL = paymentURL.String
 	}
 
 	return &payment, nil
@@ -408,12 +460,24 @@ func (r *SQLPaymentRepository) Update(ctx context.Context, payment *entity.Payme
 			midtrans_redirect_url = $10
 		WHERE payment_id = $11
 	`
+	// Handle nullable string fields for update
+	var paymentURL, midtransToken, redirectURL interface{}
+
+	if payment.PaymentURL != "" {
+		paymentURL = payment.PaymentURL
+	}
+	if payment.MidtransToken != "" {
+		midtransToken = payment.MidtransToken
+	}
+	if payment.RedirectURL != "" {
+		redirectURL = payment.RedirectURL
+	}
 
 	_, err := r.db.ExecContext(
 		ctx, query,
 		payment.Status, payment.PaymentDate, payment.VerifiedAt, payment.VerifiedBy,
-		payment.Notes, payment.UpdatedAt, payment.PaymentURL, payment.PaymentChannel,
-		payment.MidtransToken, payment.RedirectURL, payment.ID,
+		payment.Notes, payment.UpdatedAt, paymentURL, payment.PaymentChannel,
+		midtransToken, redirectURL, payment.ID,
 	)
 
 	return err
@@ -442,28 +506,42 @@ func (r *SQLPaymentRepository) Delete(ctx context.Context, id int) error {
 
 // SavePaymentProof saves a payment proof to the database
 func (r *SQLPaymentRepository) SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
+	// Always set FileURL and ThumbnailURL to empty string for DB-only storage
+	proof.FileURL = ""
+	proof.ThumbnailURL = ""
 	query := `
 		INSERT INTO payment_proofs (
-			payment_id, file_url, file_name, file_type,
+			payment_id, file_url, file_name, file_type, image_content,
 			thumbnail_url, bank_name, account_number, account_holder_name,
-			transfer_date, notes, uploaded_at, content_encoding
+			transfer_date, notes, uploaded_at, content_encoding, 
+			image_format, image_size_bytes, base64_thumbnail
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 		) RETURNING proof_id
 	`
 
 	err := r.db.QueryRowContext(
 		ctx, query,
-		proof.PaymentID, proof.FileURL, proof.FileName, proof.FileType,
+		proof.PaymentID, proof.FileURL, proof.FileName, proof.FileType, proof.ImageContent,
 		proof.ThumbnailURL, proof.BankName, proof.AccountNumber, proof.AccountHolderName,
 		proof.TransferDate, proof.Notes, proof.UploadedAt, proof.ContentEncoding,
+		proof.ImageFormat, proof.ImageSizeBytes, proof.Base64Thumbnail,
 	).Scan(&proof.ID)
 
-	return err
+	if err != nil {
+		// Log all metadata except image content for debugging
+		fmt.Printf("[ERROR] Failed to insert payment proof: payment_id=%v, file_name=%v, file_type=%v, err=%v\n", proof.PaymentID, proof.FileName, proof.FileType, err)
+		return fmt.Errorf("failed to save payment proof: %w", err)
+	}
+
+	return nil
 }
 
 // UpdatePaymentProof updates a payment proof record
 func (r *SQLPaymentRepository) UpdatePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
+	// Always set FileURL and ThumbnailURL to empty string for DB-only storage
+	proof.FileURL = ""
+	proof.ThumbnailURL = ""
 	query := `
 		UPDATE payment_proofs 
 		SET 
@@ -503,21 +581,24 @@ func (r *SQLPaymentRepository) UpdatePaymentProof(ctx context.Context, proof *en
 func (r *SQLPaymentRepository) GetPaymentProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
 	query := `
 		SELECT 
-			proof_id, payment_id, file_url, file_name, file_type,
+			proof_id, payment_id, file_url, file_name, file_type, image_content,
 			thumbnail_url, bank_name, account_number, account_holder_name,
-			transfer_date, notes, uploaded_at, content_encoding
+			transfer_date, notes, uploaded_at, content_encoding,
+			image_format, image_size_bytes, base64_thumbnail
 		FROM payment_proofs
 		WHERE payment_id = $1
 	`
 
 	var proof entity.PaymentProof
 	var transferDate sql.NullTime
-	var contentEncoding sql.NullString
+	var contentEncoding, imageFormat, base64Thumbnail sql.NullString
+	var imageSizeBytes sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(
-		&proof.ID, &proof.PaymentID, &proof.FileURL, &proof.FileName, &proof.FileType,
+		&proof.ID, &proof.PaymentID, &proof.FileURL, &proof.FileName, &proof.FileType, &proof.ImageContent,
 		&proof.ThumbnailURL, &proof.BankName, &proof.AccountNumber, &proof.AccountHolderName,
 		&transferDate, &proof.Notes, &proof.UploadedAt, &contentEncoding,
+		&imageFormat, &imageSizeBytes, &base64Thumbnail,
 	)
 
 	if err != nil {
@@ -534,6 +615,19 @@ func (r *SQLPaymentRepository) GetPaymentProofByPaymentID(ctx context.Context, p
 	if contentEncoding.Valid {
 		proof.ContentEncoding = contentEncoding.String
 	}
+
+	if imageFormat.Valid {
+		proof.ImageFormat = imageFormat.String
+	}
+
+	if imageSizeBytes.Valid {
+		proof.ImageSizeBytes = int(imageSizeBytes.Int32)
+	}
+
+	if base64Thumbnail.Valid {
+		proof.Base64Thumbnail = base64Thumbnail.String
+	}
+
 	return &proof, nil
 }
 
@@ -635,11 +729,12 @@ func (r *SQLPaymentRepository) GetTenantPaymentsWithProof(ctx context.Context, t
 		var midtransToken, redirectURL sql.NullString
 		var proofID sql.NullInt32
 		var fileName, fileType, thumbnailURL sql.NullString
+		var transactionIDValue, paymentURL sql.NullString
 		var uploadedAt sql.NullTime
 
 		err := rows.Scan(
 			&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 			&midtransToken, &redirectURL,
 			&proofID, &fileName, &fileType, &thumbnailURL, &uploadedAt,
@@ -663,6 +758,14 @@ func (r *SQLPaymentRepository) GetTenantPaymentsWithProof(ctx context.Context, t
 		}
 		if redirectURL.Valid {
 			payment.RedirectURL = redirectURL.String
+		}
+
+		if transactionIDValue.Valid {
+			payment.TransactionID = transactionIDValue.String
+		}
+
+		if paymentURL.Valid {
+			payment.PaymentURL = paymentURL.String
 		}
 
 		// Handle proof metadata
@@ -732,7 +835,7 @@ func (r *SQLInvoiceRepository) GetInvoiceByID(ctx context.Context, id int) (*ent
 	query := `
 		SELECT 
 			i.invoice_id, i.booking_id, i.tenant_id, i.invoice_number, i.total_amount,
-			i.status, i.issue_date, i.due_date, i.paid_date, i.notes,
+			i.status, i.issue_date, i.due_date, i.paid_date, COALESCE(i.notes, '') as notes,
 			i.created_at, i.updated_at, i.payment_method, i.midtrans_payment_id, i.receipt_url
 		FROM invoices i
 		WHERE i.invoice_id = $1
@@ -785,7 +888,7 @@ func (r *SQLInvoiceRepository) GetAllInvoices(ctx context.Context, filter map[st
 	baseQuery := `
 		SELECT 
 			i.invoice_id, i.booking_id, i.tenant_id, i.invoice_number, i.total_amount,
-			i.status, i.issue_date, i.due_date, i.paid_date, i.notes,
+			i.status, i.issue_date, i.due_date, i.paid_date, COALESCE(i.notes, '') as notes,
 			i.created_at, i.updated_at, i.payment_method, i.midtrans_payment_id, i.receipt_url
 		FROM invoices i
 		WHERE 1=1
@@ -884,7 +987,7 @@ func (r *SQLInvoiceRepository) GetInvoicesByTenantID(ctx context.Context, tenant
 	baseQuery := `
 		SELECT 
 			i.invoice_id, i.booking_id, i.tenant_id, i.invoice_number, i.total_amount,
-			i.status, i.issue_date, i.due_date, i.paid_date, i.notes,
+			i.status, i.issue_date, i.due_date, i.paid_date, COALESCE(i.notes, '') as notes,
 			i.created_at, i.updated_at, i.payment_method, i.midtrans_payment_id, i.receipt_url
 		FROM invoices i
 		WHERE i.tenant_id = $1
@@ -969,7 +1072,7 @@ func (r *SQLInvoiceRepository) GetInvoicesByBookingID(ctx context.Context, booki
 	query := `
 		SELECT 
 			invoice_id, booking_id, tenant_id, total_amount, 
-			status, due_date, notes, created_at, updated_at, payment_method, 
+			status, due_date, COALESCE(notes, '') as notes, created_at, updated_at, payment_method, 
 			midtrans_payment_id, receipt_url
 		FROM invoices
 		WHERE booking_id = $1
@@ -1267,11 +1370,11 @@ func (r *SQLPaymentRepository) GetByBookingID(ctx context.Context, bookingID int
 		var payment entity.Payment
 		var paymentDate, verifiedAt sql.NullTime
 		var verifiedBy sql.NullInt32
-		var midtransToken, redirectURL sql.NullString
+		var midtransToken, redirectURL, transactionIDValue, paymentURL sql.NullString
 
 		err := rows.Scan(
 			&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+			&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 			&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 			&midtransToken, &redirectURL,
 		)
@@ -1295,6 +1398,14 @@ func (r *SQLPaymentRepository) GetByBookingID(ctx context.Context, bookingID int
 			payment.RedirectURL = redirectURL.String
 		}
 
+		if transactionIDValue.Valid {
+			payment.TransactionID = transactionIDValue.String
+		}
+
+		if paymentURL.Valid {
+			payment.PaymentURL = paymentURL.String
+		}
+
 		payments = append(payments, payment)
 	}
 
@@ -1314,7 +1425,7 @@ func (r *SQLInvoiceRepository) GetTenantInvoiceByID(ctx context.Context, tenantI
 	query := `
 		SELECT 
 			i.invoice_id, i.booking_id, i.tenant_id, i.invoice_number, i.total_amount,
-			i.status, i.issue_date, i.due_date, i.paid_date, i.notes,
+			i.status, i.issue_date, i.due_date, i.paid_date, COALESCE(i.notes, '') as notes,
 			i.created_at, i.updated_at, i.payment_method, i.midtrans_payment_id, i.receipt_url
 		FROM invoices i
 		WHERE i.invoice_id = $1 AND i.tenant_id = $2
@@ -1468,11 +1579,11 @@ func (r *SQLInvoiceRepository) GetEnhancedInvoiceByID(ctx context.Context, tenan
 				var payment entity.Payment
 				var paymentDate, verifiedAt sql.NullTime
 				var verifiedBy sql.NullInt32
-				var midtransToken, redirectURL sql.NullString
+				var midtransToken, redirectURL, transactionIDValue, paymentURL sql.NullString
 
 				err := rows.Scan(
 					&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
-					&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &payment.TransactionID, &payment.PaymentURL,
+					&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionIDValue, &paymentURL,
 					&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 					&midtransToken, &redirectURL,
 				)
@@ -1491,6 +1602,14 @@ func (r *SQLInvoiceRepository) GetEnhancedInvoiceByID(ctx context.Context, tenan
 					}
 					if redirectURL.Valid {
 						payment.RedirectURL = redirectURL.String
+					}
+
+					if transactionIDValue.Valid {
+						payment.TransactionID = transactionIDValue.String
+					}
+
+					if paymentURL.Valid {
+						payment.PaymentURL = paymentURL.String
 					}
 
 					// Get payment proof if requested and payment is manual

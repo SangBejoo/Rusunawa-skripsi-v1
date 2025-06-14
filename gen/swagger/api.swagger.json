@@ -40,9 +40,6 @@
     },
     {
       "name": "PaymentService"
-    },
-    {
-      "name": "AdminPaymentService"
     }
   ],
   "consumes": [
@@ -52,210 +49,6 @@
     "application/json"
   ],
   "paths": {
-    "/v1/admin/payments/bulk-verify": {
-      "post": {
-        "summary": "Bulk verify multiple payments",
-        "operationId": "AdminPaymentService_BulkVerifyPayments",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseBulkVerifyPaymentsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseBulkVerifyPaymentsRequest"
-            }
-          }
-        ],
-        "tags": [
-          "AdminPaymentService"
-        ]
-      }
-    },
-    "/v1/admin/payments/pending": {
-      "get": {
-        "summary": "Get pending manual payments for admin review",
-        "operationId": "AdminPaymentService_GetPendingManualPayments",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPendingManualPaymentsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "sortBy",
-            "description": "\"created_at\", \"amount\", \"tenant_name\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "sortOrder",
-            "description": "\"asc\", \"desc\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "AdminPaymentService"
-        ]
-      }
-    },
-    "/v1/admin/payments/stats": {
-      "get": {
-        "summary": "Get manual payment statistics for admin dashboard",
-        "operationId": "AdminPaymentService_GetManualPaymentStats",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetManualPaymentStatsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "daysBack",
-            "description": "Default 30 days",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          }
-        ],
-        "tags": [
-          "AdminPaymentService"
-        ]
-      }
-    },
-    "/v1/admin/payments/{paymentId}/proof": {
-      "get": {
-        "summary": "Get detailed payment proof for review",
-        "operationId": "AdminPaymentService_GetPaymentProofDetails",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetPaymentProofDetailsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "includeImageData",
-            "in": "query",
-            "required": false,
-            "type": "boolean"
-          },
-          {
-            "name": "imageFormat",
-            "description": "\"jpeg\", \"png\", \"original\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "AdminPaymentService"
-        ]
-      }
-    },
-    "/v1/admin/payments/{paymentId}/verify": {
-      "post": {
-        "summary": "Verify manual payment (approve/reject)",
-        "operationId": "AdminPaymentService_VerifyManualPayment",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseVerifyManualPaymentResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/baseAdminPaymentServiceVerifyManualPaymentBody"
-            }
-          }
-        ],
-        "tags": [
-          "AdminPaymentService"
-        ]
-      }
-    },
     "/v1/analytics/booking-trends": {
       "get": {
         "operationId": "AnalyticsService_GetBookingTrendsAnalytics",
@@ -930,6 +723,103 @@
         ],
         "tags": [
           "BookingService"
+        ]
+      }
+    },
+    "/v1/documents/all": {
+      "get": {
+        "operationId": "TenantDocumentService_GetAllDocuments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetDocumentListResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "search",
+            "description": "Optional: search by tenant name, document type, or file name",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "description": "Optional: filter by status (pending, approved, rejected)",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "documentType",
+            "description": "Optional: filter by document type",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "tenantId",
+            "description": "Optional: filter by specific tenant",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "sortBy",
+            "description": "Optional: sort by (uploaded_at, updated_at, status)",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "sortOrder",
+            "description": "Optional: asc or desc",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "dateFrom",
+            "description": "Optional: filter from date",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "dateTo",
+            "description": "Optional: filter to date",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          }
+        ],
+        "tags": [
+          "TenantDocumentService"
         ]
       }
     },
@@ -2490,7 +2380,7 @@
             "in": "body",
             "required": true,
             "schema": {
-              "$ref": "#/definitions/basePaymentServiceVerifyManualPaymentBody"
+              "$ref": "#/definitions/PaymentServiceVerifyManualPaymentBody"
             }
           }
         ],
@@ -3896,115 +3786,6 @@
         ]
       }
     },
-    "/v1/tenants/{tenantId}/payments/with-proof": {
-      "get": {
-        "summary": "Enhanced tenant payments with image preview",
-        "operationId": "PaymentService_GetTenantPaymentsWithProof",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/baseGetTenantPaymentsWithProofResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "tenantId",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "status",
-            "description": "\"success\", \"pending\", \"failed\", \"cancelled\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "paymentMethod",
-            "description": "\"midtrans\", \"manual_transfer\", \"bank_transfer\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "paymentChannel",
-            "description": "specific channel within method",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "dateFrom",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "dateTo",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "format": "date-time"
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "format": "int32"
-          },
-          {
-            "name": "sortBy",
-            "description": "\"created_at\", \"amount\", \"paid_at\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "sortOrder",
-            "description": "\"asc\", \"desc\"",
-            "in": "query",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "name": "includeProofMetadata",
-            "description": "Include image metadata",
-            "in": "query",
-            "required": false,
-            "type": "boolean"
-          },
-          {
-            "name": "includeInvoiceDetails",
-            "description": "Include related invoice info",
-            "in": "query",
-            "required": false,
-            "type": "boolean"
-          }
-        ],
-        "tags": [
-          "PaymentService"
-        ]
-      }
-    },
     "/v1/tenants/{tenantId}/policies/sign": {
       "post": {
         "operationId": "TenantDocumentService_SignPolicyAgreement",
@@ -4538,6 +4319,25 @@
     "NotificationServiceMarkNotificationAsReadBody": {
       "type": "object"
     },
+    "PaymentServiceVerifyManualPaymentBody": {
+      "type": "object",
+      "properties": {
+        "verifierId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "verificationNotes": {
+          "type": "string"
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "RoomServiceAddRoomAmenitiesBody": {
       "type": "object",
       "properties": {
@@ -4786,25 +4586,6 @@
         }
       }
     },
-    "baseAdminPaymentServiceVerifyManualPaymentBody": {
-      "type": "object",
-      "properties": {
-        "verifierId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "approved": {
-          "type": "boolean"
-        },
-        "verificationNotes": {
-          "type": "string"
-        },
-        "verifiedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      }
-    },
     "baseApproveBookingResponse": {
       "type": "object",
       "properties": {
@@ -4986,72 +4767,6 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseBulkVerifyPaymentsRequest": {
-      "type": "object",
-      "properties": {
-        "paymentIds": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "approved": {
-          "type": "boolean"
-        },
-        "verifierId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "verificationNotes": {
-          "type": "string"
-        }
-      }
-    },
-    "baseBulkVerifyPaymentsResponse": {
-      "type": "object",
-      "properties": {
-        "results": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseBulkVerifyResult"
-          }
-        },
-        "successCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "failureCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseBulkVerifyResult": {
-      "type": "object",
-      "properties": {
-        "paymentId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "success": {
-          "type": "boolean"
-        },
-        "errorMessage": {
-          "type": "string"
-        },
-        "payment": {
-          "$ref": "#/definitions/basePayment"
-        },
-        "invoice": {
-          "$ref": "#/definitions/baseInvoice"
         }
       }
     },
@@ -5388,6 +5103,10 @@
         },
         "thumbnailUrl": {
           "type": "string"
+        },
+        "tenant": {
+          "$ref": "#/definitions/baseTenant",
+          "title": "Add tenant relationship for GetAllDocuments API"
         }
       }
     },
@@ -5413,6 +5132,68 @@
           "$ref": "#/definitions/baseImageMetadata"
         }
       }
+    },
+    "baseDocumentListItem": {
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "tenantId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "docTypeId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "documentType": {
+          "$ref": "#/definitions/baseDocumentType"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approvedByUserId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approver": {
+          "$ref": "#/definitions/baseUser"
+        },
+        "tenant": {
+          "$ref": "#/definitions/baseTenant"
+        },
+        "isImage": {
+          "type": "boolean"
+        }
+      },
+      "title": "DocumentListItem represents a simplified document for listing purposes"
     },
     "baseDocumentType": {
       "type": "object",
@@ -5639,6 +5420,26 @@
         }
       }
     },
+    "baseGetDocumentListResponse": {
+      "type": "object",
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseDocumentListItem"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      },
+      "title": "GetDocumentListResponse for simplified document listing"
+    },
     "baseGetDocumentResponse": {
       "type": "object",
       "properties": {
@@ -5729,34 +5530,6 @@
         }
       }
     },
-    "baseGetManualPaymentStatsResponse": {
-      "type": "object",
-      "properties": {
-        "pendingCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "verifiedCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "rejectedCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "totalVerifiedAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "averageProcessingTimeHours": {
-          "type": "number",
-          "format": "double"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseGetNotificationsResponse": {
       "type": "object",
       "properties": {
@@ -5791,24 +5564,6 @@
         }
       }
     },
-    "baseGetPaymentProofDetailsResponse": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
-        },
-        "proofData": {
-          "type": "string",
-          "format": "byte"
-        },
-        "proofMetadata": {
-          "$ref": "#/definitions/basePaymentProofMetadata"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseGetPaymentResponse": {
       "type": "object",
       "properties": {
@@ -5831,33 +5586,6 @@
           }
         },
         "totalCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseGetPendingManualPaymentsResponse": {
-      "type": "object",
-      "properties": {
-        "payments": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/basePayment"
-          }
-        },
-        "totalCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "page": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "limit": {
           "type": "integer",
           "format": "int32"
         },
@@ -6304,6 +6032,14 @@
         },
         "midtransPaymentId": {
           "type": "string"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "title": "\"manual\", \"midtrans\""
+        },
+        "receiptUrl": {
+          "type": "string",
+          "title": "URL to payment receipt"
         }
       }
     },
@@ -6843,55 +6579,11 @@
         }
       }
     },
-    "basePaymentProofMetadata": {
-      "type": "object",
-      "properties": {
-        "fileName": {
-          "type": "string"
-        },
-        "fileType": {
-          "type": "string"
-        },
-        "fileSize": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "hasThumbnail": {
-          "type": "boolean"
-        },
-        "uploadedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      }
-    },
-    "basePaymentServiceVerifyManualPaymentBody": {
-      "type": "object",
-      "properties": {
-        "verifierId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "approved": {
-          "type": "boolean"
-        },
-        "verificationNotes": {
-          "type": "string"
-        },
-        "verifiedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      }
-    },
     "basePaymentWithProofDetails": {
       "type": "object",
       "properties": {
         "payment": {
           "$ref": "#/definitions/basePayment"
-        },
-        "proofMetadata": {
-          "$ref": "#/definitions/basePaymentProofMetadata"
         },
         "relatedInvoice": {
           "$ref": "#/definitions/baseInvoice",

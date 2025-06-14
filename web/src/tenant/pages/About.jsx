@@ -22,6 +22,7 @@ import {
   FaHome,
 } from 'react-icons/fa';
 import TenantLayout from '../components/layout/TenantLayout';
+import maleRoomImage from '../../assets/images/male-room.jpg';
 
 const About = () => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -66,10 +67,9 @@ const About = () => {
                   We pride ourselves on creating a community where students can focus on their 
                   studies while enjoying a safe and supportive living environment.
                 </Text>
-              </Box>
-              <Box>
+              </Box>              <Box>
                 <Image
-                  src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3"
+                  src={maleRoomImage}
                   alt="Rusunawa Building"
                   borderRadius="lg"
                   boxShadow="xl"

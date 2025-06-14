@@ -17,16 +17,16 @@ import (
 type PaymentGRPCHandler struct {
 	proto.UnimplementedPaymentServiceServer
 	useCase         paymentUC.PaymentUseCase
-	storageProvider StorageProvider
+	
 }
 
 // StorageProvider interface for file operations
 
 // NewPaymentGRPCHandler creates a new payment handler for gRPC
-func NewPaymentGRPCHandler(useCase paymentUC.PaymentUseCase, storageProvider StorageProvider) *PaymentGRPCHandler {
+func NewPaymentGRPCHandler(useCase paymentUC.PaymentUseCase) *PaymentGRPCHandler {
 	return &PaymentGRPCHandler{
 		useCase:         useCase,
-		storageProvider: storageProvider,
+	
 	}
 }
 

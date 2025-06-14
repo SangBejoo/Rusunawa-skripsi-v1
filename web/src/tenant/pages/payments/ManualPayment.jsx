@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import paymentService from '../../services/paymentService';
 import {
   Box,
   Container,
@@ -77,7 +78,6 @@ import {
 import { ExternalLinkIcon } from '@chakra-ui/icons';
 import TenantLayout from '../../components/layout/TenantLayout';
 import invoiceService from '../../services/invoiceService';
-import paymentService from '../../services/paymentService';
 import bookingService from '../../services/bookingService';
 import { formatCurrency } from '../../utils/formatUtils';
 import { formatDate } from '../../utils/dateUtils';
@@ -99,11 +99,6 @@ const ManualPayment = () => {
   const [invoice, setInvoice] = useState(null);
   const [booking, setBooking] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState(null);
-  const [currentStep, setCurrentStep] = useState(0);
-  
-  // Manual payment form data
   const [manualPaymentData, setManualPaymentData] = useState({
     payment_channel: 'bank_transfer',
     bank_name: '',
@@ -112,9 +107,13 @@ const ManualPayment = () => {
     transfer_date: new Date().toISOString().split('T')[0],
     notes: ''
   });
-  
   const [receiptFile, setReceiptFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [currentStep, setCurrentStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [pendingPayment, setPendingPayment] = useState(null);
+  const [hasPendingPayment, setHasPendingPayment] = useState(false);
 
   // Colors
   const bg = useColorModeValue('white', 'gray.800');
@@ -191,6 +190,11 @@ const ManualPayment = () => {
         setInvoice(invoiceData);
         setBooking(bookingData);
         
+        // Check for pending manual payments
+        if (invoiceData?.invoice_id) {
+          await checkPendingPayments(invoiceData.invoice_id);
+        }
+        
         // If we have neither invoice nor booking, show an error
         if (!invoiceData && !bookingData) {
           throw new Error("Could not retrieve payment information");
@@ -213,6 +217,32 @@ const ManualPayment = () => {
     
     fetchData();
   }, [invoiceId, bookingIdFromQuery, toast]);
+  const checkPendingPayments = async (currentInvoiceId) => {
+    try {
+      // Get tenant ID from localStorage
+      const tenantData = JSON.parse(localStorage.getItem('tenant') || '{}');
+      const tenantId = tenantData.tenantId || tenantData.tenant_id || tenantData.id;
+
+      const response = await paymentService.checkPendingManualPayments(currentInvoiceId, tenantId);
+      
+      if (response.hasPendingPayments && response.pendingPayments?.length > 0) {
+        const pendingPayment = response.pendingPayments[0];
+        setPendingPayment(pendingPayment);
+        setHasPendingPayment(true);
+        
+        toast({
+          title: 'Pending Payment Found',
+          description: `There is already a manual payment pending verification for this invoice.`,
+          status: 'warning',
+          duration: 6000,
+          isClosable: true,
+        });
+      }
+    } catch (error) {
+      console.error('Error checking pending payments:', error);
+      // Don't prevent form if we can't check - API might not be available
+    }
+  };
 
   const handleInputChange = (field, value) => {
     setManualPaymentData(prev => ({
@@ -290,6 +320,28 @@ const ManualPayment = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    if (!receiptFile) {
+      toast({
+        title: "Missing File",
+        description: "Please upload a payment receipt first.",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (hasPendingPayment) {
+      toast({
+        title: "Payment Already Pending",
+        description: "You cannot submit a new payment while another is pending verification.",
+        status: "warning",
+        duration: 5000,
+        isClosable: true,
+      });
+      return;
+    }
+    
     // Validate form
     const validationErrors = validateForm();
     if (validationErrors.length > 0) {
@@ -309,22 +361,40 @@ const ManualPayment = () => {
     try {
       // Convert file to base64
       const base64 = await convertFileToBase64(receiptFile);
-      
-      // Prepare payment data for createManualPayment API
+      // Detect file signature (magic number) for image type validation
+      const byteString = atob(base64.split(',')[1]);
+      const uint8 = new Uint8Array(byteString.length);
+      for (let i = 0; i < byteString.length; i++) uint8[i] = byteString.charCodeAt(i);
+      // Simple magic number check for PNG/JPEG
+      let detectedType = receiptFile.type;
+      if (uint8[0] === 0x89 && uint8[1] === 0x50 && uint8[2] === 0x4E && uint8[3] === 0x47) detectedType = 'image/png';
+      else if (uint8[0] === 0xFF && uint8[1] === 0xD8 && uint8[2] === 0xFF) detectedType = 'image/jpeg';
+      else if (uint8[0] === 0x47 && uint8[1] === 0x49 && uint8[2] === 0x46) detectedType = 'image/gif';
+      // If mismatch, warn user and use detected type
+      if (detectedType !== receiptFile.type) {
+        toast({
+          title: 'File type mismatch',
+          description: `The uploaded file extension/type does not match its content. Detected as ${detectedType}.`,
+          status: 'warning',
+          duration: 7000,
+          isClosable: true,
+        });
+      }      // Prepare payment data for createManualPayment API
       const paymentData = {
-        booking_id: invoice?.booking_id || booking?.booking_id,
-        tenant_id: tenant?.id,
-        invoice_id: parseInt(invoiceId),
+        bookingId: invoice?.booking_id || booking?.booking_id,
+        tenantId: tenant?.id,
+        invoiceId: parseInt(invoiceId),
         amount: invoice?.amount || booking?.total_amount || 0,
-        payment_channel: manualPaymentData.payment_channel,
+        paymentChannel: manualPaymentData.payment_channel,
         notes: manualPaymentData.notes,
-        bank_name: manualPaymentData.bank_name,
-        account_number: manualPaymentData.account_number,
-        account_holder_name: manualPaymentData.account_holder_name,
-        transfer_date: manualPaymentData.transfer_date + 'T00:00:00Z',
-        file_name: receiptFile.name,
-        file_type: receiptFile.type,
-        content: base64.split(',')[1] // Remove data:image/jpeg;base64, prefix
+        bankName: manualPaymentData.bank_name,
+        accountNumber: manualPaymentData.account_number,
+        accountHolderName: manualPaymentData.account_holder_name,
+        transferDate: manualPaymentData.transfer_date + 'T00:00:00Z',
+        fileName: receiptFile.name,
+        fileType: detectedType,
+        imageContent: base64.split(',')[1],
+        contentEncoding: 'base64'
       };
       
       console.log('Submitting manual payment:', paymentData);
@@ -681,15 +751,15 @@ const ManualPayment = () => {
 
             {/* Submit Button */}
             <Button
-              type="submit"
-              colorScheme="brand"
+              type="submit"              colorScheme="brand"
               size="lg"
               isLoading={isSubmitting}
               loadingText="Submitting Payment..."
               leftIcon={<FaCheckCircle />}
-              isDisabled={!receiptFile}
+              isDisabled={!receiptFile || hasPendingPayment}
+              title={hasPendingPayment ? 'Cannot submit new payment while another is pending' : ''}
             >
-              Submit Payment Receipt
+              {hasPendingPayment ? 'Payment Pending Verification' : 'Submit Payment Receipt'}
             </Button>
           </VStack>
         </Box>
@@ -726,6 +796,37 @@ const ManualPayment = () => {
             Back
           </Button>
         </Flex>
+
+        {/* Pending Payment Warning */}
+        {hasPendingPayment && pendingPayment && (
+          <Alert status="warning" borderRadius="md" mb={6}>
+            <AlertIcon />
+            <Box>
+              <Text fontWeight="bold">Payment Already Pending Verification</Text>
+              <Text fontSize="sm" mt={1}>
+                You have already submitted a manual payment (#{pendingPayment.id}) for this invoice 
+                that is currently pending verification. You cannot submit another payment until the current one is processed.
+              </Text>
+              <HStack mt={3} spacing={3}>
+                <Button
+                  size="sm"
+                  onClick={() => navigate('/tenant/payments/history')}
+                  colorScheme="orange"
+                  variant="outline"
+                >
+                  View Payment History
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => navigate('/tenant/contact')}
+                  variant="outline"
+                >
+                  Contact Support
+                </Button>
+              </HStack>
+            </Box>
+          </Alert>
+        )}
 
         {/* Progress Stepper */}
         <Card bg={stepBg} borderWidth="1px" borderColor={borderColor} mb={8}>

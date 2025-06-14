@@ -2,6 +2,8 @@ package payment
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"time"
 
@@ -18,7 +20,6 @@ type paymentUseCase struct {
 	bookingRepo    BookingRepository
 	tenantRepo     TenantRepository
 	roomUsecase    RoomUseCase
-	storageService StorageService
 }
 
 // BookingRepository defines the required booking data access methods
@@ -37,13 +38,6 @@ type RoomUseCase interface {
 	GetRoom(ctx context.Context, id int, includeOccupants bool) (*entity.Room, error)
 }
 
-// StorageService defines methods for handling file storage
-type StorageService interface {
-	SaveFile(ctx context.Context, content []byte, path string) (string, error)
-	GenerateThumbnail(ctx context.Context, content []byte, maxSize int) ([]byte, error)
-	GetFile(ctx context.Context, path string) ([]byte, error)
-}
-
 // NewPaymentUseCase creates a new payment use case
 func NewPaymentUseCase(
 	paymentRepo PaymentRepository,
@@ -53,7 +47,6 @@ func NewPaymentUseCase(
 	bookingRepo BookingRepository,
 	tenantRepo TenantRepository,
 	roomUsecase RoomUseCase,
-	storageService StorageService,
 ) PaymentUseCase {
 	return &paymentUseCase{
 		paymentRepo:    paymentRepo,
@@ -63,7 +56,6 @@ func NewPaymentUseCase(
 		bookingRepo:    bookingRepo,
 		tenantRepo:     tenantRepo,
 		roomUsecase:    roomUsecase,
-		storageService: storageService,
 	}
 }
 
@@ -269,6 +261,21 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 		return nil, nil, fmt.Errorf("invalid payment parameters: missing required fields")
 	}
 
+	// CRITICAL: Check booking status before allowing payment
+	booking, err := uc.bookingRepo.GetByID(ctx, params.BookingID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get booking: %w", err)
+	}
+
+	// Prevent payment for cancelled or rejected bookings
+	if booking.Status == entity.BookingStatusCancelled {
+		return nil, nil, fmt.Errorf("cannot create payment for cancelled booking (booking ID: %d)", params.BookingID)
+	}
+
+	if booking.Status == entity.BookingStatusRejected {
+		return nil, nil, fmt.Errorf("cannot create payment for rejected booking (booking ID: %d)", params.BookingID)
+	}
+
 	// Check if invoice exists and is unpaid
 	invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, params.InvoiceID)
 	if err != nil {
@@ -278,7 +285,6 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 	if invoice.Status == entity.InvoicePaid {
 		return nil, nil, fmt.Errorf("invoice is already paid")
 	}
-
 	// Create payment record
 	payment := &entity.Payment{
 		BookingID:      params.BookingID,
@@ -288,6 +294,7 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 		Status:         entity.PaymentPending,
 		PaymentMethod:  entity.PaymentMethodManual,
 		PaymentChannel: params.PaymentChannel,
+		TransactionID:  "", // Explicitly set to empty string for manual payments (will be converted to NULL in repository)
 		Notes:          params.Notes,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
@@ -296,16 +303,30 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 	// Save payment to database
 	err = uc.paymentRepo.Create(ctx, payment)
 	if err != nil {
+		fmt.Printf("[ERROR] Failed to create payment: booking_id=%v, tenant_id=%v, invoice_id=%v, amount=%v, err=%v\n", params.BookingID, params.TenantID, params.InvoiceID, params.Amount, err)
 		return nil, nil, fmt.Errorf("failed to create payment: %w", err)
 	}
 	// Handle file upload if provided
 	var proof *entity.PaymentProof
 	if len(params.Content) > 0 {
-		// Create payment proof record
+		imageContent := params.Content
+		if params.ContentEncoding == "base64" {
+			decodedContent, err := base64.StdEncoding.DecodeString(string(params.Content))
+			if err != nil {
+				fmt.Printf("[ERROR] Failed to decode base64 content for payment_id=%v, file_name=%v, err=%v\n", payment.ID, params.FileName, err)
+				return payment, nil, fmt.Errorf("failed to decode base64 content: %w", err)
+			}
+			imageContent = decodedContent
+		} else if params.ContentEncoding == "raw" {
+			// Content is already raw bytes, do nothing
+		}
+
+		// Create payment proof record with image content stored directly in database
 		proof = &entity.PaymentProof{
 			PaymentID:         payment.ID,
 			FileName:          params.FileName,
 			FileType:          params.FileType,
+			ImageContent:      imageContent, // Store the actual image binary data in database
 			BankName:          params.BankName,
 			AccountNumber:     params.AccountNumber,
 			AccountHolderName: params.AccountHolderName,
@@ -315,31 +336,16 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 			ContentEncoding:   params.ContentEncoding,
 		}
 
-		// Process file content (decode if needed)
-		imageContent := params.Content
-
-		// Save file to storage
-		storagePath := fmt.Sprintf("payment_proofs/%d/%s", payment.ID, params.FileName)
-		fileURL, err := uc.storageService.SaveFile(ctx, imageContent, storagePath)
-		if err != nil {
-			return payment, nil, fmt.Errorf("failed to save payment proof image: %w", err)
-		}
-		proof.FileURL = fileURL
-
-		// Generate and save thumbnail
-		thumbnailContent, err := uc.storageService.GenerateThumbnail(ctx, imageContent, 200)
-		if err == nil && thumbnailContent != nil {
-			thumbnailPath := fmt.Sprintf("payment_proofs/%d/thumbnails/%s", payment.ID, params.FileName)
-			thumbnailURL, err := uc.storageService.SaveFile(ctx, thumbnailContent, thumbnailPath)
-			if err == nil {
-				proof.ThumbnailURL = thumbnailURL
-			}
-		}
-
-		// Save proof to database
+		// Save proof to database (this is the only storage)
 		err = uc.paymentRepo.SavePaymentProof(ctx, proof)
 		if err != nil {
+			fmt.Printf("[ERROR] Failed to save payment proof: payment_id=%v, file_name=%v, file_type=%v, err=%v\n", payment.ID, params.FileName, params.FileType, err)
 			return payment, nil, fmt.Errorf("failed to save payment proof: %w", err)
+		}
+		// Always fetch the full proof (including image content) after insert
+		fullProof, getErr := uc.paymentRepo.GetPaymentProofByPaymentID(ctx, payment.ID)
+		if getErr == nil && fullProof != nil {
+			proof = fullProof
 		}
 	}
 
@@ -941,7 +947,17 @@ func (uc *paymentUseCase) validateMidtransPaymentRequest(ctx context.Context, re
 		return fmt.Errorf("booking not found: booking %d does not exist", req.BookingID)
 	}
 
-	if booking.Status != "confirmed" && booking.Status != "approved" {
+	// CRITICAL: Prevent payment for cancelled or rejected bookings
+	if booking.Status == entity.BookingStatusCancelled {
+		return fmt.Errorf("payment not allowed: booking %d is cancelled", req.BookingID)
+	}
+
+	if booking.Status == entity.BookingStatusRejected {
+		return fmt.Errorf("payment not allowed: booking %d is rejected", req.BookingID)
+	}
+
+	// Only allow payments for approved/confirmed bookings
+	if booking.Status != "confirmed" && booking.Status != "approved" && booking.Status != entity.BookingStatusApproved {
 		return fmt.Errorf("invalid booking status: booking must be confirmed/approved before payment, current status: %s", booking.Status)
 	}
 
@@ -972,10 +988,15 @@ func (uc *paymentUseCase) checkDuplicateMidtransPayment(ctx context.Context, req
 // generateTransactionID generates a unique transaction ID
 func (uc *paymentUseCase) generateTransactionID(bookingID, invoiceID int) string {
 	timestamp := time.Now().Unix()
+	// Add random component to prevent collisions when multiple requests occur in same second
+	randomBytes := make([]byte, 4)
+	rand.Read(randomBytes)
+	randomComponent := fmt.Sprintf("%x", randomBytes)
+
 	if invoiceID > 0 {
-		return fmt.Sprintf("ORDER-%d-%d-%d", invoiceID, bookingID, timestamp)
+		return fmt.Sprintf("ORDER-%d-%d-%d-%s", invoiceID, bookingID, timestamp, randomComponent)
 	}
-	return fmt.Sprintf("ORDER-0-%d-%d", bookingID, timestamp)
+	return fmt.Sprintf("ORDER-0-%d-%d-%s", bookingID, timestamp, randomComponent)
 }
 
 // getPaymentChannel returns appropriate payment channel

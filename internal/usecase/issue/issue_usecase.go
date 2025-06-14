@@ -56,12 +56,11 @@ func (u *IssueUsecase) ReportIssue(ctx context.Context, TenantID int, reportedBy
 	_, err := u.userRepo.GetByID(ctx, reportedByID)
 	if err != nil {
 		return nil, errors.New("invalid reporter user ID")
-	}
-
-	// Create the issue entity
+	} // Create the issue entity
+	tenantIDPtr := &TenantID
 	issue := &entity.Issue{
-		TenantID:   TenantID,
-		ReportedBy: reportedByID, // Changed from string to int
+		TenantID:    tenantIDPtr,
+		ReportedBy:  reportedByID, // Changed from string to int
 		Description: description,
 		Status:      string(entity.IssueStatusOpen),
 	}
@@ -106,7 +105,6 @@ func (u *IssueUsecase) ReportIssueWithImage(ctx context.Context, TenantID int, r
 		return nil, err
 	}
 	defer src.Close()
-
 	// Read file content
 	fileContent, err := ioutil.ReadAll(src)
 	if err != nil {
@@ -114,11 +112,12 @@ func (u *IssueUsecase) ReportIssueWithImage(ctx context.Context, TenantID int, r
 	}
 
 	// Create the issue entity
+	tenantIDPtr := &TenantID
 	issue := &entity.Issue{
-		TenantID:     TenantID,
-		ReportedBy:   reportedByID,
-		Description:  description,
-		Status:       string(entity.IssueStatusOpen),
+		TenantID:      tenantIDPtr,
+		ReportedBy:    reportedByID,
+		Description:   description,
+		Status:        string(entity.IssueStatusOpen),
 		ImageFileType: file.Header.Get("Content-Type"),
 	}
 
@@ -132,6 +131,56 @@ func (u *IssueUsecase) ReportIssueWithImage(ctx context.Context, TenantID int, r
 	// we'll handle the image separately by updating the issue's image data
 	// after creation
 	err = u.saveIssueImage(ctx, issue.IssueID, fileContent, file.Filename)
+	if err != nil {
+		return nil, fmt.Errorf("issue created but failed to save image: %w", err)
+	}
+
+	// Retrieve the created issue with all related data
+	return u.GetIssue(ctx, issue.IssueID)
+}
+
+// ReportIssueWithImageContent creates a new issue with image content directly from bytes
+func (u *IssueUsecase) ReportIssueWithImageContent(ctx context.Context, TenantID int, reportedByID int, description string, imageContent []byte, fileName, fileType string) (*entity.Issue, error) {
+	if len(imageContent) == 0 {
+		// If no image content is provided, use standard report issue
+		return u.ReportIssue(ctx, TenantID, reportedByID, description)
+	}
+
+	// Validate inputs
+	if TenantID <= 0 {
+		return nil, errors.New("tenant ID is required")
+	}
+	if reportedByID <= 0 {
+		return nil, errors.New("reporter ID is required")
+	}
+	if description == "" {
+		return nil, errors.New("description is required")
+	}
+
+	// Check if the user exists
+	_, err := u.userRepo.GetByID(ctx, reportedByID)
+	if err != nil {
+		return nil, errors.New("invalid reporter user ID")
+	}
+
+	// Create the issue entity
+	tenantIDPtr := &TenantID
+	issue := &entity.Issue{
+		TenantID:      tenantIDPtr,
+		ReportedBy:    reportedByID,
+		Description:   description,
+		Status:        string(entity.IssueStatusOpen),
+		ImageFileType: fileType,
+	}
+
+	// Create the issue in database
+	err = u.issueRepo.Create(ctx, issue)
+	if err != nil {
+		return nil, err
+	}
+
+	// Save the image content
+	err = u.saveIssueImage(ctx, issue.IssueID, imageContent, fileName)
 	if err != nil {
 		return nil, fmt.Errorf("issue created but failed to save image: %w", err)
 	}
@@ -272,8 +321,8 @@ func (u *IssueUsecase) GetIssueImage(ctx context.Context, issueID int) ([]byte, 
 		return nil, "", err
 	}
 
-	// Check if issue has an image attached
-	if issue.ImageFileType == "" {
+	// Check if issue has an image attached using the correct field
+	if !issue.HasImageAttachment {
 		return nil, "", errors.New("issue does not have an image attachment")
 	}
 

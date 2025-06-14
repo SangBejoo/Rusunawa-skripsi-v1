@@ -435,21 +435,20 @@ const PaymentProcess = () => {
       const paymentAmount = invoice?.totalAmount || booking?.totalAmount || booking?.total_amount || booking?.amount;
       if (!paymentAmount || paymentAmount <= 0) {
         throw new Error('Invalid payment amount. Cannot process payment without a valid amount.');
-      }
-
-      const paymentData = {
-        booking_id: invoice?.bookingId || booking?.bookingId,
-        tenant_id: invoice?.tenantId || booking?.tenantId,
-        invoice_id: invoice?.invoiceId,
+      }      const paymentData = {
+        bookingId: invoice?.bookingId || booking?.bookingId,
+        tenantId: invoice?.tenantId || booking?.tenantId,
+        invoiceId: invoice?.invoiceId,
         amount: paymentAmount,
-        payment_channel: manualPaymentData.payment_channel,
+        paymentChannel: manualPaymentData.payment_channel,
         notes: manualPaymentData.notes,
-        bank_name: manualPaymentData.bank_name,
-        account_number: manualPaymentData.account_number,
-        account_holder_name: manualPaymentData.account_holder_name,
-        transfer_date: manualPaymentData.transfer_date + 'T00:00:00Z',
-        file_name: paymentProof.name,
-        file_type: paymentProof.type
+        bankName: manualPaymentData.bank_name,
+        accountNumber: manualPaymentData.account_number,
+        accountHolderName: manualPaymentData.account_holder_name,
+        transferDate: manualPaymentData.transfer_date + 'T00:00:00Z',
+        fileName: paymentProof.name,
+        fileType: paymentProof.type,
+        contentEncoding: 'base64'
       };
 
       // Convert file to base64
@@ -457,7 +456,7 @@ const PaymentProcess = () => {
       reader.onload = async () => {
         try {
           const content = reader.result.split(',')[1];
-          paymentData.content = content;
+          paymentData.imageContent = content;
           
           const response = await paymentService.createManualPayment(paymentData);
           

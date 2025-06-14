@@ -328,7 +328,6 @@ const EnhancedBookingsList = () => {
       word.charAt(0).toUpperCase() + word.slice(1)
     ).join(' ');
   };
-  
   // Calculate payment progress with invoice consideration
   const calculatePaymentProgress = (booking) => {
     // If we have invoice data, use that
@@ -344,8 +343,19 @@ const EnhancedBookingsList = () => {
       
       const totalAmount = booking.total_amount || booking.totalAmount || booking.amount || 0;
       
-      if (totalAmount > 0) {
-        return Math.min((totalPaid / totalAmount) * 100, 100);
+      // Debug logging for problematic bookings
+      if (isNaN(totalAmount) || isNaN(totalPaid)) {
+        console.warn('Payment progress calculation error:', {
+          bookingId: booking.id,
+          totalAmount,
+          totalPaid,
+          booking: booking
+        });
+      }
+      
+      if (totalAmount > 0 && !isNaN(totalAmount) && !isNaN(totalPaid)) {
+        const progress = Math.min((totalPaid / totalAmount) * 100, 100);
+        return isNaN(progress) ? 0 : progress;
       }
     }
     
@@ -468,18 +478,23 @@ const EnhancedBookingsList = () => {
             {formatCurrency(booking.paymentAmount)}
           </Text>
         </Td>
-        
-        <Td>
+          <Td>
           {/* Progress bar for payment */}
           <Box>
             <Flex justify="space-between" mb={1}>
               <Text fontSize="xs" color="gray.500">Payment Progress</Text>
               <Text fontSize="xs" color="gray.500">
-                {Math.round((booking.paymentAmount / booking.totalAmount) * 100)}%
+                {(() => {
+                  const progress = calculatePaymentProgress(booking);
+                  return isNaN(progress) ? '0' : Math.round(progress);
+                })()}%
               </Text>
             </Flex>
             <Progress 
-              value={(booking.paymentAmount / booking.totalAmount) * 100} 
+              value={(() => {
+                const progress = calculatePaymentProgress(booking);
+                return isNaN(progress) ? 0 : progress;
+              })()} 
               colorScheme="green" 
               size="sm" 
               borderRadius="full"
@@ -517,7 +532,7 @@ const EnhancedBookingsList = () => {
                   onClick={() => handleBookingAction(booking.bookingId, 'checkin')}
                   isDisabled={booking.status !== 'approved'}
                 >
-                  Check In
+                  Room Access
                 </MenuItem>
                 <MenuItem 
                   onClick={() => handleBookingAction(booking.bookingId, 'checkout')}
@@ -657,14 +672,15 @@ const EnhancedBookingsList = () => {
               </Text>
             </HStack>
 
-            {/* Payment Progress */}
-            <Box>
+            {/* Payment Progress */}            <Box>
               <HStack justify="space-between" mb={1}>
                 <Text fontSize="xs" color="gray.600">Payment Progress</Text>
-                <Text fontSize="xs" color="gray.600">{Math.round(paymentProgress)}%</Text>
+                <Text fontSize="xs" color="gray.600">
+                  {isNaN(paymentProgress) ? '0' : Math.round(paymentProgress)}%
+                </Text>
               </HStack>
               <Progress
-                value={paymentProgress}
+                value={isNaN(paymentProgress) ? 0 : paymentProgress}
                 colorScheme={paymentProgress === 100 ? 'green' : 'blue'}
                 size="sm"
                 borderRadius="full"
@@ -694,7 +710,7 @@ const EnhancedBookingsList = () => {
                 leftIcon={<FaKey />}
                 onClick={() => navigate(`/tenant/bookings/${booking.bookingId || booking.booking_id}/check-in`)}
               >
-                Check In
+                Room Access
               </Button>
             )}
             

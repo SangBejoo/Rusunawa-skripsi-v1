@@ -37,6 +37,7 @@ import {
 import TenantLayout from '../../components/layout/TenantLayout';
 import RoomCard from '../../components/room/RoomCard';
 import roomService from '../../services/roomService';
+import maleRoomImage from '../../../assets/images/male-room.jpg';
 
 const TenantHome = () => {
   const [featuredRooms, setFeaturedRooms] = useState([]);
@@ -98,12 +99,10 @@ const TenantHome = () => {
   };
 
   return (
-    <TenantLayout>
-      {/* Hero Section */}
+    <TenantLayout>      {/* Hero Section */}
       <Box
-        bgImage="url('https://images.unsplash.com/photo-1554995207-c18c203602cb?ixlib=rb-4.0.3')"
-        bgSize="cover"
-        bgPosition="center"
+        bg="blue.500"
+        bgGradient="linear(to-r, blue.500, purple.600)"
         position="relative"
         py={{ base: 16, md: 32 }}
       >
@@ -221,10 +220,9 @@ const TenantHome = () => {
               >
                 Learn More
               </Button>
-            </Box>
-            <Box flex="1">
+            </Box>            <Box flex="1">
               <Image
-                src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3"
+                src={maleRoomImage}
                 alt="Rusunawa building"
                 borderRadius="lg"
                 boxShadow="xl"

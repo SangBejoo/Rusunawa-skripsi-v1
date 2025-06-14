@@ -840,22 +840,36 @@ const PaymentHistory = () => {
                         <Text>{selectedPayment.notes}</Text>
                       </Box>
                     </>
-                  )}
-
-                  {selectedPayment.paymentProof && (
+                  )}                  {selectedPayment.paymentProof && (
                     <>
                       <Divider />
                       <Box>
                         <Text fontSize="sm" color="gray.500" mb={2}>Payment Proof</Text>
-                        <Image
-                          src={selectedPayment.paymentProof}
-                          alt="Payment proof"
-                          maxH="300px"
-                          objectFit="contain"
-                          borderRadius="md"
-                          border="1px solid"
-                          borderColor={borderColor}
-                        />
+                        {selectedPayment.paymentProof.imageContent ? (
+                          <Image
+                            src={`data:${selectedPayment.paymentProof.fileType || 'image/png'};base64,${selectedPayment.paymentProof.imageContent}`}
+                            alt="Payment proof"
+                            maxH="300px"
+                            objectFit="contain"
+                            borderRadius="md"
+                            border="1px solid"
+                            borderColor={borderColor}
+                          />
+                        ) : selectedPayment.paymentProof.fileUrl ? (
+                          <Image
+                            src={selectedPayment.paymentProof.fileUrl}
+                            alt="Payment proof"
+                            maxH="300px"
+                            objectFit="contain"
+                            borderRadius="md"
+                            border="1px solid"
+                            borderColor={borderColor}
+                          />
+                        ) : (
+                          <Text color="gray.500" fontStyle="italic">
+                            Payment proof file: {selectedPayment.paymentProof.fileName || 'Unknown file'}
+                          </Text>
+                        )}
                       </Box>
                     </>
                   )}

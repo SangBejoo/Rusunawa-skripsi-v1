@@ -89,6 +89,37 @@ const invoiceService = {
       throw error.response?.data || { message: 'Failed to fetch invoice details' };
     }
   },
+  /**
+   * Get detailed invoice information for a tenant
+   * @param {number} tenantId - The tenant ID
+   * @param {number} invoiceId - The invoice ID
+   * @param {Object} options - Include options
+   * @returns {Promise<Object>} The detailed invoice data
+   */
+  getInvoiceDetails: async (tenantId, invoiceId, options = {}) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      const queryParams = new URLSearchParams();
+      if (options.includePayments !== false) queryParams.append('include_payments', 'true');
+      if (options.includeItems !== false) queryParams.append('include_items', 'true');
+      if (options.includeProofMetadata !== false) queryParams.append('include_proof_metadata', 'true');
+      
+      const queryString = queryParams.toString();
+      const url = `${API_URL}/tenants/${tenantId}/invoices/${invoiceId}${queryString ? `?${queryString}` : ''}`;
+      
+      console.log('Fetching invoice details:', url);
+      
+      const response = await axios.get(url, config);
+      console.log('Invoice details response:', response.data);
+      
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching invoice details for tenant ${tenantId}, invoice ${invoiceId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch invoice details' };
+    }
+  },
   generateInvoiceWithMidtrans: async (invoiceData) => {
     try {
       const token = tenantAuthService.getToken();

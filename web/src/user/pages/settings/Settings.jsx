@@ -117,14 +117,13 @@ const Settings = () => {
       });
       setEmailSettings(email.data || emailSettings);
       setSystemSettings(system.data || systemSettings);
-      setSecuritySettings(security.data || securitySettings);
-    } catch (error) {
+      setSecuritySettings(security.data || securitySettings);    } catch (error) {
       console.error('Failed to load settings:', error);
       toast({
-        title: 'Error loading settings',
-        description: 'Some settings may not be available',
-        status: 'warning',
-        duration: 3000,
+        title: 'Settings Loaded (Mock Data)',
+        description: 'Using demo data - backend settings API not implemented yet',
+        status: 'info',
+        duration: 4000,
         isClosable: true,
       });
     } finally {
@@ -358,8 +357,7 @@ const Settings = () => {
       </AdminLayout>
     );
   }
-  
-  return (
+    return (
     <AdminLayout>
       <Box>
         <Flex justify="space-between" align="center" mb={6}>
@@ -373,6 +371,18 @@ const Settings = () => {
             </Button>
           </HStack>
         </Flex>
+
+        {/* Warning banner for mock data */}
+        <Alert status="warning" mb={6} borderRadius="md">
+          <AlertIcon />
+          <Box>
+            <AlertTitle>Development Mode!</AlertTitle>
+            <AlertDescription>
+              Settings are currently using mock data. Backend settings APIs are not implemented yet. 
+              Changes will appear to work but won't be persisted.
+            </AlertDescription>
+          </Box>
+        </Alert>
         
         <Tabs variant="enclosed" colorScheme="brand">
           <TabList>

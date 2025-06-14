@@ -494,9 +494,8 @@ const paymentService = {
         ...getConfig(),
         responseType: 'blob'
       };
-      
-      const response = await axios.get(
-        `${API_URL}/v1/payments/${paymentId}/receipt`,
+        const response = await axios.get(
+        `${API_URL}/payments/${paymentId}/receipt`,
         config
       );
       
@@ -518,9 +517,8 @@ const paymentService = {
         ...getConfig(),
         responseType: 'blob'
       };
-      
-      const response = await axios.get(
-        `${API_URL}/v1/invoices/${invoiceId}/pdf`,
+        const response = await axios.get(
+        `${API_URL}/invoices/${invoiceId}/pdf`,
         config
       );
       
@@ -538,9 +536,8 @@ const paymentService = {
   getPaymentStatistics: async () => {
     try {
       const config = getConfig();
-      
-      const response = await axios.get(
-        `${API_URL}/v1/payments/statistics`,
+        const response = await axios.get(
+        `${API_URL}/payments/statistics`,
         config
       );
       
@@ -558,9 +555,8 @@ const paymentService = {
   getPendingPayments: async () => {
     try {
       const config = getConfig();
-      
-      const response = await axios.get(
-        `${API_URL}/v1/payments/pending`,
+        const response = await axios.get(
+        `${API_URL}/payments/pending`,
         config
       );
       
@@ -578,9 +574,8 @@ const paymentService = {
   getOverdueInvoices: async () => {
     try {
       const config = getConfig();
-      
-      const response = await axios.get(
-        `${API_URL}/v1/invoices/overdue`,
+        const response = await axios.get(
+        `${API_URL}/invoices/overdue`,
         config
       );
         return response.data;
@@ -779,7 +774,163 @@ const paymentService = {
       console.error('Error getting payment proof metadata:', error);
       throw error;
     }
+  },  /**
+   * Check if there are pending manual payments for an invoice
+   * Uses both invoice payments array and tenant payments endpoint as fallback
+   * @param {number} invoiceId - The invoice ID
+   * @param {number} tenantId - The tenant ID
+   * @returns {Promise<Object>} Check result with pending payment info
+   */
+  checkPendingManualPayments: async (invoiceId, tenantId) => {
+    try {
+      if (!tenantId) {
+        // Try to get tenant ID from localStorage
+        const tenantData = JSON.parse(localStorage.getItem('tenant') || '{}');
+        tenantId = tenantData.tenantId || tenantData.tenant_id || tenantData.id;
+      }
+        if (!tenantId) {
+        console.warn('No tenant ID available for pending payment check');
+        return {
+          hasPendingPayments: false,
+          pendingPayments: [],
+          total: 0
+        };
+      }
+      
+      console.log(`Checking pending manual payments for invoice ${invoiceId}, tenant ${tenantId}`);
+      
+      // Strategy 1: First try to get invoice details (which should include payments array)
+      try {
+        const invoicesResponse = await paymentService.getTenantInvoices(tenantId);
+        
+        if (invoicesResponse && invoicesResponse.invoices) {
+          const targetInvoice = invoicesResponse.invoices.find(inv => 
+            inv.invoiceId === invoiceId || inv.invoice_id === invoiceId
+          );
+            if (targetInvoice && targetInvoice.payments && targetInvoice.payments.length > 0) {
+            // Check payments in the invoice using exact API field names
+            const pendingPayments = targetInvoice.payments.filter(payment => {
+              const isPending = payment.status === 'pending';
+              const isManual = payment.paymentMethod === 'manual';
+              
+              return isPending && isManual;
+            });
+            
+            if (pendingPayments.length > 0) {
+              console.log('Found pending payments in invoice:', pendingPayments);
+              return {
+                hasPendingPayments: true,
+                pendingPayments: pendingPayments,
+                total: pendingPayments.length
+              };
+            }
+          }
+        }
+      } catch (invoiceError) {
+        console.warn('Could not check invoice payments, falling back to tenant payments:', invoiceError);
+      }
+      
+      // Strategy 2: Fallback to tenant payments endpoint
+      try {
+        const response = await paymentService.getTenantPayments(tenantId);
+          if (response && response.payments) {
+          // Filter for pending manual payments for this invoice
+          // Using exact field names from actual API response
+          const pendingPayments = response.payments.filter(payment => {
+            const matchesInvoice = payment.invoiceId === invoiceId;
+            const isPending = payment.status === 'pending';
+            const isManual = payment.paymentMethod === 'manual';
+            
+            console.log(`Checking payment ${payment.paymentId}: invoice=${payment.invoiceId}, status=${payment.status}, method=${payment.paymentMethod}`);
+            console.log(`Matches: invoice=${matchesInvoice}, pending=${isPending}, manual=${isManual}`);
+            
+            return matchesInvoice && isPending && isManual;
+          });
+          
+          const result = {
+            hasPendingPayments: pendingPayments.length > 0,
+            pendingPayments: pendingPayments,
+            total: pendingPayments.length
+          };
+          
+          console.log('Pending payments check result from tenant payments:', result);
+          return result;
+        }
+      } catch (paymentsError) {
+        console.warn('Could not check tenant payments:', paymentsError);
+      }
+      
+      // No pending payments found
+      return {
+        hasPendingPayments: false,
+        pendingPayments: [],
+        total: 0
+      };
+    } catch (error) {
+      console.error(`Error checking pending payments for invoice ${invoiceId}:`, error);
+      // Don't throw error - return false to allow payment flow to continue
+      console.warn('Allowing payment flow to continue due to API error');
+      return {
+        hasPendingPayments: false,
+        pendingPayments: [],
+        total: 0,
+        error: error.message
+      };
+    }
   },
+
+  /**
+   * Get payment proof details for display
+   * @param {number} paymentId - The payment ID
+   * @returns {Promise<Object>} Payment proof details
+   */
+  getPaymentProofDetails: async (paymentId) => {
+    try {
+      const config = getConfig();
+      console.log(`Getting payment proof details for payment ${paymentId}`);
+      
+      const response = await axios.get(
+        `${API_URL}/payments/${paymentId}/proof/details`,
+        config
+      );
+      
+      console.log('Payment proof details response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error(`Error getting payment proof details for payment ${paymentId}:`, error);
+      throw error.response?.data || { message: 'Failed to get payment proof details' };
+    }
+  },
+
+  /**
+   * Get payment proof image as base64
+   * @param {number} paymentId - The payment ID
+   * @param {Object} options - Format options (format, encoding)
+   * @returns {Promise<Object>} Payment proof image data
+   */
+  getPaymentProofImage: async (paymentId, options = {}) => {
+    try {
+      const config = getConfig();
+      const params = new URLSearchParams();
+      
+      if (options.format) params.append('format', options.format);
+      if (options.encoding) params.append('encoding', options.encoding);
+      
+      console.log(`Getting payment proof image for payment ${paymentId}`);
+      
+      const response = await axios.get(
+        `${API_URL}/payments/${paymentId}/proof/image?${params.toString()}`,
+        config
+      );
+      
+      console.log('Payment proof image response received');
+      return response.data;
+    } catch (error) {
+      console.error(`Error getting payment proof image for payment ${paymentId}:`, error);
+      throw error.response?.data || { message: 'Failed to get payment proof image' };
+    }
+  },
+
 };
 
 export default paymentService;

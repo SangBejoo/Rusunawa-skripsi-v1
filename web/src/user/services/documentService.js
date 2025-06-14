@@ -1,6 +1,57 @@
 import api from '../utils/apiClient';
 
 const documentService = {
+  // Get all documents with filtering and pagination
+  getAllDocuments: async (params = {}) => {
+    try {
+      const queryParams = new URLSearchParams();
+      
+      if (params.page) queryParams.append('page', params.page);
+      if (params.limit) queryParams.append('limit', params.limit);
+      if (params.search) queryParams.append('search', params.search);
+      if (params.status) queryParams.append('status', params.status);
+      if (params.documentType) queryParams.append('document_type', params.documentType);
+      if (params.tenantId) queryParams.append('tenant_id', params.tenantId);      if (params.sortBy) queryParams.append('sort_by', params.sortBy);
+      if (params.sortOrder) queryParams.append('sort_order', params.sortOrder);
+      if (params.dateFrom) queryParams.append('date_from', params.dateFrom);
+      if (params.dateTo) queryParams.append('date_to', params.dateTo);
+
+      const response = await api.get(`/documents/all?${queryParams.toString()}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+      throw error;
+    }
+  },
+
+  // Review document (approve/reject)
+  reviewDocument: async (documentId, reviewData) => {
+    try {
+      const payload = {
+        reviewerId: reviewData.reviewerId,
+        approved: reviewData.approved,
+        notes: reviewData.notes || '',
+        reviewedAt: new Date().toISOString()
+      };
+
+      const response = await api.post(`/documents/${documentId}/review`, payload);
+      return response.data;
+    } catch (error) {
+      console.error('Error reviewing document:', error);
+      throw error;
+    }
+  },
+
+  // Get document image
+  getDocumentImage: async (documentId) => {
+    try {
+      const response = await api.get(`/documents/${documentId}/image`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching document image:', error);
+      throw error;
+    }
+  },
   /**
    * Get tenant documents
    * @param {number} tenantId - Tenant ID
@@ -13,6 +64,38 @@ const documentService = {
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to fetch tenant documents');
+    }
+  },
+
+  /**
+   * Get tenant documents with content (base64 images)
+   * @param {number} tenantId - Tenant ID
+   * @param {Object} params - Query parameters
+   * @returns {Promise} - List of tenant documents with content
+   */
+  getTenantDocumentsWithContent: async (tenantId, params = {}) => {
+    try {
+      const queryParams = new URLSearchParams();
+      if (params.page) queryParams.append('page', params.page);
+      if (params.limit) queryParams.append('limit', params.limit);
+      if (params.documentType) queryParams.append('document_type', params.documentType);
+
+      const response = await api.get(`/tenants/${tenantId}/documents?${queryParams.toString()}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching tenant documents with content:', error);
+      throw error;
+    }
+  },
+
+  // Get tenant details
+  getTenantDetails: async (tenantId) => {
+    try {
+      const response = await api.get(`/tenants/${tenantId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching tenant details:', error);
+      throw error;
     }
   },
 
@@ -129,21 +212,6 @@ const documentService = {
       throw new Error(error.message || 'Failed to fetch document types');
     }
   },
-
-  /**
-   * Get all documents
-   * @param {Object} params - Query parameters
-   * @returns {Promise} - List of documents
-   */
-  getAllDocuments: async (params = {}) => {
-    try {
-      const response = await api.get('/documents', { params });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.message || 'Failed to fetch documents');
-    }
-  },
-
   /**
    * Get pending documents
    * @param {Object} params - Query parameters

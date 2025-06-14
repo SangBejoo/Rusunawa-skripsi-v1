@@ -423,7 +423,7 @@ func (s *UnifiedPaymentService) setupInstallmentPlan(ctx context.Context, tx *sq
 	return nil
 }
 
-func (s *UnifiedPaymentService) setupMidtransPayment(ctx context.Context, tx *sql.Tx, flow *PaymentFlow, customerDetails *CustomerDetails) error {
+func (s *UnifiedPaymentService) setupMidtransPayment(ctx context.Context, _ *sql.Tx, flow *PaymentFlow, customerDetails *CustomerDetails) error {
 	// Create Midtrans transaction
 	midtransResp, err := s.midtransService.CreateTransaction(ctx, flow, customerDetails)
 	if err != nil {
@@ -439,7 +439,7 @@ func (s *UnifiedPaymentService) setupMidtransPayment(ctx context.Context, tx *sq
 	return nil
 }
 
-func (s *UnifiedPaymentService) setupManualPayment(ctx context.Context, tx *sql.Tx, flow *PaymentFlow) error {
+func (s *UnifiedPaymentService) setupManualPayment(_ context.Context, _ *sql.Tx, flow *PaymentFlow) error {
 	flow.Status = "awaiting_payment_proof"
 	return nil
 }
@@ -710,7 +710,7 @@ func (s *UnifiedPaymentService) getTotalPaidForInvoice(ctx context.Context, tx *
 	return total, err
 }
 
-func (s *UnifiedPaymentService) getTenant(ctx context.Context, tenantID int) (*entity.Tenant, error) {
+func (s *UnifiedPaymentService) getTenant(_ context.Context, tenantID int) (*entity.Tenant, error) {
 	// This would typically use a tenant repository
 	// For now, return a mock tenant
 	return &entity.Tenant{
@@ -719,14 +719,14 @@ func (s *UnifiedPaymentService) getTenant(ctx context.Context, tenantID int) (*e
 	}, nil
 }
 
-func (s *UnifiedPaymentService) isEligibleForInstallments(tenant *entity.Tenant, amount float64) bool {
+func (s *UnifiedPaymentService) isEligibleForInstallments(_ *entity.Tenant, amount float64) bool {
 	// Business logic for installment eligibility
 	// Check tenant credit score, payment history, amount threshold, etc.
 	minAmount := 1000000.0     // Minimum 1 million IDR for installments
 	return amount >= minAmount // Simplified logic
 }
 
-func (s *UnifiedPaymentService) getPaymentRecommendations(tenant *entity.Tenant, booking *entity.Booking) []PaymentMethod {
+func (s *UnifiedPaymentService) getPaymentRecommendations(_ *entity.Tenant, booking *entity.Booking) []PaymentMethod {
 	// AI-based recommendations based on tenant profile and booking details
 	// This is simplified - in production, use ML models
 	recommendations := []PaymentMethod{}

@@ -42,7 +42,6 @@ import (
 	userUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/user"
 	"github.com/SangBejoo/Rusunawa/internal/util/email"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
-	"github.com/SangBejoo/Rusunawa/internal/util/storage"
 	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
 )
 
@@ -89,8 +88,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		SenderEmail:  appConfig.Email.SenderEmail,
 	})
 
-	// Initialize storage provider for file uploads (payment proofs)
-	storageProvider := storage.NewLocalStorageProvider("storage/payment_proofs")
+	
 
 	// Initialize Midtrans configuration
 	midtransConfig := config.NewMidtransConfig()
@@ -142,7 +140,6 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		bookingRepository,
 		tenantRepository,
 		roomUc,
-		storageProvider,
 	)
 
 	// Initialize booking usecase with correct parameters
@@ -171,7 +168,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	documentServer := documentHandler.NewDocumentHandler(documentUc)
 	roomServer := roomHandler.NewRoomHandler(*roomUc)
 	bookingServer := booking.NewBookingHandler(bookingUc)
-	paymentServer := paymentHandler.NewPaymentGRPCHandler(paymentUc, storageProvider)
+	paymentServer := paymentHandler.NewPaymentGRPCHandler(paymentUc)
 	issueServer := issueHandler.NewIssueHandler(issueUc)
 	analyticsServer := analyticsHandler.NewAnalyticsHandler(analyticsUc)
 	notificationServer := notificationHandler.NewNotificationHandler(notificationUc)

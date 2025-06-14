@@ -6,7 +6,7 @@ import {
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { 
   FaRocket, FaChartLine, FaList, FaBed, 
-  FaTachometerAlt, FaCreditCard 
+  FaCreditCard 
 } from 'react-icons/fa';
 
 const EnhancedNavigationBar = () => {
@@ -14,15 +14,7 @@ const EnhancedNavigationBar = () => {
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeBg = useColorModeValue('blue.50', 'blue.900');
-  const activeColor = useColorModeValue('blue.600', 'blue.200');
-
-  const enhancedRoutes = [
-    {
-      path: '/tenant/dashboard/enhanced',
-      label: 'Enhanced Dashboard',
-      icon: FaTachometerAlt,
-      description: 'Advanced dashboard with analytics'
-    },
+  const activeColor = useColorModeValue('blue.600', 'blue.200');  const enhancedRoutes = [
     {
       path: '/tenant/rooms/enhanced',
       label: 'Enhanced Rooms',
@@ -34,12 +26,6 @@ const EnhancedNavigationBar = () => {
       label: 'Enhanced Bookings',
       icon: FaList,
       description: 'Advanced booking management'
-    },
-    {
-      path: '/tenant/payments/analytics',
-      label: 'Payment Analytics',
-      icon: FaChartLine,
-      description: 'Detailed payment insights'
     }
   ];
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -89,11 +88,12 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 		Notes:             req.Notes,
 		FileName:          req.FileName,
 		FileType:          req.FileType,
-		Content:           imageContent,
+		Content:           imageContent, // already decoded bytes
 		BankName:          req.BankName,
 		AccountNumber:     req.AccountNumber,
 		AccountHolderName: req.AccountHolderName,
 		TransferDate:      transferDate,
+		ContentEncoding:   "raw", // mark as raw bytes, not base64
 	}
 
 	// Create manual payment
@@ -124,23 +124,19 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 
 	// Include proof information if available
 	if proof != nil {
+		// Add image content as base64 for direct frontend consumption
+		var base64Content string
+		if len(proof.ImageContent) > 0 {
+			base64Content = base64.StdEncoding.EncodeToString(proof.ImageContent)
+		}
 		response["proof"] = map[string]interface{}{
-			"proof_id":    proof.ID,
-			"file_name":   proof.FileName,
-			"file_type":   proof.FileType,
-			"uploaded_at": proof.UploadedAt,
+			"proof_id":       proof.ID,
+			"file_name":      proof.FileName,
+			"file_type":      proof.FileType,
+			"uploaded_at":    proof.UploadedAt,
+			"base64_content": base64Content,
 		}
 	}
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
-}
-
-// Helper function to extract path parameters
-func extractPathParam(path string, index int) (string, error) {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) <= index {
-		return "", fmt.Errorf("path parameter at index %d not found", index)
-	}
-	return parts[index], nil
 }

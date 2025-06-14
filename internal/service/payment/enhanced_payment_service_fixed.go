@@ -2,6 +2,7 @@ package payment
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -373,10 +374,15 @@ func (s *EnhancedPaymentService) checkDuplicatePayment(ctx context.Context, req 
 // generateTransactionID generates a unique transaction ID
 func (s *EnhancedPaymentService) generateTransactionID(bookingID, invoiceID int) string {
 	timestamp := time.Now().Unix()
+	// Add random component to prevent collisions when multiple requests occur in same second
+	randomBytes := make([]byte, 4)
+	rand.Read(randomBytes)
+	randomComponent := fmt.Sprintf("%x", randomBytes)
+
 	if invoiceID > 0 {
-		return fmt.Sprintf("ORDER-%d-%d-%d", invoiceID, bookingID, timestamp)
+		return fmt.Sprintf("ORDER-%d-%d-%d-%s", invoiceID, bookingID, timestamp, randomComponent)
 	}
-	return fmt.Sprintf("ORDER-0-%d-%d", bookingID, timestamp)
+	return fmt.Sprintf("ORDER-0-%d-%d-%s", bookingID, timestamp, randomComponent)
 }
 
 // getPaymentChannel returns appropriate payment channel
@@ -406,10 +412,16 @@ func (s *EnhancedPaymentService) createPaymentWithTx(ctx context.Context, tx *sq
 		RETURNING payment_id
 	`
 
+	// Handle nullable transaction_id for manual payments
+	var transactionID interface{}
+	if payment.TransactionID != "" {
+		transactionID = payment.TransactionID
+	}
+
 	err := tx.QueryRowContext(
 		ctx, query,
 		payment.BookingID, payment.TenantID, payment.InvoiceID, payment.Amount, payment.Status,
-		payment.PaymentMethod, payment.PaymentChannel, payment.TransactionID,
+		payment.PaymentMethod, payment.PaymentChannel, transactionID,
 		payment.Notes, payment.CreatedAt, payment.UpdatedAt,
 	).Scan(&payment.ID)
 
@@ -629,7 +641,7 @@ func (s *EnhancedPaymentService) updatePaymentFromCallback(ctx context.Context, 
 }
 
 // updateInvoiceFromPayment updates invoice status based on payment
-func (s *EnhancedPaymentService) updateInvoiceFromPayment(ctx context.Context, tx *sql.Tx, payment *entity.Payment) (*entity.Invoice, error) {
+func (s *EnhancedPaymentService) updateInvoiceFromPayment(ctx context.Context, _ *sql.Tx, payment *entity.Payment) (*entity.Invoice, error) {
 	invoice, err := s.invoiceRepo.GetInvoiceByID(ctx, payment.InvoiceID)
 	if err != nil {
 		return nil, err
@@ -660,7 +672,7 @@ func (s *EnhancedPaymentService) updateInvoiceFromPayment(ctx context.Context, t
 }
 
 // createMidtransTransaction creates Midtrans transaction
-func (s *EnhancedPaymentService) createMidtransTransaction(ctx context.Context, payment *entity.Payment, req PaymentRequest) (*MidtransResponse, error) {
+func (s *EnhancedPaymentService) createMidtransTransaction(_ context.Context, payment *entity.Payment, _ PaymentRequest) (*MidtransResponse, error) {
 	// This would integrate with actual Midtrans SDK
 	// For now, return a mock response
 	log.Printf("Creating Midtrans transaction for payment %d in context", payment.ID)

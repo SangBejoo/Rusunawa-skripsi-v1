@@ -64,13 +64,14 @@ type Payment struct {
 }
 
 // PaymentProof represents proof of payment uploaded by tenants
+// All image content is now stored directly in the database (image_content)
 type PaymentProof struct {
 	ID                int        `json:"proof_id" db:"proof_id"`
 	PaymentID         int        `json:"payment_id" db:"payment_id"`
-	FileURL           string     `json:"file_url" db:"file_url"`
+	FileURL           string     `json:"file_url" db:"file_url"` // Deprecated: unused, always empty for payment proofs
 	FileName          string     `json:"file_name" db:"file_name"`
 	FileType          string     `json:"file_type" db:"file_type"`
-	ThumbnailURL      string     `json:"thumbnail_url" db:"thumbnail_url"`
+	ThumbnailURL      string     `json:"thumbnail_url" db:"thumbnail_url"` // Deprecated: unused, always empty for payment proofs
 	BankName          string     `json:"bank_name" db:"bank_name"`
 	AccountNumber     string     `json:"account_number" db:"account_number"`
 	AccountHolderName string     `json:"account_holder_name" db:"account_holder_name"`
@@ -82,8 +83,8 @@ type PaymentProof struct {
 	ImageFormat     string `json:"image_format,omitempty" db:"image_format"`
 	ImageSizeBytes  int    `json:"image_size_bytes,omitempty" db:"image_size_bytes"`
 	Base64Thumbnail string `json:"base64_thumbnail,omitempty" db:"base64_thumbnail"`
-	// Add image content for preview
-	ImageContent []byte `json:"image_content,omitempty" db:"-"` // Not stored in DB, only for transfer
+	// Image content is stored in DB as bytes
+	ImageContent []byte `json:"image_content,omitempty" db:"image_content"` // Store and load from DB
 }
 
 // Invoice represents a payment invoice
@@ -840,7 +841,7 @@ type AdminPaymentDetails struct {
 	Booking       *Booking              `json:"booking,omitempty"`
 	Invoice       *Invoice              `json:"invoice,omitempty"`
 	Verifier      *User                 `json:"verifier,omitempty"`
-	AuditLog      []PaymentAuditEntry   `json:"audit_log,omitempty"`
+	
 }
 
 // PaymentProofDetails represents detailed payment proof information
@@ -867,15 +868,7 @@ type AdminInvoiceDetails struct {
 }
 
 // PaymentAuditEntry represents an audit log entry for payment operations
-type PaymentAuditEntry struct {
-	ID        int                    `json:"id"`
-	PaymentID int                    `json:"payment_id"`
-	UserID    int                    `json:"user_id"`
-	Action    string                 `json:"action"`
-	Details   map[string]interface{} `json:"details,omitempty"`
-	CreatedAt time.Time              `json:"created_at"`
-	UserName  string                 `json:"user_name,omitempty"`
-}
+
 
 // AdminActionLog represents an admin action log entry
 type AdminActionLog struct {

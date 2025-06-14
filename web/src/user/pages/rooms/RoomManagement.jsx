@@ -87,14 +87,37 @@ const RoomManagement = () => {
 
   useEffect(() => {
     fetchRooms();
-    fetchRoomStats();
+    // Removed fetchRoomStats
   }, []);
+
+  // Compute stats from rooms (updated logic: occupied = full, available = not full)
+  const computeRoomStats = (rooms) => {
+    const now = new Date();
+    let total = rooms.length;
+    let available = 0;
+    let occupied = 0;
+    let maintenance = 0; // If you have a maintenance flag, update this logic
+
+    rooms.forEach(room => {
+      const capacity = room.capacity || 1;
+      // Only count approved and currently staying occupants
+      const approvedOccupants = (room.occupants || []).filter(occ => occ.status === 'approved' && (!occ.checkOut || new Date(occ.checkOut) > now));
+      if (approvedOccupants.length >= capacity) {
+        occupied++;
+      } else {
+        available++;
+      }
+    });
+    return { total, available, occupied, maintenance };
+  };
+
   const fetchRooms = async () => {
     try {
       setLoading(true);
       const response = await roomService.getRooms();
-      // Handle the actual API structure
-      setRooms(response.rooms || []);
+      const roomList = response.rooms || [];
+      setRooms(roomList);
+      setStats(computeRoomStats(roomList));
     } catch (error) {
       toast({
         title: 'Error',
@@ -103,28 +126,9 @@ const RoomManagement = () => {
         duration: 3000,
         isClosable: true,
       });
+      setStats({ total: 0, available: 0, occupied: 0, maintenance: 0 });
     } finally {
       setLoading(false);
-    }
-  };
-  const fetchRoomStats = async () => {
-    try {
-      const response = await roomService.getRoomStats();
-      setStats(response.stats || response.data || {
-        total: 0,
-        available: 0,
-        occupied: 0,
-        maintenance: 0
-      });
-    } catch (error) {
-      console.error('Failed to fetch room stats:', error);
-      // Set default stats on error
-      setStats({
-        total: 0,
-        available: 0,
-        occupied: 0,
-        maintenance: 0
-      });
     }
   };
 
@@ -145,7 +149,6 @@ const RoomManagement = () => {
           isClosable: true,
         });
         fetchRooms();
-        fetchRoomStats();
       } catch (error) {
         toast({
           title: 'Error',
@@ -196,7 +199,6 @@ const RoomManagement = () => {
 
   const onRoomCreated = () => {
     fetchRooms();
-    fetchRoomStats();
     onCreateClose();
   };
 

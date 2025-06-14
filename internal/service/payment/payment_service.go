@@ -15,20 +15,12 @@ import (
 )
 
 type PaymentService struct {
-	paymentRepo     paymentRepo.PaymentRepository
-	invoiceRepo     paymentRepo.InvoiceRepository
-	midtransRepo    paymentRepo.MidtransRepository
-	bookingRepo     bookingRepo.BookingRepository
-	tenantRepo      tenantRepo.TenantRepository
-	midtransClient  midtrans.Client
-	storageProvider StorageProvider
-}
-
-// StorageProvider handles file storage operations
-type StorageProvider interface {
-	SaveFile(ctx context.Context, content []byte, path string) (string, error)
-	GenerateThumbnail(ctx context.Context, content []byte, maxSize int) ([]byte, error)
-	GetFile(ctx context.Context, path string) ([]byte, error)
+	paymentRepo    paymentRepo.PaymentRepository
+	invoiceRepo    paymentRepo.InvoiceRepository
+	midtransRepo   paymentRepo.MidtransRepository
+	bookingRepo    bookingRepo.BookingRepository
+	tenantRepo     tenantRepo.TenantRepository
+	midtransClient midtrans.Client
 }
 
 // NewPaymentService creates a new paymentService instance
@@ -39,16 +31,14 @@ func NewPaymentService(
 	bookingRepo bookingRepo.BookingRepository,
 	tenantRepo tenantRepo.TenantRepository,
 	midtransClient midtrans.Client,
-	storageProvider StorageProvider,
 ) *PaymentService {
 	return &PaymentService{
-		paymentRepo:     paymentRepo,
-		invoiceRepo:     invoiceRepo,
-		midtransRepo:    midtransRepo,
-		bookingRepo:     bookingRepo,
-		tenantRepo:      tenantRepo,
-		midtransClient:  midtransClient,
-		storageProvider: storageProvider,
+		paymentRepo:    paymentRepo,
+		invoiceRepo:    invoiceRepo,
+		midtransRepo:   midtransRepo,
+		bookingRepo:    bookingRepo,
+		tenantRepo:     tenantRepo,
+		midtransClient: midtransClient,
 	}
 }
 
@@ -298,7 +288,6 @@ func (s *PaymentService) CreateManualPayment(ctx context.Context, params entity.
 	if invoice.Status == entity.InvoicePaid {
 		return nil, nil, fmt.Errorf("invoice is already paid")
 	}
-
 	// Create payment record
 	payment := &entity.Payment{
 		BookingID:      params.BookingID,
@@ -308,6 +297,7 @@ func (s *PaymentService) CreateManualPayment(ctx context.Context, params entity.
 		Status:         entity.PaymentPending,
 		PaymentMethod:  entity.PaymentMethodManual,
 		PaymentChannel: params.PaymentChannel,
+		TransactionID:  "", // Explicitly set to empty string for manual payments (will be converted to NULL in repository)
 		Notes:          params.Notes,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
@@ -320,25 +310,24 @@ func (s *PaymentService) CreateManualPayment(ctx context.Context, params entity.
 	}
 
 	// Handle file upload
-	var imageContent []byte
 	var proof *entity.PaymentProof
 
 	if len(params.Content) > 0 {
-		// If content is base64 encoded, decode it
+		var imageContent []byte
 		if params.ContentEncoding == "base64" {
-			imageContent, err = base64.StdEncoding.DecodeString(string(params.Content))
+			decodedContent, err := base64.StdEncoding.DecodeString(string(params.Content))
 			if err != nil {
 				return payment, nil, fmt.Errorf("failed to decode base64 content: %w", err)
 			}
+			imageContent = decodedContent
 		} else {
 			imageContent = params.Content
 		}
-
-		// Create payment proof
 		proof = &entity.PaymentProof{
 			PaymentID:         payment.ID,
 			FileName:          params.FileName,
 			FileType:          params.FileType,
+			ImageContent:      imageContent, // Store the actual image binary data
 			BankName:          params.BankName,
 			AccountNumber:     params.AccountNumber,
 			AccountHolderName: params.AccountHolderName,
@@ -348,30 +337,7 @@ func (s *PaymentService) CreateManualPayment(ctx context.Context, params entity.
 			ContentEncoding:   params.ContentEncoding,
 		}
 
-		// Save image to storage and get URL
-		storagePath := fmt.Sprintf("payment_proofs/%d/%s", payment.ID, params.FileName)
-		fileURL, err := s.storageProvider.SaveFile(ctx, imageContent, storagePath)
-		if err != nil {
-			return payment, nil, fmt.Errorf("failed to save payment proof image: %w", err)
-		}
-		proof.FileURL = fileURL
-
-		// Generate thumbnail and save it
-		thumbnailContent, err := s.storageProvider.GenerateThumbnail(ctx, imageContent, 200)
-		if err != nil {
-			// Log error but continue as this is not critical
-			fmt.Printf("failed to generate thumbnail: %v\n", err)
-		} else {
-			thumbnailPath := fmt.Sprintf("payment_proofs/%d/thumbnails/%s", payment.ID, params.FileName)
-			thumbnailURL, err := s.storageProvider.SaveFile(ctx, thumbnailContent, thumbnailPath)
-			if err != nil {
-				fmt.Printf("failed to save thumbnail: %v\n", err)
-			} else {
-				proof.ThumbnailURL = thumbnailURL
-			}
-		}
-
-		// Save payment proof to database
+		// Save payment proof to database (this is the only storage)
 		err = s.paymentRepo.SavePaymentProof(ctx, proof)
 		if err != nil {
 			return payment, nil, fmt.Errorf("failed to save payment proof: %w", err)

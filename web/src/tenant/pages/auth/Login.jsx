@@ -32,7 +32,7 @@ import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { FaEnvelope, FaLock, FaSchool } from 'react-icons/fa';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import tenantAuthService from '../../services/tenantAuthService';
-import placeholderImages from '../../../utils/placeholderImages';
+import rusunavaLogo from '../../../assets/images/rusunawa-logo.png';
 
 const Login = () => {
   // Form state
@@ -155,16 +155,15 @@ const Login = () => {
               <Heading as="h1" size="xl">
                 Welcome to Rusunawa PNJ
               </Heading>
-              
-              <Image 
-                src={placeholderImages.building} 
-                alt="Rusunawa PNJ" 
+                <Image 
+                src={rusunavaLogo} 
+                alt="Rusunawa PNJ Logo" 
                 borderRadius="md" 
                 boxShadow="lg"
                 w="100%"
                 h="400px" 
-                objectFit="cover"
-                fallbackSrc={placeholderImages.building}
+                objectFit="contain"
+                fallbackSrc={rusunavaLogo}
               />
               
               <Text fontSize="lg">
@@ -226,15 +225,14 @@ const Login = () => {
                         <Icon as={FaEnvelope} />
                         <Text>Email Address</Text>
                       </HStack>
-                    </FormLabel>
-                    <Input
+                    </FormLabel>                    <Input
                       type="email"
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
                       placeholder="youremail@example.com"
                       size="lg"
-                      autocomplete="email"
+                      autoComplete="email"
                     />
                     <FormErrorMessage>{errors.email}</FormErrorMessage>
                   </FormControl>
@@ -246,15 +244,14 @@ const Login = () => {
                         <Text>Password</Text>
                       </HStack>
                     </FormLabel>
-                    <InputGroup>
-                      <Input
+                    <InputGroup>                      <Input
                         type={showPassword ? 'text' : 'password'}
                         name="password"
                         value={formData.password}
                         onChange={handleChange}
                         placeholder="Enter your password"
                         size="lg"
-                        autocomplete="current-password"
+                        autoComplete="current-password"
                       />
                       <InputRightElement width="4.5rem" h="100%">
                         <Button

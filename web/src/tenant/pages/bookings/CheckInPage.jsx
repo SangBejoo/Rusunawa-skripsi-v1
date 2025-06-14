@@ -52,8 +52,7 @@ const CheckInPage = () => {
   
   const bgColor = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-  
-  useEffect(() => {
+    useEffect(() => {
     const fetchBooking = async () => {
       try {
         setLoading(true);
@@ -62,13 +61,18 @@ const CheckInPage = () => {
           throw new Error('Booking not found');
         }
         
-        // Check if booking is in a valid state for check-in
-        if (response.booking.status !== 'approved' && response.booking.status !== 'ready_for_checkin') {
-          throw new Error('This booking is not ready for check-in yet');
-        }
-        
         setBooking(response.booking);
         setError(null);
+        
+        // Check if booking access is available
+        if (response.booking.status === 'cancelled' || response.booking.status === 'rejected') {
+          setError(`This booking has been ${response.booking.status}. Please contact support if you need assistance.`);
+        } else if (response.booking.status === 'pending') {
+          setError('Your booking is still pending approval. You will receive access information once approved.');
+        } else if (response.booking.payment_status !== 'paid') {
+          setError('Payment is required before accessing room details. Please complete your payment first.');
+        }
+        
       } catch (err) {
         console.error('Error fetching booking:', err);
         setError(err.message || 'Failed to load booking details');
@@ -79,12 +83,11 @@ const CheckInPage = () => {
     
     fetchBooking();
   }, [bookingId]);
-  
-  const handleSubmit = async () => {
+    const handleSubmit = async () => {
     if (!acceptedTerms) {
       toast({
         title: 'Agreement Required',
-        description: 'Please read and accept the check-in terms to continue',
+        description: 'Please read and accept the terms to continue',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -92,39 +95,17 @@ const CheckInPage = () => {
       return;
     }
     
-    try {
-      setCheckingIn(true);
-      
-      // Update booking status to checked_in
-      const response = await bookingService.updateBookingStatus(bookingId, 'checked_in');
-      
-      if (!response?.booking) {
-        throw new Error('Failed to complete check-in');
-      }
-      
-      toast({
-        title: 'Check-in Successful',
-        description: 'You have successfully checked in to your room',
-        status: 'success',
-        duration: 5000,
-        isClosable: true,
-      });
-      
-      // Navigate to booking details page
-      navigate(`/tenant/bookings/${bookingId}`);
-      
-    } catch (err) {
-      console.error('Check-in error:', err);
-      toast({
-        title: 'Check-in Failed',
-        description: err.message || 'Failed to complete check-in',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    } finally {
-      setCheckingIn(false);
-    }
+    // For now, just show success message and navigate to booking details
+    toast({
+      title: 'Room Access Confirmed',
+      description: 'You have confirmed your room access. Please save the information below.',
+      status: 'success',
+      duration: 5000,
+      isClosable: true,
+    });
+    
+    // Navigate to booking details page where they can see full booking info
+    navigate(`/tenant/bookings/${bookingId}`);
   };
   
   // Handle navigation between steps

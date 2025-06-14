@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
@@ -14,6 +16,18 @@ var (
 	ErrDocumentAlreadyExist = errors.New("document already exists")
 	ErrInvalidDocumentType  = errors.New("invalid document type")
 )
+
+// DocumentFilter represents filtering options for GetAllDocuments
+type DocumentFilter struct {
+	Search       string
+	Status       string
+	DocumentType string
+	TenantID     *int64
+	SortBy       string
+	SortOrder    string
+	DateFrom     *time.Time
+	DateTo       *time.Time
+}
 
 // Repository defines the document repository interface
 type Repository interface {
@@ -26,6 +40,7 @@ type Repository interface {
 	ReviewDocument(ctx context.Context, docID, reviewerID int64, approved bool, notes string) (*entity.Document, error)
 	GetPendingDocuments(ctx context.Context, page, limit int) ([]*entity.Document, int, error)
 	GetDocumentsByStatus(ctx context.Context, status string, page, limit int) ([]*entity.Document, int, error)
+	GetAllDocuments(ctx context.Context, filter *DocumentFilter, page, limit int) ([]*entity.Document, int, error)
 	BatchApproveDocuments(ctx context.Context, docIDs []int64, reviewerID int64, approved bool, notes string) error
 }
 
@@ -397,6 +412,177 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 	return documents, total, nil
 }
 
+// GetAllDocuments retrieves all documents with advanced filtering and sorting options
+func (r *DocumentRepository) GetAllDocuments(ctx context.Context, filter *DocumentFilter, page, limit int) ([]*entity.Document, int, error) {
+	// Calculate offset
+	offset := (page - 1) * limit // Build the base query with joins - simplified for document listing
+	baseQuery := `
+		SELECT 
+			td.doc_id, td.tenant_id, td.doc_type_id,
+			td.file_url, td.file_name, td.file_type,
+			td.status, td.notes, td.approved_by, td.approved_at,
+			td.uploaded_at, td.created_at, td.updated_at,
+			dt.name as doc_type_name,
+			tu.full_name as tenant_name, t.nim, tu.email as tenant_email,
+			u.full_name as approver_name, u.email as approver_email
+		FROM tenant_documents td
+		JOIN document_types dt ON td.doc_type_id = dt.doc_type_id
+		JOIN tenants t ON td.tenant_id = t.tenant_id
+		JOIN users tu ON t.user_id = tu.user_id
+		LEFT JOIN users u ON td.approved_by = u.user_id
+	`
+
+	// Build WHERE conditions
+	var whereConditions []string
+	var args []interface{}
+	argIndex := 1
+
+	if filter != nil { // Search filter (search in tenant name, document type, or file name)
+		if filter.Search != "" {
+			whereConditions = append(whereConditions,
+				fmt.Sprintf("(tu.full_name ILIKE $%d OR dt.name ILIKE $%d OR td.file_name ILIKE $%d)", argIndex, argIndex, argIndex))
+			args = append(args, "%"+filter.Search+"%")
+			argIndex++
+		}
+
+		// Status filter
+		if filter.Status != "" {
+			whereConditions = append(whereConditions, fmt.Sprintf("td.status = $%d", argIndex))
+			args = append(args, filter.Status)
+			argIndex++
+		}
+
+		// Document type filter
+		if filter.DocumentType != "" {
+			whereConditions = append(whereConditions, fmt.Sprintf("dt.name ILIKE $%d", argIndex))
+			args = append(args, "%"+filter.DocumentType+"%")
+			argIndex++
+		}
+
+		// Tenant ID filter
+		if filter.TenantID != nil {
+			whereConditions = append(whereConditions, fmt.Sprintf("td.tenant_id = $%d", argIndex))
+			args = append(args, *filter.TenantID)
+			argIndex++
+		}
+
+		// Date range filters
+		if filter.DateFrom != nil {
+			whereConditions = append(whereConditions, fmt.Sprintf("td.uploaded_at >= $%d", argIndex))
+			args = append(args, *filter.DateFrom)
+			argIndex++
+		}
+
+		if filter.DateTo != nil {
+			whereConditions = append(whereConditions, fmt.Sprintf("td.uploaded_at <= $%d", argIndex))
+			args = append(args, *filter.DateTo)
+			argIndex++
+		}
+	}
+	// Add WHERE clause if there are conditions
+	if len(whereConditions) > 0 {
+		baseQuery += " WHERE " + strings.Join(whereConditions, " AND ")
+	}
+	// Add ORDER BY clause
+	orderBy := "td.uploaded_at DESC" // default sorting
+	if filter != nil && filter.SortBy != "" {
+		validSortFields := map[string]string{
+			"uploaded_at": "td.uploaded_at",
+			"updated_at":  "td.updated_at",
+			"status":      "td.status",
+			"tenant_name": "tu.full_name",
+			"doc_type":    "dt.name",
+		}
+
+		if sortField, exists := validSortFields[filter.SortBy]; exists {
+			sortOrder := "DESC"
+			if filter.SortOrder == "asc" {
+				sortOrder = "ASC"
+			}
+			orderBy = fmt.Sprintf("%s %s", sortField, sortOrder)
+		}
+	}
+
+	baseQuery += " ORDER BY " + orderBy
+
+	// Get total count first
+	countQuery := `
+		SELECT COUNT(*)
+		FROM tenant_documents td
+		JOIN document_types dt ON td.doc_type_id = dt.doc_type_id
+		JOIN tenants t ON td.tenant_id = t.tenant_id
+		JOIN users tu ON t.user_id = tu.user_id
+		LEFT JOIN users u ON td.approved_by = u.user_id
+	`
+
+	if len(whereConditions) > 0 {
+		countQuery += " WHERE " + strings.Join(whereConditions, " AND ")
+	}
+
+	var totalCount int
+	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&totalCount)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get document count: %w", err)
+	}
+
+	// Add pagination to main query
+	baseQuery += fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIndex, argIndex+1)
+	args = append(args, limit, offset)
+
+	// Execute main query
+	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get documents: %w", err)
+	}
+	defer rows.Close()
+	documents := []*entity.Document{}
+	for rows.Next() {
+		var doc entity.Document
+		var docTypeName string
+		var tenantName, tenantNim, tenantEmail string
+		var approverName, approverEmail sql.NullString
+		err := rows.Scan(
+			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
+			&doc.FileURL, &doc.FileName, &doc.FileType,
+			&doc.Status, &doc.Notes, &doc.ApprovedBy, &doc.ApprovedAt,
+			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
+			&docTypeName,
+			&tenantName, &tenantNim, &tenantEmail,
+			&approverName, &approverEmail,
+		)
+
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan document: %w", err)
+		}
+
+		// Set document type
+		doc.DocType = &entity.DocumentType{
+			DocTypeID: doc.DocTypeID,
+			Name:      docTypeName,
+		} // Set tenant information
+		doc.Tenant = &entity.Tenant{
+			ID:    int(doc.TenantID),
+			Name:  tenantName,
+			NIM:   tenantNim,
+			Email: tenantEmail,
+		} // Set approver information if exists
+		if doc.ApprovedBy.Valid && approverName.Valid && approverEmail.Valid {
+			doc.Approver = &entity.User{
+				ID:    int(doc.ApprovedBy.Int64),
+				Name:  approverName.String,
+				Email: approverEmail.String,
+			}
+		}
+
+		documents = append(documents, &doc)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to iterate documents: %w", err)
+	}
+	return documents, totalCount, nil
+}
+
 // BatchApproveDocuments batch approves or rejects documents
 func (r *DocumentRepository) BatchApproveDocuments(ctx context.Context, docIDs []int64, reviewerID int64, approved bool, notes string) error {
 	status := entity.DocumentStatusApproved
@@ -452,7 +638,7 @@ func (r *DocumentRepository) BatchApproveDocuments(ctx context.Context, docIDs [
 	return tx.Commit()
 }
 
-// GetDocumentType gets a document type by ID
+// GetDocumentType gets a document type by ID (helper method)
 func (r *DocumentRepository) GetDocumentType(ctx context.Context, docTypeID int64) (*entity.DocumentType, error) {
 	query := `
 		SELECT doc_type_id, name

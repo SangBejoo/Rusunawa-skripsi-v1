@@ -13,7 +13,6 @@ import {
   FormControl,
   FormLabel,
   Input,
-  Select,
   Textarea,
   Text,
   useToast,
@@ -39,165 +38,83 @@ import {
 } from 'react-icons/fi';
 import issueService from '../../services/issueService';
 
-const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
+const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
   const [formData, setFormData] = useState({
-    title: '',
+    tenantId: '',
+    reportedByUserId: currentUser?.userId || '',
     description: '',
-    category: '',
-    priority: 'medium',
-    room_number: '',
-    reporter_id: '', // This would normally come from the current user context
-    due_date: ''
   });
-  
-  const [attachments, setAttachments] = useState([]);
+  const [file, setFile] = useState(null);
+  const [filePreview, setFilePreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const toast = useToast();
 
-  const categories = [
-    { value: 'maintenance', label: 'General Maintenance', icon: FiTool },
-    { value: 'electrical', label: 'Electrical Issues', icon: FiZap },
-    { value: 'plumbing', label: 'Plumbing Issues', icon: FiDroplet },
-    { value: 'internet', label: 'Internet/WiFi', icon: FiWifi },
-    { value: 'hvac', label: 'Heating/Cooling', icon: FiThermometer },
-    { value: 'room', label: 'Room Issues', icon: FiHome }
-  ];
-
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-    
-    // Clear error when user starts typing
-    if (errors[field]) {
-      setErrors(prev => ({
-        ...prev,
-        [field]: null
-      }));
-    }
+    setFormData(prev => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }));
   };
 
   const handleFileUpload = (event) => {
-    const files = Array.from(event.target.files);
-    const newAttachments = files.map(file => ({
-      file,
-      preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-      name: file.name,
-      size: file.size
-    }));
-    setAttachments(prev => [...prev, ...newAttachments]);
-  };
-
-  const removeAttachment = (index) => {
-    setAttachments(prev => {
-      const updated = [...prev];
-      if (updated[index].preview) {
-        URL.revokeObjectURL(updated[index].preview);
-      }
-      updated.splice(index, 1);
-      return updated;
-    });
+    const uploadedFile = event.target.files[0];
+    setFile(uploadedFile);
+    if (uploadedFile && uploadedFile.type.startsWith('image/')) {
+      setFilePreview(URL.createObjectURL(uploadedFile));
+    } else {
+      setFilePreview(null);
+    }
   };
 
   const validateForm = () => {
     const newErrors = {};
-
-    if (!formData.title.trim()) {
-      newErrors.title = 'Title is required';
-    }
-
-    if (!formData.description.trim()) {
-      newErrors.description = 'Description is required';
-    }
-
-    if (!formData.category) {
-      newErrors.category = 'Category is required';
-    }
-
-    if (!formData.priority) {
-      newErrors.priority = 'Priority is required';
-    }
-
+    if (!formData.tenantId) newErrors.tenantId = 'Tenant is required';
+    if (!formData.reportedByUserId) newErrors.reportedByUserId = 'Reporter is required';
+    if (!formData.description.trim()) newErrors.description = 'Description is required';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async () => {
-    if (!validateForm()) {
-      return;
-    }
-
+    if (!validateForm()) return;
+    setLoading(true);
     try {
-      setLoading(true);
-
-      // Create FormData for file upload
-      const submitData = new FormData();
-      
-      // Append form fields
-      Object.keys(formData).forEach(key => {
-        if (formData[key]) {
-          submitData.append(key, formData[key]);
-        }
-      });
-
-      // Append attachments
-      attachments.forEach((attachment, index) => {
-        submitData.append(`attachments`, attachment.file);
-      });
-
-      await issueService.createIssue(submitData);
-      
-      toast({
-        title: 'Success',
-        description: 'Issue created successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-
-      onIssueCreated();
+      let fileName = '', fileType = '', content = '';
+      if (file) {
+        fileName = file.name;
+        fileType = file.type;
+        content = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+      const payload = {
+        tenantId: Number(formData.tenantId),
+        reportedByUserId: Number(formData.reportedByUserId),
+        description: formData.description,
+        fileName,
+        fileType,
+        content
+      };
+      await issueService.createIssue(payload);
+      toast({ title: 'Success', description: 'Issue created successfully', status: 'success', duration: 3000, isClosable: true });
+      onIssueCreated && onIssueCreated();
       handleClose();
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to create issue',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Error', description: error.message || 'Failed to create issue', status: 'error', duration: 3000, isClosable: true });
     } finally {
       setLoading(false);
     }
   };
 
   const handleClose = () => {
-    // Clean up file previews
-    attachments.forEach(attachment => {
-      if (attachment.preview) {
-        URL.revokeObjectURL(attachment.preview);
-      }
-    });
-    
-    // Reset form
-    setFormData({
-      title: '',
-      description: '',
-      category: '',
-      priority: 'medium',
-      room_number: '',
-      reporter_id: '',
-      due_date: ''
-    });
-    setAttachments([]);
+    if (filePreview) URL.revokeObjectURL(filePreview);
+    setFormData({ tenantId: '', reportedByUserId: currentUser?.userId || '', description: '' });
+    setFile(null);
+    setFilePreview(null);
     setErrors({});
     onClose();
-  };
-
-  const getCategoryIcon = (category) => {
-    const categoryData = categories.find(cat => cat.value === category);
-    return categoryData ? categoryData.icon : FiAlertCircle;
   };
 
   return (
@@ -218,16 +135,31 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
             <Box>
               <Text fontSize="lg" fontWeight="bold" mb={4}>Issue Details</Text>
               <VStack spacing={4} align="stretch">
-                <FormControl isInvalid={errors.title}>
-                  <FormLabel>Issue Title</FormLabel>
+                <FormControl isInvalid={errors.tenantId}>
+                  <FormLabel>Tenant ID</FormLabel>
                   <Input
-                    placeholder="Brief description of the issue"
-                    value={formData.title}
-                    onChange={(e) => handleInputChange('title', e.target.value)}
+                    placeholder="Enter tenant ID"
+                    value={formData.tenantId}
+                    onChange={(e) => handleInputChange('tenantId', e.target.value)}
                   />
-                  {errors.title && (
+                  {errors.tenantId && (
                     <Text color="red.500" fontSize="sm" mt={1}>
-                      {errors.title}
+                      {errors.tenantId}
+                    </Text>
+                  )}
+                </FormControl>
+
+                <FormControl isInvalid={errors.reportedByUserId}>
+                  <FormLabel>Reporter User ID</FormLabel>
+                  <Input
+                    placeholder="Enter your user ID"
+                    value={formData.reportedByUserId}
+                    onChange={(e) => handleInputChange('reportedByUserId', e.target.value)}
+                    isReadOnly
+                  />
+                  {errors.reportedByUserId && (
+                    <Text color="red.500" fontSize="sm" mt={1}>
+                      {errors.reportedByUserId}
                     </Text>
                   )}
                 </FormControl>
@@ -246,90 +178,8 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
                     </Text>
                   )}
                 </FormControl>
-
-                <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                  <FormControl isInvalid={errors.category}>
-                    <FormLabel>Category</FormLabel>
-                    <Select
-                      placeholder="Select issue category"
-                      value={formData.category}
-                      onChange={(e) => handleInputChange('category', e.target.value)}
-                    >
-                      {categories.map((category) => (
-                        <option key={category.value} value={category.value}>
-                          {category.label}
-                        </option>
-                      ))}
-                    </Select>
-                    {errors.category && (
-                      <Text color="red.500" fontSize="sm" mt={1}>
-                        {errors.category}
-                      </Text>
-                    )}
-                  </FormControl>
-
-                  <FormControl isInvalid={errors.priority}>
-                    <FormLabel>Priority</FormLabel>
-                    <Select
-                      value={formData.priority}
-                      onChange={(e) => handleInputChange('priority', e.target.value)}
-                    >
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                      <option value="urgent">Urgent</option>
-                    </Select>
-                    {errors.priority && (
-                      <Text color="red.500" fontSize="sm" mt={1}>
-                        {errors.priority}
-                      </Text>
-                    )}
-                  </FormControl>
-                </SimpleGrid>
-
-                <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                  <FormControl>
-                    <FormLabel>Room Number (if applicable)</FormLabel>
-                    <Input
-                      placeholder="e.g., A101, B205, or leave blank for common areas"
-                      value={formData.room_number}
-                      onChange={(e) => handleInputChange('room_number', e.target.value)}
-                    />
-                  </FormControl>
-
-                  <FormControl>
-                    <FormLabel>Due Date (optional)</FormLabel>
-                    <Input
-                      type="date"
-                      value={formData.due_date}
-                      onChange={(e) => handleInputChange('due_date', e.target.value)}
-                    />
-                  </FormControl>
-                </SimpleGrid>
               </VStack>
             </Box>
-
-            <Divider />
-
-            {/* Category Preview */}
-            {formData.category && (
-              <Box>
-                <Text fontSize="lg" fontWeight="bold" mb={2}>Selected Category</Text>
-                <Box p={4} border="1px solid" borderColor="gray.200" borderRadius="md">
-                  <HStack>
-                    {React.createElement(getCategoryIcon(formData.category), { size: 24 })}
-                    <VStack align="start" spacing={0}>
-                      <Text fontWeight="medium">
-                        {categories.find(cat => cat.value === formData.category)?.label}
-                      </Text>
-                      <Text fontSize="sm" color="gray.600">
-                        Priority: {formData.priority.toUpperCase()}
-                      </Text>
-                    </VStack>
-                  </HStack>
-                </Box>
-              </Box>
-            )}
 
             <Divider />
 
@@ -350,7 +200,6 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
                 >
                   <Input
                     type="file"
-                    multiple
                     accept="image/*,.pdf,.doc,.docx"
                     onChange={handleFileUpload}
                     position="absolute"
@@ -372,91 +221,56 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
                   </VStack>
                 </Box>
 
-                {attachments.length > 0 && (
-                  <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
-                    {attachments.map((attachment, index) => (
-                      <Box key={index} position="relative">
-                        {attachment.preview ? (
-                          <Image
-                            src={attachment.preview}
-                            alt={`Attachment ${index + 1}`}
-                            w="100%"
-                            h="120px"
-                            objectFit="cover"
-                            borderRadius="md"
-                          />
-                        ) : (
-                          <Box
-                            w="100%"
-                            h="120px"
-                            bg="gray.100"
-                            borderRadius="md"
-                            display="flex"
-                            alignItems="center"
-                            justifyContent="center"
-                          >
-                            <VStack spacing={1}>
-                              <FiUpload size={24} color="gray.400" />
-                              <Text fontSize="xs" color="gray.500" textAlign="center">
-                                {attachment.name}
-                              </Text>
-                            </VStack>
-                          </Box>
-                        )}
-                        <IconButton
-                          icon={<FiX />}
-                          size="sm"
-                          colorScheme="red"
-                          position="absolute"
-                          top={1}
-                          right={1}
-                          onClick={() => removeAttachment(index)}
-                        />
-                        <Badge
-                          position="absolute"
-                          bottom={1}
-                          left={1}
-                          fontSize="xs"
-                          colorScheme="blue"
-                        >
-                          {(attachment.size / 1024 / 1024).toFixed(1)} MB
-                        </Badge>
-                      </Box>
-                    ))}
-                  </SimpleGrid>
+                {filePreview && (
+                  <Box position="relative">
+                    <Image
+                      src={filePreview}
+                      alt="Uploaded file preview"
+                      w="100%"
+                      h="120px"
+                      objectFit="cover"
+                      borderRadius="md"
+                    />
+                    <IconButton
+                      icon={<FiX />}
+                      size="sm"
+                      colorScheme="red"
+                      position="absolute"
+                      top={1}
+                      right={1}
+                      onClick={() => {
+                        setFile(null);
+                        setFilePreview(null);
+                      }}
+                    />
+                    <Badge
+                      position="absolute"
+                      bottom={1}
+                      left={1}
+                      fontSize="xs"
+                      colorScheme="blue"
+                    >
+                      {(file.size / 1024 / 1024).toFixed(1)} MB
+                    </Badge>
+                  </Box>
                 )}
               </VStack>
             </Box>
 
             {/* Summary */}
-            {(formData.title || formData.category) && (
+            {(formData.description || file) && (
               <>
                 <Divider />
                 <Box>
                   <Text fontSize="lg" fontWeight="bold" mb={2}>Issue Summary</Text>
                   <Box p={4} bg="blue.50" borderRadius="md">
                     <VStack align="start" spacing={2}>
-                      {formData.title && (
-                        <Text fontWeight="medium">{formData.title}</Text>
+                      {formData.description && (
+                        <Text fontWeight="medium">{formData.description}</Text>
                       )}
-                      <HStack spacing={4}>
-                        {formData.category && (
-                          <Badge colorScheme="blue">
-                            {categories.find(cat => cat.value === formData.category)?.label}
-                          </Badge>
-                        )}
-                        <Badge colorScheme={formData.priority === 'urgent' || formData.priority === 'high' ? 'red' : 'orange'}>
-                          {formData.priority.toUpperCase()} Priority
-                        </Badge>
-                        {formData.room_number && (
-                          <Badge colorScheme="green">
-                            Room {formData.room_number}
-                          </Badge>
-                        )}
-                      </HStack>
-                      {attachments.length > 0 && (
+                      {file && (
                         <Text fontSize="sm" color="gray.600">
-                          {attachments.length} attachment(s) included
+                          Attachment: {file.name}
                         </Text>
                       )}
                     </VStack>

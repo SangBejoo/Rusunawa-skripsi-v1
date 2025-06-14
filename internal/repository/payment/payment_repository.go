@@ -66,10 +66,10 @@ func (r *PaymentRepositoryImpl) GetByID(ctx context.Context, id int) (*entity.Pa
 		FROM payments 
 		WHERE payment_id = $1
 	`
-
 	payment := &entity.Payment{}
 	var verifiedBy sql.NullInt32
 	var verifiedAt, paymentDate sql.NullTime
+	var transactionID sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&payment.ID,
@@ -80,7 +80,7 @@ func (r *PaymentRepositoryImpl) GetByID(ctx context.Context, id int) (*entity.Pa
 		&payment.Status,
 		&payment.PaymentMethod,
 		&payment.PaymentChannel,
-		&payment.TransactionID,
+		&transactionID,
 		&payment.PaymentURL,
 		&paymentDate,
 		&verifiedAt,

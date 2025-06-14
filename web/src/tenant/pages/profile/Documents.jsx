@@ -27,6 +27,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import DocumentCard from '../../components/document/DocumentCard';
 import DocumentViewer from '../../components/document/DocumentViewer';
 import documentService from '../../services/documentService';
+import tenantAuthService from '../../services/tenantAuthService';
 
 const Documents = () => {
   const [documents, setDocuments] = useState([]);
@@ -66,10 +67,12 @@ const Documents = () => {
   const handleDocumentSelect = (document) => {
     setSelectedDocument(document);
   };
-  
-  // Handle document deletion
+    // Handle document deletion
   const handleDocumentDelete = async (documentId) => {
     try {
+      console.log('Documents page: Attempting to delete document', documentId);
+      console.log('Current tenant:', tenantAuthService.getCurrentTenant()); // Debug tenant info
+      
       await documentService.deleteDocument(documentId);
       
       // Update the documents list
@@ -79,8 +82,10 @@ const Documents = () => {
       if (selectedDocument && selectedDocument.docId === documentId) {
         setSelectedDocument(null);
       }
+      
+      console.log('Document deleted successfully from frontend state');
     } catch (err) {
-      console.error("Error deleting document:", err);
+      console.error("Documents page: Error deleting document:", err);
       throw err; // Let the DocumentViewer component handle the error
     }
   };
@@ -267,8 +272,7 @@ const Documents = () => {
                   </TabList>
                   
                   <TabPanels>
-                    <TabPanel p={0}>
-                      <VStack spacing={4} align="stretch">
+                    <TabPanel p={0}>                      <VStack spacing={4} align="stretch">
                         {documents.map((doc) => (
                           <DocumentCard
                             key={doc.docId}
@@ -276,14 +280,14 @@ const Documents = () => {
                             showStatus
                             isSelected={selectedDocument?.docId === doc.docId}
                             onView={() => handleDocumentSelect(doc)}
+                            onDelete={handleDocumentDelete}
                           />
                         ))}
                       </VStack>
                     </TabPanel>
                     
                     <TabPanel p={0}>
-                      {approvedDocuments.length ? (
-                        <VStack spacing={4} align="stretch">
+                      {approvedDocuments.length ? (                        <VStack spacing={4} align="stretch">
                           {approvedDocuments.map((doc) => (
                             <DocumentCard
                               key={doc.docId}
@@ -291,6 +295,7 @@ const Documents = () => {
                               showStatus
                               isSelected={selectedDocument?.docId === doc.docId}
                               onView={() => handleDocumentSelect(doc)}
+                              onDelete={handleDocumentDelete}
                             />
                           ))}
                         </VStack>
@@ -302,8 +307,7 @@ const Documents = () => {
                     </TabPanel>
                     
                     <TabPanel p={0}>
-                      {pendingDocuments.length ? (
-                        <VStack spacing={4} align="stretch">
+                      {pendingDocuments.length ? (                        <VStack spacing={4} align="stretch">
                           {pendingDocuments.map((doc) => (
                             <DocumentCard
                               key={doc.docId}
@@ -311,6 +315,7 @@ const Documents = () => {
                               showStatus
                               isSelected={selectedDocument?.docId === doc.docId}
                               onView={() => handleDocumentSelect(doc)}
+                              onDelete={handleDocumentDelete}
                             />
                           ))}
                         </VStack>
@@ -322,8 +327,7 @@ const Documents = () => {
                     </TabPanel>
                     
                     <TabPanel p={0}>
-                      {rejectedDocuments.length ? (
-                        <VStack spacing={4} align="stretch">
+                      {rejectedDocuments.length ? (                        <VStack spacing={4} align="stretch">
                           {rejectedDocuments.map((doc) => (
                             <DocumentCard
                               key={doc.docId}
@@ -331,6 +335,7 @@ const Documents = () => {
                               showStatus
                               isSelected={selectedDocument?.docId === doc.docId}
                               onView={() => handleDocumentSelect(doc)}
+                              onDelete={handleDocumentDelete}
                             />
                           ))}
                         </VStack>

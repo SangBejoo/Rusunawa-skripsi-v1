@@ -7,9 +7,14 @@ import {
   Spinner, Alert, AlertIcon, AlertTitle, AlertDescription,
   useSteps, Step, StepIcon, StepIndicator, StepNumber, StepStatus,
   StepTitle, StepDescription, Stepper, Flex, useToast,
-  Input, Icon, Radio, RadioGroup, Stack, Select
+  Input, Icon, Radio, RadioGroup, Stack, Select, Grid
 } from '@chakra-ui/react';
-import { FaInfo, FaCalendarAlt, FaFileInvoice, FaCheck } from 'react-icons/fa';
+import { 
+  FaInfo, FaCalendarAlt, FaFileInvoice, FaCheck, FaBed, FaWifi, 
+  FaSnowflake, FaTv, FaBath, FaCoffee, FaParking, FaDumbbell,
+  FaSwimmingPool, FaUtensils, FaTshirt, FaHome, FaCouch, FaLightbulb,
+  FaMoneyBillWave, FaClock, FaMapMarkerAlt, FaUsers, FaTag
+} from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import roomService from '../../services/roomService';
@@ -25,6 +30,28 @@ const steps = [
 ];
 
 const BookRoom = () => {
+  // Function to get appropriate icon for amenities
+  const getAmenityIcon = (amenityName) => {
+    const name = amenityName?.toLowerCase() || '';
+    
+    if (name.includes('bed') || name.includes('kasur') || name.includes('tempat tidur')) return FaBed;
+    if (name.includes('wifi') || name.includes('internet')) return FaWifi;
+    if (name.includes('ac') || name.includes('air') || name.includes('conditioning')) return FaSnowflake;
+    if (name.includes('tv') || name.includes('television')) return FaTv;
+    if (name.includes('bath') || name.includes('kamar mandi') || name.includes('shower')) return FaBath;
+    if (name.includes('coffee') || name.includes('kopi') || name.includes('kitchen')) return FaCoffee;
+    if (name.includes('parking') || name.includes('parkir')) return FaParking;
+    if (name.includes('gym') || name.includes('fitness')) return FaDumbbell;
+    if (name.includes('pool') || name.includes('kolam')) return FaSwimmingPool;
+    if (name.includes('dining') || name.includes('makan') || name.includes('restaurant')) return FaUtensils;
+    if (name.includes('laundry') || name.includes('cuci')) return FaTshirt;
+    if (name.includes('living') || name.includes('ruang') || name.includes('room')) return FaCouch;
+    if (name.includes('lamp') || name.includes('light') || name.includes('lampu')) return FaLightbulb;
+    
+    // Default icon
+    return FaHome;
+  };
+
   const { roomId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
@@ -582,48 +609,95 @@ const BookRoom = () => {
               </Box>
             </Step>
           ))}
-        </Stepper>
-
-        {activeStep === 0 && room && (
+        </Stepper>        {activeStep === 0 && room && (
           <Card>
             <CardHeader>
-              <Heading as="h2" size="lg">{room.name}</Heading>
-              <HStack mt={2}>
-                <Badge colorScheme="blue">{room.classification?.name || room.classification}</Badge>
-                <Badge colorScheme="green">{room.rentalType?.name || room.rentalType}</Badge>
-              </HStack>
+              <VStack align="start" spacing={3}>
+                <Heading as="h2" size="lg" display="flex" alignItems="center">
+                  <Icon as={FaHome} mr={3} color="brand.500" />
+                  {room.name}
+                </Heading>
+                <HStack spacing={3}>
+                  <Badge colorScheme="blue" variant="subtle" px={3} py={1}>
+                    <Icon as={FaUsers} mr={1} />
+                    {room.classification?.name || room.classification}
+                  </Badge>
+                  <Badge colorScheme="green" variant="subtle" px={3} py={1}>
+                    <Icon as={FaTag} mr={1} />
+                    {room.rentalType?.name || room.rentalType}
+                  </Badge>
+                </HStack>
+              </VStack>
             </CardHeader>
             <CardBody>
-              <Text mb={4}>{room.description}</Text>
-              
-              <Box mb={4}>
-                <Heading as="h3" size="md" mb={2}>Price</Heading>
-                <Text fontSize="xl" fontWeight="bold">
-                  Rp {room.rate?.toLocaleString()}
-                  <Text as="span" fontSize="md" fontWeight="normal">
-                    {' '}/{room.rentalType === 'harian' || room.rental_type === 'harian' ? 'day' : 'month'}
-                  </Text>
-                </Text>
-              </Box>
-              
-              <Box mb={4}>
-                <Heading as="h3" size="md" mb={2}>Amenities</Heading>
-                {room.amenities && room.amenities.length > 0 ? (
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                    {room.amenities.map((amenity, index) => (
-                      <HStack key={index}>
-                        <Text fontWeight="bold">{amenity.quantity}x</Text>
-                        <Text>{amenity.feature?.name || 'Amenity'}</Text>
-                      </HStack>
-                    ))}
-                  </SimpleGrid>
-                ) : (
-                  <Text>Information about amenities is not available</Text>
-                )}
-              </Box>
+              <VStack spacing={6} align="stretch">
+                <Text fontSize="md" color="gray.600">{room.description}</Text>
+                
+                <Divider />
+                
+                <Box>
+                  <Heading as="h3" size="md" mb={4} display="flex" alignItems="center">
+                    <Icon as={FaMoneyBillWave} mr={2} color="green.500" />
+                    Price
+                  </Heading>
+                  <Card variant="outline" bg="green.50" borderColor="green.200">
+                    <CardBody>
+                      <Text fontSize="2xl" fontWeight="bold" color="green.700" textAlign="center">
+                        Rp {room.rate?.toLocaleString()}
+                        <Text as="span" fontSize="lg" fontWeight="normal" color="green.600">
+                          {' '}/ {room.rentalType === 'harian' || room.rental_type === 'harian' ? 'day' : 'month'}
+                        </Text>
+                      </Text>
+                    </CardBody>
+                  </Card>
+                </Box>
+                
+                <Divider />
+                
+                <Box>
+                  <Heading as="h3" size="md" mb={4} display="flex" alignItems="center">
+                    <Icon as={FaCouch} mr={2} color="blue.500" />
+                    Amenities
+                  </Heading>
+                  {room.amenities && room.amenities.length > 0 ? (
+                    <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }} gap={4}>
+                      {room.amenities.map((amenity, index) => {
+                        const AmenityIcon = getAmenityIcon(amenity.feature?.name);
+                        return (
+                          <Card key={index} variant="outline" size="sm">
+                            <CardBody>
+                              <HStack spacing={3}>
+                                <Icon as={AmenityIcon} color="brand.500" boxSize={5} />
+                                <VStack align="start" spacing={0}>
+                                  <Text fontWeight="semibold">
+                                    {amenity.feature?.name || 'Amenity'}
+                                  </Text>
+                                  <Text fontSize="sm" color="gray.600">
+                                    Quantity: {amenity.quantity}x
+                                  </Text>
+                                </VStack>
+                              </HStack>
+                            </CardBody>
+                          </Card>
+                        );
+                      })}
+                    </Grid>
+                  ) : (
+                    <Card variant="outline">
+                      <CardBody textAlign="center" py={8}>
+                        <Icon as={FaHome} boxSize={8} color="gray.400" mb={2} />
+                        <Text color="gray.500">No amenities information available</Text>
+                      </CardBody>
+                    </Card>
+                  )}
+                </Box>
+              </VStack>
             </CardBody>
             <CardFooter>
-              <Button colorScheme="brand" onClick={handleNextStep}>Select Dates</Button>
+              <Button colorScheme="brand" size="lg" onClick={handleNextStep} width="full">
+                <Icon as={FaCalendarAlt} mr={2} />
+                Select Dates
+              </Button>
             </CardFooter>
           </Card>
         )}
@@ -805,75 +879,141 @@ const BookRoom = () => {
               </HStack>
             </CardFooter>
           </Card>
-        )}
-
-        {activeStep === 2 && (
+        )}        {activeStep === 2 && (
           <Card>
             <CardHeader>
-              <Heading as="h2" size="md">Review Booking</Heading>
+              <Heading as="h2" size="md" display="flex" alignItems="center">
+                <Icon as={FaFileInvoice} mr={3} color="brand.500" />
+                Review Booking
+              </Heading>
             </CardHeader>
             <CardBody>
-              <VStack spacing={4} align="stretch">                <Box>
-                  <Heading as="h3" size="sm">Room Details</Heading>
-                  <Text>{room.name}</Text>
-                  <Text>{room.classification?.name || room.classification}</Text>                  <Badge colorScheme="blue" mt={1}>
-                    {selectedRentalType?.name === 'harian' ? 'Harian Rental' : 
-                     selectedRentalType?.name === 'bulanan' ? 'Bulanan Rental' : 
-                     `${selectedRentalType?.name} Rental`}
-                  </Badge>
-                </Box>
+              <VStack spacing={6} align="stretch">
                 
-                <Divider />
-                  <Box>
-                  <Heading as="h3" size="sm">Stay Period</Heading>                  <Text>
-                    {selectedRentalType?.name === 'harian' ? 'Check-in' : 'Start'}: {new Date(bookingDates.startDate).toLocaleDateString()}
-                  </Text>
-                  <Text>
-                    {selectedRentalType?.name === 'harian' ? 'Check-out' : 'End'}: {new Date(bookingDates.endDate).toLocaleDateString()}
-                  </Text>
-                  <Text fontSize="sm" color="gray.600">
-                    Duration: {(() => {
-                      const startDate = new Date(bookingDates.startDate);
-                      const endDate = new Date(bookingDates.endDate);
-                      const diffTime = Math.abs(endDate - startDate);
-                      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                      
-                      if (selectedRentalType?.name === 'harian') {
-                        return `${diffDays} day${diffDays > 1 ? 's' : ''}`;
-                      } else {
-                        const diffMonths = Math.max(1, Math.ceil(diffDays / 30));
-                        return `${diffMonths} month${diffMonths > 1 ? 's' : ''}`;
-                      }
-                    })()}
-                  </Text>
-                </Box>
+                <Card variant="outline" bg="blue.50" borderColor="blue.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="blue.700">
+                      <Icon as={FaHome} mr={2} />
+                      Room Details
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <VStack align="start" spacing={2}>
+                      <Text fontWeight="bold" fontSize="lg">{room.name}</Text>
+                      <HStack>
+                        <Badge colorScheme="blue" variant="subtle">
+                          <Icon as={FaUsers} mr={1} />
+                          {room.classification?.name || room.classification}
+                        </Badge>
+                        <Badge colorScheme="green" variant="subtle">
+                          <Icon as={FaTag} mr={1} />
+                          {selectedRentalType?.name === 'harian' ? 'Daily Rental' : 
+                           selectedRentalType?.name === 'bulanan' ? 'Monthly Rental' : 
+                           `${selectedRentalType?.name} Rental`}
+                        </Badge>
+                      </HStack>
+                    </VStack>
+                  </CardBody>
+                </Card>
                 
-                <Divider />
+                <Card variant="outline" bg="orange.50" borderColor="orange.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="orange.700">
+                      <Icon as={FaCalendarAlt} mr={2} />
+                      Stay Period
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <VStack align="start" spacing={2}>
+                      <HStack>
+                        <Icon as={FaMapMarkerAlt} color="green.500" />
+                        <Text fontWeight="semibold">
+                          {selectedRentalType?.name === 'harian' ? 'Check-in' : 'Start'}: 
+                        </Text>
+                        <Text>{new Date(bookingDates.startDate).toLocaleDateString('id-ID', {
+                          weekday: 'long',
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric'
+                        })}</Text>
+                      </HStack>
+                      <HStack>
+                        <Icon as={FaMapMarkerAlt} color="red.500" />
+                        <Text fontWeight="semibold">
+                          {selectedRentalType?.name === 'harian' ? 'Check-out' : 'End'}: 
+                        </Text>
+                        <Text>{new Date(bookingDates.endDate).toLocaleDateString('id-ID', {
+                          weekday: 'long',
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric'
+                        })}</Text>
+                      </HStack>
+                      <HStack>
+                        <Icon as={FaClock} color="blue.500" />
+                        <Text fontWeight="semibold">Duration:</Text>
+                        <Text>{(() => {
+                          const startDate = new Date(bookingDates.startDate);
+                          const endDate = new Date(bookingDates.endDate);
+                          const diffTime = Math.abs(endDate - startDate);
+                          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                          
+                          if (selectedRentalType?.name === 'harian') {
+                            return `${diffDays} day${diffDays > 1 ? 's' : ''}`;
+                          } else {
+                            const diffMonths = Math.max(1, Math.ceil(diffDays / 30));
+                            return `${diffMonths} month${diffMonths > 1 ? 's' : ''}`;
+                          }
+                        })()}</Text>
+                      </HStack>
+                    </VStack>
+                  </CardBody>
+                </Card>
                 
-                <Box>
-                  <Heading as="h3" size="sm">Payment Details</Heading>
-                  <Text fontWeight="bold" fontSize="lg">
-                    Total: Rp {calculatedAmount.toLocaleString()}
-                  </Text>
-                </Box>
+                <Card variant="outline" bg="green.50" borderColor="green.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="green.700">
+                      <Icon as={FaMoneyBillWave} mr={2} />
+                      Payment Details
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <HStack justify="space-between" align="center">
+                      <Text fontSize="lg" fontWeight="semibold">Total Amount:</Text>
+                      <Text fontWeight="bold" fontSize="2xl" color="green.600">
+                        Rp {calculatedAmount.toLocaleString('id-ID')}
+                      </Text>
+                    </HStack>
+                  </CardBody>
+                </Card>
 
                 {!tenant && (
-                  <Alert status="warning">
+                  <Alert status="warning" borderRadius="md">
                     <AlertIcon />
-                    You need to be logged in to complete your booking.
+                    <VStack align="start" spacing={1}>
+                      <Text fontWeight="bold">Authentication Required</Text>
+                      <Text>You need to be logged in to complete your booking.</Text>
+                    </VStack>
                   </Alert>
                 )}
               </VStack>
             </CardBody>
             <CardFooter>
-              <HStack spacing={4}>
-                <Button onClick={handlePrevStep}>Back</Button>                <Button 
+              <HStack spacing={4} width="full">
+                <Button onClick={handlePrevStep} variant="outline" size="lg" flex={1}>
+                  <Icon as={FaCalendarAlt} mr={2} />
+                  Back
+                </Button>
+                <Button 
                   colorScheme="brand" 
                   onClick={handleSubmitBooking}
                   isLoading={isSubmitting}
-                  loadingText="Submitting"
+                  loadingText="Processing..."
                   isDisabled={!tenant || showConflictWarning}
+                  size="lg"
+                  flex={2}
                 >
+                  <Icon as={FaCheck} mr={2} />
                   {showConflictWarning ? 'Resolve Conflicts First' : 'Complete Booking'}
                 </Button>
               </HStack>

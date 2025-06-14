@@ -26,77 +26,86 @@ func (r *AnalyticsRepository) GetRevenueData(ctx context.Context, startDate, end
 	var query string
 	var args []interface{}
 	args = append(args, startDate, endDate)
-
-	// Build query based on grouping type
+	// Build query based on grouping type - FIXED: Use payments table with 'verified' status
 	switch groupBy {
 	case "daily":
 		query = `
 			SELECT 
-				DATE(i.paid_at) as period,
-				SUM(i.amount) as total_revenue,
-				SUM(CASE WHEN i.status = 'paid' THEN i.amount ELSE 0 END) as paid_revenue,
-				SUM(CASE WHEN i.status = 'pending' THEN i.amount ELSE 0 END) as pending_revenue,
+				DATE(p.payment_date) as period,
+				SUM(p.amount) as total_revenue,
+				SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) as paid_revenue,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_revenue,
 				COUNT(*) as transaction_count
-			FROM invoices i
-			WHERE i.issued_at BETWEEN $1 AND $2
-			GROUP BY DATE(i.paid_at)
+			FROM payments p
+			WHERE p.payment_date IS NOT NULL 
+				AND p.payment_date BETWEEN $1 AND $2
+			GROUP BY DATE(p.payment_date)
 			ORDER BY period
 		`
 	case "weekly":
 		query = `
 			SELECT 
-				DATE_TRUNC('week', i.paid_at) as period,
-				SUM(i.amount) as total_revenue,
-				SUM(CASE WHEN i.status = 'paid' THEN i.amount ELSE 0 END) as paid_revenue,
-				SUM(CASE WHEN i.status = 'pending' THEN i.amount ELSE 0 END) as pending_revenue,
+				DATE_TRUNC('week', p.payment_date) as period,
+				SUM(p.amount) as total_revenue,
+				SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) as paid_revenue,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_revenue,
 				COUNT(*) as transaction_count
-			FROM invoices i
-			WHERE i.issued_at BETWEEN $1 AND $2
-			GROUP BY DATE_TRUNC('week', i.paid_at)
+			FROM payments p
+			WHERE p.payment_date IS NOT NULL 
+				AND p.payment_date BETWEEN $1 AND $2
+			GROUP BY DATE_TRUNC('week', p.payment_date)
 			ORDER BY period
 		`
 	case "monthly":
 		query = `
 			SELECT 
-				DATE_TRUNC('month', i.paid_at) as period,
-				SUM(i.amount) as total_revenue,
-				SUM(CASE WHEN i.status = 'paid' THEN i.amount ELSE 0 END) as paid_revenue,
-				SUM(CASE WHEN i.status = 'pending' THEN i.amount ELSE 0 END) as pending_revenue,
+				DATE_TRUNC('month', p.payment_date) as period,
+				SUM(p.amount) as total_revenue,
+				SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) as paid_revenue,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_revenue,
 				COUNT(*) as transaction_count
-			FROM invoices i
-			WHERE i.issued_at BETWEEN $1 AND $2
-			GROUP BY DATE_TRUNC('month', i.paid_at)
+			FROM payments p
+			WHERE p.payment_date IS NOT NULL 
+				AND p.payment_date BETWEEN $1 AND $2
+			GROUP BY DATE_TRUNC('month', p.payment_date)
 			ORDER BY period
 		`
 	case "classification":
 		query = `
 			SELECT 
-				rc.name as category,
-				SUM(i.amount) as total_revenue,
-				SUM(CASE WHEN i.status = 'paid' THEN i.amount ELSE 0 END) as paid_revenue,
-				SUM(CASE WHEN i.status = 'pending' THEN i.amount ELSE 0 END) as pending_revenue,
+				CASE 
+					WHEN p.payment_method = 'midtrans' THEN 'Digital Payment'
+					WHEN p.payment_method = 'manual' THEN 'Manual Transfer'
+					ELSE 'Other'
+				END as category,
+				SUM(p.amount) as total_revenue,
+				SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) as paid_revenue,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_revenue,
 				COUNT(*) as transaction_count
-			FROM invoices i
-			JOIN bookings b ON i.booking_id = b.booking_id
-			JOIN rooms r ON b.room_id = r.room_id
-			JOIN room_classifications rc ON r.classification_id = rc.classification_id
-			WHERE i.issued_at BETWEEN $1 AND $2
-			GROUP BY rc.name
+			FROM payments p
+			WHERE p.payment_date IS NOT NULL 
+				AND p.payment_date BETWEEN $1 AND $2
+			GROUP BY 
+				CASE 
+					WHEN p.payment_method = 'midtrans' THEN 'Digital Payment'
+					WHEN p.payment_method = 'manual' THEN 'Manual Transfer'
+					ELSE 'Other'
+				END
 			ORDER BY total_revenue DESC
 		`
 	case "tenant_type":
 		query = `
 			SELECT 
 				tt.name as category,
-				SUM(i.amount) as total_revenue,
-				SUM(CASE WHEN i.status = 'paid' THEN i.amount ELSE 0 END) as paid_revenue,
-				SUM(CASE WHEN i.status = 'pending' THEN i.amount ELSE 0 END) as pending_revenue,
+				SUM(p.amount) as total_revenue,
+				SUM(CASE WHEN p.status = 'verified' THEN p.amount ELSE 0 END) as paid_revenue,
+				SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) as pending_revenue,
 				COUNT(*) as transaction_count
-			FROM invoices i
-			JOIN bookings b ON i.booking_id = b.booking_id
-			JOIN tenants t ON b.tenant_id = t.tenant_id
+			FROM payments p
+			JOIN tenants t ON p.tenant_id = t.tenant_id
 			JOIN tenant_types tt ON t.type_id = tt.type_id
-			WHERE i.issued_at BETWEEN $1 AND $2
+			WHERE p.payment_date IS NOT NULL 
+				AND p.payment_date BETWEEN $1 AND $2
 			GROUP BY tt.name
 			ORDER BY total_revenue DESC
 		`
@@ -325,13 +334,14 @@ func (r *AnalyticsRepository) GetBookingTrendsData(ctx context.Context, startDat
 		query = `
 			WITH dates AS (
 				SELECT generate_series($1::date, $2::date, '1 day'::interval)::date as day
-			)
-			SELECT 
+			)			SELECT 
 				d.day as period,
 				COUNT(CASE WHEN b.created_at::date = d.day THEN 1 END) as new_bookings,
 				COUNT(CASE WHEN b.status = 'completed' AND b.updated_at::date = d.day THEN 1 END) as completed_bookings,
 				COUNT(CASE WHEN b.status = 'cancelled' AND b.updated_at::date = d.day THEN 1 END) as cancelled_bookings,
-				COALESCE(AVG(EXTRACT(EPOCH FROM (b.check_out - b.check_in)) / 86400), 0) as average_stay_duration
+				COALESCE(AVG(CASE WHEN b.check_out IS NOT NULL AND b.check_in IS NOT NULL 
+					THEN (b.check_out::date - b.check_in::date) 
+					ELSE 0 END), 0) as average_stay_duration
 			FROM dates d
 			LEFT JOIN bookings b ON b.created_at::date <= d.day AND 
 								 (b.check_out::date >= d.day OR b.check_out IS NULL)
@@ -346,13 +356,14 @@ func (r *AnalyticsRepository) GetBookingTrendsData(ctx context.Context, startDat
 					date_trunc('week', $2::date),
 					'1 week'::interval
 				)::date as week_start
-			)
-			SELECT 
+			)			SELECT 
 				w.week_start as period,
 				COUNT(CASE WHEN date_trunc('week', b.created_at)::date = w.week_start THEN 1 END) as new_bookings,
 				COUNT(CASE WHEN b.status = 'completed' AND date_trunc('week', b.updated_at)::date = w.week_start THEN 1 END) as completed_bookings,
 				COUNT(CASE WHEN b.status = 'cancelled' AND date_trunc('week', b.updated_at)::date = w.week_start THEN 1 END) as cancelled_bookings,
-				COALESCE(AVG(EXTRACT(EPOCH FROM (b.check_out - b.check_in)) / 86400), 0) as average_stay_duration
+				COALESCE(AVG(CASE WHEN b.check_out IS NOT NULL AND b.check_in IS NOT NULL 
+					THEN (b.check_out::date - b.check_in::date) 
+					ELSE 0 END), 0) as average_stay_duration
 			FROM weeks w
 			LEFT JOIN bookings b ON date_trunc('week', b.created_at)::date <= w.week_start AND 
 								 (date_trunc('week', b.check_out)::date >= w.week_start OR b.check_out IS NULL)
@@ -367,13 +378,14 @@ func (r *AnalyticsRepository) GetBookingTrendsData(ctx context.Context, startDat
 					date_trunc('month', $2::date),
 					'1 month'::interval
 				)::date as month_start
-			)
-			SELECT 
+			)			SELECT 
 				m.month_start as period,
 				COUNT(CASE WHEN date_trunc('month', b.created_at)::date = m.month_start THEN 1 END) as new_bookings,
 				COUNT(CASE WHEN b.status = 'completed' AND date_trunc('month', b.updated_at)::date = m.month_start THEN 1 END) as completed_bookings,
 				COUNT(CASE WHEN b.status = 'cancelled' AND date_trunc('month', b.updated_at)::date = m.month_start THEN 1 END) as cancelled_bookings,
-				COALESCE(AVG(EXTRACT(EPOCH FROM (b.check_out - b.check_in)) / 86400), 0) as average_stay_duration
+				COALESCE(AVG(CASE WHEN b.check_out IS NOT NULL AND b.check_in IS NOT NULL 
+					THEN (b.check_out::date - b.check_in::date) 
+					ELSE 0 END), 0) as average_stay_duration
 			FROM months m
 			LEFT JOIN bookings b ON date_trunc('month', b.created_at)::date <= m.month_start AND 
 								 (date_trunc('month', b.check_out)::date >= m.month_start OR b.check_out IS NULL)
@@ -381,13 +393,14 @@ func (r *AnalyticsRepository) GetBookingTrendsData(ctx context.Context, startDat
 			ORDER BY m.month_start
 		`
 	case "tenant_type":
-		query = `
-			SELECT 
+		query = `			SELECT 
 				tt.name as category,
 				COUNT(b.booking_id) as new_bookings,
 				COUNT(CASE WHEN b.status = 'completed' THEN 1 END) as completed_bookings,
 				COUNT(CASE WHEN b.status = 'cancelled' THEN 1 END) as cancelled_bookings,
-				COALESCE(AVG(EXTRACT(EPOCH FROM (b.check_out - b.check_in)) / 86400), 0) as average_stay_duration
+				COALESCE(AVG(CASE WHEN b.check_out IS NOT NULL AND b.check_in IS NOT NULL 
+					THEN (b.check_out::date - b.check_in::date) 
+					ELSE 0 END), 0) as average_stay_duration
 			FROM bookings b
 			JOIN tenants t ON b.tenant_id = t.tenant_id
 			JOIN tenant_types tt ON t.type_id = tt.type_id
@@ -511,11 +524,14 @@ func (r *AnalyticsRepository) GetTenantDemographicsData(ctx context.Context, sta
 		WHERE t.created_at BETWEEN $1 AND $2
 		GROUP BY tt.name
 	`
-
 	// Query for gender distribution
 	genderQuery := `
 		SELECT 
-			t.gender as category,
+			CASE 
+				WHEN t.gender = 'L' THEN 'Laki-laki'
+				WHEN t.gender = 'P' THEN 'Perempuan'
+				ELSE 'Tidak Diketahui'
+			END as category,
 			'gender' as group_name,
 			COUNT(*) as count
 		FROM tenants t

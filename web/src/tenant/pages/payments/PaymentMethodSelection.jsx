@@ -483,11 +483,11 @@ const PaymentMethodSelection = () => {  const { bookingId, invoiceId } = usePara
         notes: manualPaymentData.notes || 'Manual bank transfer payment',
         bankName: manualPaymentData.bankName,
         accountNumber: manualPaymentData.accountNumber,
-        accountHolderName: manualPaymentData.accountHolderName,
-        transferDate: new Date(manualPaymentData.transferDate).toISOString(),
+        accountHolderName: manualPaymentData.accountHolderName,        transferDate: new Date(manualPaymentData.transferDate).toISOString(),
         fileName: manualPaymentData.fileName,
         fileType: manualPaymentData.fileType,
-        content: manualPaymentData.content
+        imageContent: manualPaymentData.content,
+        contentEncoding: 'base64'
       };
 
       console.log('=== Payment data prepared ===');

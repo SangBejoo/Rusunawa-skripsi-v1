@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   ModalOverlay,
@@ -231,16 +231,37 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
   const [tenantData, setTenantData] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [invoices, setInvoices] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [selectedDocument, setSelectedDocument] = useState(null);
-  const { isOpen: isPreviewOpen, onOpen: onPreviewOpen, onClose: onPreviewClose } = useDisclosure();
-
-  useEffect(() => {
+  const { isOpen: isPreviewOpen, onOpen: onPreviewOpen, onClose: onPreviewClose } = useDisclosure();  useEffect(() => {
     if (tenant && isOpen) {
-      fetchTenantDetails();
+      console.log('TenantDetailModal - Received tenant data:', tenant);
+      console.log('TenantDetailModal - Tenant has invoices:', tenant.invoices?.length || 0);
+      console.log('TenantDetailModal - Tenant has payments:', tenant.payments?.length || 0);
+      console.log('TenantDetailModal - Tenant has bookings:', tenant.bookings?.length || 0);
+      console.log('TenantDetailModal - Tenant has documents:', tenant.documents?.length || 0);
+        // If tenant already has enhanced data, use it directly
+      if (tenant.documents || tenant.payments || tenant.bookings || tenant.invoices) {
+        console.log('Using enhanced tenant data:', tenant);
+        console.log('Setting invoices state to:', tenant.invoices);
+        console.log('Setting payments state to:', tenant.payments);
+        setTenantData(tenant);
+        setBookings(tenant.bookings || []);
+        setPayments(tenant.payments || []);
+        setInvoices(tenant.invoices || []);
+        setDocuments(tenant.documents || []);
+        setLoading(false);
+      } else {
+        // Otherwise fetch additional data
+        fetchTenantDetails();
+      }
     }
   }, [tenant, isOpen]);
-
+  // Debug: log invoices state whenever it changes
+  useEffect(() => {
+    console.log('[DEBUG] Invoices state in TenantDetailModal:', invoices);
+  }, [invoices]);
   const fetchTenantDetails = async () => {
     const tenantId = tenant?.tenant_id || tenant?.tenantId || tenant?.id;
     console.log('fetchTenantDetails - tenant object:', tenant);
@@ -254,18 +275,20 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
     try {
       setLoading(true);
 
-      // Always fetch documents from /v1/tenants/{tenantId}/documents
-      const [tenantDetails, tenantBookings, tenantPayments, tenantDocuments] = await Promise.all([
+      // Fetch all data including invoices
+      const [tenantDetails, tenantBookings, tenantPayments, tenantInvoices, tenantDocuments] = await Promise.all([
         tenantService.getTenantById(tenantId),
         tenantService.getTenantBookings(tenantId),
         tenantService.getTenantPaymentHistory(tenantId),
+        tenantService.getTenantInvoices(tenantId),
         tenantService.getTenantDocuments(tenantId)
       ]);
 
+      console.log('[DEBUG] tenantInvoices API response:', tenantInvoices);
       setTenantData(tenantDetails);
       setBookings(tenantBookings.bookings || []);
       setPayments(tenantPayments.payments || []);
-      // Use the .documents array from the response
+      setInvoices(tenantInvoices.invoices || []);
       setDocuments(tenantDocuments.documents || []);
     } catch (error) {
       console.error('Error fetching tenant details:', error);
@@ -296,47 +319,56 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
     if (dist <= 10) return 'Close';
     if (dist <= 20) return 'Moderate Distance';
     return 'Far';
-  };
-
-  // Calculate statistics from actual data if not provided by API
-  const calculateStatistics = () => {
-    // Use API statistics if available, otherwise calculate from data
-    if (tenantData?.statistics) {
+  };  // Calculate statistics from payment data
+  const stats = useMemo(() => {
+    console.log('=== CALCULATING INVOICE-BASED STATISTICS ===');
+    console.log('calculateStatistics - tenantData:', tenantData);
+    console.log('calculateStatistics - invoices array length:', invoices?.length || 0);
+    console.log('calculateStatistics - invoices:', invoices);
+    console.log('calculateStatistics - bookings array length:', bookings?.length || 0);
+    console.log('calculateStatistics - documents array length:', documents?.length || 0);
+    
+    // Use tenant's financial_summary if available (set from TenantManagement)
+    if (tenant?.financial_summary) {
+      console.log('Using tenant financial_summary:', tenant.financial_summary);
       return {
-        totalBookings: tenantData.statistics.totalBookings || 0,
-        totalPayments: tenantData.statistics.totalAmountPaid || 0,
-        outstandingBalance: tenantData.statistics.outstandingAmount || 0,
-        documentsSubmitted: (tenantData.statistics.approvedDocuments || 0) + 
-                           (tenantData.statistics.pendingDocuments || 0) + 
-                           (tenantData.statistics.rejectedDocuments || 0)
+        totalBookings: bookings?.length || 0,
+        totalPayments: tenant.financial_summary.total_paid || 0,
+        outstandingBalance: tenant.financial_summary.outstanding_balance || 0,
+        documentsSubmitted: documents?.length || 0
       };
     }
 
-    // Fallback calculation from raw data
+    // Calculate from invoice data
     const totalBookings = bookings?.length || 0;
-    const totalPayments = payments?.reduce((sum, payment) => {
-      const amount = payment.amount || 0;
-      return sum + (typeof amount === 'number' ? amount : parseFloat(amount) || 0);
-    }, 0) || 0;
-    
-    const outstandingBalance = payments?.reduce((sum, payment) => {
-      const amount = payment.amount || 0;
-      const isPending = (payment.paymentStatus || payment.status) === 'pending' || 
-                       (payment.paymentStatus || payment.status) === 'unpaid';
-      return sum + (isPending ? (typeof amount === 'number' ? amount : parseFloat(amount) || 0) : 0);
-    }, 0) || 0;
-    
+    let totalPaid = 0;
+    let outstandingBalance = 0;
+    payments?.forEach(payment => {
+      const amount = parseFloat(payment.amount) || 0;
+      if (["paid", "verified", "completed"].includes(payment.status)) {
+        totalPaid += amount;
+      } else if (["pending", "unpaid", "failed", "rejected"].includes(payment.status)) {
+        outstandingBalance += amount;
+      }
+    });
     const documentsSubmitted = documents?.length || 0;
-    
-    return {
+
+    const calculatedStats = {
       totalBookings,
-      totalPayments,
+      totalPayments: totalPaid,
       outstandingBalance,
       documentsSubmitted
     };
-  };
 
-  const stats = calculateStatistics();
+    console.log('=== FINAL INVOICE-BASED STATISTICS ===');
+    console.log('Total Bookings:', totalBookings);
+    console.log('Total Payments (from paid invoices):', totalPaid);
+    console.log('Outstanding Balance (from unpaid invoices):', outstandingBalance);
+    console.log('Documents Submitted:', documentsSubmitted);
+    console.log('Calculated statistics object:', calculatedStats);
+    console.log('=== END STATISTICS ===');
+    return calculatedStats;
+  }, [payments, bookings, documents]);
 
   const handlePreviewDocument = (document) => {
     setSelectedDocument(document);
@@ -367,10 +399,9 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
               <VStack align="flex-start" spacing={0}>
                 <Text fontSize="xl" fontWeight="bold">
                   {tenant.name || tenant.user?.fullName}
-                </Text>
-                <HStack spacing={2}>
-                  <Badge colorScheme={getStatusColor(tenant.status)}>
-                    {tenant.status}
+                </Text>                <HStack spacing={2}>
+                  <Badge colorScheme={getStatusColor(tenant.computed_status || tenant.status)}>
+                    {tenant.computed_status || tenant.status}
                   </Badge>
                   <Badge variant="outline">
                     ID: {tenant.tenant_id || tenant.tenantId}
@@ -423,9 +454,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                 </CardBody>
               </Card>
 
-              {/* Detailed Information Tabs */}
-              <Tabs variant="enclosed" colorScheme="brand">
-                <TabList>
+              {/* Detailed Information Tabs */}              <Tabs variant="enclosed" colorScheme="brand">                <TabList>
                   <Tab>Personal Info</Tab>
                   <Tab>Bookings ({bookings.length})</Tab>
                   <Tab>Payments ({payments.length})</Tab>
@@ -611,9 +640,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                             </Tr>
                           ))}
                         </Tbody>
-                      </Table>
-                    )}
-                  </TabPanel>
+                      </Table>                    )}                  </TabPanel>
 
                   {/* Payments */}
                   <TabPanel px={0}>

@@ -371,6 +371,7 @@ service TenantDocumentService {
     // Admin document approval endpoints
     rpc GetPendingDocuments(GetPendingDocumentsRequest) returns (GetDocumentsResponse){};
     rpc GetDocumentsByStatus(GetDocumentsByStatusRequest) returns (GetDocumentsResponse){};
+    rpc GetAllDocuments(GetAllDocumentsRequest) returns (GetDocumentListResponse){};
     rpc BatchApproveDocuments(BatchApproveDocumentsRequest) returns (MessageStatusResponse){};
     
     // Document image rendering endpoints
@@ -480,6 +481,46 @@ message GetDocumentsByStatusRequest {
     int32 page = 2;
     int32 limit = 3;
 }
+
+message GetAllDocumentsRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    string search = 3;                    // Optional: search by tenant name, document type, or file name
+    string status = 4;                    // Optional: filter by status (pending, approved, rejected)
+    string document_type = 5;             // Optional: filter by document type
+    int32 tenant_id = 6;                 // Optional: filter by specific tenant
+    string sort_by = 7;                  // Optional: sort by (uploaded_at, updated_at, status)
+    string sort_order = 8;               // Optional: asc or desc
+    google.protobuf.Timestamp date_from = 9;  // Optional: filter from date
+    google.protobuf.Timestamp date_to = 10;   // Optional: filter to date
+}
+// DocumentListItem represents a simplified document for listing purposes
+message DocumentListItem {
+    int32 doc_id = 1;
+    int32 tenant_id = 2;
+    int32 doc_type_id = 3;
+    string file_name = 4;
+    string file_type = 5;
+    string status = 6;
+    string notes = 7;
+    google.protobuf.Timestamp uploaded_at = 8;
+    DocumentType document_type = 9;
+    google.protobuf.Timestamp created_at = 10;
+    google.protobuf.Timestamp updated_at = 11;
+    int32 approved_by_user_id = 12;
+    google.protobuf.Timestamp approved_at = 13;
+    User approver = 14;
+    Tenant tenant = 15;
+    bool is_image = 16;
+}
+
+// GetDocumentListResponse for simplified document listing
+message GetDocumentListResponse {
+    repeated DocumentListItem documents = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
 
 message BatchApproveDocumentsRequest {
     repeated int32 document_ids = 1;
@@ -1314,7 +1355,6 @@ message GetTenantPaymentsWithProofResponse {
 // Payment with enhanced proof details
 message PaymentWithProofDetails {
     Payment payment = 1;
-    PaymentProofMetadata proof_metadata = 2;
     Invoice related_invoice = 3; // Include invoice details if requested
     bool has_image_proof = 4;
     string thumbnail_url = 5; // URL for thumbnail preview
@@ -1386,6 +1426,7 @@ message Document {
     int32 image_width = 19;
     int32 image_height = 20;
     string thumbnail_url = 21;
+    Tenant tenant = 22;  // Add tenant relationship for GetAllDocuments API
 }
 
 message Room {
@@ -1833,16 +1874,6 @@ message GenerateInvoiceRequest {
     repeated InvoiceItem items = 6;
 }
 
-message GenerateInvoiceResponse {
-    Invoice invoice = 1;
-    MessageStatusResponse status = 2;
-}
-
-message SendInvoiceReminderRequest {
-    int32 invoice_id = 1;
-    string message = 2;
-}
-
 // ===================================================================
 // New Entity Messages for Payment System
 // ===================================================================
@@ -1908,6 +1939,8 @@ message Invoice {
     Tenant tenant = 17;
     repeated Payment payments = 18;
     string midtrans_payment_id = 19;
+    string payment_method = 20; // "manual", "midtrans"
+    string receipt_url = 21; // URL to payment receipt
 }
 
 message InvoiceItem {
@@ -1940,94 +1973,5 @@ message PaymentItem {
     string category = 5;
 }
 
-// ===================================================================
-// Admin Payment Management Service
-// ===================================================================
-service AdminPaymentService {
-    // Get pending manual payments for admin review
-    rpc GetPendingManualPayments(GetPendingManualPaymentsRequest) returns (GetPendingManualPaymentsResponse){};
-    
-    // Verify manual payment (approve/reject)
-    rpc VerifyManualPayment(VerifyManualPaymentRequest) returns (VerifyManualPaymentResponse){};
-    
-    // Get detailed payment proof for review
-    rpc GetPaymentProofDetails(GetPaymentProofDetailsRequest) returns (GetPaymentProofDetailsResponse){};
-    
-    // Get manual payment statistics for admin dashboard
-    rpc GetManualPaymentStats(GetManualPaymentStatsRequest) returns (GetManualPaymentStatsResponse){};
-    
-    // Bulk verify multiple payments
-    rpc BulkVerifyPayments(BulkVerifyPaymentsRequest) returns (BulkVerifyPaymentsResponse){};
-}
 
-// Admin Payment Service Messages
-message GetPendingManualPaymentsRequest {
-    int32 page = 1;
-    int32 limit = 2;
-    string sort_by = 3; // "created_at", "amount", "tenant_name"
-    string sort_order = 4; // "asc", "desc"
-}
 
-message GetPendingManualPaymentsResponse {
-    repeated Payment payments = 1;
-    int32 total_count = 2;
-    int32 page = 3;
-    int32 limit = 4;
-    MessageStatusResponse status = 5;
-}
-
-message GetPaymentProofDetailsRequest {
-    int32 payment_id = 1;
-    bool include_image_data = 2;
-    string image_format = 3; // "jpeg", "png", "original"
-}
-
-message GetPaymentProofDetailsResponse {
-    Payment payment = 1;
-    bytes proof_data = 2;
-    PaymentProofMetadata proof_metadata = 3;
-    MessageStatusResponse status = 4;
-}
-
-message PaymentProofMetadata {
-    string file_name = 1;
-    string file_type = 2;
-    int32 file_size = 3;
-    bool has_thumbnail = 4;
-    google.protobuf.Timestamp uploaded_at = 5;
-}
-
-message GetManualPaymentStatsRequest {
-    int32 days_back = 1; // Default 30 days
-}
-
-message GetManualPaymentStatsResponse {
-    int32 pending_count = 1;
-    int32 verified_count = 2;
-    int32 rejected_count = 3;
-    double total_verified_amount = 4;
-    double average_processing_time_hours = 5;
-    MessageStatusResponse status = 6;
-}
-
-message BulkVerifyPaymentsRequest {
-    repeated int32 payment_ids = 1;
-    bool approved = 2;
-    int32 verifier_id = 3;
-    string verification_notes = 4;
-}
-
-message BulkVerifyPaymentsResponse {
-    repeated BulkVerifyResult results = 1;
-    int32 success_count = 2;
-    int32 failure_count = 3;
-    MessageStatusResponse status = 4;
-}
-
-message BulkVerifyResult {
-    int32 payment_id = 1;
-    bool success = 2;
-    string error_message = 3;
-    Payment payment = 4;
-    Invoice invoice = 5;
-}

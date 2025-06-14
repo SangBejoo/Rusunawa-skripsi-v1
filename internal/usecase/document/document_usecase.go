@@ -3,6 +3,7 @@ package document
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"image"
@@ -10,7 +11,6 @@ import (
 	"image/png"
 	"strings"
 	"time"
-	"database/sql"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	documentRepo "github.com/SangBejoo/Rusunawa/internal/repository/document"
@@ -23,6 +23,18 @@ var (
 	ErrInvalidDocumentData = errors.New("invalid document data")
 	ErrInvalidImageFormat  = errors.New("invalid image format, only JPEG and PNG are supported")
 )
+
+// DocumentFilter represents filtering options for GetAllDocuments
+type DocumentFilter struct {
+	Search       string
+	Status       string
+	DocumentType string
+	TenantID     *int
+	SortBy       string
+	SortOrder    string
+	DateFrom     *time.Time
+	DateTo       *time.Time
+}
 
 // Usecase defines the document usecase interface
 type Usecase interface {
@@ -38,6 +50,7 @@ type Usecase interface {
 	// Document administration
 	GetPendingDocuments(ctx context.Context, page, limit int) ([]*entity.Document, int, error)
 	GetDocumentsByStatus(ctx context.Context, status string, page, limit int) ([]*entity.Document, int, error)
+	GetAllDocuments(ctx context.Context, filter *DocumentFilter, page, limit int) ([]*entity.Document, int, error)
 	BatchApproveDocuments(ctx context.Context, documentIDs []int, reviewerID int, approved bool, notes string) error
 
 	// Policy agreement operations
@@ -232,52 +245,6 @@ func (u *documentUsecase) GetDocumentsByStatus(ctx context.Context, status strin
 	return u.documentRepo.GetDocumentsByStatus(ctx, status, page, limit)
 }
 
-// BatchApproveDocuments batch approves documents
-func (u *documentUsecase) BatchApproveDocuments(ctx context.Context, documentIDs []int, reviewerID int, approved bool, notes string) error {
-	if len(documentIDs) == 0 || reviewerID <= 0 {
-		return ErrInvalidDocumentData
-	}
-
-	// Convert []int to []int64
-	documentIDs64 := make([]int64, len(documentIDs))
-	for i, id := range documentIDs {
-		documentIDs64[i] = int64(id)
-	}
-	return u.documentRepo.BatchApproveDocuments(ctx, documentIDs64, int64(reviewerID), approved, notes)
-}
-
-// SignPolicyAgreement signs a policy agreement
-func (u *documentUsecase) SignPolicyAgreement(ctx context.Context, tenantID int, policyID, policyVersion string, agreed bool) (*entity.PolicyAgreement, error) {
-	if tenantID <= 0 || policyID == "" || policyVersion == "" {
-		return nil, ErrInvalidDocumentData
-	}
-
-	// Create policy agreement
-	now := time.Now()
-	expiresAt := now.AddDate(1, 0, 0) // Default expiry: 1 year
-
-	agreement := &entity.PolicyAgreement{
-		TenantID:      int64(tenantID),
-		PolicyID:      policyID,
-		PolicyName:    fmt.Sprintf("Policy %s", policyID),
-		PolicyVersion: policyVersion,
-		Signed:        agreed,
-		SignedAt:      now,
-		ExpiresAt:     expiresAt,
-	}
-
-	return u.policyRepo.SignPolicyAgreement(ctx, agreement)
-}
-
-// GetPolicyAgreement gets a policy agreement
-func (u *documentUsecase) GetPolicyAgreement(ctx context.Context, tenantID int, policyID string) (*entity.PolicyAgreement, error) {
-	if tenantID <= 0 || policyID == "" {
-		return nil, ErrInvalidDocumentData
-	}
-
-	return u.policyRepo.GetPolicyAgreement(ctx, int64(tenantID), policyID)
-}
-
 // GetDocumentImage gets a document image
 func (u *documentUsecase) GetDocumentImage(ctx context.Context, documentID int) (*entity.Document, error) {
 	doc, err := u.documentRepo.GetDocumentByID(ctx, int64(documentID))
@@ -337,4 +304,114 @@ func (u *documentUsecase) GetDocumentThumbnail(ctx context.Context, documentID i
 	default:
 		return nil, "", ErrInvalidImageFormat
 	}
+}
+
+// GetAllDocuments retrieves all documents with comprehensive filtering and search capabilities
+func (u *documentUsecase) GetAllDocuments(ctx context.Context, filter *DocumentFilter, page, limit int) ([]*entity.Document, int, error) {
+	// Validate pagination parameters
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20 // Default limit
+	}
+
+	// Convert usecase filter to repository filter
+	var repoFilter *documentRepo.DocumentFilter
+	if filter != nil {
+		repoFilter = &documentRepo.DocumentFilter{
+			Search:       filter.Search,
+			Status:       filter.Status,
+			DocumentType: filter.DocumentType,
+			SortBy:       filter.SortBy,
+			SortOrder:    filter.SortOrder,
+			DateFrom:     filter.DateFrom,
+			DateTo:       filter.DateTo,
+		}
+
+		// Convert TenantID from int to int64 pointer
+		if filter.TenantID != nil {
+			tenantID := int64(*filter.TenantID)
+			repoFilter.TenantID = &tenantID
+		}
+	}
+
+	// Get documents from repository
+	documents, totalCount, err := u.documentRepo.GetAllDocuments(ctx, repoFilter, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get all documents: %w", err)
+	}
+
+	return documents, totalCount, nil
+}
+
+// BatchApproveDocuments batch approves or rejects multiple documents
+func (u *documentUsecase) BatchApproveDocuments(ctx context.Context, documentIDs []int, reviewerID int, approved bool, notes string) error {
+	// Validate input
+	if len(documentIDs) == 0 {
+		return fmt.Errorf("no document IDs provided")
+	}
+	if reviewerID <= 0 {
+		return fmt.Errorf("invalid reviewer ID")
+	}
+
+	// Convert int slice to int64 slice for repository
+	docIDs := make([]int64, len(documentIDs))
+	for i, id := range documentIDs {
+		if id <= 0 {
+			return fmt.Errorf("invalid document ID: %d", id)
+		}
+		docIDs[i] = int64(id)
+	}
+
+	// Call repository method
+	err := u.documentRepo.BatchApproveDocuments(ctx, docIDs, int64(reviewerID), approved, notes)
+	if err != nil {
+		return fmt.Errorf("failed to batch approve documents: %w", err)
+	}
+
+	return nil
+}
+
+// SignPolicyAgreement signs a policy agreement for a tenant
+func (u *documentUsecase) SignPolicyAgreement(ctx context.Context, tenantID int, policyID, policyVersion string, agreed bool) (*entity.PolicyAgreement, error) {
+	// Validate tenant exists
+	_, err := u.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("tenant not found: %w", err)
+	}
+
+	// Create policy agreement entity
+	agreement := &entity.PolicyAgreement{
+		TenantID:      int64(tenantID),
+		PolicyID:      policyID,
+		PolicyVersion: policyVersion,
+		Signed:        agreed,
+		SignedAt:      time.Now(),
+	}
+
+	// Call policy repository
+	result, err := u.policyRepo.SignPolicyAgreement(ctx, agreement)
+	if err != nil {
+		return nil, fmt.Errorf("failed to sign policy agreement: %w", err)
+	}
+
+	return result, nil
+}
+
+// GetPolicyAgreement retrieves a policy agreement for a tenant
+func (u *documentUsecase) GetPolicyAgreement(ctx context.Context, tenantID int, policyID string) (*entity.PolicyAgreement, error) {
+	// Validate tenant exists
+	_, err := u.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("tenant not found: %w", err)
+	}
+
+	// Call policy repository
+	agreement, err := u.policyRepo.GetPolicyAgreement(ctx, int64(tenantID), policyID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get policy agreement: %w", err)
+	}
+
+	return agreement, nil
 }

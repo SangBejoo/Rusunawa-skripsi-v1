@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS room_rates (
     rate_id SERIAL PRIMARY KEY,
     classification_id INTEGER NOT NULL REFERENCES room_classifications(classification_id),
     rental_type_id INTEGER NOT NULL REFERENCES rental_types(rental_type_id),
-    rate NUMERIC(12,2) NOT NULL,
+    rate NUMERIC(12,2) NOT NULL CHECK (rate > 0),
     UNIQUE(classification_id, rental_type_id)
 );
 
@@ -144,11 +144,12 @@ CREATE TABLE IF NOT EXISTS bookings (
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),    
     room_id INTEGER NOT NULL REFERENCES rooms(room_id),
     check_in DATE NOT NULL,
-    check_out DATE NOT NULL,
-    total_amount NUMERIC(12,2) NOT NULL,
+    check_out DATE NOT NULL,    total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount > 0),
     status booking_status DEFAULT 'pending',
+    payment_status payment_status DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    CONSTRAINT check_booking_dates CHECK (check_out > check_in)
 );
 
 CREATE TABLE IF NOT EXISTS booking_approvals (
@@ -166,7 +167,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     booking_id INTEGER NOT NULL REFERENCES bookings(booking_id),
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),
     invoice_number VARCHAR(50) UNIQUE NOT NULL,
-    total_amount NUMERIC(12,2) NOT NULL,
+    total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount > 0),
     status invoice_status DEFAULT 'unpaid',
     issue_date TIMESTAMPTZ NOT NULL DEFAULT now(),
     due_date TIMESTAMPTZ NOT NULL,
@@ -177,7 +178,8 @@ CREATE TABLE IF NOT EXISTS invoices (
     payment_method VARCHAR(50) DEFAULT 'manual',
     midtrans_payment_id VARCHAR(255) NULL,
     receipt_url VARCHAR(255) NULL,
-    issued_at TIMESTAMP NULL
+    issued_at TIMESTAMP NULL,
+    CONSTRAINT check_due_date_after_issue CHECK (due_date > issue_date)
 );
 
 -- Invoice Items Table
@@ -197,18 +199,21 @@ CREATE TABLE IF NOT EXISTS payments (
     booking_id INTEGER NOT NULL REFERENCES bookings(booking_id),
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),
     invoice_id INTEGER REFERENCES invoices(invoice_id),
-    amount NUMERIC(12,2) NOT NULL,
+    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
     status payment_status DEFAULT 'pending',
     payment_method payment_method NOT NULL,
     payment_channel VARCHAR(50),
-    transaction_id VARCHAR(100) UNIQUE,
+    transaction_id VARCHAR(100),
     payment_url TEXT,
     payment_date TIMESTAMPTZ,
     verified_at TIMESTAMPTZ,
     verified_by INTEGER REFERENCES users(user_id),
     notes TEXT,
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    CONSTRAINT unique_transaction_id UNIQUE (transaction_id),
+    CONSTRAINT check_payment_dates CHECK (verified_at IS NULL OR payment_date IS NULL OR verified_at >= payment_date),
+    CONSTRAINT check_transaction_id_not_empty CHECK (transaction_id IS NULL OR length(trim(transaction_id)) > 0)
 );
 
 -- Payment Proofs Table
