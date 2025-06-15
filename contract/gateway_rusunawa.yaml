@@ -359,3 +359,22 @@ http:
       
     - selector: base.Analytics.GetRevenueByMethod
       get: /v1/analytics/revenue-by-method
+      
+    # AI Analytics endpoints - Intelligent analysis from Analytics data
+    - selector: base.AIAnalytics.GetBusinessInsights
+      get: /v1/ai-analytics/business-insights
+      
+    - selector: base.AIAnalytics.GetPerformanceAnalysis
+      get: /v1/ai-analytics/performance-analysis
+      
+    - selector: base.AIAnalytics.GetRevenueAnalysis
+      get: /v1/ai-analytics/revenue-analysis
+      
+    - selector: base.AIAnalytics.GetOccupancyAnalysis
+      get: /v1/ai-analytics/occupancy-analysis
+      
+    - selector: base.AIAnalytics.GetTrendAnalysis
+      get: /v1/ai-analytics/trend-analysis
+      
+    - selector: base.AIAnalytics.GetRecommendations
+      get: /v1/ai-analytics/recommendations

@@ -17,6 +17,7 @@ type AppConfig struct {
 	Storage    StorageConfig
 	Log        LogConfig
 	Monitoring MonitoringConfig
+	OpenRouter OpenRouterConfig // AI service configuration
 }
 
 // EmailConfig holds email service configuration
@@ -86,6 +87,13 @@ type MonitoringConfig struct {
 	APMEnv     string
 }
 
+// OpenRouterConfig holds configuration for the OpenRouter AI service
+type OpenRouterConfig struct {
+	Enabled bool
+	APIKey  string
+	URL     string
+}
+
 // NewAppConfig creates a new AppConfig with default values
 func NewAppConfig() *AppConfig {
 	return &AppConfig{
@@ -139,6 +147,9 @@ func NewAppConfig() *AppConfig {
 			SenderName:   "Example App",
 			SenderEmail:  "noreply@example.com",
 			BaseURL:      "http://localhost:8080",
+		},
+		OpenRouter: OpenRouterConfig{
+			Enabled: false,
 		},
 	}
 }
@@ -225,4 +236,15 @@ func (c *AppConfig) LoadFromEnv() {
 
 	// Midtrans config
 	c.Midtrans.LoadFromEnv()
+
+	// OpenRouter config
+	if enabled := os.Getenv("OPENROUTER_ENABLED"); enabled != "" {
+		c.OpenRouter.Enabled = enabled == "true"
+	}
+	if apiKey := os.Getenv("OPENROUTER_API_KEY"); apiKey != "" {
+		c.OpenRouter.APIKey = apiKey
+	}
+	if url := os.Getenv("OPENROUTER_URL"); url != "" {
+		c.OpenRouter.URL = url
+	}
 }

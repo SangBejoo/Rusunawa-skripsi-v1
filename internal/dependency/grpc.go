@@ -9,6 +9,7 @@ import (
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/config"
+	aiAnalyticsHandler "github.com/SangBejoo/Rusunawa/internal/handler/ai_analytics"
 	analyticsHandler "github.com/SangBejoo/Rusunawa/internal/handler/analytics"
 	authHandler "github.com/SangBejoo/Rusunawa/internal/handler/auth"
 	baseHandler "github.com/SangBejoo/Rusunawa/internal/handler/base"
@@ -30,6 +31,7 @@ import (
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
+	aiAnalyticsService "github.com/SangBejoo/Rusunawa/internal/service/ai_analytics"
 	analyticsUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	authUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/auth"
 	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
@@ -156,11 +158,15 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	analyticsUc := analyticsUsecase.NewUseCase(analyticsRepository)
 	notificationUc := notificationUsecase.NewNotificationUsecase(notificationRepository, userRepository)
 
+	// Initialize AI Analytics service
+	aiAnalyticsService := aiAnalyticsService.NewService(analyticsUc)
+
 	// Initialize handlers
 	baseServer := baseHandler.NewBaseHandler()
 	authServer := authHandler.NewAuthHandler(authUc)
 	userServer := userHandler.NewUserHandler(*userUc)
 	tenantServer := tenantHandler.NewTenantHandler(*tenantUc)
+	aiAnalyticsServer := aiAnalyticsHandler.NewHandler(aiAnalyticsService)
 
 	// Use both tenant auth and email verification usecases
 	tenantAuthServer := tenantHandler.NewTenantAuthHandler(*tenantAuthUc, tenantEmailVerificationUc)
@@ -189,4 +195,5 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	base.RegisterIssueServiceServer(server, issueServer)
 	base.RegisterAnalyticsServer(server, analyticsServer)
 	base.RegisterNotificationServiceServer(server, notificationServer)
+	base.RegisterAIAnalyticsServer(server, aiAnalyticsServer)
 }

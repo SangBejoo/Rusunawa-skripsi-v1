@@ -50,10 +50,11 @@ services:
       - MIDTRANS_CLIENT_KEY=SB-Mid-client-gwnCne71y8wmtFvq
       - MIDTRANS_MERCHANT_ID=G793700637
       - MIDTRANS_ENVIRONMENT=sandbox
-      - MIDTRANS_WEBHOOK_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
-      - MIDTRANS_NOTIFICATION_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
+      - MIDTRANS_WEBHOOK_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback      - MIDTRANS_NOTIFICATION_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
       - MIDTRANS_CALLBACK_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
       - MIDTRANS_DEBUG=true
+      # OpenRouter AI Analytics Configuration
+      - OPENROUTER_API_KEY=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
  
     depends_on:
       db:

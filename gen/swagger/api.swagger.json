@@ -40,6 +40,9 @@
     },
     {
       "name": "Analytics"
+    },
+    {
+      "name": "AIAnalytics"
     }
   ],
   "consumes": [
@@ -49,6 +52,241 @@
     "application/json"
   ],
   "paths": {
+    "/v1/ai-analytics/business-insights": {
+      "get": {
+        "operationId": "AIAnalytics_GetBusinessInsights",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseBusinessInsightsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
+    "/v1/ai-analytics/occupancy-analysis": {
+      "get": {
+        "operationId": "AIAnalytics_GetOccupancyAnalysis",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseOccupancyAnalysisResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "period",
+            "description": "\"current\", \"historical\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
+    "/v1/ai-analytics/performance-analysis": {
+      "get": {
+        "operationId": "AIAnalytics_GetPerformanceAnalysis",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/basePerformanceAnalysisResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "period",
+            "description": "\"daily\", \"weekly\", \"monthly\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "startDate",
+            "description": "YYYY-MM-DD format",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "endDate",
+            "description": "YYYY-MM-DD format",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
+    "/v1/ai-analytics/recommendations": {
+      "get": {
+        "operationId": "AIAnalytics_GetRecommendations",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseRecommendationResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "focusArea",
+            "description": "\"revenue\", \"occupancy\", \"efficiency\", \"general\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "priorityLevel",
+            "description": "\"immediate\", \"short_term\", \"long_term\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
+    "/v1/ai-analytics/revenue-analysis": {
+      "get": {
+        "operationId": "AIAnalytics_GetRevenueAnalysis",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseRevenueAnalysisResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "analysisType",
+            "description": "\"by_method\", \"by_period\", \"trend\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
+    "/v1/ai-analytics/trend-analysis": {
+      "get": {
+        "operationId": "AIAnalytics_GetTrendAnalysis",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseTrendAnalysisResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "metricType",
+            "description": "\"revenue\", \"bookings\", \"occupancy\", \"payments\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "period",
+            "description": "\"3months\", \"6months\", \"1year\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AIAnalytics"
+        ]
+      }
+    },
     "/v1/analytics/daily": {
       "get": {
         "operationId": "Analytics_GetDailyAnalytics",
@@ -4463,6 +4701,38 @@
         }
       }
     },
+    "baseActionableRecommendation": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "impact": {
+          "type": "string",
+          "title": "\"high\", \"medium\", \"low\""
+        },
+        "effort": {
+          "type": "string",
+          "title": "\"high\", \"medium\", \"low\""
+        },
+        "timeline": {
+          "type": "string"
+        },
+        "implementationSteps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "estimatedRoi": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
     "baseAddRoomAmenitiesResponse": {
       "type": "object",
       "properties": {
@@ -4607,6 +4877,36 @@
         }
       },
       "title": "BookingApproval message for booking approval workflow"
+    },
+    "baseBusinessInsightsResponse": {
+      "type": "object",
+      "properties": {
+        "overallPerformance": {
+          "type": "string"
+        },
+        "revenueInsight": {
+          "type": "string"
+        },
+        "occupancyInsight": {
+          "type": "string"
+        },
+        "paymentInsight": {
+          "type": "string"
+        },
+        "keyMetricsSummary": {
+          "type": "string"
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      },
+      "title": "AI Analytics Messages"
     },
     "baseCallbackItem": {
       "type": "object",
@@ -6030,6 +6330,55 @@
       },
       "title": "NotificationType message for notification metadata"
     },
+    "baseOccupancyAnalysisResponse": {
+      "type": "object",
+      "properties": {
+        "occupancySummary": {
+          "type": "string"
+        },
+        "utilizationAnalysis": {
+          "type": "string"
+        },
+        "capacityInsights": {
+          "type": "string"
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseOccupancyMetric"
+          }
+        },
+        "optimizationSuggestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseOccupancyMetric": {
+      "type": "object",
+      "properties": {
+        "metricType": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        },
+        "benchmark": {
+          "type": "string"
+        },
+        "performanceLevel": {
+          "type": "string",
+          "title": "\"excellent\", \"good\", \"average\", \"poor\""
+        }
+      }
+    },
     "baseOverallMetricsResponse": {
       "type": "object",
       "properties": {
@@ -6401,6 +6750,60 @@
       },
       "title": "Payments summary for dashboard"
     },
+    "basePerformanceAnalysisResponse": {
+      "type": "object",
+      "properties": {
+        "performanceSummary": {
+          "type": "string"
+        },
+        "growthAnalysis": {
+          "type": "string"
+        },
+        "efficiencyMetrics": {
+          "type": "string"
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/basePerformanceMetric"
+          }
+        },
+        "insights": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "basePerformanceMetric": {
+      "type": "object",
+      "properties": {
+        "metricName": {
+          "type": "string"
+        },
+        "currentValue": {
+          "type": "number",
+          "format": "double"
+        },
+        "previousValue": {
+          "type": "number",
+          "format": "double"
+        },
+        "changePercentage": {
+          "type": "number",
+          "format": "double"
+        },
+        "trend": {
+          "type": "string",
+          "title": "\"increasing\", \"decreasing\", \"stable\""
+        }
+      }
+    },
     "basePolicyAgreement": {
       "type": "object",
       "properties": {
@@ -6429,6 +6832,30 @@
         "expiresAt": {
           "type": "string",
           "format": "date-time"
+        }
+      }
+    },
+    "baseRecommendationResponse": {
+      "type": "object",
+      "properties": {
+        "executiveSummary": {
+          "type": "string"
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseActionableRecommendation"
+          }
+        },
+        "riskAssessment": {
+          "type": "string"
+        },
+        "opportunityAnalysis": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -6532,6 +6959,36 @@
         }
       }
     },
+    "baseRevenueAnalysisResponse": {
+      "type": "object",
+      "properties": {
+        "revenueSummary": {
+          "type": "string"
+        },
+        "paymentMethodAnalysis": {
+          "type": "string"
+        },
+        "revenueTrends": {
+          "type": "string"
+        },
+        "insights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRevenueInsight"
+          }
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseRevenueByMethodItem": {
       "type": "object",
       "properties": {
@@ -6560,6 +7017,25 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseRevenueInsight": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "impactValue": {
+          "type": "number",
+          "format": "double"
+        },
+        "priority": {
+          "type": "string",
+          "title": "\"high\", \"medium\", \"low\""
         }
       }
     },
@@ -7376,6 +7852,51 @@
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseTrendAnalysisResponse": {
+      "type": "object",
+      "properties": {
+        "trendSummary": {
+          "type": "string"
+        },
+        "seasonalPatterns": {
+          "type": "string"
+        },
+        "forecastPrediction": {
+          "type": "string"
+        },
+        "trendData": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseTrendPoint"
+          }
+        },
+        "strategicInsights": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseTrendPoint": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        },
+        "predictionConfidence": {
+          "type": "string"
         }
       }
     },

@@ -4632,3 +4632,303 @@ var Analytics_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "rusunawa.proto",
 }
+
+const (
+	AIAnalytics_GetBusinessInsights_FullMethodName    = "/base.AIAnalytics/GetBusinessInsights"
+	AIAnalytics_GetPerformanceAnalysis_FullMethodName = "/base.AIAnalytics/GetPerformanceAnalysis"
+	AIAnalytics_GetRevenueAnalysis_FullMethodName     = "/base.AIAnalytics/GetRevenueAnalysis"
+	AIAnalytics_GetOccupancyAnalysis_FullMethodName   = "/base.AIAnalytics/GetOccupancyAnalysis"
+	AIAnalytics_GetTrendAnalysis_FullMethodName       = "/base.AIAnalytics/GetTrendAnalysis"
+	AIAnalytics_GetRecommendations_FullMethodName     = "/base.AIAnalytics/GetRecommendations"
+)
+
+// AIAnalyticsClient is the client API for AIAnalytics service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ===================================================================
+// AI Analytics Service - Intelligent Analysis from Analytics Data
+// ===================================================================
+type AIAnalyticsClient interface {
+	GetBusinessInsights(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*BusinessInsightsResponse, error)
+	GetPerformanceAnalysis(ctx context.Context, in *PerformanceAnalysisRequest, opts ...grpc.CallOption) (*PerformanceAnalysisResponse, error)
+	GetRevenueAnalysis(ctx context.Context, in *RevenueAnalysisRequest, opts ...grpc.CallOption) (*RevenueAnalysisResponse, error)
+	GetOccupancyAnalysis(ctx context.Context, in *OccupancyAnalysisRequest, opts ...grpc.CallOption) (*OccupancyAnalysisResponse, error)
+	GetTrendAnalysis(ctx context.Context, in *TrendAnalysisRequest, opts ...grpc.CallOption) (*TrendAnalysisResponse, error)
+	GetRecommendations(ctx context.Context, in *RecommendationRequest, opts ...grpc.CallOption) (*RecommendationResponse, error)
+}
+
+type aIAnalyticsClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewAIAnalyticsClient(cc grpc.ClientConnInterface) AIAnalyticsClient {
+	return &aIAnalyticsClient{cc}
+}
+
+func (c *aIAnalyticsClient) GetBusinessInsights(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*BusinessInsightsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BusinessInsightsResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetBusinessInsights_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aIAnalyticsClient) GetPerformanceAnalysis(ctx context.Context, in *PerformanceAnalysisRequest, opts ...grpc.CallOption) (*PerformanceAnalysisResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PerformanceAnalysisResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetPerformanceAnalysis_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aIAnalyticsClient) GetRevenueAnalysis(ctx context.Context, in *RevenueAnalysisRequest, opts ...grpc.CallOption) (*RevenueAnalysisResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevenueAnalysisResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetRevenueAnalysis_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aIAnalyticsClient) GetOccupancyAnalysis(ctx context.Context, in *OccupancyAnalysisRequest, opts ...grpc.CallOption) (*OccupancyAnalysisResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OccupancyAnalysisResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetOccupancyAnalysis_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aIAnalyticsClient) GetTrendAnalysis(ctx context.Context, in *TrendAnalysisRequest, opts ...grpc.CallOption) (*TrendAnalysisResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TrendAnalysisResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetTrendAnalysis_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aIAnalyticsClient) GetRecommendations(ctx context.Context, in *RecommendationRequest, opts ...grpc.CallOption) (*RecommendationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecommendationResponse)
+	err := c.cc.Invoke(ctx, AIAnalytics_GetRecommendations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AIAnalyticsServer is the server API for AIAnalytics service.
+// All implementations must embed UnimplementedAIAnalyticsServer
+// for forward compatibility.
+//
+// ===================================================================
+// AI Analytics Service - Intelligent Analysis from Analytics Data
+// ===================================================================
+type AIAnalyticsServer interface {
+	GetBusinessInsights(context.Context, *emptypb.Empty) (*BusinessInsightsResponse, error)
+	GetPerformanceAnalysis(context.Context, *PerformanceAnalysisRequest) (*PerformanceAnalysisResponse, error)
+	GetRevenueAnalysis(context.Context, *RevenueAnalysisRequest) (*RevenueAnalysisResponse, error)
+	GetOccupancyAnalysis(context.Context, *OccupancyAnalysisRequest) (*OccupancyAnalysisResponse, error)
+	GetTrendAnalysis(context.Context, *TrendAnalysisRequest) (*TrendAnalysisResponse, error)
+	GetRecommendations(context.Context, *RecommendationRequest) (*RecommendationResponse, error)
+	mustEmbedUnimplementedAIAnalyticsServer()
+}
+
+// UnimplementedAIAnalyticsServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedAIAnalyticsServer struct{}
+
+func (UnimplementedAIAnalyticsServer) GetBusinessInsights(context.Context, *emptypb.Empty) (*BusinessInsightsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBusinessInsights not implemented")
+}
+func (UnimplementedAIAnalyticsServer) GetPerformanceAnalysis(context.Context, *PerformanceAnalysisRequest) (*PerformanceAnalysisResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPerformanceAnalysis not implemented")
+}
+func (UnimplementedAIAnalyticsServer) GetRevenueAnalysis(context.Context, *RevenueAnalysisRequest) (*RevenueAnalysisResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRevenueAnalysis not implemented")
+}
+func (UnimplementedAIAnalyticsServer) GetOccupancyAnalysis(context.Context, *OccupancyAnalysisRequest) (*OccupancyAnalysisResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOccupancyAnalysis not implemented")
+}
+func (UnimplementedAIAnalyticsServer) GetTrendAnalysis(context.Context, *TrendAnalysisRequest) (*TrendAnalysisResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTrendAnalysis not implemented")
+}
+func (UnimplementedAIAnalyticsServer) GetRecommendations(context.Context, *RecommendationRequest) (*RecommendationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRecommendations not implemented")
+}
+func (UnimplementedAIAnalyticsServer) mustEmbedUnimplementedAIAnalyticsServer() {}
+func (UnimplementedAIAnalyticsServer) testEmbeddedByValue()                     {}
+
+// UnsafeAIAnalyticsServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to AIAnalyticsServer will
+// result in compilation errors.
+type UnsafeAIAnalyticsServer interface {
+	mustEmbedUnimplementedAIAnalyticsServer()
+}
+
+func RegisterAIAnalyticsServer(s grpc.ServiceRegistrar, srv AIAnalyticsServer) {
+	// If the following call pancis, it indicates UnimplementedAIAnalyticsServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&AIAnalytics_ServiceDesc, srv)
+}
+
+func _AIAnalytics_GetBusinessInsights_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetBusinessInsights(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetBusinessInsights_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetBusinessInsights(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AIAnalytics_GetPerformanceAnalysis_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PerformanceAnalysisRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetPerformanceAnalysis(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetPerformanceAnalysis_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetPerformanceAnalysis(ctx, req.(*PerformanceAnalysisRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AIAnalytics_GetRevenueAnalysis_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevenueAnalysisRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetRevenueAnalysis(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetRevenueAnalysis_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetRevenueAnalysis(ctx, req.(*RevenueAnalysisRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AIAnalytics_GetOccupancyAnalysis_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OccupancyAnalysisRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetOccupancyAnalysis(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetOccupancyAnalysis_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetOccupancyAnalysis(ctx, req.(*OccupancyAnalysisRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AIAnalytics_GetTrendAnalysis_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TrendAnalysisRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetTrendAnalysis(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetTrendAnalysis_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetTrendAnalysis(ctx, req.(*TrendAnalysisRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AIAnalytics_GetRecommendations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecommendationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AIAnalyticsServer).GetRecommendations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AIAnalytics_GetRecommendations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AIAnalyticsServer).GetRecommendations(ctx, req.(*RecommendationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// AIAnalytics_ServiceDesc is the grpc.ServiceDesc for AIAnalytics service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var AIAnalytics_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "base.AIAnalytics",
+	HandlerType: (*AIAnalyticsServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetBusinessInsights",
+			Handler:    _AIAnalytics_GetBusinessInsights_Handler,
+		},
+		{
+			MethodName: "GetPerformanceAnalysis",
+			Handler:    _AIAnalytics_GetPerformanceAnalysis_Handler,
+		},
+		{
+			MethodName: "GetRevenueAnalysis",
+			Handler:    _AIAnalytics_GetRevenueAnalysis_Handler,
+		},
+		{
+			MethodName: "GetOccupancyAnalysis",
+			Handler:    _AIAnalytics_GetOccupancyAnalysis_Handler,
+		},
+		{
+			MethodName: "GetTrendAnalysis",
+			Handler:    _AIAnalytics_GetTrendAnalysis_Handler,
+		},
+		{
+			MethodName: "GetRecommendations",
+			Handler:    _AIAnalytics_GetRecommendations_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "rusunawa.proto",
+}
