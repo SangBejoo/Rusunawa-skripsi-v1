@@ -248,15 +248,14 @@ export class APIIntegrationTest {
 
     return this.testEndpointGroup('Issue Management', '/v1/issues', endpoints);
   }
-
   /**
    * Test analytics endpoints
    */
   async testAnalytics() {
     const endpoints = [
-      'GET /v1/analytics/dashboard-summary',
+      // Removed non-existent dashboard-summary endpoint
       'GET /v1/analytics/revenue',
-      'GET /v1/analytics/occupancy',
+      'GET /v1/analytics/occupancy', 
       'GET /v1/analytics/booking-trends',
       'GET /v1/analytics/tenant-demographics'
     ];

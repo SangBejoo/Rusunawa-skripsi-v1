@@ -239,13 +239,11 @@ CREATE TABLE payments (
     verified_at TIMESTAMPTZ,
     verified_by INTEGER REFERENCES users(user_id),
     notes TEXT,
-    
-    -- Midtrans integration fields
+      -- Midtrans integration fields
     midtrans_token TEXT,
     midtrans_redirect_url TEXT,
     
     -- Payment flow integration
-    flow_id UUID,
     installment_number INTEGER,
     transaction_reference VARCHAR(255),
     
@@ -278,52 +276,6 @@ CREATE TABLE payment_proofs (
     
     notes TEXT,
     uploaded_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- ============================================================================
--- PAYMENT FLOWS (Enhanced installment support)
--- ============================================================================
-CREATE TABLE payment_flows (
-    id SERIAL PRIMARY KEY,
-    flow_id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
-    booking_id INTEGER NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
-    tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id) ON DELETE CASCADE,
-    invoice_id INTEGER NOT NULL REFERENCES invoices(invoice_id) ON DELETE CASCADE,
-    
-    flow_type VARCHAR(20) NOT NULL DEFAULT 'single' CHECK (flow_type IN ('single', 'installment')),
-    payment_method payment_method NOT NULL DEFAULT 'manual',
-    total_amount DECIMAL(15,2) NOT NULL CHECK (total_amount > 0),
-    
-    status VARCHAR(20) NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'in_progress', 'completed', 'failed', 'cancelled')),
-    
-    -- Installment details
-    installment_plan JSONB,
-    completed_installments INTEGER DEFAULT 0,
-    
-    notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    completed_at TIMESTAMPTZ
-);
-
-CREATE TABLE installment_payments (
-    id SERIAL PRIMARY KEY,
-    flow_id UUID NOT NULL REFERENCES payment_flows(flow_id) ON DELETE CASCADE,
-    payment_id INTEGER REFERENCES payments(payment_id) ON DELETE SET NULL,
-    
-    installment_number INTEGER NOT NULL,
-    amount DECIMAL(15,2) NOT NULL CHECK (amount > 0),
-    due_date DATE NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'overdue', 'failed')),
-    
-    paid_at TIMESTAMPTZ,
-    verified_at TIMESTAMPTZ,
-    verified_by INTEGER REFERENCES users(user_id),
-    
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    
-    UNIQUE (flow_id, installment_number)
 );
 
 -- ============================================================================
@@ -368,38 +320,6 @@ CREATE TABLE midtrans_payment_links (
     updated_at TIMESTAMPTZ DEFAULT NOW(),
     
     UNIQUE (tenant_type, rental_type)
-);
-
--- ============================================================================
--- BULK VERIFICATION SYSTEM
--- ============================================================================
-CREATE TABLE bulk_verification_operations (
-    id SERIAL PRIMARY KEY,
-    operation_id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
-    verifier_id INTEGER NOT NULL REFERENCES users(user_id),
-    total_payments INTEGER NOT NULL CHECK (total_payments > 0),
-    processed_payments INTEGER NOT NULL DEFAULT 0,
-    successful_payments INTEGER NOT NULL DEFAULT 0,
-    failed_payments INTEGER NOT NULL DEFAULT 0,
-    status VARCHAR(20) NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
-    approved BOOLEAN NOT NULL,
-    verification_notes TEXT,
-    operation_metadata JSONB,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    completed_at TIMESTAMPTZ
-);
-
-CREATE TABLE bulk_verification_payment_results (
-    id SERIAL PRIMARY KEY,
-    operation_id UUID NOT NULL REFERENCES bulk_verification_operations(operation_id) ON DELETE CASCADE,
-    payment_id INTEGER NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
-    success BOOLEAN NOT NULL,
-    error_message TEXT,
-    processing_order INTEGER NOT NULL,
-    processed_at TIMESTAMPTZ DEFAULT NOW(),
-    
-    UNIQUE (operation_id, payment_id)
 );
 
 -- ============================================================================
@@ -519,20 +439,7 @@ CREATE INDEX idx_payments_invoice_id ON payments(invoice_id);
 CREATE INDEX idx_payments_status ON payments(status);
 CREATE INDEX idx_payments_method ON payments(payment_method);
 CREATE INDEX idx_payments_transaction_id ON payments(transaction_id);
-CREATE INDEX idx_payments_flow_id ON payments(flow_id);
 CREATE INDEX idx_payments_created_at ON payments(created_at);
-
--- Payment flow indexes
-CREATE INDEX idx_payment_flows_booking_id ON payment_flows(booking_id);
-CREATE INDEX idx_payment_flows_tenant_id ON payment_flows(tenant_id);
-CREATE INDEX idx_payment_flows_invoice_id ON payment_flows(invoice_id);
-CREATE INDEX idx_payment_flows_status ON payment_flows(status);
-CREATE INDEX idx_payment_flows_type ON payment_flows(flow_type);
-
--- Installment indexes
-CREATE INDEX idx_installment_payments_flow_id ON installment_payments(flow_id);
-CREATE INDEX idx_installment_payments_status ON installment_payments(status);
-CREATE INDEX idx_installment_payments_due_date ON installment_payments(due_date);
 
 -- Midtrans indexes
 CREATE INDEX idx_midtrans_transactions_order_id ON midtrans_transactions(order_id);
@@ -577,8 +484,6 @@ CREATE TRIGGER update_tenants_updated_at BEFORE UPDATE ON tenants FOR EACH ROW E
 CREATE TRIGGER update_bookings_updated_at BEFORE UPDATE ON bookings FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_invoices_updated_at BEFORE UPDATE ON invoices FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_payments_updated_at BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_payment_flows_updated_at BEFORE UPDATE ON payment_flows FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_installment_payments_updated_at BEFORE UPDATE ON installment_payments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Distance calculation for tenants
 CREATE OR REPLACE FUNCTION calculate_distance_to_campus()
@@ -861,9 +766,6 @@ END;
 $$ LANGUAGE plpgsql;
 
 COMMENT ON TABLE payments IS 'Unified payment tracking with support for manual and Midtrans payments';
-COMMENT ON TABLE payment_flows IS 'Enhanced payment flow system supporting installments';
-COMMENT ON TABLE installment_payments IS 'Individual installment tracking within payment flows';
-COMMENT ON TABLE bulk_verification_operations IS 'Bulk payment verification for admin efficiency';
 
 -- ============================================================================
 -- SCHEMA OPTIMIZATION COMPLETE

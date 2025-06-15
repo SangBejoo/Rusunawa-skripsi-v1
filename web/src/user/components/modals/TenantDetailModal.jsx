@@ -369,20 +369,18 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
     console.log('=== END STATISTICS ===');
     return calculatedStats;
   }, [payments, bookings, documents]);
-
-  const handlePreviewDocument = (document) => {
-    setSelectedDocument(document);
+  const handlePreviewDocument = (documentData) => {
+    setSelectedDocument(documentData);
     onPreviewOpen();
   };
-
-  const handleDownloadDocument = (document) => {
-    if (document?.content) {
+  const handleDownloadDocument = (documentData) => {
+    if (documentData?.content) {
       const link = document.createElement('a');
-      link.href = `data:${document.fileType};base64,${document.content}`;
-      link.download = document.fileName;
+      link.href = `data:${documentData.fileType};base64,${documentData.content}`;
+      link.download = documentData.fileName;
       link.click();
-    } else if (document?.fileUrl) {
-      window.open(document.fileUrl, '_blank');
+    } else if (documentData?.fileUrl) {
+      window.open(documentData.fileUrl, '_blank');
     }
   };
 
@@ -709,35 +707,34 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                         <AlertIcon />
                         No documents uploaded by this tenant
                       </Alert>
-                    ) : (
-                      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
-                        {documents.map((document) => (
-                          <Card key={document.docId || document.doc_id} size="sm">
+                    ) : (                      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
+                        {documents.map((doc) => (
+                          <Card key={doc.docId || doc.doc_id} size="sm">
                             <CardBody>
                               <VStack spacing={3} align="stretch">
                                 <HStack justify="space-between">
                                   <VStack align="flex-start" spacing={0}>
                                     <Text fontWeight="medium" fontSize="sm">
-                                      {document.documentTypeName || document.doc_type_name}
+                                      {doc.documentTypeName || doc.doc_type_name}
                                     </Text>
                                     <Text fontSize="xs" color="gray.500">
-                                      {document.fileName || document.file_name}
+                                      {doc.fileName || doc.file_name}
                                     </Text>
                                   </VStack>
-                                  <Badge colorScheme={getStatusColor(document.status)}>
-                                    {document.status}
+                                  <Badge colorScheme={getStatusColor(doc.status)}>
+                                    {doc.status}
                                   </Badge>
                                 </HStack>
                                 
-                                {document.isImage && document.content && (
+                                {doc.isImage && doc.content && (
                                   <Box 
                                     cursor="pointer" 
-                                    onClick={() => handlePreviewDocument(document)}
+                                    onClick={() => handlePreviewDocument(doc)}
                                     _hover={{ opacity: 0.8 }}
                                   >
                                     <Image
-                                      src={`data:${document.fileType};base64,${document.content}`}
-                                      alt={document.fileName || document.file_name}
+                                      src={`data:${doc.fileType};base64,${doc.content}`}
+                                      alt={doc.fileName || doc.file_name}
                                       borderRadius="md"
                                       maxH="100px"
                                       objectFit="cover"
@@ -747,13 +744,13 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                 )}
                                 
                                 <HStack justify="space-between" fontSize="xs" color="gray.500">
-                                  <Text>Uploaded: {formatDate(document.uploadedAt || document.uploaded_at)}</Text>
+                                  <Text>Uploaded: {formatDate(doc.uploadedAt || doc.uploaded_at)}</Text>
                                   <HStack spacing={1}>
                                     <Button 
                                       size="xs" 
                                       leftIcon={<FiEye />} 
                                       variant="outline"
-                                      onClick={() => handlePreviewDocument(document)}
+                                      onClick={() => handlePreviewDocument(doc)}
                                     >
                                       Preview
                                     </Button>
@@ -761,7 +758,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                       size="xs" 
                                       leftIcon={<FiDownload />} 
                                       variant="outline"
-                                      onClick={() => handleDownloadDocument(document)}
+                                      onClick={() => handleDownloadDocument(doc)}
                                     >
                                       Download
                                     </Button>

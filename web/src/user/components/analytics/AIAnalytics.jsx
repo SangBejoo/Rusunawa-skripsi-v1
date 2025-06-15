@@ -132,6 +132,10 @@ import { MdPsychology, MdAutoAwesome, MdInsights, MdScience } from 'react-icons/
 import aiAnalyticsService from '../../services/aiAnalyticsService';
 
 const AIAnalytics = () => {
+  // Generate unique component ID for debugging mount/unmount cycles
+  const componentId = useRef(`AIAnalytics-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+  // Debug log removed for cleaner console output
+  
   const cardBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const accentBg = useColorModeValue('blue.50', 'blue.900');
@@ -170,12 +174,12 @@ const AIAnalytics = () => {
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [notificationEnabled, setNotificationEnabled] = useState(true);
-  const [showStatusDrawer, setShowStatusDrawer] = useState(false);
-  
+  const [showStatusDrawer, setShowStatusDrawer] = useState(false);  
   // Refs
   const intervalRef = useRef(null);
   const timeRef = useRef(null);
   const cancelRef = useRef(null);
+  const serviceCheckInProgress = useRef(false);
   
   // Modals
   const { isOpen: isSettingsOpen, onOpen: onSettingsOpen, onClose: onSettingsClose } = useDisclosure();
@@ -197,25 +201,65 @@ const AIAnalytics = () => {
     count: processingSteps.length
   });  // Check service availability on mount
   useEffect(() => {
-    checkServiceAvailability();
+    let isMounted = true;
+    let checkTimeout;
+    
+    const checkService = async () => {      // Prevent double execution in React.StrictMode
+      if (serviceCheckInProgress.current || !isMounted) {
+        // Service check already in progress, skipping...
+        return;
+      }
+        serviceCheckInProgress.current = true;
+      // Component mounted, checking service availability...
+      
+      try {
+        await checkServiceAvailability();
+      } finally {
+        if (isMounted) {
+          serviceCheckInProgress.current = false;
+        }
+      }
+    };
+    
+    // Debounce the service check to prevent rapid calls
+    checkTimeout = setTimeout(() => {
+      checkService();
+    }, 100);
     
     // Check for notification permission
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
+      return () => {
+      isMounted = false;
+      serviceCheckInProgress.current = false;
+      if (checkTimeout) clearTimeout(checkTimeout);
+      // Component unmounting...
+    };
   }, []);
-
-  const checkServiceAvailability = async () => {
-    const status = await aiAnalyticsService.checkServiceStatus();
-    console.log('🔍 Service availability check result:', status);
-    
-    // Be more lenient - only mark as unavailable if definitely offline
-    setServiceAvailable(status.available && status.status !== 'offline');
-    
-    if (!status.available) {
-      console.warn('AI Analytics service is not available:', status);
-    }
+  const handleManualServiceCheck = async () => {
+    console.log('🔄 Manual service check requested - clearing cache first');
+    aiAnalyticsService.clearServiceStatusCache();
+    await checkServiceAvailability();
   };
+
+  const checkServiceAvailability = useCallback(async () => {
+    try {
+      console.log(`🔍 AIAnalytics [${componentId.current}]: Checking service availability...`);
+      const status = await aiAnalyticsService.checkServiceStatus();
+      console.log(`🔍 Service availability check result [${componentId.current}]:`, status);
+      
+      // Be more lenient - only mark as unavailable if definitely offline
+      setServiceAvailable(status.available && status.status !== 'offline');
+      
+      if (!status.available) {
+        console.warn(`⚠️ AI Analytics service is not available [${componentId.current}]:`, status);
+      }
+    } catch (error) {
+      console.error(`❌ Service availability check failed [${componentId.current}]:`, error);
+      setServiceAvailable(false);
+    }
+  }, []);
 
   // Cleanup intervals on unmount
   useEffect(() => {
@@ -1288,16 +1332,15 @@ const AIAnalytics = () => {
               <Text fontWeight="bold">AI Analytics Tidak Tersedia</Text>
               <Text fontSize="sm">
                 Layanan AI analytics sedang tidak tersedia. Pastikan server dan API key sudah dikonfigurasi dengan benar.
-              </Text>
-              <HStack spacing={2}>
-                <Button size="sm" colorScheme="orange" variant="outline" onClick={checkServiceAvailability}>
+              </Text>              <HStack spacing={2}>
+                <Button size="sm" colorScheme="orange" variant="outline" onClick={handleManualServiceCheck}>
                   Coba Lagi
                 </Button>
                 <Button size="sm" colorScheme="blue" variant="outline" onClick={() => setServiceAvailable(true)}>
                   Paksa Aktifkan
                 </Button>
               </HStack>              <Text fontSize="xs" color="gray.500">
-                Endpoint: /v1/ai-analytics/business-insights
+                Health Endpoint: /v1/health
               </Text>
             </VStack>
           </Alert>        </CardBody>
@@ -2414,8 +2457,7 @@ const AIAnalytics = () => {
               <HStack>
                 <Badge colorScheme={serviceAvailable ? "green" : "red"}>
                   {serviceAvailable ? "Online" : "Offline"}
-                </Badge>
-                <Button size="xs" onClick={checkServiceAvailability}>
+                </Badge>                <Button size="xs" onClick={handleManualServiceCheck}>
                   Refresh
                 </Button>
               </HStack>
@@ -2644,7 +2686,8 @@ const AIAnalytics = () => {
                     <Divider />
                     <Button size="xs" leftIcon={<MdInsights />} colorScheme="purple" variant="solid"
                             onClick={() => {generateAIAnalysis('comprehensive'); setIsFloatingOpen(false);}}>
-                      Comprehensive
+                      🎯 Comprehensive Analysis
+                      <Badge ml={2} colorScheme="white" color="purple.500" size="sm">All-in-One</Badge>
                     </Button>
                   </VStack>
                 </CardBody>

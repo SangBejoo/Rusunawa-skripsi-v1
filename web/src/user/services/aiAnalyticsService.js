@@ -6,6 +6,14 @@ class AIAnalyticsService {
   
   // Active request controllers for cancellation
   activeRequests = new Map();
+  
+  // Service status cache to prevent unnecessary API calls
+  serviceStatusCache = {
+    status: null,
+    timestamp: null,
+    checkInProgress: false,
+    cacheValidityMs: 30000 // Cache for 30 seconds
+  };
   /**
    * Create request with timeout and cancellation support
    * @param {string} endpoint - API endpoint
@@ -140,67 +148,145 @@ class AIAnalyticsService {
     }
     this.activeRequests.clear();
   }  /**
-   * Check service status and availability
+   * Check service status and availability with caching to prevent quota waste
    * @returns {Promise<Object>} Service status
    */
   async checkServiceStatus() {
+    const now = Date.now();
+    const cache = this.serviceStatusCache;
+    
+    // Return cached result if still valid
+    if (cache.status && cache.timestamp && (now - cache.timestamp) < cache.cacheValidityMs) {
+      console.log('� Using cached service status (preventing quota waste):', cache.status);
+      return cache.status;
+    }
+    
+    // Prevent concurrent checks
+    if (cache.checkInProgress) {
+      console.log('🔄 Service status check already in progress, waiting...');
+      // Wait for ongoing check to complete
+      let attempts = 0;
+      while (cache.checkInProgress && attempts < 50) { // Max 5 seconds wait
+        await new Promise(resolve => setTimeout(resolve, 100));
+        attempts++;
+      }
+      return cache.status || { success: false, available: false, message: 'Check failed' };
+    }
+    
+    cache.checkInProgress = true;
+    
     try {
-      console.log('🔍 Checking AI Analytics service availability...');
-      console.log('🌐 Full endpoint URL will be: http://localhost:8001/v1/ai-analytics/business-insights');
+      console.log('🔍 Making actual API call to check service status...');
+      console.log('🌐 Health check endpoint: http://localhost:8001/v1/health');
       
-      // First try a simple GET request to see if the endpoint exists
-      const response = await api.get(`${this.baseURL}/business-insights`, {
-        timeout: 15000, // 15 seconds for health check
+      // Use the dedicated health endpoint that doesn't trigger any business logic
+      const response = await api.get('/health', {
+        timeout: 8000, // 8 seconds for health check
         validateStatus: function (status) {
-          // Accept both success and method not allowed (405) as signs the endpoint exists
-          return status < 500;
+          return status === 200; // Only accept 200 as healthy
         }
       });
       
-      console.log('✅ AI Analytics service check response:', {
+      console.log('✅ Service health check response:', {
         status: response.status,
         statusText: response.statusText,
+        data: response.data,
         available: true
       });
       
-      return {
-        available: true,
-        status: 'online',
+      // Validate the expected health response format
+      const isHealthy = response.data?.status === 'OK' && response.data?.message;
+      
+      const result = {
+        success: true,
+        available: isHealthy,
+        status: isHealthy ? 'online' : 'degraded',
+        message: response.data?.message || 'Service is available',
         httpStatus: response.status,
-        latency: Date.now(),
-        endpoint: `${this.baseURL}/business-insights`
+        timestamp: new Date().toISOString(),
+        endpoint: '/v1/health',
+        cached: false
       };
+      
+      // Cache the successful result
+      cache.status = result;
+      cache.timestamp = now;
+      
+      return result;
     } catch (error) {
-      console.warn('⚠️ AI Analytics service health check failed:', {
+      console.warn('⚠️ Service health check failed:', {
         message: error.message,
-        status: error.status,
+        status: error.response?.status,
         code: error.code,
-        endpoint: `${this.baseURL}/business-insights`
+        endpoint: '/v1/health'
       });
       
-      // If it's a network error (ECONNREFUSED, ENOTFOUND) or 5xx error, consider service unavailable
+      let result;
+      
+      // If it's a network error, service is definitely offline
       if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || 
-          error.code === 'ECONNABORTED' || (!error.status || error.status >= 500)) {
-        return {
+          error.code === 'ECONNABORTED' || error.name === 'TimeoutError' ||
+          (!error.response?.status || error.response?.status >= 500)) {
+        result = {
+          success: false,
           available: false,
           status: 'offline',
+          message: 'Service is offline or unreachable',
           error: error.message,
           code: error.code,
-          endpoint: `${this.baseURL}/business-insights`
+          timestamp: new Date().toISOString(),
+          endpoint: '/v1/health',
+          cached: false
+        };
+      } else if (error.response?.status === 404) {
+        // Health endpoint not found
+        result = {
+          success: false,
+          available: false,
+          status: 'no-health-endpoint',
+          message: 'Health endpoint not found. Service might not be configured properly.',
+          error: error.message,
+          httpStatus: error.response?.status,
+          timestamp: new Date().toISOString(),
+          endpoint: '/v1/health',
+          cached: false
+        };
+      } else {
+        // Other errors
+        result = {
+          success: false,
+          available: false,
+          status: 'error',
+          message: 'Service health check failed',
+          error: error.message,
+          httpStatus: error.response?.status,
+          timestamp: new Date().toISOString(),
+          endpoint: '/v1/health',
+          cached: false
         };
       }
       
-      // For other errors (404, 405, etc.), assume service is available but endpoint might need different method
-      console.log('📡 Service appears to be online despite error (non-network, non-5xx status)');
-      return {
-        available: true,
-        status: 'online-with-issues',
-        error: error.message,
-        httpStatus: error.status,
-        endpoint: `${this.baseURL}/business-insights`
-      };
+      // Cache the error result (to prevent repeated failed calls)
+      cache.status = result;
+      cache.timestamp = now;
+      
+      return result;
+    } finally {
+      cache.checkInProgress = false;
     }
-  }/**
+  }
+
+  /**
+   * Clear service status cache (useful for manual refresh)
+   */
+  clearServiceStatusCache() {
+    console.log('🔄 Clearing service status cache');
+    this.serviceStatusCache.status = null;
+    this.serviceStatusCache.timestamp = null;
+    this.serviceStatusCache.checkInProgress = false;
+  }
+
+  /**
    * Generate overall metrics analysis using AI
    * @returns {Promise<Object>} AI analytics response
    */
@@ -574,45 +660,6 @@ class AIAnalyticsService {
     combined.recommendations = [...new Set(combined.recommendations.filter(rec => rec && rec.trim()))];
     
     return combined;
-  }
-
-  /**
-   * Check if AI analytics service is available by testing business insights endpoint
-   * @returns {Promise<Object>} Service status
-   */
-  async checkServiceStatus() {
-    try {
-      console.log('🤖 AIAnalyticsService: Checking service status...');
-      
-      // Test with a simple HEAD request or try to get business insights
-      const response = await api.get(`${this.baseURL}/business-insights`);
-      
-      return {
-        success: true,
-        available: response.status === 200,
-        message: response.data?.status?.message || 'Service is available',
-        timestamp: new Date().toISOString()
-      };
-    } catch (error) {
-      console.warn('⚠️ AI Analytics service not available:', error.message);
-      
-      // If it's a 404, the service might not be implemented yet
-      if (error.response?.status === 404) {
-        return {
-          success: false,
-          available: false,
-          message: 'AI Analytics endpoints not found. Please ensure the backend service is running.',
-          timestamp: new Date().toISOString()
-        };
-      }
-      
-      return {
-        success: false,
-        available: false,
-        message: error.response?.data?.message || error.message || 'Service unavailable',
-        timestamp: new Date().toISOString()
-      };
-    }
   }
 }
 

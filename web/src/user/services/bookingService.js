@@ -193,55 +193,68 @@ const bookingService = {
   // ===================================================================
   // BOOKING STATISTICS & ANALYTICS
   // ===================================================================
-
   /**
    * Get booking statistics for dashboard
    * @returns {Promise<Object>} Booking statistics
    */
   getBookingStats: async () => {
     try {
-      // Primary: Get from analytics service
-      const response = await api.get('/analytics/dashboard-summary');
-      return {
-        data: {
-          total: response.data.total_bookings || 0,
-          pending: response.data.pending_approvals || 0,
-          approved: response.data.approved_bookings || 0,
-          rejected: response.data.rejected_bookings || 0,
-          active: response.data.active_tenants || 0
+      console.log('📊 Getting booking statistics from bookings data...');
+      
+      // Get booking data and calculate statistics directly
+      const bookingResponse = await api.get('/bookings');
+      const bookings = bookingResponse.data.bookings || [];
+      
+      const stats = bookings.reduce((acc, booking) => {
+        acc.total++;
+        switch (booking.status?.toLowerCase()) {
+          case 'pending': 
+          case 'pending_approval':
+            acc.pending++; 
+            break;
+          case 'approved': 
+          case 'active':
+            acc.approved++; 
+            break;
+          case 'rejected': 
+          case 'cancelled':
+            acc.rejected++; 
+            break;
+          default: 
+            // Handle unknown statuses
+            console.warn('Unknown booking status:', booking.status);
+            break;
         }
+        return acc;
+      }, { total: 0, pending: 0, approved: 0, rejected: 0, active: 0 });
+      
+      // Calculate active bookings (approved and currently ongoing)
+      stats.active = bookings.filter(booking => 
+        booking.status?.toLowerCase() === 'approved' || 
+        booking.status?.toLowerCase() === 'active'
+      ).length;
+      
+      console.log('📊 Calculated booking statistics:', stats);
+      
+      return { 
+        success: true,
+        data: stats 
       };
     } catch (error) {
-      // Fallback: Calculate from booking data
-      try {
-        const bookingResponse = await api.get('/bookings');
-        const bookings = bookingResponse.data.bookings || [];
-        
-        const stats = bookings.reduce((acc, booking) => {
-          acc.total++;
-          switch (booking.status) {
-            case 'pending': acc.pending++; break;
-            case 'approved': acc.approved++; break;
-            case 'rejected': acc.rejected++; break;
-            case 'active': acc.active++; break;
-            default: break;
-          }
-          return acc;
-        }, { total: 0, pending: 0, approved: 0, rejected: 0, active: 0 });
-        
-        return { data: stats };
-      } catch (fallbackError) {
-        console.warn('All booking stats sources unavailable, using fallback data');
-        return {
-          data: {
-            total: 0,
-            pending: 0,
-            approved: 0,
-            rejected: 0,
-            active: 0
-          }
-        };
-      }
+      console.error('❌ Failed to get booking statistics:', error);
+      
+      // Return fallback data with error indication
+      return {
+        success: false,
+        error: error.message,
+        data: {
+          total: 0,
+          pending: 0,
+          approved: 0,
+          rejected: 0,
+          active: 0
+        }
+      };
     }
   },
 

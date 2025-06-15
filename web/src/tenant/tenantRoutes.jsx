@@ -202,11 +202,15 @@ const TenantRoutes = () => {
         <ProtectedRoute>
           <IssuesPage />
         </ProtectedRoute>
-      } />
-
-      <Route path="/issues/report" element={
+      } />      <Route path="/issues/report" element={
         <ProtectedRoute>
           <ReportIssuePage />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/issues/:issueId" element={
+        <ProtectedRoute>
+          <IssueDetail />
         </ProtectedRoute>
       } />
 

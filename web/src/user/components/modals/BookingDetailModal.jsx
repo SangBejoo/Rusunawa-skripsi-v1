@@ -80,78 +80,94 @@ import {
   FiMessageSquare
 } from 'react-icons/fi';
 import bookingService from '../../services/bookingService';
+import tenantService from '../../services/tenantService';
+import documentService from '../../services/documentService';
 
 const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
   const [loading, setLoading] = useState(false);
-  const [bookingDetails, setBookingDetails] = useState(null);
+  const [tenantDetails, setTenantDetails] = useState(null);
   const [documents, setDocuments] = useState([]);
-  const [payments, setPayments] = useState([]);
-  const [comments, setComments] = useState([]);
-  const [newComment, setNewComment] = useState('');
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [activeTab, setActiveTab] = useState(0);
+  const [selectedDocumentImage, setSelectedDocumentImage] = useState(null);
+  const [imageLoading, setImageLoading] = useState(false);
   const toast = useToast();
-
   useEffect(() => {
     if (isOpen && booking) {
-      fetchBookingDetails();
+      fetchTenantDetails();
+      fetchDocuments();
     }
   }, [isOpen, booking]);
-
-  const fetchBookingDetails = async () => {
+  const fetchTenantDetails = async () => {
+    if (!booking?.tenantId) return;
+    
     try {
       setLoading(true);
-      const [detailsRes, documentsRes, paymentsRes, commentsRes] = await Promise.allSettled([
-        bookingService.getBookingById(booking.bookingId),
-        bookingService.getBookingDocuments(booking.bookingId),
-        bookingService.getBookingPayments(booking.bookingId),
-        bookingService.getBookingComments(booking.bookingId)
-      ]);
-
-      // Handle details response
-      if (detailsRes.status === 'fulfilled') {
-        setBookingDetails(detailsRes.value.booking || detailsRes.value);
-      } else {
-        setBookingDetails(booking); // Use passed booking as fallback
-      }
-
-      // Handle documents response
-      if (documentsRes.status === 'fulfilled') {
-        setDocuments(documentsRes.value.data || []);
-      } else {
-        setDocuments([]);
-      }
-
-      // Handle payments response
-      if (paymentsRes.status === 'fulfilled') {
-        setPayments(paymentsRes.value.data || []);
-      } else {
-        setPayments([]);
-      }
-
-      // Handle comments response
-      if (commentsRes.status === 'fulfilled') {
-        setComments(commentsRes.value.data || []);
-      } else {
-        setComments([]);
-      }
+      const response = await tenantService.getTenantById(booking.tenantId);
+      setTenantDetails(response.tenant);
     } catch (error) {
+      console.error('Error fetching tenant details:', error);
       toast({
         title: 'Error',
-        description: 'Failed to fetch booking details',
+        description: 'Failed to fetch tenant details',
         status: 'error',
         duration: 3000,
         isClosable: true,
       });
-      // Use fallback data
-      setBookingDetails(booking);
-      setDocuments([]);
-      setPayments([]);
-      setComments([]);
     } finally {
       setLoading(false);
     }
   };
+
+  const fetchDocuments = async () => {
+    if (!booking?.tenantId) return;
+    
+    try {
+      setLoadingDocuments(true);
+      const response = await documentService.getTenantDocuments(booking.tenantId);
+      setDocuments(response.documents || []);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to fetch documents',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+      setDocuments([]);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  };
+
+  const fetchDocumentImage = async (documentId) => {
+    try {
+      setImageLoading(true);
+      const response = await documentService.getDocumentImage(documentId);
+      
+      // Create image URL from base64 content
+      if (response.content && response.fileType) {
+        const imageUrl = `data:${response.fileType};base64,${response.content}`;
+        setSelectedDocumentImage({
+          url: imageUrl,
+          metadata: response.metadata,
+          fileType: response.fileType
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching document image:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to load document image',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setImageLoading(false);
+    }  };
 
   const handleApproveBooking = async () => {
     try {
@@ -159,8 +175,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
       const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
       
-      await bookingService.approveBooking(booking.bookingId, approverId, 'Approved through booking detail modal');
-      toast({
+      await bookingService.approveBooking(booking.bookingId, approverId, 'Approved through booking detail modal');      toast({
         title: 'Success',
         description: 'Booking approved successfully',
         status: 'success',
@@ -168,7 +183,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         isClosable: true,
       });
       onBookingUpdated();
-      fetchBookingDetails();
+      fetchTenantDetails();
     } catch (error) {
       toast({
         title: 'Error',
@@ -197,8 +212,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
       const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
       
-      await bookingService.rejectBooking(booking.bookingId, approverId, rejectionReason);
-      toast({
+      await bookingService.rejectBooking(booking.bookingId, approverId, rejectionReason);      toast({
         title: 'Success',
         description: 'Booking rejected successfully',
         status: 'success',
@@ -206,7 +220,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         isClosable: true,
       });
       onBookingUpdated();
-      fetchBookingDetails();
+      fetchTenantDetails();
       setRejectionReason('');
     } catch (error) {
       toast({
@@ -216,36 +230,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         duration: 3000,
         isClosable: true,
       });
-    }
-  };
-
-  const handleAddComment = async () => {
-    if (!newComment.trim()) return;
-
-    try {
-      await bookingService.addBookingComment(booking.bookingId, {
-        comment: newComment,
-        type: 'admin_note'
-      });
-      toast({
-        title: 'Success',
-        description: 'Comment added successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      setNewComment('');
-      fetchBookingDetails();
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to add comment',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
+    }  };
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -258,10 +243,11 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
     }
   };
 
+  // Utility function to get document status color
   const getDocumentStatusColor = (status) => {
-    switch (status) {
-      case 'verified': return 'green';
-      case 'pending': return 'orange';
+    switch (status?.toLowerCase()) {
+      case 'approved': return 'green';
+      case 'pending': return 'yellow';
       case 'rejected': return 'red';
       default: return 'gray';
     }
@@ -338,9 +324,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                       </StatHelpText>
                     </Stat>
                   </CardBody>
-                </Card>
-
-                <Card>
+                </Card>                <Card>
                   <CardBody>
                     <Stat>
                       <StatLabel>Total Amount</StatLabel>
@@ -348,12 +332,69 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                         Rp {booking.totalAmount?.toLocaleString()}
                       </StatNumber>
                       <StatHelpText>
-                        Check-in: {new Date(booking.checkInDate).toLocaleDateString()}
+                        {booking.room?.rentalType?.name} rate
                       </StatHelpText>
                     </Stat>
                   </CardBody>
-                </Card>
-              </Grid>
+                </Card></Grid>
+
+              {/* Prominent Check-in/Check-out Dates */}
+              <Card borderWidth={2} borderColor="blue.200" bg="blue.50" _dark={{ bg: "blue.900", borderColor: "blue.600" }}>
+                <CardBody>
+                  <VStack spacing={4}>
+                    <Heading size="md" color="blue.600" _dark={{ color: "blue.300" }}>
+                      Booking Period
+                    </Heading>
+                    <HStack spacing={8} justify="center" wrap="wrap">
+                      <VStack spacing={2} align="center" minW="200px">
+                        <Text fontSize="sm" fontWeight="semibold" color="blue.500" _dark={{ color: "blue.300" }}>
+                          CHECK-IN DATE
+                        </Text>
+                        <Text fontSize="3xl" fontWeight="bold" color="blue.700" _dark={{ color: "blue.200" }}>
+                          {new Date(booking.checkInDate).toLocaleDateString('id-ID', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric'
+                          })}
+                        </Text>
+                        <Text fontSize="sm" color="gray.600" _dark={{ color: "gray.400" }}>
+                          {new Date(booking.checkInDate).toLocaleDateString('id-ID', { weekday: 'long' })}
+                        </Text>
+                      </VStack>
+                      
+                      <Box alignSelf="center">
+                        <Text fontSize="2xl" color="blue.400" _dark={{ color: "blue.500" }}>→</Text>
+                      </Box>
+                      
+                      <VStack spacing={2} align="center" minW="200px">
+                        <Text fontSize="sm" fontWeight="semibold" color="blue.500" _dark={{ color: "blue.300" }}>
+                          CHECK-OUT DATE
+                        </Text>
+                        <Text fontSize="3xl" fontWeight="bold" color="blue.700" _dark={{ color: "blue.200" }}>
+                          {new Date(booking.checkOutDate).toLocaleDateString('id-ID', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric'
+                          })}
+                        </Text>
+                        <Text fontSize="sm" color="gray.600" _dark={{ color: "gray.400" }}>
+                          {new Date(booking.checkOutDate).toLocaleDateString('id-ID', { weekday: 'long' })}
+                        </Text>
+                      </VStack>
+                    </HStack>
+                    
+                    {/* Duration Display */}
+                    <Box textAlign="center" mt={4}>
+                      <Text fontSize="lg" fontWeight="semibold" color="blue.600" _dark={{ color: "blue.300" }}>
+                        Duration: {Math.ceil((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / (1000 * 60 * 60 * 24))} days
+                      </Text>
+                      <Text fontSize="sm" color="gray.600" _dark={{ color: "gray.400" }}>
+                        Rental Type: {booking.room?.rentalType?.name}
+                      </Text>
+                    </Box>
+                  </VStack>
+                </CardBody>
+              </Card>
 
               {/* Quick Actions */}
               {booking.status === 'pending' && (
@@ -404,81 +445,159 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
               )}
 
               {/* Detailed Information Tabs */}
-              <Tabs index={activeTab} onChange={setActiveTab}>
-                <TabList>
+              <Tabs index={activeTab} onChange={setActiveTab}>                <TabList>
                   <Tab>Tenant Profile</Tab>
                   <Tab>Documents ({documents.length})</Tab>
-                  <Tab>Payment History</Tab>
-                  <Tab>Comments & Notes</Tab>
                 </TabList>
 
                 <TabPanels>
                   {/* Tenant Profile */}
                   <TabPanel px={0}>
                     <Card>
-                      <CardBody>
-                        <VStack spacing={6} align="stretch">
+                      <CardBody>                        <VStack spacing={6} align="stretch">
                           <HStack spacing={4}>
                             <Avatar 
                               size="xl" 
-                              name={booking.tenant?.user?.fullName}
-                              src={bookingDetails?.tenant_photo}
+                              name={tenantDetails?.user?.fullName || booking.tenant?.user?.fullName}
                             />
                             <VStack align="start" spacing={2}>
                               <Text fontSize="xl" fontWeight="bold">
-                                {booking.tenant?.user?.fullName}
+                                {tenantDetails?.user?.fullName || booking.tenant?.user?.fullName}
                               </Text>
                               <HStack spacing={4}>
                                 <Badge colorScheme="blue">
-                                  {booking.tenant?.gender === 'L' ? 'Male' : 'Female'}
+                                  {tenantDetails?.gender === 'L' ? 'Male' : 'Female'}
                                 </Badge>
                                 <Text color="gray.600">
-                                  Type: {booking.tenant?.tenantType?.name}
+                                  Type: {tenantDetails?.tenantType?.name}
                                 </Text>
+                                {tenantDetails?.isVerified && (
+                                  <Badge colorScheme="green">
+                                    Verified
+                                  </Badge>
+                                )}
                               </HStack>
                               <Text color="gray.600">
-                                NIM: {booking.tenant?.nim}
+                                NIM: {tenantDetails?.nim || booking.tenant?.nim}
                               </Text>
                             </VStack>
                           </HStack>
 
-                          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-                            <VStack align="start" spacing={3}>
+                          {/* PROMINENT DISTANCE TO CAMPUS SECTION */}
+                          <Card bg="blue.50" borderWidth="2px" borderColor="blue.200" borderRadius="xl">
+                            <CardBody py={6}>
+                              <VStack spacing={3}>
+                                <HStack spacing={3}>
+                                  <Box p={3} bg="blue.500" borderRadius="full">
+                                    <FiMapPin color="white" size="24px" />
+                                  </Box>
+                                  <VStack align="start" spacing={1}>
+                                    <Text fontSize="lg" fontWeight="bold" color="blue.700">
+                                      Distance to Campus
+                                    </Text>
+                                    <Text fontSize="sm" color="gray.600">
+                                      Proximity classification for housing eligibility
+                                    </Text>
+                                  </VStack>
+                                </HStack>
+                                
+                                <Box textAlign="center" py={4}>
+                                  <Text fontSize="4xl" fontWeight="extrabold" color="blue.600">
+                                    {tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus || 'N/A'}
+                                  </Text>
+                                  <Text fontSize="xl" fontWeight="bold" color="blue.500" mt={-2}>
+                                    KM
+                                  </Text>
+                                  
+                                  {/* Distance Classification Badge */}
+                                  {(tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) && (
+                                    <Badge 
+                                      size="lg" 
+                                      mt={2}
+                                      colorScheme={
+                                        (tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 5 ? 'green' :
+                                        (tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 15 ? 'yellow' : 'red'
+                                      }
+                                      fontSize="md"
+                                      px={4}
+                                      py={1}
+                                    >
+                                      {(tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 5 ? 'CLOSE PROXIMITY' :
+                                       (tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 15 ? 'MEDIUM PROXIMITY' : 'FAR PROXIMITY'}
+                                    </Badge>
+                                  )}
+                                </Box>
+
+                                {/* Location Coordinates (if available) */}
+                                {(tenantDetails?.homeLatitude && tenantDetails?.homeLongitude) && (
+                                  <Box textAlign="center" pt={2} borderTop="1px" borderColor="blue.200">
+                                    <Text fontSize="xs" color="gray.500">
+                                      Home Coordinates: {tenantDetails.homeLatitude.toFixed(6)}, {tenantDetails.homeLongitude.toFixed(6)}
+                                    </Text>
+                                  </Box>
+                                )}
+                              </VStack>
+                            </CardBody>                          </Card>
+
+                          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}><VStack align="start" spacing={3}>
                               <Text fontWeight="bold">Contact Information</Text>
                               <HStack>
                                 <FiMail />
-                                <Text>{booking.tenant?.user?.email}</Text>
+                                <Text>{tenantDetails?.user?.email || booking.tenant?.user?.email}</Text>
                               </HStack>
                               <HStack>
                                 <FiPhone />
-                                <Text>{booking.tenant?.phone}</Text>
+                                <Text>{tenantDetails?.phone || booking.tenant?.phone}</Text>
                               </HStack>
                               <HStack>
                                 <FiMapPin />
-                                <Text>{booking.tenant?.address}</Text>
+                                <Text>{tenantDetails?.address || booking.tenant?.address}</Text>
                               </HStack>
-                            </VStack>
-
-                            <VStack align="start" spacing={3}>
-                              <Text fontWeight="bold">Emergency Contact</Text>
-                              <Text>{bookingDetails?.emergency_contact_name}</Text>
-                              <HStack>
-                                <FiPhone />
-                                <Text>{bookingDetails?.emergency_contact_phone}</Text>
-                              </HStack>
-                              <Text color="gray.600">
-                                {bookingDetails?.emergency_contact_relationship}
-                              </Text>
+                            </VStack>                            <VStack align="start" spacing={3}>
+                              <Text fontWeight="bold">Tenant Statistics</Text>
+                              {tenantDetails?.statistics ? (
+                                <>
+                                  <SimpleGrid columns={2} spacing={4} w="full">
+                                    <Stat size="sm">
+                                      <StatLabel>Total Bookings</StatLabel>
+                                      <StatNumber>{tenantDetails.statistics.totalBookings}</StatNumber>
+                                    </Stat>
+                                    <Stat size="sm">
+                                      <StatLabel>Active Bookings</StatLabel>
+                                      <StatNumber>{tenantDetails.statistics.activeBookings}</StatNumber>
+                                    </Stat>
+                                    <Stat size="sm">
+                                      <StatLabel>Documents</StatLabel>
+                                      <StatNumber>
+                                        {tenantDetails.statistics.approvedDocuments}/
+                                        {tenantDetails.statistics.approvedDocuments + tenantDetails.statistics.pendingDocuments + tenantDetails.statistics.rejectedDocuments}
+                                      </StatNumber>
+                                      <StatHelpText>Approved</StatHelpText>
+                                    </Stat>
+                                    <Stat size="sm">
+                                      <StatLabel>Days as Tenant</StatLabel>
+                                      <StatNumber>{tenantDetails.statistics.daysAsTenant}</StatNumber>
+                                    </Stat>
+                                  </SimpleGrid>
+                                  {tenantDetails.statistics.hasOverduePayments && (
+                                    <Badge colorScheme="red">Has Overdue Payments</Badge>
+                                  )}
+                                </>
+                              ) : (
+                                <Text color="gray.500">No statistics available</Text>
+                              )}
                             </VStack>
                           </SimpleGrid>
                         </VStack>
                       </CardBody>
                     </Card>
-                  </TabPanel>
-
-                  {/* Documents */}
+                  </TabPanel>                  {/* Documents */}
                   <TabPanel px={0}>
-                    {documents.length === 0 ? (
+                    {loadingDocuments ? (
+                      <Center py={8}>
+                        <Spinner />
+                      </Center>
+                    ) : documents.length === 0 ? (
                       <Center py={8}>
                         <VStack>
                           <FiFileText size={48} color="gray.300" />
@@ -488,18 +607,23 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                     ) : (
                       <VStack spacing={4} align="stretch">
                         {documents.map((doc) => (
-                          <Card key={doc.id}>
+                          <Card key={doc.docId}>
                             <CardBody>
                               <Flex justify="space-between" align="start">
                                 <VStack align="start" spacing={2}>
-                                  <Text fontWeight="bold">{doc.type}</Text>
-                                  <Text color="gray.600">{doc.filename}</Text>
+                                  <HStack>
+                                    <Text fontWeight="bold">{doc.documentType?.name}</Text>
+                                    {doc.isImage && (
+                                      <Badge colorScheme="blue" size="sm">Image</Badge>
+                                    )}
+                                  </HStack>
+                                  <Text color="gray.600">{doc.fileName}</Text>
                                   <HStack spacing={4}>
                                     <Badge colorScheme={getDocumentStatusColor(doc.status)}>
                                       {doc.status}
                                     </Badge>
                                     <Text fontSize="sm" color="gray.500">
-                                      Uploaded: {new Date(doc.uploaded_at).toLocaleDateString()}
+                                      Uploaded: {new Date(doc.uploadedAt).toLocaleDateString()}
                                     </Text>
                                   </HStack>
                                   {doc.notes && (
@@ -507,139 +631,41 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                       Notes: {doc.notes}
                                     </Text>
                                   )}
+                                  {doc.approver && (
+                                    <Text fontSize="sm" color="gray.500">
+                                      Approved by: {doc.approver.fullName}
+                                    </Text>
+                                  )}
                                 </VStack>
-                                <HStack>
-                                  <IconButton
-                                    icon={<FiDownload />}
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => window.open(doc.url, '_blank')}
-                                  />
-                                  <IconButton
-                                    icon={<FiEye />}
-                                    size="sm"
-                                    colorScheme="blue"
-                                    onClick={() => window.open(doc.url, '_blank')}
-                                  />
-                                </HStack>
+                                <VStack spacing={2}>
+                                  {doc.isImage && (
+                                    <Button 
+                                      size="sm" 
+                                      colorScheme="blue"
+                                      variant="outline"
+                                      onClick={() => fetchDocumentImage(doc.docId)}
+                                      isLoading={imageLoading}
+                                    >
+                                      Preview
+                                    </Button>
+                                  )}
+                                  {doc.thumbnailUrl && (
+                                    <Image 
+                                      src={doc.thumbnailUrl} 
+                                      boxSize="50px" 
+                                      objectFit="cover"
+                                      borderRadius="md"
+                                    />
+                                  )}
+                                </VStack>
                               </Flex>
                             </CardBody>
                           </Card>
                         ))}
                       </VStack>
-                    )}
-                  </TabPanel>
-
-                  {/* Payment History */}
-                  <TabPanel px={0}>
-                    {payments.length === 0 ? (
-                      <Center py={8}>
-                        <VStack>
-                          <FiDollarSign size={48} color="gray.300" />
-                          <Text color="gray.500">No payment records</Text>
-                        </VStack>
-                      </Center>
-                    ) : (
-                      <Table variant="simple">
-                        <Thead>
-                          <Tr>
-                            <Th>Date</Th>
-                            <Th>Type</Th>
-                            <Th>Amount</Th>
-                            <Th>Method</Th>
-                            <Th>Status</Th>
-                          </Tr>
-                        </Thead>
-                        <Tbody>
-                          {payments.map((payment) => (
-                            <Tr key={payment.id}>
-                              <Td>{new Date(payment.date).toLocaleDateString()}</Td>
-                              <Td>{payment.type}</Td>
-                              <Td>${payment.amount.toLocaleString()}</Td>
-                              <Td>{payment.method}</Td>
-                              <Td>
-                                <Badge colorScheme={payment.status === 'completed' ? 'green' : 'orange'}>
-                                  {payment.status}
-                                </Badge>
-                              </Td>
-                            </Tr>
-                          ))}
-                        </Tbody>
-                      </Table>
-                    )}
-                  </TabPanel>
-
-                  {/* Comments & Notes */}
-                  <TabPanel px={0}>
-                    <VStack spacing={4} align="stretch">
-                      <Card>
-                        <CardHeader>
-                          <Heading size="md">Add Comment</Heading>
-                        </CardHeader>
-                        <CardBody>
-                          <VStack spacing={3} align="stretch">
-                            <Textarea
-                              placeholder="Add a comment or note about this booking..."
-                              value={newComment}
-                              onChange={(e) => setNewComment(e.target.value)}
-                              rows={3}
-                            />
-                            <HStack justify="flex-end">
-                              <Button
-                                leftIcon={<FiSend />}
-                                colorScheme="blue"
-                                size="sm"
-                                onClick={handleAddComment}
-                                isDisabled={!newComment.trim()}
-                              >
-                                Add Comment
-                              </Button>
-                            </HStack>
-                          </VStack>
-                        </CardBody>
-                      </Card>
-
-                      {comments.length === 0 ? (
-                        <Center py={8}>
-                          <VStack>
-                            <FiMessageSquare size={48} color="gray.300" />
-                            <Text color="gray.500">No comments yet</Text>
-                          </VStack>
-                        </Center>
-                      ) : (
-                        <VStack spacing={4} align="stretch">
-                          {comments.map((comment) => (
-                            <Card key={comment.id}>
-                              <CardBody>
-                                <VStack align="start" spacing={2}>
-                                  <HStack justify="space-between" w="100%">
-                                    <HStack>
-                                      <Avatar size="sm" name={comment.author_name} />
-                                      <VStack align="start" spacing={0}>
-                                        <Text fontWeight="bold" fontSize="sm">
-                                          {comment.author_name}
-                                        </Text>
-                                        <Text fontSize="xs" color="gray.500">
-                                          {new Date(comment.created_at).toLocaleString()}
-                                        </Text>
-                                      </VStack>
-                                    </HStack>
-                                    <Badge colorScheme={comment.type === 'admin_note' ? 'blue' : 'gray'}>
-                                      {comment.type}
-                                    </Badge>
-                                  </HStack>
-                                  <Text>{comment.comment}</Text>
-                                </VStack>
-                              </CardBody>
-                            </Card>
-                          ))}
-                        </VStack>
-                      )}
-                    </VStack>
-                  </TabPanel>
+                    )}                  </TabPanel>
                 </TabPanels>
-              </Tabs>
-            </VStack>
+              </Tabs>            </VStack>
           )}
         </ModalBody>
 
@@ -652,6 +678,38 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
           </Button>
         </ModalFooter>
       </ModalContent>
+
+      {/* Document Image Preview Modal */}
+      {selectedDocumentImage && (
+        <Modal isOpen={!!selectedDocumentImage} onClose={() => setSelectedDocumentImage(null)} size="xl">
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Document Preview</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <VStack spacing={4}>
+                <Image 
+                  src={selectedDocumentImage.url} 
+                  maxH="500px" 
+                  maxW="100%" 
+                  objectFit="contain"
+                  borderRadius="md"
+                />
+                {selectedDocumentImage.metadata && (
+                  <HStack spacing={4} fontSize="sm" color="gray.600">
+                    <Text>Format: {selectedDocumentImage.metadata.format}</Text>
+                    <Text>Size: {(selectedDocumentImage.metadata.sizeBytes / 1024).toFixed(1)} KB</Text>
+                    <Text>Dimensions: {selectedDocumentImage.metadata.width}×{selectedDocumentImage.metadata.height}</Text>
+                  </HStack>
+                )}
+              </VStack>
+            </ModalBody>
+            <ModalFooter>
+              <Button onClick={() => setSelectedDocumentImage(null)}>Close</Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      )}
     </Modal>
   );
 };
