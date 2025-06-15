@@ -128,14 +128,41 @@ type OverallMetrics struct {
 	PeriodEnd        time.Time `json:"period_end"`
 }
 
-// AIAnalyticsConfig represents configuration for AI analytics
+// AIAnalyticsConfig represents configuration for AI analytics using Google Gemini
 type AIAnalyticsConfig struct {
-	OpenRouterAPIKey string  `json:"openrouter_api_key"`
-	ModelName        string  `json:"model_name"`
-	MaxTokens        int     `json:"max_tokens"`
-	Temperature      float64 `json:"temperature"`
-	TimeoutSeconds   int     `json:"timeout_seconds"`
-	RetryAttempts    int     `json:"retry_attempts"`
-	CacheEnabled     bool    `json:"cache_enabled"`
-	CacheDuration    int     `json:"cache_duration_minutes"`
+	GeminiAPIKey   string  `json:"gemini_api_key"`
+	ModelName      string  `json:"model_name"`
+	MaxTokens      int     `json:"max_tokens"`
+	Temperature    float64 `json:"temperature"`
+	TimeoutSeconds int     `json:"timeout_seconds"`
+	RetryAttempts  int     `json:"retry_attempts"`
+	CacheEnabled   bool    `json:"cache_enabled"`
+	CacheDuration  int     `json:"cache_duration_minutes"`
+}
+
+// GeminiRequest represents the request structure for Google Gemini API
+type GeminiRequest struct {
+	Contents []GeminiContent `json:"contents"`
+}
+
+// GeminiContent represents content in the Gemini request
+type GeminiContent struct {
+	Parts []GeminiPart `json:"parts"`
+}
+
+// GeminiPart represents a part of the content
+type GeminiPart struct {
+	Text string `json:"text"`
+}
+
+// GeminiResponse represents the response from Google Gemini API
+type GeminiResponse struct {
+	Candidates []GeminiCandidate `json:"candidates"`
+}
+
+// GeminiCandidate represents a candidate response
+type GeminiCandidate struct {
+	Content      GeminiContent `json:"content"`
+	FinishReason string        `json:"finishReason,omitempty"`
+	Index        int           `json:"index,omitempty"`
 }

@@ -261,40 +261,40 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
             <Text>Create New Room</Text>
           </HStack>
         </ModalHeader>
-        <ModalCloseButton />
-
-        <ModalBody>
-          <VStack spacing={6} align="stretch">
-            {/* Basic Information */}
+        <ModalCloseButton />        <ModalBody>
+          <VStack spacing={4} align="stretch">            {/* Basic Information */}
             <Box>
-              <Heading size="sm" mb={4}>Basic Information</Heading>
-              <VStack spacing={4}>
+              <Heading size="sm" mb={3}>Basic Information</Heading>
+              <VStack spacing={3}>
                 <FormControl isRequired>
-                  <FormLabel>Room Name</FormLabel>
+                  <FormLabel fontSize="sm">Room Name</FormLabel>
                   <Input
                     value={formData.name}
                     onChange={(e) => handleInputChange('name', e.target.value)}
                     placeholder="Enter room name"
+                    size="sm"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Description</FormLabel>
+                  <FormLabel fontSize="sm">Description</FormLabel>
                   <Textarea
                     value={formData.description}
                     onChange={(e) => handleInputChange('description', e.target.value)}
                     placeholder="Enter room description"
-                    rows={3}
+                    rows={2}
+                    size="sm"
                   />
                 </FormControl>
 
                 <FormControl isRequired>
-                  <FormLabel>Capacity (Max: 4)</FormLabel>
+                  <FormLabel fontSize="sm">Capacity (Max: 4)</FormLabel>
                   <NumberInput
                     value={formData.capacity}
                     onChange={(value) => handleInputChange('capacity', parseInt(value))}
                     min={1}
                     max={4}
+                    size="sm"
                   >
                     <NumberInputField />
                     <NumberInputStepper>
@@ -304,18 +304,17 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                   </NumberInput>
                 </FormControl>
               </VStack>
-            </Box>
-
-            {/* Classification & Rental Type */}
+            </Box>            {/* Classification & Rental Type */}
             <Box>
-              <Heading size="sm" mb={4}>Room Type & Pricing</Heading>
-              <VStack spacing={4}>
+              <Heading size="sm" mb={3}>Room Type & Pricing</Heading>
+              <VStack spacing={3}>
                 <FormControl isRequired>
-                  <FormLabel>Classification</FormLabel>
+                  <FormLabel fontSize="sm">Classification</FormLabel>
                   <Select
                     value={formData.classification_id}
                     onChange={(e) => handleInputChange('classification_id', e.target.value)}
                     placeholder="Select classification"
+                    size="sm"
                   >
                     {classifications.map((classification) => (
                       <option key={classification.classificationId} value={classification.classificationId}>
@@ -326,12 +325,13 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 </FormControl>
 
                 <FormControl isRequired>
-                  <FormLabel>Rental Type</FormLabel>
+                  <FormLabel fontSize="sm">Rental Type</FormLabel>
                   <Select
                     value={formData.rental_type_id}
                     onChange={(e) => handleInputChange('rental_type_id', e.target.value)}
                     placeholder="Select rental type"
                     isDisabled={!formData.classification_id}
+                    size="sm"
                   >
                     {getAvailableRentalTypes().map((rentalType) => (
                       <option key={rentalType.rentalTypeId} value={rentalType.rentalTypeId}>
@@ -342,65 +342,60 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 </FormControl>
 
                 {currentRate && (
-                  <Card w="100%">
-                    <CardBody>
-                      <HStack justify="space-between">
-                        <VStack align="start" spacing={1}>
-                          <Text fontSize="sm" color="gray.600">Automatic Rate</Text>
-                          <HStack>
-                            <FiDollarSign />
-                            <Text fontSize="lg" fontWeight="bold">
-                              Rp {currentRate.rate.toLocaleString()}
-                            </Text>
-                          </HStack>
-                        </VStack>
-                        <Badge colorScheme="green">Auto-assigned</Badge>
-                      </HStack>
-                    </CardBody>
-                  </Card>
+                  <Box w="100%" p={3} bg="green.50" borderRadius="md" border="1px" borderColor="green.200">
+                    <HStack justify="space-between">
+                      <VStack align="start" spacing={0}>
+                        <Text fontSize="xs" color="gray.600">Automatic Rate</Text>
+                        <HStack>
+                          <FiDollarSign size={14} />
+                          <Text fontSize="md" fontWeight="bold">
+                            Rp {currentRate.rate.toLocaleString()}
+                          </Text>
+                        </HStack>
+                      </VStack>
+                      <Badge colorScheme="green" size="sm">Auto-assigned</Badge>
+                    </HStack>
+                  </Box>
                 )}
 
                 {formData.classification_id === '4' && (
-                  <Alert status="info">
+                  <Alert status="info" size="sm">
                     <AlertIcon />
-                    Meeting rooms only have daily rental rates
-                  </Alert>
-                )}
+                    <Text fontSize="sm">Meeting rooms only have daily rental rates</Text>
+                  </Alert>                )}
               </VStack>
             </Box>
 
             {/* Amenities */}
             <Box>
-              <Heading size="sm" mb={4}>Room Amenities</Heading>
-              <SimpleGrid columns={1} spacing={3}>
+              <Heading size="sm" mb={3}>Room Amenities</Heading>
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={2}>
                 {features.map((feature) => {
                   const currentQuantity = selectedAmenities.find(a => a.feature_id === feature.featureId)?.quantity || 0;
                   
                   return (
-                    <Card key={feature.featureId}>
-                      <CardBody>
-                        <HStack justify="space-between" align="center">
-                          <VStack align="start" spacing={1}>
-                            <Text fontWeight="medium">{feature.name}</Text>
-                            <Text fontSize="sm" color="gray.600">{feature.description}</Text>
-                          </VStack>
-                          <NumberInput
-                            value={currentQuantity}
-                            onChange={(value) => handleAmenityChange(feature.featureId, parseInt(value) || 0)}
-                            min={0}
-                            max={10}
-                            size="sm"
-                            w="80px"
-                          >
-                            <NumberInputField />
-                            <NumberInputStepper>
-                              <NumberIncrementStepper />
-                              <NumberDecrementStepper />
-                            </NumberInputStepper>
-                          </NumberInput>
-                        </HStack>
-                      </CardBody>
-                    </Card>
+                    <Box key={feature.featureId} p={3} border="1px" borderColor="gray.200" borderRadius="md" bg="gray.50">
+                      <HStack justify="space-between" align="center" spacing={2}>
+                        <VStack align="start" spacing={0} flex={1}>
+                          <Text fontWeight="medium" fontSize="sm">{feature.name}</Text>
+                          <Text fontSize="xs" color="gray.600" noOfLines={1}>{feature.description}</Text>
+                        </VStack>
+                        <NumberInput
+                          value={currentQuantity}
+                          onChange={(value) => handleAmenityChange(feature.featureId, parseInt(value) || 0)}
+                          min={0}
+                          max={10}
+                          size="sm"
+                          w="70px"
+                        >
+                          <NumberInputField />
+                          <NumberInputStepper>
+                            <NumberIncrementStepper />
+                            <NumberDecrementStepper />
+                          </NumberInputStepper>
+                        </NumberInput>
+                      </HStack>
+                    </Box>
                   );
                 })}
               </SimpleGrid>

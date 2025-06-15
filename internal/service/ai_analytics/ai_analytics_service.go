@@ -1,18 +1,15 @@
 package ai_analytics
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	analyticsUseCase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	"github.com/SangBejoo/Rusunawa/util"
+	"google.golang.org/genai"
 )
 
 // Service interface defines AI analytics operations
@@ -26,30 +23,40 @@ type Service interface {
 
 // service implements the AI analytics service
 type service struct {
-	analyticsUC analyticsUseCase.UseCase
-	config      *entity.AIAnalyticsConfig
-	httpClient  *http.Client
+	analyticsUC  analyticsUseCase.UseCase
+	config       *entity.AIAnalyticsConfig
+	geminiClient *genai.Client
 }
 
 // NewService creates a new AI analytics service
 func NewService(analyticsUC analyticsUseCase.UseCase) Service {
 	config := &entity.AIAnalyticsConfig{
-		OpenRouterAPIKey: util.GetEnv("OPENROUTER_API_KEY", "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"),
-		ModelName:        "deepseek/deepseek-r1-0528:free",
-		MaxTokens:        4000, // Increased for more detailed responses
-		Temperature:      0.3,  // Slightly higher for more creative insights
-		TimeoutSeconds:   900,  // 15 minutes for reasoning models
-		RetryAttempts:    1,    // Use fallbacks instead of retries
-		CacheEnabled:     true,
-		CacheDuration:    30, // Increased cache duration
+		GeminiAPIKey:   util.GetEnv("GEMINI_API_KEY", "AIzaSyAG11yLwewEimtP4yMWQOhUB2804gP0W1w"),
+		ModelName:      "gemini-2.0-flash",
+		MaxTokens:      4000, // Increased for more detailed responses
+		Temperature:    0.3,  // Slightly higher for more creative insights
+		TimeoutSeconds: 60,   // Reduced timeout for Gemini API
+		RetryAttempts:  2,    // Gemini is more reliable
+		CacheEnabled:   true,
+		CacheDuration:  30, // Cache duration in minutes
+	}
+
+	// Create Gemini client
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey:  config.GeminiAPIKey,
+		Backend: genai.BackendGeminiAPI,
+	})
+	if err != nil {
+		// Log error but don't fail service creation
+		fmt.Printf("❌ Failed to create Gemini client: %v\n", err)
+		fmt.Printf("🔄 Service will attempt to recreate client on first use\n")
 	}
 
 	return &service{
-		analyticsUC: analyticsUC,
-		config:      config,
-		httpClient: &http.Client{
-			Timeout: time.Duration(config.TimeoutSeconds) * time.Second,
-		},
+		analyticsUC:  analyticsUC,
+		config:       config,
+		geminiClient: client,
 	}
 }
 
@@ -62,12 +69,11 @@ func (s *service) AnalyzeOverallMetrics(ctx context.Context) (*entity.AIAnalytic
 	if err != nil {
 		return nil, fmt.Errorf("failed to get overall metrics: %w", err)
 	}
-
 	// Create AI prompt
 	prompt := s.buildOverallMetricsPrompt(metrics)
 
 	// Get AI insights
-	aiResponse, err := s.callOpenRouterAPI(ctx, prompt)
+	aiResponse, err := s.callGeminiAPI(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -108,12 +114,11 @@ func (s *service) AnalyzeDailyTrends(ctx context.Context, date time.Time) (*enti
 		// If previous day data not available, continue with current day only
 		previousData = nil
 	}
-
 	// Create AI prompt
 	prompt := s.buildDailyTrendsPrompt(dailyData, previousData)
 
 	// Get AI insights
-	aiResponse, err := s.callOpenRouterAPI(ctx, prompt)
+	aiResponse, err := s.callGeminiAPI(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -158,12 +163,11 @@ func (s *service) AnalyzeMonthlyPerformance(ctx context.Context, year, month int
 	if err != nil {
 		previousData = nil
 	}
-
 	// Create AI prompt
 	prompt := s.buildMonthlyPerformancePrompt(monthlyData, previousData)
 
 	// Get AI insights
-	aiResponse, err := s.callOpenRouterAPI(ctx, prompt)
+	aiResponse, err := s.callGeminiAPI(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -195,12 +199,11 @@ func (s *service) AnalyzeRevenuePatterns(ctx context.Context, filter *entity.Ana
 	revenueData, err := s.analyticsUC.GetRevenueByMethod(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get revenue data: %w", err)
-	}
-	// Create AI prompt
+	} // Create AI prompt
 	prompt := s.buildRevenuePatternPrompt(revenueData)
 
 	// Get AI insights
-	aiResponse, err := s.callOpenRouterAPI(ctx, prompt)
+	aiResponse, err := s.callGeminiAPI(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -259,171 +262,63 @@ func (s *service) GenerateInsights(ctx context.Context, req *entity.AIAnalyticsR
 	}
 }
 
-// callOpenRouterAPI makes a request to OpenRouter API with multi-tier fallback strategy
-func (s *service) callOpenRouterAPI(ctx context.Context, prompt string) (string, error) { // Define fallback models in order of preference
-	fallbackModels := []struct {
-		name        string
-		timeout     time.Duration
-		maxTokens   int
-		description string
-	}{
-		{
-			name:        s.config.ModelName, // "deepseek/deepseek-r1-0528:free"
-			timeout:     time.Duration(s.config.TimeoutSeconds) * time.Second,
-			maxTokens:   s.config.MaxTokens,
-			description: "Primary reasoning model",
-		},
-		{
-			name:        "deepseek/deepseek-r1:free",
-			timeout:     300 * time.Second, // 5 minutes
-			maxTokens:   4000,              // Increased for detailed response
-			description: "Secondary reasoning model",
-		},
-		{
-			name:        "google/gemini-2.0-flash-exp:free",
-			timeout:     60 * time.Second, // 1 minute - much faster
-			maxTokens:   3000,             // Increased for more content
-			description: "Fast fallback model",
-		},
-		{
-			name:        "meta-llama/llama-3.1-8b-instruct:free",
-			timeout:     30 * time.Second, // 30 seconds - fastest
-			maxTokens:   2000,             // Reasonable for emergency fallback
-			description: "Ultra-fast emergency fallback",
-		},
+// callGeminiAPI makes a request to Google Gemini API using the official SDK
+func (s *service) callGeminiAPI(ctx context.Context, prompt string) (string, error) {
+	// Ensure we have a valid client
+	if s.geminiClient == nil {
+		client, err := genai.NewClient(ctx, &genai.ClientConfig{
+			APIKey:  s.config.GeminiAPIKey,
+			Backend: genai.BackendGeminiAPI,
+		})
+		if err != nil {
+			return "", fmt.Errorf("failed to create Gemini client: %w", err)
+		}
+		s.geminiClient = client
 	}
+
+	// Create the system prompt combined with user prompt for better context
+	fullPrompt := fmt.Sprintf(`Sebagai mitra perdebatan intelektual yang menantang asumsi, memberikan poin tandingan, menguji logika, menawarkan perspektif alternatif dan memprioritaskan kebenaran daripada kesepakatan. Selalu berikan konteks yang relevan dengan kondisi industri properti dan akomodasi mahasiswa di Indonesia.
+
+%s`, prompt)
 
 	var lastError error
 
-	for i, model := range fallbackModels {
-		fmt.Printf("🚀 [%d/%d] Trying %s (%s) with %v timeout...\n",
-			i+1, len(fallbackModels), model.name, model.description, model.timeout)
-		// Create context with specific timeout for this model
-		modelCtx, cancel := context.WithTimeout(ctx, model.timeout)
+	// Retry logic for Gemini API
+	for i := 0; i < s.config.RetryAttempts; i++ {
+		if i > 0 {
+			fmt.Printf("🔄 Retry attempt %d/%d for Gemini API...\n", i+1, s.config.RetryAttempts)
+			time.Sleep(time.Duration(i*2) * time.Second) // Progressive backoff
+		}
 
-		// Optimize prompt for the specific model type
-		optimizedPrompt := s.optimizePromptForModel(prompt, model.name)
+		fmt.Printf("🤖 Making API call to Gemini %s...\n", s.config.ModelName)
+		startTime := time.Now()
 
-		response, err := s.callOpenRouterWithModel(modelCtx, optimizedPrompt, model.name, model.maxTokens)
-		cancel()
+		// Call Gemini API using the official SDK
+		result, err := s.geminiClient.Models.GenerateContent(
+			ctx,
+			s.config.ModelName,
+			genai.Text(fullPrompt),
+			nil,
+		)
+
+		elapsed := time.Since(startTime)
 
 		if err == nil {
-			fmt.Printf("✅ Success with %s!\n", model.name)
-			return response, nil
+			fmt.Printf("✅ Success with Gemini %s in %v!\n", s.config.ModelName, elapsed)
+			return result.Text(), nil
 		}
 
 		lastError = err
-		fmt.Printf("❌ Failed with %s: %v\n", model.name, err)
+		fmt.Printf("❌ Failed with Gemini %s after %v: %v\n", s.config.ModelName, elapsed, err)
 
-		// If timeout or context deadline, continue to next model
-		if strings.Contains(err.Error(), "timeout") ||
-			strings.Contains(err.Error(), "deadline exceeded") ||
-			strings.Contains(err.Error(), "context canceled") {
-			fmt.Printf("⏱️  Timeout detected, trying next model...\n")
-			continue
-		}
-
-		// If it's an API error (not timeout), also try next model
-		if strings.Contains(err.Error(), "status 4") || strings.Contains(err.Error(), "status 5") {
-			fmt.Printf("🔄 API error, trying next model...\n")
-			continue
+		// Check if it's a rate limit or temporary error
+		if strings.Contains(err.Error(), "rate") || strings.Contains(err.Error(), "quota") || strings.Contains(err.Error(), "429") {
+			fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
+			time.Sleep(time.Duration(5+i*5) * time.Second) // Wait longer for rate limits
 		}
 	}
 
-	return "", fmt.Errorf("all fallback models failed, last error: %w", lastError)
-}
-
-// callOpenRouterWithModel makes request with specific model
-func (s *service) callOpenRouterWithModel(ctx context.Context, prompt string, modelName string, maxTokens int) (string, error) {
-	fmt.Printf("🤖 Making API call to model: %s (max tokens: %d)\n", modelName, maxTokens)
-
-	requestBody := entity.OpenRouterRequest{
-		Model: modelName,
-		Messages: []entity.OpenRouterMessage{{
-			Role:    "system",
-			Content: "bertindak sebagai mitra perdebatan intelektual dengan menantang asumsi, memberikan poin tandingan, menguji logika, menawarkan perspektif alternatif dan memprioritaskan kebenaran daripada kesepakatan, simpan ini dalam ingatan Anda, Selalu berikan konteks yang relevan dengan kondisi industri properti dan akomodasi mahasiswa di Indonesia.",
-		},
-			{
-				Role:    "user",
-				Content: prompt,
-			},
-		},
-		MaxTokens:   maxTokens, // Use parameter instead of config
-		Temperature: 0.1,       // Lower for more focused response
-		TopP:        0.8,
-		Stream:      false,
-	}
-
-	jsonData, err := json.Marshal(requestBody)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST", "https://openrouter.ai/api/v1/chat/completions", bytes.NewBuffer(jsonData))
-	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+s.config.OpenRouterAPIKey)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("HTTP-Referer", "https://rusunawa-analytics.local")
-	req.Header.Set("X-Title", "Rusunawa Analytics AI")
-
-	fmt.Printf("📤 Sending request to %s (timeout: %ds, max_tokens: %d)...\n",
-		modelName, s.config.TimeoutSeconds, requestBody.MaxTokens)
-	// Execute with retry logic
-	var resp *http.Response
-	startTime := time.Now()
-
-	for i := 0; i < s.config.RetryAttempts; i++ {
-		if i > 0 {
-			elapsed := time.Since(startTime)
-			fmt.Printf("🔄 Retry attempt %d/%d (elapsed: %v)\n", i+1, s.config.RetryAttempts, elapsed)
-		}
-
-		resp, err = s.httpClient.Do(req)
-		elapsed := time.Since(startTime)
-
-		if err == nil && resp.StatusCode == http.StatusOK {
-			fmt.Printf("✅ Request successful after %v!\n", elapsed)
-			break
-		}
-		if resp != nil {
-			fmt.Printf("⚠️  HTTP Status: %d (after %v)\n", resp.StatusCode, elapsed)
-			resp.Body.Close()
-		}
-		if err != nil {
-			fmt.Printf("❌ Request error after %v: %v\n", elapsed, err)
-		}
-		if i < s.config.RetryAttempts-1 {
-			time.Sleep(time.Duration(i+1) * time.Second)
-		}
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to read response: %w", err)
-	}
-
-	var response entity.OpenRouterResponse
-	if err := json.Unmarshal(body, &response); err != nil {
-		return "", fmt.Errorf("failed to unmarshal response: %w", err)
-	}
-
-	if len(response.Choices) == 0 {
-		return "", fmt.Errorf("no response choices received")
-	}
-
-	return response.Choices[0].Message.Content, nil
+	return "", fmt.Errorf("Gemini API failed after %d attempts, last error: %w", s.config.RetryAttempts, lastError)
 }
 
 // buildOverallMetricsPrompt creates a comprehensive prompt for overall metrics analysis

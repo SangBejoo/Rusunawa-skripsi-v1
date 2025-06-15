@@ -138,19 +138,19 @@ const QuickMetric = ({ label, value, progress, color = 'blue' }) => (
   </VStack>
 );
 
-const ChartCard = ({ title, children, isLoading }) => {
+const ChartCard = ({ title, children, isLoading, height = "280px" }) => {
   const cardBg = useColorModeValue('white', 'gray.700');
   
   return (
-    <Card bg={cardBg} h="400px">
-      <CardHeader>
-        <Heading size="md">{title}</Heading>
+    <Card bg={cardBg} h={height}>
+      <CardHeader pb={2}>
+        <Heading size="sm">{title}</Heading>
       </CardHeader>
-      <CardBody>
+      <CardBody pt={0}>
         {isLoading ? (
-          <Skeleton height="300px" />
+          <Skeleton height="200px" />
         ) : (
-          <Box height="300px">
+          <Box height="200px">
             {children}
           </Box>
         )}
@@ -195,19 +195,18 @@ const Dashboard = () => {
     );
   }
 
-  return (
-    <AdminLayout>
-      <VStack spacing={6} align="stretch">
+  return (    <AdminLayout>
+      <VStack spacing={4} align="stretch">
         {/* Page Header */}
         <Box>
-          <Heading size="lg" mb={2}>
+          <Heading size="lg" mb={1}>
             Dashboard
           </Heading>
-          <Text color="gray.600">
+          <Text color="gray.600" fontSize="sm">
             Welcome back! Here's what's happening with your Rusunawa system today.
           </Text>
         </Box>        {/* Key Metrics */}
-        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={6}>
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
           <StatCard
             title="Total Tenants"
             value={dashboardData?.totalTenants || '0'}
@@ -236,8 +235,8 @@ const Dashboard = () => {
             colorScheme="purple"
             isLoading={loading}
           />
-        </Grid>{/* Analytics Charts */}
-        <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
+        </Grid>        {/* Analytics Charts */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
           {/* Gender Distribution Chart */}
           <ChartCard title="Distribusi Gender Penyewa" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
@@ -252,7 +251,7 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, percentage }) => `${name}: ${percentage}%`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
@@ -263,31 +262,6 @@ const Dashboard = () => {
                 <Tooltip formatter={(value, name) => [value, name]} />
                 <Legend />
               </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
-          {/* Distance Distribution Chart */}
-          <ChartCard title="Distribusi Jarak ke Kampus" isLoading={loading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={Object.entries(dashboardData?.distanceRanges || {}).map(([key, value]) => ({
-                  range: key,
-                  jumlah: value
-                }))}
-                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis 
-                  dataKey="range" 
-                  angle={-45}
-                  textAnchor="end"
-                  height={80}
-                  fontSize={10}
-                />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="jumlah" fill="#3182CE" />
-              </BarChart>
             </ResponsiveContainer>
           </ChartCard>
 
@@ -305,7 +279,7 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, percentage }) => `${name}: ${percentage}%`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
@@ -316,25 +290,6 @@ const Dashboard = () => {
                 <Tooltip formatter={(value, name) => [value, name]} />
                 <Legend />
               </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
-          {/* Booking Status Distribution */}
-          <ChartCard title="Status Booking" isLoading={loading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={Object.entries(dashboardData?.bookingStatusDistribution || {}).map(([key, value]) => ({
-                  status: key,
-                  jumlah: value
-                }))}
-                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="status" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="jumlah" fill="#38A169" />
-              </BarChart>
             </ResponsiveContainer>
           </ChartCard>
 
@@ -352,7 +307,7 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, percentage }) => `${name}: ${percentage}%`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
@@ -364,7 +319,53 @@ const Dashboard = () => {
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
-          </ChartCard>          {/* Document Verification Status */}
+          </ChartCard>
+
+          {/* Distance Distribution Chart */}
+          <ChartCard title="Distribusi Jarak ke Kampus" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.distanceRanges || {}).map(([key, value]) => ({
+                  range: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 15, left: 5, bottom: 40 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="range" 
+                  angle={-45}
+                  textAnchor="end"
+                  height={60}
+                  fontSize={9}
+                />
+                <YAxis fontSize={10} />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#3182CE" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Booking Status Distribution */}
+          <ChartCard title="Status Booking" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.bookingStatusDistribution || {}).map(([key, value]) => ({
+                  status: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="status" fontSize={10} />
+                <YAxis fontSize={10} />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#38A169" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Document Verification Status */}
           <ChartCard title="Status Verifikasi Dokumen" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -372,17 +373,20 @@ const Dashboard = () => {
                   status: key,
                   jumlah: value
                 }))}
-                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="status" />
-                <YAxis />
+                <XAxis dataKey="status" fontSize={10} />
+                <YAxis fontSize={10} />
                 <Tooltip />
                 <Bar dataKey="jumlah" fill="#D69E2E" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
+        </Grid>
 
+        {/* Payment & Revenue Analytics */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
           {/* Payment Method Distribution */}
           <ChartCard title="Metode Pembayaran" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
@@ -397,7 +401,7 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, percentage }) => `${name}: ${percentage}%`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
@@ -420,11 +424,11 @@ const Dashboard = () => {
                   revenue: value,
                   formatted: `Rp ${value.toLocaleString('id-ID')}`
                 }))}
-                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="method" />
-                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <XAxis dataKey="method" fontSize={10} />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} fontSize={10} />
                 <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
                 <Bar dataKey="revenue" fill="#48BB78" />
               </BarChart>
@@ -436,24 +440,23 @@ const Dashboard = () => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={dashboardData?.monthlyRevenueTrend || []}
-                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <XAxis dataKey="month" fontSize={10} />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} fontSize={10} />
                 <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
                 <Bar dataKey="revenue" fill="#4299E1" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
-        </SimpleGrid>{/* System Status & Quick Stats */}
-        <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={6}>
+        </Grid>{/* System Status & Quick Stats */}
+        <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={4}>
           {/* System Status */}
-          <Card bg={cardBg}>
-            <CardHeader>
-              <Heading size="md">System Status</Heading>
+          <Card bg={cardBg}>            <CardHeader pb={2}>
+              <Heading size="sm">System Status</Heading>
             </CardHeader>
-            <CardBody>
+            <CardBody pt={0}>
               {loading ? (
                 <HStack spacing={6}>
                   <Skeleton height="60px" flex={1} />
@@ -511,11 +514,10 @@ const Dashboard = () => {
           </Card>
 
           {/* Quick Statistics */}
-          <Card bg={cardBg}>
-            <CardHeader>
-              <Heading size="md">Quick Statistics</Heading>
+          <Card bg={cardBg}>            <CardHeader pb={2}>
+              <Heading size="sm">Quick Statistics</Heading>
             </CardHeader>
-            <CardBody>
+            <CardBody pt={0}>
               {loading ? (
                 <VStack spacing={3}>
                   <Skeleton height="40px" />

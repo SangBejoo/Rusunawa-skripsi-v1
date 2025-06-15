@@ -17,7 +17,7 @@ type AppConfig struct {
 	Storage    StorageConfig
 	Log        LogConfig
 	Monitoring MonitoringConfig
-	OpenRouter OpenRouterConfig // AI service configuration
+	Gemini     GeminiConfig // AI service configuration
 }
 
 // EmailConfig holds email service configuration
@@ -87,11 +87,12 @@ type MonitoringConfig struct {
 	APMEnv     string
 }
 
-// OpenRouterConfig holds configuration for the OpenRouter AI service
-type OpenRouterConfig struct {
+// GeminiConfig holds configuration for the Google Gemini AI service
+type GeminiConfig struct {
 	Enabled bool
 	APIKey  string
-	URL     string
+	Model   string // Default model to use
+	URL     string // Base URL for Gemini API
 }
 
 // NewAppConfig creates a new AppConfig with default values
@@ -145,11 +146,12 @@ func NewAppConfig() *AppConfig {
 			SMTPUsername: "user@example.com",
 			SMTPPassword: "password",
 			SenderName:   "Example App",
-			SenderEmail:  "noreply@example.com",
-			BaseURL:      "http://localhost:8080",
+			SenderEmail:  "noreply@example.com", BaseURL: "http://localhost:8080",
 		},
-		OpenRouter: OpenRouterConfig{
+		Gemini: GeminiConfig{
 			Enabled: false,
+			Model:   "gemini-2.0-flash",
+			URL:     "https://generativelanguage.googleapis.com/v1beta/models",
 		},
 	}
 }
@@ -236,15 +238,17 @@ func (c *AppConfig) LoadFromEnv() {
 
 	// Midtrans config
 	c.Midtrans.LoadFromEnv()
-
-	// OpenRouter config
-	if enabled := os.Getenv("OPENROUTER_ENABLED"); enabled != "" {
-		c.OpenRouter.Enabled = enabled == "true"
+	// Gemini config
+	if enabled := os.Getenv("GEMINI_ENABLED"); enabled != "" {
+		c.Gemini.Enabled = enabled == "true"
 	}
-	if apiKey := os.Getenv("OPENROUTER_API_KEY"); apiKey != "" {
-		c.OpenRouter.APIKey = apiKey
+	if apiKey := os.Getenv("GEMINI_API_KEY"); apiKey != "" {
+		c.Gemini.APIKey = apiKey
 	}
-	if url := os.Getenv("OPENROUTER_URL"); url != "" {
-		c.OpenRouter.URL = url
+	if model := os.Getenv("GEMINI_MODEL"); model != "" {
+		c.Gemini.Model = model
+	}
+	if url := os.Getenv("GEMINI_URL"); url != "" {
+		c.Gemini.URL = url
 	}
 }
