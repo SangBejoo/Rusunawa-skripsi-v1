@@ -1,267 +1,230 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/authContext';
+import ProtectedRoute from './components/auth/ProtectedRoute';
 
-// Auth components
+// Auth Pages
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
-import ForgotPassword from './pages/auth/ForgotPassword';
-import ResetPassword from './pages/auth/ResetPassword';
-import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
-import PrivateRoute from './components/auth/PrivateRoute';
 
-// Dashboard
+// Dashboard & Analytics
 import Dashboard from './pages/dashboard/Dashboard';
-
-// Tenants
-import TenantsList from './pages/tenants/TenantsList';
-import TenantDetail from './pages/tenants/TenantDetail';
-import CreateTenant from './pages/tenants/CreateTenant';
-import EditTenant from './pages/tenants/EditTenant';
-
-// Rooms
-import RoomList from './pages/rooms/RoomList';
-import CreateRoom from './pages/rooms/CreateRoom';
-import AdminRoomDetail from './pages/rooms/AdminRoomDetail';
-import EditRoom from './pages/rooms/EditRoom';
-
-// Bookings
-import BookingsList from './pages/bookings/BookingsList';
-import BookingDetail from './pages/bookings/BookingDetail';
-import CreateBooking from './pages/bookings/CreateBooking';
-
-// Payments
-import PaymentsList from './pages/payments/PaymentsList';
-import PaymentDetail from './pages/payments/PaymentDetail';
-
-// Issues
-import IssuesList from './pages/issues/IssuesList';
-import IssueDetail from './pages/issues/IssueDetail';
-import CreateIssue from './pages/issues/CreateIssue';
-
-// Analytics
 import Analytics from './pages/analytics/Analytics';
+
+// Management Pages
+import TenantManagement from './pages/tenants/TenantManagement';
+import RoomManagement from './pages/rooms/RoomManagement';
+import BookingManagement from './pages/bookings/BookingManagement';
+import PaymentManagement from './pages/payments/PaymentManagement';
+import DocumentManagement from './pages/documents/DocumentManagement';
+import IssueManagement from './pages/issues/IssueManagement';
 
 // Settings
 import Settings from './pages/settings/Settings';
 
+// System Test (Development only)
+import SystemTest from './pages/system/SystemTest';
+
 const UserRoutes = () => {
   return (
-    <Routes>
-      {/* Public routes - accessible without authentication */}
-      <Route 
-        path="/admin/login" 
-        element={
-          <PublicOnlyRoute>
-            <Login />
-          </PublicOnlyRoute>
-        } 
-      />
-      <Route 
-        path="/admin/register" 
-        element={
-          <PublicOnlyRoute>
-            <Register />
-          </PublicOnlyRoute>
-        } 
-      />
-      <Route 
-        path="/admin/forgot-password" 
-        element={
-          <PublicOnlyRoute>
-            <ForgotPassword />
-          </PublicOnlyRoute>
-        } 
-      />
-      <Route 
-        path="/admin/reset-password" 
-        element={
-          <PublicOnlyRoute>
-            <ResetPassword />
-          </PublicOnlyRoute>
-        } 
-      />
+    <AuthProvider>
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/admin/login" element={<Login />} />
+        <Route path="/admin/register" element={<Register />} />
+          {/* Protected Routes */}
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        
+        <Route
+          path="/admin/analytics"
+          element={
+            <ProtectedRoute>
+              <Analytics />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Protected routes - require authentication */}
-      {/* Dashboard */}
-      <Route 
-        path="/admin/dashboard" 
-        element={
-          <PrivateRoute>
-            <Dashboard />
-          </PrivateRoute>
-        } 
-      />
+        {/* Tenant Management */}
+        <Route
+          path="/admin/tenants"
+          element={
+            <ProtectedRoute>
+              <TenantManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Tenants */}
-      <Route 
-        path="/admin/tenants" 
-        element={
-          <PrivateRoute>
-            <TenantsList />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/tenants/:tenantId" 
-        element={
-          <PrivateRoute>
-            <TenantDetail />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/tenants/new" 
-        element={
-          <PrivateRoute>
-            <CreateTenant />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/tenants/:tenantId/edit" 
-        element={
-          <PrivateRoute>
-            <EditTenant />
-          </PrivateRoute>
-        } 
-      />
+        {/* Room Management */}
+        <Route
+          path="/admin/rooms"
+          element={
+            <ProtectedRoute>
+              <RoomManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/rooms/types"
+          element={
+            <ProtectedRoute>
+              <RoomManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/rooms/availability"
+          element={
+            <ProtectedRoute>
+              <RoomManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Rooms */}
-      <Route 
-        path="/admin/rooms" 
-        element={
-          <PrivateRoute>
-            <RoomList />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/rooms/new" 
-        element={
-          <PrivateRoute>
-            <CreateRoom />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/rooms/:roomId" 
-        element={
-          <PrivateRoute>
-            <AdminRoomDetail />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/rooms/:roomId/edit" 
-        element={
-          <PrivateRoute>
-            <EditRoom />
-          </PrivateRoute>
-        } 
-      />
+        {/* Booking Management */}
+        <Route
+          path="/admin/bookings"
+          element={
+            <ProtectedRoute>
+              <BookingManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/bookings/pending"
+          element={
+            <ProtectedRoute>
+              <BookingManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/bookings/calendar"
+          element={
+            <ProtectedRoute>
+              <BookingManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Bookings */}
-      <Route 
-        path="/admin/bookings" 
-        element={
-          <PrivateRoute>
-            <BookingsList />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/bookings/:bookingId" 
-        element={
-          <PrivateRoute>
-            <BookingDetail />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/bookings/new" 
-        element={
-          <PrivateRoute>
-            <CreateBooking />
-          </PrivateRoute>
-        } 
-      />
+        {/* Payment Management */}
+        <Route
+          path="/admin/payments"
+          element={
+            <ProtectedRoute>
+              <PaymentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/payments/pending"
+          element={
+            <ProtectedRoute>
+              <PaymentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/invoices"
+          element={
+            <ProtectedRoute>
+              <PaymentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/payments/reports"
+          element={
+            <ProtectedRoute>
+              <PaymentManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Payments */}
-      <Route 
-        path="/admin/payments" 
-        element={
-          <PrivateRoute>
-            <PaymentsList />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/payments/:paymentId" 
-        element={
-          <PrivateRoute>
-            <PaymentDetail />
-          </PrivateRoute>
-        } 
-      />
+        {/* Document Management */}
+        <Route
+          path="/admin/documents"
+          element={
+            <ProtectedRoute>
+              <DocumentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/documents/pending"
+          element={
+            <ProtectedRoute>
+              <DocumentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/documents/types"
+          element={
+            <ProtectedRoute>
+              <DocumentManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Issues */}
-      <Route 
-        path="/admin/issues" 
-        element={
-          <PrivateRoute>
-            <IssuesList />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/issues/:issueId" 
-        element={
-          <PrivateRoute>
-            <IssueDetail />
-          </PrivateRoute>
-        } 
-      />
-      <Route 
-        path="/admin/issues/new" 
-        element={
-          <PrivateRoute>
-            <CreateIssue />
-          </PrivateRoute>
-        } 
-      />
+        {/* Issue Management */}
+        <Route
+          path="/admin/issues"
+          element={
+            <ProtectedRoute>
+              <IssueManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/issues/open"
+          element={
+            <ProtectedRoute>
+              <IssueManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/issues/categories"
+          element={
+            <ProtectedRoute>
+              <IssueManagement />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Analytics */}
-      <Route 
-        path="/admin/analytics" 
-        element={
-          <PrivateRoute>
-            <Analytics />
-          </PrivateRoute>
-        } 
-      />
+        {/* Settings */}
+        <Route
+          path="/admin/settings"
+          element={
+            <ProtectedRoute>
+              <Settings />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Settings */}
-      <Route 
-        path="/admin/settings" 
-        element={
-          <PrivateRoute>
-            <Settings />
-          </PrivateRoute>
-        } 
-      />
+        {/* System Test - Development Only */}
+        <Route
+          path="/admin/system-test"
+          element={
+            <ProtectedRoute>
+              <SystemTest />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Redirect from /admin to /admin/dashboard */}
-      <Route 
-        path="/admin" 
-        element={<Navigate to="/admin/dashboard" replace />} 
-      />
-      
-      {/* Default redirect for unmatched routes */}
-      <Route 
-        path="*" 
-        element={<Navigate to="/admin/login" replace />} 
-      />
-    </Routes>
+        {/* Default redirects */}
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/admin/login" replace />} />
+      </Routes>
+    </AuthProvider>
   );
 };
 

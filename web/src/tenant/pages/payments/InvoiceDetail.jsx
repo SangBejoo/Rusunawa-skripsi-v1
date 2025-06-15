@@ -65,9 +65,12 @@ const InvoiceDetail = () => {
         return 'gray';
     }
   };
-  
-  const handlePayNow = () => {
+    const handlePayNow = () => {
     navigate(`/tenant/invoices/${invoiceId}/pay`);
+  };
+  
+  const handleViewPaymentHistory = () => {
+    navigate('/tenant/payments/history');
   };
   
   const handleDownloadInvoice = () => {

@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
+      POSTGRES_DB: rusunawa
     ports:
       - "5432:5432"
     volumes:
@@ -12,24 +12,25 @@ services:
       - ../migration/db/script:/docker-entrypoint-initdb.d/script
       - ../migration/db/seed:/docker-entrypoint-initdb.d/seed
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rusunawa"]
       interval: 10s
       timeout: 5s
       retries: 5
+
   app:
     build:
       context: ..
       dockerfile: deployment/Dockerfile
     ports:
       - "50051:50051"  # gRPC port
-      - "8001:8001"    # REST port
+      - "8001:8001"    # REST port - changed from 8001:8000
     environment:
       - DB_DRIVER=postgres
-      - DB_DSN=postgres://postgres:postgres@db:5432/postgres?sslmode=disable
+      - DB_DSN=postgres://postgres:postgres@db:5432/rusunawa?sslmode=disable
       - DB_HOST=db
       - DB_USERNAME=postgres
       - DB_PASSWORD=postgres      
-      - DB_NAME=postgres
+      - DB_NAME=rusunawa
       - DB_PORT=5432
       - GRPC_PORT=50051
       - REST_PORT=8001      
@@ -43,21 +44,17 @@ services:
       - SMTP_PASSWORD=dlxf ccpv exna yoce
       - EMAIL_SENDER_NAME=Rusunawa PNJ
       - EMAIL_SENDER_ADDRESS=rusunawapnj@gmail.com
-      - APP_BASE_URL=http://localhost:8001      # Midtrans Configuration
+      - APP_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
+      # Midtrans Configuration
       - MIDTRANS_SERVER_KEY=SB-Mid-server-OLssWoYppczjUMFc8hIiCMBV
       - MIDTRANS_CLIENT_KEY=SB-Mid-client-gwnCne71y8wmtFvq
       - MIDTRANS_MERCHANT_ID=G793700637
       - MIDTRANS_ENVIRONMENT=sandbox
-      - MIDTRANS_NOTIFICATION_URL=http://localhost:8001/v1/midtrans/callback
-      - MIDTRANS_WEBHOOK_URL=http://localhost:8001/v1/midtrans/callback
-      - MIDTRANS_CALLBACK_BASE_URL=http://localhost:8001
+      - MIDTRANS_WEBHOOK_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
+      - MIDTRANS_NOTIFICATION_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
+      - MIDTRANS_CALLBACK_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
       - MIDTRANS_DEBUG=true
-      # JWT Configuration
-      - JWT_SECRET=your-jwt-secret-key-here
-      - JWT_EXPIRATION_HOURS=24
-      - REFRESH_TOKEN_SECRET=your-refresh-token-secret
-      - REFRESH_TOKEN_EXPIRY=168h
-      - PASSWORD_RESET_EXPIRY=1h
+ 
     depends_on:
       db:
         condition: service_healthy

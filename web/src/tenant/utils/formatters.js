@@ -8,9 +8,12 @@
  * @returns {string} Formatted amount
  */
 export const formatCurrency = (amount) => {
-  if (amount === undefined || amount === null) return '0';
-  
-  return new Intl.NumberFormat('id-ID').format(amount);
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(amount);
 };
 
 /**
@@ -18,17 +21,15 @@ export const formatCurrency = (amount) => {
  * @param {string|Date} date - Date to format
  * @returns {string} Formatted date
  */
-export const formatDate = (date) => {
-  if (!date) return '';
+export const formatDate = (dateString) => {
+  if (!dateString) return '';
   
-  const dateObj = new Date(date);
-  if (isNaN(dateObj)) return '';
-  
+  const date = new Date(dateString);
   return new Intl.DateTimeFormat('id-ID', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
-  }).format(dateObj);
+    day: 'numeric',
+  }).format(date);
 };
 
 /**
@@ -54,19 +55,17 @@ export const formatCompactDate = (date) => {
  * @param {string|Date} datetime - Date and time to format
  * @returns {string} Formatted date and time
  */
-export const formatDateTime = (datetime) => {
-  if (!datetime) return '';
+export const formatDateTime = (dateString) => {
+  if (!dateString) return '';
   
-  const dateObj = new Date(datetime);
-  if (isNaN(dateObj)) return '';
-  
+  const date = new Date(dateString);
   return new Intl.DateTimeFormat('id-ID', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
-  }).format(dateObj);
+    minute: '2-digit',
+  }).format(date);
 };
 
 /**
@@ -133,4 +132,35 @@ export const formatPhoneNumber = (phoneNumber) => {
   
   // Return as is if it doesn't match Indonesian format
   return phoneNumber;
+};
+
+/**
+ * Format time ago
+ * @param {string|Date} dateString - Date to calculate time ago
+ * @returns {string} Formatted time ago
+ */
+export const formatTimeAgo = (dateString) => {
+  if (!dateString) return '';
+  
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffInSeconds = Math.floor((now - date) / 1000);
+  
+  const intervals = {
+    year: 31536000,
+    month: 2592000,
+    week: 604800,
+    day: 86400,
+    hour: 3600,
+    minute: 60
+  };
+  
+  for (const [unit, seconds] of Object.entries(intervals)) {
+    const interval = Math.floor(diffInSeconds / seconds);
+    if (interval >= 1) {
+      return `${interval} ${unit}${interval > 1 ? 's' : ''} ago`;
+    }
+  }
+  
+  return 'Just now';
 };

@@ -2,7 +2,8 @@ import axios from 'axios';
 import { API_BASE_URL } from '../../config/apiConfig';
 import tenantAuthService from './tenantAuthService';
 
-const API_URL = `${API_BASE_URL}/v1/invoices`;
+// Update API URL to match the correct backend endpoint
+const API_URL = `${API_BASE_URL || 'http://localhost:8001'}/v1`;
 
 /**
  * Service for handling invoice-related operations
@@ -19,7 +20,7 @@ const invoiceService = {
       const token = tenantAuthService.getToken();
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       
-      const response = await axios.get(`${API_URL}/${invoiceId}`, config);
+      const response = await axios.get(`${API_URL}/invoices/${invoiceId}`, config);
       return response.data;
     } catch (error) {
       console.error(`Error fetching invoice ${invoiceId}:`, error);
@@ -34,25 +35,105 @@ const invoiceService = {
    */
   getTenantInvoices: async (params = {}) => {
     try {
-      // Get current tenant ID
-      const tenant = tenantAuthService.getCurrentTenant();
-      if (!tenant) {
-        throw new Error('No authenticated tenant found');
-      }
-      
-      // Add authorization header
       const token = tenantAuthService.getToken();
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
+      // Get current tenant
+      const currentTenant = tenantAuthService.getCurrentTenant();
+      if (!currentTenant || !currentTenant.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+      
+      console.log(`Fetching invoices for tenant ${currentTenant.tenantId}...`);
+      
       const response = await axios.get(
-        `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/invoices`, 
+        `${API_URL}/tenants/${currentTenant.tenantId}/invoices`, 
         { ...config, params }
       );
       
+      console.log('Tenant invoices response:', response.data);
       return response.data;
     } catch (error) {
       console.error('Error fetching tenant invoices:', error);
-      throw error.response?.data || { message: 'Failed to fetch tenant invoices' };
+      throw error.response?.data || { message: 'Failed to fetch invoices' };
+    }
+  },
+  /**
+   * Get tenant invoice by ID with includes
+   * @param {number} tenantId - The tenant ID
+   * @param {number} invoiceId - The invoice ID
+   * @param {Object} options - Include options
+   * @returns {Promise<Object>} The invoice data
+   */
+  getTenantInvoiceById: async (tenantId, invoiceId, options = {}) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      const queryParams = new URLSearchParams();
+      if (options.includePayments) queryParams.append('include_payments', options.includePayments);
+      if (options.includeItems) queryParams.append('include_items', options.includeItems);
+      if (options.includeProofMetadata) queryParams.append('include_proof_metadata', options.includeProofMetadata);
+      
+      const queryString = queryParams.toString();
+      const url = `${API_URL}/tenants/${tenantId}/invoices/${invoiceId}${queryString ? `?${queryString}` : ''}`;
+      
+      console.log('Fetching tenant invoice:', url);
+      
+      const response = await axios.get(url, config);
+      console.log('Tenant invoice response:', response.data);
+      
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching tenant invoice ${invoiceId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch invoice details' };
+    }
+  },
+  /**
+   * Get detailed invoice information for a tenant
+   * @param {number} tenantId - The tenant ID
+   * @param {number} invoiceId - The invoice ID
+   * @param {Object} options - Include options
+   * @returns {Promise<Object>} The detailed invoice data
+   */
+  getInvoiceDetails: async (tenantId, invoiceId, options = {}) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      const queryParams = new URLSearchParams();
+      if (options.includePayments !== false) queryParams.append('include_payments', 'true');
+      if (options.includeItems !== false) queryParams.append('include_items', 'true');
+      if (options.includeProofMetadata !== false) queryParams.append('include_proof_metadata', 'true');
+      
+      const queryString = queryParams.toString();
+      const url = `${API_URL}/tenants/${tenantId}/invoices/${invoiceId}${queryString ? `?${queryString}` : ''}`;
+      
+      console.log('Fetching invoice details:', url);
+      
+      const response = await axios.get(url, config);
+      console.log('Invoice details response:', response.data);
+      
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching invoice details for tenant ${tenantId}, invoice ${invoiceId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch invoice details' };
+    }
+  },
+  generateInvoiceWithMidtrans: async (invoiceData) => {
+    try {
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      const response = await axios.post(
+        `${API_URL}/invoices/generate`, 
+        invoiceData,
+        config
+      );
+        return response.data;
+    } catch (error) {
+      console.error('Error generating invoice with Midtrans:', error);
+      throw error.response?.data || { message: 'Failed to generate invoice with Midtrans' };
     }
   },
 

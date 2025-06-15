@@ -316,3 +316,46 @@ func (ral RoomAvailabilityList) ToProto() []*base.RoomAvailability {
 
 	return availabilities
 }
+
+// RoomStats represents room statistics
+type RoomStats struct {
+	TotalRooms              int            `json:"total_rooms"`
+	AvailableRooms          int            `json:"available_rooms"`
+	OccupiedRooms           int            `json:"occupied_rooms"`
+	MaintenanceRooms        int            `json:"maintenance_rooms"`
+	ClassificationBreakdown map[string]int `json:"classification_breakdown"`
+	RentalTypeBreakdown     map[string]int `json:"rental_type_breakdown"`
+	OccupancyRate           float64        `json:"occupancy_rate"`
+	AverageRate             float64        `json:"average_rate"`
+}
+
+// ToProto converts RoomStats entity to proto
+func (rs *RoomStats) ToProto() *base.GetRoomStatsResponse {
+	if rs == nil {
+		return nil
+	}
+
+	return &base.GetRoomStatsResponse{
+		TotalRooms:              int32(rs.TotalRooms),
+		AvailableRooms:          int32(rs.AvailableRooms),
+		OccupiedRooms:           int32(rs.OccupiedRooms),
+		MaintenanceRooms:        int32(rs.MaintenanceRooms),
+		ClassificationBreakdown: convertToInt32Map(rs.ClassificationBreakdown),
+		RentalTypeBreakdown:     convertToInt32Map(rs.RentalTypeBreakdown),
+		OccupancyRate:           rs.OccupancyRate,
+		AverageRate:             rs.AverageRate,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room statistics retrieved successfully",
+		},
+	}
+}
+
+// Helper function to convert map[string]int to map[string]int32
+func convertToInt32Map(input map[string]int) map[string]int32 {
+	result := make(map[string]int32)
+	for k, v := range input {
+		result[k] = int32(v)
+	}
+	return result
+}

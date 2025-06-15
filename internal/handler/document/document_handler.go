@@ -55,12 +55,23 @@ func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.
 
 // GetTenantDocuments gets documents for a tenant
 func (h *DocumentHandler) GetTenantDocuments(ctx context.Context, req *base.GetTenantDocumentsRequest) (*base.GetTenantDocumentsResponse, error) {
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
 	docs, total, err := h.documentUsecase.GetTenantDocuments(
 		ctx,
 		int(req.TenantId), // Convert proto int32 to int
 		req.DocumentType,
-		int(req.Page),
-		int(req.Limit),
+		page,
+		limit,
 	)
 
 	if err != nil {
@@ -240,7 +251,18 @@ func (h *DocumentHandler) VerifyDocumentStatus(ctx context.Context, req *base.Ve
 
 // GetPendingDocuments gets pending documents
 func (h *DocumentHandler) GetPendingDocuments(ctx context.Context, req *base.GetPendingDocumentsRequest) (*base.GetDocumentsResponse, error) {
-	docs, total, err := h.documentUsecase.GetPendingDocuments(ctx, int(req.Page), int(req.Limit))
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	docs, total, err := h.documentUsecase.GetPendingDocuments(ctx, page, limit)
 
 	if err != nil {
 		return &base.GetDocumentsResponse{
@@ -268,7 +290,18 @@ func (h *DocumentHandler) GetPendingDocuments(ctx context.Context, req *base.Get
 
 // GetDocumentsByStatus gets documents by status
 func (h *DocumentHandler) GetDocumentsByStatus(ctx context.Context, req *base.GetDocumentsByStatusRequest) (*base.GetDocumentsResponse, error) {
-	docs, total, err := h.documentUsecase.GetDocumentsByStatus(ctx, req.Status, int(req.Page), int(req.Limit))
+	// Set default pagination values if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	docs, total, err := h.documentUsecase.GetDocumentsByStatus(ctx, req.Status, page, limit)
 
 	if err != nil {
 		return &base.GetDocumentsResponse{
@@ -368,7 +401,6 @@ func convertEntityDocumentToProto(doc *entity.Document) *base.Document {
 	if doc == nil {
 		return nil
 	}
-
 	result := &base.Document{
 		DocId:        int32(doc.DocID),
 		TenantId:     int32(doc.TenantID),
@@ -382,9 +414,10 @@ func convertEntityDocumentToProto(doc *entity.Document) *base.Document {
 		CreatedAt:    timestampFromTime(doc.CreatedAt),
 		UpdatedAt:    timestampFromTime(doc.UpdatedAt),
 		IsImage:      doc.IsImage,
-		ImageWidth:   doc.ImageWidth.Int32,  // Use .Int32 to get the int32 value from sql.NullInt32
-		ImageHeight:  doc.ImageHeight.Int32, // Use .Int32 to get the int32 value from sql.NullInt32
+		ImageWidth:   doc.ImageWidth.Int32,    // Use .Int32 to get the int32 value from sql.NullInt32
+		ImageHeight:  doc.ImageHeight.Int32,   // Use .Int32 to get the int32 value from sql.NullInt32
 		ThumbnailUrl: doc.ThumbnailURL.String, // Use .String to get the string value from sql.NullString
+		Content:      doc.Content,             // Add the missing Content field mapping
 	}
 
 	if doc.ApprovedBy.Valid {
@@ -436,4 +469,128 @@ func timestampFromTime(t time.Time) *timestamppb.Timestamp {
 		return nil
 	}
 	return timestamppb.New(t)
+}
+
+// GetAllDocuments retrieves all documents with comprehensive filtering
+func (h *DocumentHandler) GetAllDocuments(ctx context.Context, req *base.GetAllDocumentsRequest) (*base.GetDocumentListResponse, error) {
+	// Set default pagination if not provided
+	page := int(req.Page)
+	limit := int(req.Limit)
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+
+	// Build filter from request
+	var filter *document.DocumentFilter
+	if req.Search != "" || req.Status != "" || req.DocumentType != "" ||
+		req.TenantId != 0 || req.SortBy != "" || req.SortOrder != "" ||
+		req.DateFrom != nil || req.DateTo != nil {
+
+		filter = &document.DocumentFilter{
+			Search:       req.Search,
+			Status:       req.Status,
+			DocumentType: req.DocumentType,
+			SortBy:       req.SortBy,
+			SortOrder:    req.SortOrder,
+		}
+
+		// Set tenant ID if provided
+		if req.TenantId != 0 {
+			tenantID := int(req.TenantId)
+			filter.TenantID = &tenantID
+		}
+
+		// Convert proto timestamps to time.Time
+		if req.DateFrom != nil {
+			dateFrom := req.DateFrom.AsTime()
+			filter.DateFrom = &dateFrom
+		}
+
+		if req.DateTo != nil {
+			dateTo := req.DateTo.AsTime()
+			filter.DateTo = &dateTo
+		}
+	}
+
+	// Get documents from usecase
+	docs, totalCount, err := h.documentUsecase.GetAllDocuments(ctx, filter, page, limit)
+	if err != nil {
+		return &base.GetDocumentListResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get documents: %v", err),
+			},
+		}, nil
+	}
+
+	// Convert entity documents to proto document list items
+	protoDocs := make([]*base.DocumentListItem, len(docs))
+	for i, doc := range docs {
+		protoDocs[i] = convertEntityDocumentToListItem(doc)
+	}
+	return &base.GetDocumentListResponse{
+		Documents:  protoDocs,
+		TotalCount: int32(totalCount),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: fmt.Sprintf("Successfully retrieved %d documents", len(docs)),
+		},
+	}, nil
+}
+
+// convertEntityDocumentToListItem converts entity.Document to proto DocumentListItem
+func convertEntityDocumentToListItem(doc *entity.Document) *base.DocumentListItem {
+	docListItem := &base.DocumentListItem{
+		DocId:      int32(doc.DocID),
+		TenantId:   int32(doc.TenantID),
+		DocTypeId:  int32(doc.DocTypeID),
+		FileName:   doc.FileName.String,
+		FileType:   doc.FileType.String,
+		Status:     string(doc.Status),
+		Notes:      doc.Notes.String,
+		UploadedAt: timestamppb.New(doc.UploadedAt),
+		CreatedAt:  timestamppb.New(doc.CreatedAt),
+		UpdatedAt:  timestamppb.New(doc.UpdatedAt),
+		IsImage:    doc.IsImage,
+	}
+
+	// Add document type if available
+	if doc.DocType != nil {
+		docListItem.DocumentType = &base.DocumentType{
+			DocTypeId: int32(doc.DocType.DocTypeID),
+			Name:      doc.DocType.Name,
+		}
+	}
+
+	// Add approver information if available
+	if doc.ApprovedBy.Valid && doc.Approver != nil {
+		docListItem.ApprovedByUserId = int32(doc.ApprovedBy.Int64)
+		docListItem.Approver = &base.User{
+			UserId:   int32(doc.Approver.ID),
+			FullName: doc.Approver.Name,
+			Email:    doc.Approver.Email,
+		}
+	}
+
+	// Add approved at timestamp if available
+	if doc.ApprovedAt.Valid {
+		docListItem.ApprovedAt = timestamppb.New(doc.ApprovedAt.Time)
+	}
+
+	// Add tenant information if available
+	if doc.Tenant != nil {
+		docListItem.Tenant = &base.Tenant{
+			TenantId: int32(doc.Tenant.ID),
+			UserId:   int32(doc.Tenant.UserID),
+			Gender:   doc.Tenant.Gender,
+			Phone:    doc.Tenant.Phone,
+			Address:  doc.Tenant.Address,
+			Nim:      doc.Tenant.NIM,
+		}
+	}
+
+	return docListItem
 }

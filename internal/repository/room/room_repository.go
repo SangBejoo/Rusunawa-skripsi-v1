@@ -905,3 +905,101 @@ func (r *RoomRepository) ListRoomsWithOccupants(ctx context.Context, params *ent
 
 	return rooms, total, nil
 }
+
+// GetRoomStats retrieves room statistics
+func (r *RoomRepository) GetRoomStats(ctx context.Context) (*entity.RoomStats, error) {
+	stats := &entity.RoomStats{
+		ClassificationBreakdown: make(map[string]int),
+		RentalTypeBreakdown:     make(map[string]int),
+	}
+
+	// Get total rooms count
+	var totalRooms int
+	err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM rooms").Scan(&totalRooms)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get total rooms count: %w", err)
+	}
+	stats.TotalRooms = totalRooms
+
+	// Get room status breakdown (available, occupied, maintenance)
+	// For now, we'll consider rooms with active bookings as occupied
+	var occupiedRooms int
+	occupiedQuery := `
+		SELECT COUNT(DISTINCT r.room_id) 
+		FROM rooms r
+		INNER JOIN bookings b ON r.room_id = b.room_id
+		WHERE b.status = 'approved' 
+		AND b.check_in_date <= NOW() 
+		AND b.check_out_date >= NOW()
+	`
+	err = r.db.QueryRowContext(ctx, occupiedQuery).Scan(&occupiedRooms)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get occupied rooms count: %w", err)
+	}
+	stats.OccupiedRooms = occupiedRooms
+
+	// For simplicity, assume no rooms are in maintenance for now
+	stats.MaintenanceRooms = 0
+	stats.AvailableRooms = totalRooms - occupiedRooms - stats.MaintenanceRooms
+
+	// Calculate occupancy rate
+	if totalRooms > 0 {
+		stats.OccupancyRate = float64(occupiedRooms) / float64(totalRooms) * 100
+	}
+
+	// Get classification breakdown
+	classificationQuery := `
+		SELECT rc.name, COUNT(r.room_id) 
+		FROM rooms r
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		GROUP BY rc.name
+	`
+	rows, err := r.db.QueryContext(ctx, classificationQuery)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get classification breakdown: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var classification string
+		var count int
+		if err := rows.Scan(&classification, &count); err != nil {
+			return nil, fmt.Errorf("failed to scan classification breakdown: %w", err)
+		}
+		stats.ClassificationBreakdown[classification] = count
+	}
+
+	// Get rental type breakdown
+	rentalTypeQuery := `
+		SELECT rt.name, COUNT(r.room_id) 
+		FROM rooms r
+		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
+		GROUP BY rt.name
+	`
+	rows, err = r.db.QueryContext(ctx, rentalTypeQuery)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get rental type breakdown: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var rentalType string
+		var count int
+		if err := rows.Scan(&rentalType, &count); err != nil {
+			return nil, fmt.Errorf("failed to scan rental type breakdown: %w", err)
+		}
+		stats.RentalTypeBreakdown[rentalType] = count
+	}
+
+	// Get average rate
+	var avgRate sql.NullFloat64
+	err = r.db.QueryRowContext(ctx, "SELECT AVG(rate) FROM rooms").Scan(&avgRate)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get average rate: %w", err)
+	}
+	if avgRate.Valid {
+		stats.AverageRate = avgRate.Float64
+	}
+
+	return stats, nil
+}

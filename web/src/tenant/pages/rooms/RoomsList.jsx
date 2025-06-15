@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import TenantLayout from '../../components/layout/TenantLayout';
 import roomService from '../../services/roomService';
 import RoomCard from '../../components/room/RoomCard';
+import { calculateRoomOccupancy } from '../../utils/roomUtils';
 
 const RoomsList = () => {
   const [rooms, setRooms] = useState([]);
@@ -47,11 +48,21 @@ const RoomsList = () => {
       const response = await roomService.getRooms(params);
       
       if (response && response.rooms) {
-        setRooms(response.rooms);
+        // Adapt rooms to include occupancy information
+        const adaptedRooms = response.rooms.map(room => ({
+          ...room,
+          // Ensure proper field mapping
+          room_id: room.roomId,
+          id: room.roomId,
+          // Calculate occupancy from occupants array
+          occupancy: calculateRoomOccupancy(room)
+        }));
+        
+        setRooms(adaptedRooms);
         
         // Calculate price range for filter
-        if (response.rooms.length > 0) {
-          const rates = response.rooms.map(room => room.rate);
+        if (adaptedRooms.length > 0) {
+          const rates = adaptedRooms.map(room => room.rate);
           const minRate = Math.min(...rates);
           const maxRate = Math.max(...rates);
           setPriceRange({ min: minRate, max: maxRate });
@@ -270,6 +281,11 @@ const RoomsList = () => {
               <Flex justify="center" py={10}>
                 <Spinner size="xl" thickness="4px" color="brand.500" />
               </Flex>
+            ) : error ? (
+              <Alert status="error">
+                <AlertIcon />
+                {error}
+              </Alert>
             ) : rooms.length === 0 ? (
               <Alert status="info">
                 <AlertIcon />
@@ -277,13 +293,11 @@ const RoomsList = () => {
               </Alert>
             ) : (
               <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
-                {rooms.map((room) => (
-                  <RoomCard 
-                    key={room.room_id} 
-                    room={room} 
-                    onClick={() => handleRoomClick(room.room_id)}
-                  />
-                ))}
+                {rooms.map((room) => {
+                  // Ensure a valid key is used
+                  const key = room.room_id || room.roomId || room.id || `room-${Math.random()}`;
+                  return <RoomCard key={key} room={room} />;
+                })}
               </SimpleGrid>
             )}
           </Box>

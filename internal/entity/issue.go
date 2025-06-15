@@ -19,21 +19,24 @@ const (
 )
 
 // Issue represents a support issue or problem report
+// All image content is now stored directly in the database (ImageContent)
 type Issue struct {
 	IssueID     int        `db:"issue_id"`
-	BookingID   int        `db:"booking_id"`
-	TenantID    int        `db:"tenant_id"`
+	BookingID   *int       `db:"booking_id"` // Allow NULL for general issues
+	TenantID    *int       `db:"tenant_id"`  // Allow NULL for admin-reported issues
 	ReportedBy  int        `db:"reported_by"`
 	Description string     `db:"description"`
 	Status      string     `db:"status"`
 	ReportedAt  time.Time  `db:"reported_at"`
 	ResolvedAt  *time.Time `db:"resolved_at"`
-
-	// Added fields for image handling
-	ImageFileURL       string `db:"image_file_url"`
+	// Deprecated: ImageFileURL and ImageThumbnailURL are unused, always empty for issues
+	ImageFileURL       string `db:"image_file_url"` // Deprecated: unused, always empty
 	ImageFileType      string `db:"image_file_type"`
-	ImageThumbnailURL  string `db:"image_thumbnail_url"`
+	ImageThumbnailURL  string `db:"image_thumbnail_url"` // Deprecated: unused, always empty
 	HasImageAttachment bool   `db:"has_image_attachment"`
+
+	// Image content for API responses (not stored in main issues table)
+	ImageContent []byte `db:"-"`
 
 	// Relations
 	Reporter *User    `db:"-"`
@@ -46,20 +49,23 @@ func (i *Issue) ToProto() *base.Issue {
 	if i == nil {
 		return nil
 	}
-
 	issue := &base.Issue{
 		IssueId:     int32(i.IssueID),
-		BookingId:   int32(i.BookingID),
+		TenantId:    0, // Will be set below if not nil
 		ReportedBy:  int32(i.ReportedBy),
 		Description: i.Description,
 		Status:      i.Status,
 		ReportedAt:  timestamppb.New(i.ReportedAt),
-
-		// Map image fields
-		ImageFileUrl:       i.ImageFileURL,
+		// Deprecated fields always empty
+		ImageFileUrl:       "",
 		ImageFileType:      i.ImageFileType,
-		ImageThumbnailUrl:  i.ImageThumbnailURL,
+		ImageThumbnailUrl:  "",
 		HasImageAttachment: i.HasImageAttachment,
+	}
+
+	// Set TenantId only if not nil
+	if i.TenantID != nil {
+		issue.TenantId = int32(*i.TenantID)
 	}
 
 	if i.ResolvedAt != nil {
@@ -78,9 +84,14 @@ func (i *Issue) FromProto(proto *base.Issue) {
 	if proto == nil {
 		return
 	}
-
 	i.IssueID = int(proto.IssueId)
-	i.BookingID = int(proto.BookingId)
+
+	// Set TenantID only if non-zero
+	if proto.TenantId != 0 {
+		tenantID := int(proto.TenantId)
+		i.TenantID = &tenantID
+	}
+
 	i.ReportedBy = int(proto.ReportedBy)
 	i.Description = proto.Description
 	i.Status = proto.Status

@@ -28,6 +28,21 @@ import {
   Icon,
   Progress,
   useToast,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  useDisclosure,
+  FormControl,
+  FormLabel,
+  Input,
+  Select,
+  Textarea,
+  Alert,
+  AlertIcon,
 } from '@chakra-ui/react';
 import { 
   FaUser, 
@@ -63,6 +78,13 @@ const Profile = () => {
   
   const toast = useToast();
   
+  // Document upload modal states - moved to top level
+  const { isOpen: isUploadOpen, onOpen: onUploadOpen, onClose: onUploadClose } = useDisclosure();
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [documentType, setDocumentType] = useState('');
+  const [documentDescription, setDocumentDescription] = useState('');
+  const [uploading, setUploading] = useState(false);
+  
   // Use color hooks at the top level (not conditionally)
   const cardBg = useCardBg();
   const borderColor = useBorderColor();
@@ -72,20 +94,20 @@ const Profile = () => {
   const footerBg = useFooterBg(); // Add this new line to use the hook
   
   // Fetch tenant documents
+  const fetchDocuments = async () => {
+    setDocumentsLoading(true);
+    try {
+      const response = await documentService.getTenantDocuments();
+      setDocuments(response.documents || []);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+      setDocumentsError('Failed to load documents');
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
+  
   useEffect(() => {
-    const fetchDocuments = async () => {
-      setDocumentsLoading(true);
-      try {
-        const response = await documentService.getTenantDocuments();
-        setDocuments(response.documents || []);
-      } catch (error) {
-        console.error('Error fetching documents:', error);
-        setDocumentsError('Failed to load documents');
-      } finally {
-        setDocumentsLoading(false);
-      }
-    };
-    
     fetchDocuments();
   }, []);
   
@@ -109,7 +131,7 @@ const Profile = () => {
   
   const docStatus = getDocumentVerificationStatus();
   const requiredDocTypes = ['ktp', 'surat_perjanjian'];
-  const submittedDocTypes = documents.map(doc => doc.docType);
+  const submittedDocTypes = documents.map(doc => doc.documentType?.name);
   const missingDocTypes = requiredDocTypes.filter(type => !submittedDocTypes.includes(type));
   
   // Calculate verification progress percentage
@@ -118,6 +140,113 @@ const Profile = () => {
     
     const approvedDocs = documents.filter(doc => doc.status === 'approved').length;
     return (approvedDocs / documents.length) * 100;
+  };
+
+  const handleFileSelect = (event) => {
+    const file = event.target.files[0];
+    if (file) {
+      // Validate file type and size
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
+      const maxSize = 5 * 1024 * 1024; // 5MB
+
+      if (!allowedTypes.includes(file.type)) {
+        toast({
+          title: 'Invalid File Type',
+          description: 'Please upload only JPEG, PNG, or PDF files',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+        return;
+      }
+
+      if (file.size > maxSize) {
+        toast({
+          title: 'File Too Large',
+          description: 'File size must be less than 5MB',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+        return;
+      }
+
+      setSelectedFile(file);
+    }
+  };
+  const handleUploadDocument = async () => {
+    if (!selectedFile || !documentType) {
+      toast({
+        title: 'Missing Information',
+        description: 'Please select a file and document type',
+        status: 'warning',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    setUploading(true);
+    try {
+      // Convert file to base64
+      const base64Content = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          // Remove the data:image/jpeg;base64, prefix
+          const base64 = reader.result.split(',')[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(selectedFile);
+      });
+
+      // Map document type to docTypeId
+      const docTypeMapping = {
+        'ktp': 1,
+        'surat_perjanjian': 2,
+        'kk': 3,
+        'student_id': 4,
+        'passport': 5,
+        'other': 6
+      };      const documentData = {
+        docTypeId: docTypeMapping[documentType] || 1,
+        fileName: selectedFile.name,
+        fileType: selectedFile.type,
+        content: base64Content,
+        description: documentDescription || '',
+        isImage: selectedFile.type.startsWith('image/')
+      };
+
+      await documentService.uploadDocument(documentData);
+      
+      toast({
+        title: 'Document Uploaded',
+        description: 'Your document has been uploaded successfully',
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+
+      // Reset form and close modal
+      setSelectedFile(null);
+      setDocumentType('');
+      setDocumentDescription('');
+      onUploadClose();
+      
+      // Refresh documents list
+      await fetchDocuments();
+    } catch (error) {
+      console.error('Error uploading document:', error);
+      toast({
+        title: 'Upload Failed',
+        description: error.message || 'Failed to upload document',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setUploading(false);
+    }
   };
   
   // If tenant data is not available yet, show loading skeleton
@@ -130,8 +259,7 @@ const Profile = () => {
             <Skeleton height="400px" borderRadius="lg" />
           </VStack>
         </Container>
-      </TenantLayout>
-    );
+      </TenantLayout>    );
   }
 
   return (
@@ -273,13 +401,11 @@ const Profile = () => {
                       <VStack align="start" spacing={1}>
                         <Heading size="md">Verification Documents</Heading>
                         <Text color={labelColor}>Upload your identity verification documents</Text>
-                      </VStack>
-                      <Button
-                        as={RouterLink}
-                        to="/tenant/documents/upload"
+                      </VStack>                      <Button
                         leftIcon={<FaUpload />}
                         colorScheme="brand"
                         size={{base: 'sm', md: 'md'}}
+                        onClick={onUploadOpen}
                       >
                         Upload Document
                       </Button>
@@ -327,13 +453,11 @@ const Profile = () => {
                           <Text mt={2} fontSize="lg">No documents uploaded yet</Text>
                           <Text color={labelColor}>
                             Please upload your verification documents to complete your profile
-                          </Text>
-                          <Button
-                            as={RouterLink}
-                            to="/tenant/documents/upload"
+                          </Text>                          <Button
                             mt={4}
                             colorScheme="brand"
                             leftIcon={<FaUpload />}
+                            onClick={onUploadOpen}
                           >
                             Upload Documents
                           </Button>
@@ -383,6 +507,77 @@ const Profile = () => {
           </Tabs>
         </VStack>
       </Container>
+
+      {/* Upload Document Modal */}
+      <Modal isOpen={isUploadOpen} onClose={onUploadClose} size="lg">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Upload Document</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={4}>              <FormControl isRequired>
+                <FormLabel>Document Type</FormLabel>
+                <Select
+                  placeholder="Select document type"
+                  value={documentType}
+                  onChange={(e) => setDocumentType(e.target.value)}
+                >
+                  <option value="ktp">KTP (ID Card)</option>
+                  <option value="surat_perjanjian">Surat Perjanjian (Agreement Letter)</option>
+                </Select>
+              </FormControl>
+
+              <FormControl isRequired>
+                <FormLabel>File</FormLabel>
+                <Input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  onChange={handleFileSelect}
+                  padding={1}
+                />
+                <Text fontSize="sm" color="gray.500" mt={1}>
+                  Supported formats: JPG, PNG, PDF (max 5MB)
+                </Text>
+              </FormControl>
+
+              {selectedFile && (
+                <Alert status="success">
+                  <AlertIcon />
+                  <Box>
+                    <Text fontWeight="medium">File selected:</Text>
+                    <Text fontSize="sm">{selectedFile.name}</Text>
+                  </Box>
+                </Alert>
+              )}
+
+              <FormControl>
+                <FormLabel>Description (Optional)</FormLabel>
+                <Textarea
+                  placeholder="Add any additional notes about this document"
+                  value={documentDescription}
+                  onChange={(e) => setDocumentDescription(e.target.value)}
+                  resize="vertical"
+                />
+              </FormControl>
+            </VStack>
+          </ModalBody>
+
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={onUploadClose}>
+              Cancel
+            </Button>
+            <Button
+              colorScheme="brand"
+              onClick={handleUploadDocument}
+              isLoading={uploading}
+              loadingText="Uploading..."
+              isDisabled={!selectedFile || !documentType}
+            >
+              Upload Document
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </TenantLayout>
   );
 };

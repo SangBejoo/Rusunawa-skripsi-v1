@@ -1289,7 +1289,6 @@ func (r *BookingRepository) GetActiveBookingByTenantAndRoom(ctx context.Context,
 
 // GetBookingPaymentStatus retrieves payment status information for a booking
 func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, float64, float64, *time.Time, error) {
-	var status entity.BookingPaymentStatus
 	var totalAmount, paidAmount float64
 	var lastPaymentDate sql.NullTime // Use sql.NullTime for nullable time
 
@@ -1313,12 +1312,14 @@ func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, booking
 		return nil, 0.0, 0.0, nil, fmt.Errorf("error fetching paid amount for booking %d: %w", bookingID, err)
 	}
 
+	// Determine payment status
+	var paymentStatus string
 	if paidAmount >= totalAmount && totalAmount > 0 { // ensure totalAmount is not zero to avoid division by zero or incorrect "paid" status for 0 amount bookings
-		status = entity.BookingPaymentStatusPaid
+		paymentStatus = string(entity.BookingPaymentStatusPaid)
 	} else if paidAmount > 0 {
-		status = entity.BookingPaymentStatusPartiallyPaid
+		paymentStatus = string(entity.BookingPaymentStatusPartiallyPaid)
 	} else {
-		status = entity.BookingPaymentStatusUnpaid
+		paymentStatus = string(entity.BookingPaymentStatusUnpaid)
 	}
 
 	var lastPaymentTimePtr *time.Time
@@ -1326,31 +1327,25 @@ func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, booking
 		lastPaymentTimePtr = &lastPaymentDate.Time
 	}
 
-	// Example of fetching detailed payments (if needed by the response, though not directly by this function's primary goal)
-	// This part is illustrative; the function primarily returns status and aggregate amounts.
-	// If individual payments are needed, they should be fetched and processed here.
-	// For now, we'll focus on the direct return values.
+	// Calculate pending amount
+	pendingAmount := totalAmount - paidAmount
+	if pendingAmount < 0 {
+		pendingAmount = 0
+	}
 
-	// The diagnostic error for payment.PaymentID and payment.InvoiceID = &invID
-	// would occur if we were scanning individual payments here.
-	// Let's assume individual payments are not part of this specific function's core return,
-	// but if they were, the fix would be:
-	// var payments []*entity.Payment
-	// rows, err := r.db.QueryContext(ctx, "SELECT payment_id, invoice_id, amount, status, payment_date FROM payments WHERE booking_id = $1", bookingID)
-	// if err != nil { ... }
-	// defer rows.Close()
-	// for rows.Next() {
-	//     p := &entity.Payment{}
-	//     var invID sql.NullInt32
-	//     err := rows.Scan(&p.ID, &invID, &p.Amount, &p.Status, &p.PaymentDate) // Use p.ID
-	//     if err != nil { ... }
-	//     if invID.Valid {
-	//         p.InvoiceID = int(invID.Int32)
-	//     }
-	//     payments = append(payments, p)
-	// }
+	// Create BookingPaymentStatus struct
+	bookingPaymentStatus := &entity.BookingPaymentStatus{
+		BookingID:       bookingID,
+		TotalAmount:     totalAmount,
+		PaidAmount:      paidAmount,
+		PendingAmount:   pendingAmount,
+		PaymentStatus:   paymentStatus,
+		LastPaymentDate: lastPaymentTimePtr,
+		Payments:        []entity.Payment{}, // Initialize empty, will be populated by usecase if needed
+		Invoices:        []*entity.Invoice{}, // Initialize empty, will be populated by usecase if needed
+	}
 
-	return &status, totalAmount, paidAmount, lastPaymentTimePtr, nil
+	return bookingPaymentStatus, totalAmount, paidAmount, lastPaymentTimePtr, nil
 }
 
 // UpdatePaymentStatusForBooking updates the payment status for a booking
@@ -1427,4 +1422,21 @@ func (r *BookingRepository) Update(ctx context.Context, booking *entity.Booking)
 	}
 
 	return nil
+}
+
+// SynchronizeBookingStatus updates the booking status based on payment status
+func (r *BookingRepository) SynchronizeBookingStatus(ctx context.Context, bookingID int, paymentStatus string) error {
+	query := `
+        UPDATE bookings
+        SET 
+            payment_status = $1,
+            status = CASE 
+                WHEN $1 = 'paid' AND status = 'pending' THEN 'approved'::booking_status
+                ELSE status
+            END,
+            updated_at = NOW()
+        WHERE booking_id = $2
+    `
+	_, err := r.db.ExecContext(ctx, query, paymentStatus, bookingID)
+	return err
 }

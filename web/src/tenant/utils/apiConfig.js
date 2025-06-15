@@ -1,5 +1,6 @@
-// Base API URL from environment or default
-export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8080/v1';
+// Base API URL from environment or default - Updated to match backend port
+export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8001/v1';
+export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8001';
 
 /**
  * Get authentication header with JWT token

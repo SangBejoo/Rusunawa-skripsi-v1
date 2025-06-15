@@ -112,8 +112,7 @@ const NavBar = () => {
           </Link>
         </Flex>
 
-        {/* Desktop Navigation */}
-        <Stack
+        {/* Desktop Navigation */}        <Stack
           direction={'row'}
           spacing={4}
           display={{ base: 'none', md: 'flex' }}
@@ -129,20 +128,22 @@ const NavBar = () => {
             to="/tenant/rooms" 
             label="Rooms" 
             active={location.pathname.includes('/tenant/rooms')} 
-          />
-          {isAuthenticated && (
+          />          {isAuthenticated && (
             <>
               <DesktopNavItem 
                 to="/tenant/bookings" 
                 label="My Bookings" 
                 active={location.pathname.includes('/tenant/bookings')} 
+              />              <DesktopNavItem 
+                to="/tenant/dashboard" 
+                label="Dashboard" 
+                active={location.pathname.includes('/tenant/dashboard')} 
               />
               <DesktopNavItem 
                 to="/tenant/profile" 
                 label="Profile" 
                 active={location.pathname.includes('/tenant/profile')} 
-              />
-              <DesktopNavItem 
+              />              <DesktopNavItem 
                 to="/tenant/payments/history"
                 label="Payment History"
                 active={location.pathname.includes('/tenant/payments/history')}
@@ -151,6 +152,11 @@ const NavBar = () => {
                 to="/tenant/invoices/history"
                 label="Invoices"
                 active={location.pathname.includes('/tenant/invoices/history')}
+              />
+              <DesktopNavItem 
+                to="/tenant/issues" 
+                label="Report Issue" 
+                active={location.pathname.includes('/tenant/issues')} 
               />
             </>
           )}
@@ -246,8 +252,7 @@ const NavBar = () => {
                     name={tenant?.user?.fullName || 'User'}
                     bg="brand.500"
                   />
-                </MenuButton>
-                <MenuList>
+                </MenuButton>                <MenuList>
                   <MenuItem as={Link} to="/tenant/profile">
                     Profile
                   </MenuItem>
@@ -259,6 +264,9 @@ const NavBar = () => {
                   </MenuItem>
                   <MenuItem as={Link} to="/tenant/invoices/history">
                     Invoices
+                  </MenuItem>
+                  <MenuItem as={Link} to="/tenant/issues">
+                    Report Issue
                   </MenuItem>
                   <MenuDivider />
                   <MenuItem onClick={handleLogout}>Logout</MenuItem>
@@ -339,13 +347,13 @@ const MobileNav = ({ isAuthenticated, handleLogout }) => {
       boxShadow="md"
     >
       <MobileNavItem label="Home" href="/tenant" />
-      <MobileNavItem label="Rooms" href="/tenant/rooms" />
-      {isAuthenticated && (
+      <MobileNavItem label="Rooms" href="/tenant/rooms" />      {isAuthenticated && (
         <>
           <MobileNavItem label="My Bookings" href="/tenant/bookings" />
           <MobileNavItem label="Profile" href="/tenant/profile" />
           <MobileNavItem label="Payment History" href="/tenant/payments/history" />
           <MobileNavItem label="Invoices" href="/tenant/invoices/history" />
+          <MobileNavItem label="Report Issue" href="/tenant/issues" />
         </>
       )}
       <MobileNavItem label="About" href="/tenant/about" />

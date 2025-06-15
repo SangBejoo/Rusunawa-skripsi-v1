@@ -1,3 +1,5 @@
+import { calculateRoomOccupancy } from './roomUtils';
+
 /**
  * Data adapter functions to normalize API responses to component-friendly formats
  */
@@ -10,7 +12,7 @@
 export const adaptRoom = (apiRoom) => {
   if (!apiRoom) return null;
   
-  return {
+  const adapted = {
     id: apiRoom.roomId,
     room_id: apiRoom.roomId, // Keep both formats for backward compatibility
     name: apiRoom.name,
@@ -21,9 +23,15 @@ export const adaptRoom = (apiRoom) => {
     capacity: apiRoom.capacity || 1,
     description: apiRoom.description || '',
     amenities: apiRoom.amenities || [],
+    occupants: apiRoom.occupants || [],
     // Generate a placeholder image URL if not provided
     imageUrl: apiRoom.imageUrl || `https://source.unsplash.com/random/300x200/?room,${apiRoom.classification?.name || 'hotel'}`
   };
+  
+  // Add occupancy information
+  adapted.occupancy = calculateRoomOccupancy(adapted);
+  
+  return adapted;
 };
 
 /**

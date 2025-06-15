@@ -1,144 +1,366 @@
-import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
-
-// Create axios instance for booking-related API calls
-const api = axios.create({
-  baseURL: `${API_BASE_URL}/v1/bookings`,
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
+import api from '../utils/apiClient';
 
 /**
- * Get all bookings with optional filtering
- * @param {Object} params - Query parameters for filtering
- * @returns {Promise} - List of bookings
+ * Booking Service
+ * Handles all booking-related API operations
  */
-const getBookings = async (params = {}) => {
-  try {
-    const response = await api.get('/', { params });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get booking by ID
- * @param {number} id - Booking ID
- * @returns {Promise} - Booking details
- */
-const getBookingById = async (id) => {
-  try {
-    const response = await api.get(`/${id}`);
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Create new booking
- * @param {Object} bookingData - Booking data
- * @returns {Promise} - Created booking data
- */
-const createBooking = async (bookingData) => {
-  try {
-    const response = await api.post('/', bookingData);
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Update booking status
- * @param {number} id - Booking ID
- * @param {string} status - New booking status
- * @param {string} comment - Optional comment for status change
- * @returns {Promise} - Updated booking data
- */
-const updateBookingStatus = async (id, status, comment = '') => {
-  try {
-    const response = await api.put(`/${id}/status`, { status, comment });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Cancel booking
- * @param {number} id - Booking ID
- * @param {string} reason - Cancellation reason
- * @returns {Promise} - Cancellation response
- */
-const cancelBooking = async (id, reason = '') => {
-  try {
-    const response = await api.post(`/${id}/cancel`, { reason });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get tenant bookings
- * @param {number} tenantId - Tenant ID
- * @returns {Promise} - List of tenant's bookings
- */
-const getTenantBookings = async (tenantId) => {
-  try {
-    const response = await api.get(`/tenant/${tenantId}`);
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get room bookings
- * @param {number} roomId - Room ID
- * @returns {Promise} - List of room bookings
- */
-const getRoomBookings = async (roomId) => {
-  try {
-    const response = await api.get(`/room/${roomId}`);
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
-/**
- * Get booking availability for a room
- * @param {number} roomId - Room ID
- * @param {Date} startDate - Start date
- * @param {Date} endDate - End date
- * @returns {Promise} - Availability status
- */
-const checkRoomAvailability = async (roomId, startDate, endDate) => {
-  try {
-    const params = {
-      start_date: startDate,
-      end_date: endDate
-    };
-    const response = await api.get(`/room/${roomId}/availability`, { params });
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
-
 const bookingService = {
-  getBookings,
-  getBookingById,
-  createBooking,
-  updateBookingStatus,
-  cancelBooking,
-  getTenantBookings,
-  getRoomBookings,
-  checkRoomAvailability
+  // ===================================================================
+  // CORE BOOKING OPERATIONS
+  // ===================================================================
+
+  /**
+   * Get all bookings with pagination and filters
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Bookings response
+   */
+  getBookings: async (params = {}) => {
+    try {
+      const response = await api.get('/bookings', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch bookings');
+    }
+  },
+
+  /**
+   * Get all bookings for admin (alias for getBookings)
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Bookings response
+   */
+  getAllBookings: async (params = {}) => {
+    return bookingService.getBookings(params);
+  },
+
+  /**
+   * Get booking by ID
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Booking details
+   */
+  getBookingById: async (bookingId) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch booking details');
+    }
+  },
+
+  /**
+   * Get booking details with extended information (alias for getBookingById)
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Extended booking details
+   */
+  getBookingDetails: async (bookingId) => {
+    return bookingService.getBookingById(bookingId);
+  },
+
+  /**
+   * Create new booking
+   * @param {Object} bookingData - Booking data
+   * @returns {Promise<Object>} Created booking
+   */
+  createBooking: async (bookingData) => {
+    try {
+      const response = await api.post('/bookings', bookingData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to create booking');
+    }
+  },
+
+  /**
+   * Update booking
+   * @param {number} bookingId - Booking ID
+   * @param {Object} bookingData - Updated booking data
+   * @returns {Promise<Object>} Updated booking
+   */
+  updateBooking: async (bookingId, bookingData) => {
+    try {
+      const response = await api.put(`/bookings/${bookingId}`, bookingData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update booking');
+    }
+  },
+
+  // ===================================================================
+  // BOOKING STATUS MANAGEMENT
+  // ===================================================================
+
+  /**
+   * Update booking status
+   * @param {number} bookingId - Booking ID
+   * @param {Object} statusData - Status update data
+   * @returns {Promise<Object>} Updated booking
+   */
+  updateBookingStatus: async (bookingId, statusData) => {
+    try {
+      const response = await api.put(`/bookings/${bookingId}/status`, statusData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update booking status');
+    }
+  },
+
+  /**
+   * Approve booking
+   * @param {number} bookingId - Booking ID
+   * @param {number} approverId - Approver user ID
+   * @param {string} comments - Approval comments (optional)
+   * @returns {Promise<Object>} Approval response
+   */
+  approveBooking: async (bookingId, approverId, comments = '') => {
+    try {
+      const response = await api.post(`/bookings/${bookingId}/approve`, {
+        approverId: approverId,
+        approved: true,
+        comments: comments
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to approve booking');
+    }
+  },
+
+  /**
+   * Reject booking
+   * @param {number} bookingId - Booking ID
+   * @param {number} approverId - Approver user ID
+   * @param {string} reason - Rejection reason
+   * @returns {Promise<Object>} Rejection response
+   */
+  rejectBooking: async (bookingId, approverId, reason) => {
+    try {
+      const response = await api.post(`/bookings/${bookingId}/approve`, {
+        approverId: approverId,
+        approved: false,
+        comments: reason
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to reject booking');
+    }
+  },
+
+  /**
+   * Cancel booking
+   * @param {number} bookingId - Booking ID
+   * @param {Object} cancellationData - Cancellation data
+   * @returns {Promise<Object>} Cancellation response
+   */
+  cancelBooking: async (bookingId, cancellationData) => {
+    try {
+      const response = await api.post(`/bookings/${bookingId}/cancel`, cancellationData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to cancel booking');
+    }
+  },
+
+  // ===================================================================
+  // BOOKING QUERIES & FILTERS
+  // ===================================================================
+
+  /**
+   * Get pending bookings
+   * @param {Object} params - Query parameters
+   * @returns {Promise<Object>} Pending bookings
+   */
+  getPendingBookings: async (params = {}) => {
+    try {
+      const response = await api.get('/bookings/pending', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch pending bookings');
+    }
+  },
+
+  /**
+   * Get booking calendar data
+   * @param {Object} params - Calendar parameters
+   * @returns {Promise<Object>} Calendar data
+   */
+  getBookingCalendar: async (params = {}) => {
+    try {
+      const response = await api.get('/bookings/calendar', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch booking calendar');
+    }
+  },
+
+  // ===================================================================
+  // BOOKING STATISTICS & ANALYTICS
+  // ===================================================================
+
+  /**
+   * Get booking statistics for dashboard
+   * @returns {Promise<Object>} Booking statistics
+   */
+  getBookingStats: async () => {
+    try {
+      // Primary: Get from analytics service
+      const response = await api.get('/analytics/dashboard-summary');
+      return {
+        data: {
+          total: response.data.total_bookings || 0,
+          pending: response.data.pending_approvals || 0,
+          approved: response.data.approved_bookings || 0,
+          rejected: response.data.rejected_bookings || 0,
+          active: response.data.active_tenants || 0
+        }
+      };
+    } catch (error) {
+      // Fallback: Calculate from booking data
+      try {
+        const bookingResponse = await api.get('/bookings');
+        const bookings = bookingResponse.data.bookings || [];
+        
+        const stats = bookings.reduce((acc, booking) => {
+          acc.total++;
+          switch (booking.status) {
+            case 'pending': acc.pending++; break;
+            case 'approved': acc.approved++; break;
+            case 'rejected': acc.rejected++; break;
+            case 'active': acc.active++; break;
+            default: break;
+          }
+          return acc;
+        }, { total: 0, pending: 0, approved: 0, rejected: 0, active: 0 });
+        
+        return { data: stats };
+      } catch (fallbackError) {
+        console.warn('All booking stats sources unavailable, using fallback data');
+        return {
+          data: {
+            total: 0,
+            pending: 0,
+            approved: 0,
+            rejected: 0,
+            active: 0
+          }
+        };
+      }
+    }
+  },
+
+  // ===================================================================
+  // PAYMENT INTEGRATION
+  // ===================================================================
+
+  /**
+   * Get booking payment status
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Payment status
+   */
+  getBookingPaymentStatus: async (bookingId) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}/payment-status`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch booking payment status');
+    }
+  },
+
+  /**
+   * Generate booking invoice
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Invoice data
+   */
+  generateBookingInvoice: async (bookingId) => {
+    try {
+      const response = await api.post(`/bookings/${bookingId}/invoice`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to generate booking invoice');
+    }
+  },
+
+  // ===================================================================
+  // BOOKING ATTACHMENTS & DOCUMENTS
+  // ===================================================================
+
+  /**
+   * Get booking documents
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Documents data
+   */
+  getBookingDocuments: async (bookingId) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}/documents`);
+      return response.data || { data: [] };
+    } catch (error) {
+      console.warn('Booking documents not available:', error.message);
+      return { data: [] };
+    }
+  },
+
+  /**
+   * Get booking payments
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Payments data
+   */
+  getBookingPayments: async (bookingId) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}/payments`);
+      return response.data || { data: [] };
+    } catch (error) {
+      console.warn('Booking payments not available:', error.message);
+      return { data: [] };
+    }
+  },
+
+  /**
+   * Get booking comments
+   * @param {number} bookingId - Booking ID
+   * @returns {Promise<Object>} Comments data
+   */
+  getBookingComments: async (bookingId) => {
+    try {
+      const response = await api.get(`/bookings/${bookingId}/comments`);
+      return response.data || { data: [] };
+    } catch (error) {
+      console.warn('Booking comments not available:', error.message);
+      return { data: [] };
+    }
+  },
+
+  /**
+   * Add booking comment
+   * @param {number} bookingId - Booking ID
+   * @param {Object} commentData - Comment data
+   * @returns {Promise<Object>} Created comment
+   */
+  addBookingComment: async (bookingId, commentData) => {
+    try {
+      const response = await api.post(`/bookings/${bookingId}/comments`, commentData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to add booking comment');
+    }
+  },
+
+  // ===================================================================
+  // EXPORT & REPORTING
+  // ===================================================================
+
+  /**
+   * Export bookings data
+   * @param {Object} params - Export parameters
+   * @returns {Promise<Blob>} Export file blob
+   */
+  exportBookings: async (params = {}) => {
+    try {
+      const response = await api.get('/bookings/export', { 
+        params,
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to export bookings');
+    }
+  }
 };
 
 export default bookingService;

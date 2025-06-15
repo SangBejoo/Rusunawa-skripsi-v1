@@ -139,6 +139,9 @@ http:
     - selector: base.TenantDocumentService.GetDocumentsByStatus
       get: /v1/documents/by-status/{status}
       
+    - selector: base.TenantDocumentService.GetAllDocuments
+      get: /v1/documents/all
+      
     - selector: base.TenantDocumentService.BatchApproveDocuments
       post: /v1/documents/batch-approve
       body: "*"
@@ -261,6 +264,13 @@ http:
     - selector: base.IssueService.UpdateIssueStatus
       put: /v1/issues/{issue_id}/status
       body: "*"
+      
+    # Issue image endpoint - MISSING in current gateway
+    - selector: base.IssueService.GetIssueImage
+      get: /v1/issues/{issue_id}/image
+      additional_bindings:
+        - get: /v1/issues/{issue_id}/image/{format}
+        - get: /v1/issues/{issue_id}/image/{format}/{encoding}
 
     # NIM update endpoint
     - selector: base.TenantService.UpdateTenantNIM
@@ -286,38 +296,13 @@ http:
     # Add route for getting room rates
     - selector: base.RoomService.GetRoomRates
       get: /v1/room-rates
-      
-    # Add route for getting rooms by gender  
+        # Add route for getting rooms by gender  
     - selector: base.RoomService.GetRoomsByGender
       get: /v1/rooms/by-gender/{gender}
 
-    # Analytics Dashboard endpoints
-    - selector: base.AnalyticsService.GetRevenueAnalytics
-      get: /v1/analytics/revenue
-      
-    - selector: base.AnalyticsService.GetOccupancyAnalytics
-      get: /v1/analytics/occupancy
-      
-    - selector: base.AnalyticsService.GetBookingTrendsAnalytics
-      get: /v1/analytics/booking-trends
-      
-    - selector: base.AnalyticsService.GetRevenueForecasting
-      get: /v1/analytics/revenue-forecast
-      
-    - selector: base.AnalyticsService.GetPopularRoomsAnalytics
-      get: /v1/analytics/popular-rooms
-      
-    - selector: base.AnalyticsService.GetTenantDemographics
-      get: /v1/analytics/tenant-demographics
-      
-    - selector: base.AnalyticsService.GetDashboardSummary
-      get: /v1/analytics/dashboard-summary
-      
-    # Payment Service endpoints
-    - selector: base.PaymentService.CreatePayment
-      post: /v1/payments
-      body: "*"
-      
+    
+
+    # Simplified Payment Service endpoints
     - selector: base.PaymentService.GetPayment
       get: /v1/payments/{payment_id}
       
@@ -326,25 +311,20 @@ http:
       
     - selector: base.PaymentService.GetTenantPayments
       get: /v1/tenants/{tenant_id}/payments
-      
-    - selector: base.PaymentService.UpdatePaymentStatus
-      put: /v1/payments/{payment_id}/status
+        
+    - selector: base.PaymentService.GenerateInvoiceWithMidtrans
+      post: /v1/invoices/generate
       body: "*"
       
-    - selector: base.PaymentService.DeletePayment
-      delete: /v1/payments/{payment_id}
-      
-    - selector: base.PaymentService.UploadPaymentProof
-      post: /v1/payments/{payment_id}/proof
+    - selector: base.PaymentService.GenerateSnapToken
+      post: /v1/midtrans/snap-token
       body: "*"
       
-    - selector: base.PaymentService.GetPaymentProof
-      get: /v1/payments/{payment_id}/proof
-      additional_bindings:
-        - get: /v1/payments/{payment_id}/proof/{format}
-        - get: /v1/payments/{payment_id}/proof/{format}/{encoding}
+    - selector: base.PaymentService.CreateManualPayment
+      post: /v1/payments/manual
+      body: "*"
       
-    - selector: base.PaymentService.VerifyPayment
+    - selector: base.PaymentService.VerifyManualPayment
       post: /v1/payments/{payment_id}/verify
       body: "*"
       
@@ -357,38 +337,44 @@ http:
     - selector: base.PaymentService.GetTenantInvoices
       get: /v1/tenants/{tenant_id}/invoices
       
-    - selector: base.PaymentService.GenerateInvoice
-      post: /v1/bookings/{booking_id}/generate-invoice
-      body: "*"
+    - selector: base.PaymentService.GetTenantInvoiceById
+      get: /v1/tenants/{tenant_id}/invoices/{invoice_id}
       
-    - selector: base.PaymentService.SendInvoiceReminder
-      post: /v1/invoices/{invoice_id}/send-reminder
-      body: "*"
+    - selector: base.PaymentService.GetPaymentMethods
+      get: /v1/payment-methods
       
-    # Midtrans Service endpoints
-    - selector: base.MidtransService.InitiatePayment
-      post: /v1/midtrans/initiate
-      body: "*"
-      
-    - selector: base.MidtransService.HandleCallback
-      post: /v1/midtrans/callback
-      body: "*"
-      
-    - selector: base.MidtransService.CheckPaymentStatus
-      get: /v1/midtrans/status/{order_id}
-      
-    - selector: base.MidtransService.GenerateSnapToken
-      post: /v1/midtrans/snap-token
-      body: "*"
-      
-    - selector: base.MidtransService.GetPaymentLinks
-      get: /v1/midtrans/payment-links
-      
-    - selector: base.MidtransService.CreatePaymentLink
-      post: /v1/midtrans/payment-links
-      body: "*"
-      
-    - selector: base.MidtransService.UpdatePaymentLink
-      put: /v1/midtrans/payment-links/{link_id}
-      body: "*"
+    - selector: base.PaymentService.HandleMidtransCallback
+      post: /v1/payments/midtrans/callback
+   
 
+    # New Analytics endpoints
+    - selector: base.Analytics.GetOverallMetrics
+      get: /v1/analytics/metrics
+      
+    - selector: base.Analytics.GetDailyAnalytics
+      get: /v1/analytics/daily
+      
+    - selector: base.Analytics.GetMonthlyAnalytics
+      get: /v1/analytics/monthly
+      
+    - selector: base.Analytics.GetRevenueByMethod
+      get: /v1/analytics/revenue-by-method
+      
+    # AI Analytics endpoints - Intelligent analysis from Analytics data
+    - selector: base.AIAnalytics.GetBusinessInsights
+      get: /v1/ai-analytics/business-insights
+      
+    - selector: base.AIAnalytics.GetPerformanceAnalysis
+      get: /v1/ai-analytics/performance-analysis
+      
+    - selector: base.AIAnalytics.GetRevenueAnalysis
+      get: /v1/ai-analytics/revenue-analysis
+      
+    - selector: base.AIAnalytics.GetOccupancyAnalysis
+      get: /v1/ai-analytics/occupancy-analysis
+      
+    - selector: base.AIAnalytics.GetTrendAnalysis
+      get: /v1/ai-analytics/trend-analysis
+      
+    - selector: base.AIAnalytics.GetRecommendations
+      get: /v1/ai-analytics/recommendations

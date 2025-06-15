@@ -1,271 +1,581 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Flex,
-  Heading,
-  SimpleGrid,
+  Grid,
+  GridItem,
   Stat,
   StatLabel,
   StatNumber,
   StatHelpText,
   StatArrow,
+  Card,
+  CardHeader,
+  CardBody,
+  Heading,
   Text,
-  Icon,
-  Stack,
-  Divider,
-  useColorModeValue,
-  Spinner,
+  VStack,
+  HStack,
+  Badge,
+  Progress,
+  Skeleton,
   Alert,
   AlertIcon,
-  Button,
-  Menu,
-  MenuButton,
-  MenuList,
-  MenuItem,
-  useToast, // Add this import
+  useColorModeValue,
+  Icon,
+  Flex,
+  SimpleGrid
 } from '@chakra-ui/react';
-import { FiUsers, FiCalendar, FiDollarSign, FiHome, FiChevronDown, FiDownload } from 'react-icons/fi';
+import {
+  FiUsers,
+  FiCalendar,
+  FiDollarSign,
+  FiAlertTriangle,
+  FiTrendingUp,
+  FiTrendingDown,
+  FiMapPin,
+  FiFileText
+} from 'react-icons/fi';
+import { MdApartment as FiBuilding } from 'react-icons/md';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend
+} from 'recharts';
 import AdminLayout from '../../components/layout/AdminLayout';
-import { RevenueChart } from '../../components/dashboard/RevenueChart';
-import { OccupancyChart } from '../../components/dashboard/OccupancyChart';
-import { PendingApprovalsTable } from '../../components/dashboard/PendingApprovalsTable';
-import DashboardFilters from '../../components/dashboard/DashboardFilters';
-import analyticsService from '../../services/analyticsService';
+import dashboardService from '../../services/dashboardService';
 
-const Dashboard = () => {
-  const [dateRange, setDateRange] = useState('30days');
-  const [stats, setStats] = useState({
-    totalBookings: 0,
-    activeBookings: 0,
-    occupancyRate: 0,
-    totalRevenue: 0,
-    revenueGrowth: 0,
-    pendingApprovals: 0,
-    tenantCount: 0,
-    availableRooms: 0,
-  });
-  const [revenueData, setRevenueData] = useState([]);
-  const [occupancyData, setOccupancyData] = useState([]);
-  const [pendingApprovals, setPendingApprovals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const toast = useToast(); // Add this line to define toast
+// Chart colors for consistent theming
+const CHART_COLORS = [
+  '#3182CE', '#38A169', '#D69E2E', '#E53E3E', '#805AD5',
+  '#DD6B20', '#319795', '#C53030', '#9F7AEA', '#2B6CB0'
+];
 
-  // Fetch dashboard data whenever date range changes
-  useEffect(() => {
-    fetchDashboardData();
-  }, [dateRange]);
+// Custom label function for pie charts
+const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, name }) => {
+  const RADIAN = Math.PI / 180;
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
 
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    try {
-      // Fetch general dashboard stats
-      const dashboardStats = await analyticsService.getDashboardStats(dateRange);
-      setStats({
-        totalBookings: dashboardStats.bookings?.total || 0,
-        activeBookings: dashboardStats.bookings?.active || 0,
-        occupancyRate: dashboardStats.rooms?.occupancyRate || 0,
-        totalRevenue: dashboardStats.revenue?.total || 0,
-        revenueGrowth: dashboardStats.revenue?.growth || 0,
-        pendingApprovals: dashboardStats.pendingApprovals?.total || 0,
-        tenantCount: dashboardStats.tenants?.total || 0,
-        availableRooms: dashboardStats.rooms?.available || 0,
-      });
+  if (percent < 0.05) return null; // Don't show labels for very small slices
 
-      // Fetch revenue data for chart
-      const revenue = await analyticsService.getRevenueData(dateRange);
-      setRevenueData(revenue.data || []);
+  return (
+    <text 
+      x={x} 
+      y={y} 
+      fill="white" 
+      textAnchor={x > cx ? 'start' : 'end'} 
+      dominantBaseline="central"
+      fontSize="12"
+      fontWeight="bold"
+    >
+      {`${(percent * 100).toFixed(0)}%`}
+    </text>
+  );
+};
 
-      // Fetch occupancy data for chart
-      const occupancy = await analyticsService.getOccupancyData(dateRange);
-      setOccupancyData(occupancy.data || []);
+const StatCard = ({ title, value, change, icon, colorScheme = 'blue', isLoading }) => {
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const iconBg = useColorModeValue(`${colorScheme}.50`, `${colorScheme}.900`);
+  const iconColor = useColorModeValue(`${colorScheme}.500`, `${colorScheme}.200`);
 
-      // Fetch pending approvals
-      const approvals = await analyticsService.getPendingApprovals();
-      setPendingApprovals(approvals.data || []);
-
-      setError(null);
-    } catch (err) {
-      console.error("Failed to fetch dashboard stats:", err);
-      setError("Failed to load dashboard data. Please try again later.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDateRangeChange = (newRange) => {
-    setDateRange(newRange);
-  };
-
-  const handleExport = (format) => {
-    analyticsService.exportDashboardData(dateRange, format)
-      .then((response) => {
-        // Create a download link
-        const url = window.URL.createObjectURL(new Blob([response]));
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', `dashboard-report-${dateRange}.${format}`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      })
-      .catch((err) => {
-        console.error("Failed to export dashboard data:", err);
-        toast({
-          title: "Export Failed",
-          description: "Could not export dashboard data. Please try again.",
-          status: "error",
-          duration: 3000,
-          isClosable: true,
-        });
-      });
-  };
-
-  if (loading && !revenueData.length) {
+  if (isLoading) {
     return (
-      <AdminLayout>
-        <Flex justify="center" align="center" height="50vh">
-          <Spinner size="xl" thickness="4px" color="blue.500" />
-        </Flex>
-      </AdminLayout>
+      <Card bg={cardBg}>
+        <CardBody>
+          <Skeleton height="100px" />
+        </CardBody>
+      </Card>
     );
   }
 
-  if (error && !revenueData.length) {
+  return (
+    <Card bg={cardBg}>
+      <CardBody>
+        <Flex justify="space-between" align="flex-start">
+          <Stat>
+            <StatLabel fontSize="sm" color="gray.600">
+              {title}
+            </StatLabel>
+            <StatNumber fontSize="2xl" fontWeight="bold">
+              {value}
+            </StatNumber>
+            {change && (
+              <StatHelpText>
+                <StatArrow type={change >= 0 ? 'increase' : 'decrease'} />
+                {Math.abs(change)}%
+              </StatHelpText>
+            )}
+          </Stat>
+          <Box p={3} bg={iconBg} borderRadius="lg">
+            <Icon as={icon} w={6} h={6} color={iconColor} />
+          </Box>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
+
+const QuickMetric = ({ label, value, progress, color = 'blue' }) => (
+  <VStack spacing={2} align="stretch">
+    <HStack justify="space-between">
+      <Text fontSize="sm" color="gray.600">
+        {label}
+      </Text>
+      <Text fontSize="sm" fontWeight="semibold">
+        {value}
+      </Text>
+    </HStack>
+    <Progress value={progress} colorScheme={color} size="sm" borderRadius="full" />
+  </VStack>
+);
+
+const ChartCard = ({ title, children, isLoading }) => {
+  const cardBg = useColorModeValue('white', 'gray.700');
+  
+  return (
+    <Card bg={cardBg} h="400px">
+      <CardHeader>
+        <Heading size="md">{title}</Heading>
+      </CardHeader>
+      <CardBody>
+        {isLoading ? (
+          <Skeleton height="300px" />
+        ) : (
+          <Box height="300px">
+            {children}
+          </Box>
+        )}
+      </CardBody>
+    </Card>
+  );
+};
+
+const Dashboard = () => {
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        const data = await dashboardService.getDashboardData();
+        setDashboardData(data);
+        setError(null);
+      } catch (err) {
+        setError(err.message);
+        console.error('Error fetching dashboard data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  const cardBg = useColorModeValue('white', 'gray.700');
+
+  if (error) {
     return (
       <AdminLayout>
-        <Alert status="error" mb={5}>
+        <Alert status="error" borderRadius="lg">
           <AlertIcon />
           {error}
         </Alert>
-        <Button onClick={fetchDashboardData} colorScheme="blue">
-          Retry
-        </Button>
       </AdminLayout>
     );
   }
 
   return (
     <AdminLayout>
-      <Flex justify="space-between" align="center" mb={6}>
-        <Heading size="lg">Dashboard</Heading>
-        
-        <Menu>
-          <MenuButton as={Button} rightIcon={<FiChevronDown />} size="sm">
-            <Flex align="center">
-              <Icon as={FiDownload} mr={2} />
-              Export
-            </Flex>
-          </MenuButton>
-          <MenuList>
-            <MenuItem onClick={() => handleExport('pdf')}>
-              Export as PDF
-            </MenuItem>
-            <MenuItem onClick={() => handleExport('excel')}>
-              Export as Excel
-            </MenuItem>
-          </MenuList>
-        </Menu>
-      </Flex>
-      
-      {/* Filters */}
-      <DashboardFilters 
-        dateRange={dateRange} 
-        onDateRangeChange={handleDateRangeChange} 
-        onRefresh={fetchDashboardData}
-      />
-      
-      {/* Stats Cards */}
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={5} mb={8}>
-        <StatCard 
-          title="Total Tenants" 
-          value={stats.tenantCount} 
-          icon={FiUsers} 
-          accentColor="blue.500" 
-        />
-        <StatCard 
-          title="Active Bookings" 
-          value={stats.activeBookings} 
-          icon={FiCalendar} 
-          accentColor="green.500"
-        />
-        <StatCard 
-          title="Available Rooms" 
-          value={stats.availableRooms} 
-          icon={FiHome} 
-          accentColor="purple.500" 
-        />
-        <StatCard 
-          title="Total Revenue" 
-          value={`Rp ${stats.totalRevenue.toLocaleString()}`} 
-          icon={FiDollarSign} 
-          accentColor="orange.500"
-          helperText={
-            <>
-              <StatArrow type={stats.revenueGrowth >= 0 ? "increase" : "decrease"} />
-              {Math.abs(stats.revenueGrowth)}%
-            </>
-          }
-        />
-      </SimpleGrid>
-      
-      {/* Charts Section */}
-      <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={8} mb={8}>
-        <Box bg="white" p={5} shadow="sm" borderRadius="lg">
-          <Heading size="md" mb={4}>Revenue Overview</Heading>
-          <RevenueChart data={revenueData} />
-        </Box>
-        <Box bg="white" p={5} shadow="sm" borderRadius="lg">
-          <Heading size="md" mb={4}>Occupancy Rate</Heading>
-          <OccupancyChart occupancyRate={stats.occupancyRate} data={occupancyData} />
-        </Box>
-      </SimpleGrid>
-      
-      {/* Pending Approvals */}
-      <Box bg="white" p={5} shadow="sm" borderRadius="lg" mb={8}>
-        <Flex justify="space-between" align="center" mb={4}>
-          <Heading size="md">Pending Approvals</Heading>
-          <Box 
-            bg="red.100" 
-            color="red.800" 
-            px={3} 
-            py={1} 
-            borderRadius="full"
-            fontSize="sm"
-            fontWeight="bold"
-          >
-            {stats.pendingApprovals} awaiting action
-          </Box>
-        </Flex>
-        <PendingApprovalsTable items={pendingApprovals} />
-      </Box>
-    </AdminLayout>
-  );
-};
-
-// Stat Card Component
-const StatCard = ({ title, value, icon, accentColor, helperText }) => {
-  return (
-    <Stat
-      px={4}
-      py={5}
-      bg="white"
-      shadow="sm"
-      borderRadius="lg"
-      borderLeft="4px solid"
-      borderColor={accentColor}
-    >
-      <Flex justifyContent="space-between">
+      <VStack spacing={6} align="stretch">
+        {/* Page Header */}
         <Box>
-          <StatLabel fontWeight="medium" isTruncated>{title}</StatLabel>
-          <StatNumber fontSize="2xl" fontWeight="bold">{value}</StatNumber>
-          {helperText && <StatHelpText mb={0}>{helperText}</StatHelpText>}
-        </Box>
-        <Box my="auto" alignContent="center">
-          <Icon as={icon} boxSize={8} color={accentColor} />
-        </Box>
-      </Flex>
-    </Stat>
+          <Heading size="lg" mb={2}>
+            Dashboard
+          </Heading>
+          <Text color="gray.600">
+            Welcome back! Here's what's happening with your Rusunawa system today.
+          </Text>
+        </Box>        {/* Key Metrics */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={6}>
+          <StatCard
+            title="Total Tenants"
+            value={dashboardData?.totalTenants || '0'}
+            icon={FiUsers}
+            colorScheme="blue"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Available Rooms"
+            value={dashboardData?.availableRooms || '0'}
+            icon={FiBuilding}
+            colorScheme="green"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Active Bookings"
+            value={dashboardData?.activeBookings || '0'}
+            icon={FiCalendar}
+            colorScheme="orange"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Monthly Revenue"
+            value={`Rp ${(dashboardData?.monthlyRevenue || 0).toLocaleString('id-ID')}`}
+            icon={FiDollarSign}
+            colorScheme="purple"
+            isLoading={loading}
+          />
+        </Grid>{/* Analytics Charts */}
+        <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
+          {/* Gender Distribution Chart */}
+          <ChartCard title="Distribusi Gender Penyewa" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.genderDistribution || {}).map(([key, value]) => ({
+                    name: key,
+                    value,
+                    percentage: ((value / (dashboardData?.totalTenants || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.genderDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Distance Distribution Chart */}
+          <ChartCard title="Distribusi Jarak ke Kampus" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.distanceRanges || {}).map(([key, value]) => ({
+                  range: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="range" 
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                  fontSize={10}
+                />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#3182CE" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Tenant Type Distribution */}
+          <ChartCard title="Tipe Penyewa" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.tenantTypeDistribution || {}).map(([key, value]) => ({
+                    name: key,
+                    value,
+                    percentage: ((value / (dashboardData?.totalTenants || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.tenantTypeDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Booking Status Distribution */}
+          <ChartCard title="Status Booking" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.bookingStatusDistribution || {}).map(([key, value]) => ({
+                  status: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="status" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#38A169" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Room Classification Distribution */}
+          <ChartCard title="Klasifikasi Ruangan" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.roomClassificationDistribution || {}).map(([key, value]) => ({
+                    name: key.replace('_', ' ').toUpperCase(),
+                    value,
+                    percentage: ((value / (dashboardData?.totalRooms || 1)) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.roomClassificationDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>          {/* Document Verification Status */}
+          <ChartCard title="Status Verifikasi Dokumen" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.documentStats || {}).map(([key, value]) => ({
+                  status: key,
+                  jumlah: value
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="status" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="jumlah" fill="#D69E2E" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Payment Method Distribution */}
+          <ChartCard title="Metode Pembayaran" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={Object.entries(dashboardData?.paymentMethodDistribution || {}).map(([key, value]) => ({
+                    name: key === 'manual' ? 'Manual Transfer' : key === 'midtrans' ? 'Midtrans Gateway' : key,
+                    value,
+                    percentage: ((value / (Object.values(dashboardData?.paymentMethodDistribution || {}).reduce((a, b) => a + b, 1))) * 100).toFixed(1)
+                  }))}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name}: ${percentage}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {Object.entries(dashboardData?.paymentMethodDistribution || {}).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Revenue by Payment Method */}
+          <ChartCard title="Pendapatan per Metode Pembayaran" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(dashboardData?.revenueByPaymentMethod || {}).map(([key, value]) => ({
+                  method: key === 'manual' ? 'Manual' : key === 'midtrans' ? 'Midtrans' : key,
+                  revenue: value,
+                  formatted: `Rp ${value.toLocaleString('id-ID')}`
+                }))}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="method" />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
+                <Bar dataKey="revenue" fill="#48BB78" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* Monthly Revenue Trend */}
+          <ChartCard title="Tren Pendapatan Bulanan" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={dashboardData?.monthlyRevenueTrend || []}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="month" />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} />
+                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
+                <Bar dataKey="revenue" fill="#4299E1" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </SimpleGrid>{/* System Status & Quick Stats */}
+        <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={6}>
+          {/* System Status */}
+          <Card bg={cardBg}>
+            <CardHeader>
+              <Heading size="md">System Status</Heading>
+            </CardHeader>
+            <CardBody>
+              {loading ? (
+                <HStack spacing={6}>
+                  <Skeleton height="60px" flex={1} />
+                  <Skeleton height="60px" flex={1} />
+                  <Skeleton height="60px" flex={1} />
+                </HStack>
+              ) : (                <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={6}>
+                  <VStack>
+                    <Icon as={FiUsers} w={8} h={8} color="blue.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Tenant System
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.totalTenants || 0} Active
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiBuilding} w={8} h={8} color="purple.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Room Management
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.availableRooms || 0} Available
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiCalendar} w={8} h={8} color="orange.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Booking System
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {dashboardData?.activeBookings || 0} Active
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                  <VStack>
+                    <Icon as={FiDollarSign} w={8} h={8} color="green.500" />
+                    <VStack spacing={0}>
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Payment Gateway
+                      </Text>
+                      <Badge colorScheme="green" size="sm">
+                        {Object.keys(dashboardData?.paymentMethodDistribution || {}).length} Methods
+                      </Badge>
+                    </VStack>
+                  </VStack>
+                </Grid>
+              )}
+            </CardBody>
+          </Card>
+
+          {/* Quick Statistics */}
+          <Card bg={cardBg}>
+            <CardHeader>
+              <Heading size="md">Quick Statistics</Heading>
+            </CardHeader>
+            <CardBody>
+              {loading ? (
+                <VStack spacing={3}>
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                  <Skeleton height="40px" />
+                </VStack>
+              ) : (                <VStack spacing={4} align="stretch">
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiDollarSign} color="green.500" />
+                      <Text fontSize="sm">Total Revenue</Text>
+                    </HStack>
+                    <Badge colorScheme="green">
+                      Rp {(dashboardData?.totalRevenue || 0).toLocaleString('id-ID')}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiFileText} color="blue.500" />
+                      <Text fontSize="sm">Documents Pending</Text>
+                    </HStack>
+                    <Badge colorScheme="orange">
+                      {dashboardData?.documentStats?.pending || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiMapPin} color="green.500" />
+                      <Text fontSize="sm">Nearby Tenants (&lt;5km)</Text>
+                    </HStack>
+                    <Badge colorScheme="green">
+                      {dashboardData?.distanceRanges?.['Sangat Dekat (< 5km)'] || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiUsers} color="purple.500" />
+                      <Text fontSize="sm">Verified Tenants</Text>
+                    </HStack>
+                    <Badge colorScheme="purple">
+                      {dashboardData?.tenants?.filter(t => t.isVerified).length || 0}
+                    </Badge>
+                  </HStack>
+                  <HStack justify="space-between">
+                    <HStack>
+                      <Icon as={FiCalendar} color="orange.500" />
+                      <Text fontSize="sm">Approved Bookings</Text>
+                    </HStack>
+                    <Badge colorScheme="blue">
+                      {dashboardData?.bookingStatusDistribution?.approved || 0}
+                    </Badge>
+                  </HStack>
+                </VStack>
+              )}
+            </CardBody>
+          </Card>
+        </Grid>
+      </VStack>
+    </AdminLayout>
   );
 };
 

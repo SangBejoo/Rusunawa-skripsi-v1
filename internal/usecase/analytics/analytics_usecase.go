@@ -2,294 +2,80 @@ package analytics
 
 import (
 	"context"
-	"errors"
-	"math"
+	"fmt"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	analyticsRepo "github.com/SangBejoo/Rusunawa/internal/repository/analytics"
 )
 
-type AnalyticsUsecase struct {
-	analyticsRepo *analyticsRepo.AnalyticsRepository
+type UseCase interface {
+	GetOverallMetrics(ctx context.Context) (*entity.AnalyticsMetrics, error)
+	GetDailyAnalytics(ctx context.Context, date time.Time) (*entity.DailyAnalytics, error)
+	GetMonthlyAnalytics(ctx context.Context, year, month int) (*entity.MonthlyAnalytics, error)
+	GetRevenueByMethod(ctx context.Context, filter *entity.AnalyticsFilter) ([]entity.RevenueByMethod, error)
 }
 
-// NewAnalyticsUsecase creates a new analytics usecase
-func NewAnalyticsUsecase(analyticsRepo *analyticsRepo.AnalyticsRepository) *AnalyticsUsecase {
-	return &AnalyticsUsecase{
+type useCase struct {
+	analyticsRepo analyticsRepo.Repository
+}
+
+func NewUseCase(analyticsRepo analyticsRepo.Repository) UseCase {
+	return &useCase{
 		analyticsRepo: analyticsRepo,
 	}
 }
 
-// GetRevenueAnalytics retrieves revenue analytics data
-func (u *AnalyticsUsecase) GetRevenueAnalytics(ctx context.Context, startDate, endDate time.Time, groupBy string, includeUnpaid bool) ([]*entity.RevenueData, float64, float64, error) {
-	// Validate inputs
-	if startDate.After(endDate) {
-		return nil, 0, 0, errors.New("start date must be before end date")
-	}
-
-	// Validate groupBy parameter
-	validGroupBy := map[string]bool{
-		"daily":          true,
-		"weekly":         true,
-		"monthly":        true,
-		"classification": true,
-		"tenant_type":    true,
-	}
-
-	if !validGroupBy[groupBy] {
-		return nil, 0, 0, errors.New("invalid group_by parameter")
-	}
-
-	// Get revenue data from repository
-	data, err := u.analyticsRepo.GetRevenueData(ctx, startDate, endDate, groupBy)
+func (uc *useCase) GetOverallMetrics(ctx context.Context) (*entity.AnalyticsMetrics, error) {
+	metrics, err := uc.analyticsRepo.GetOverallMetrics(ctx)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, fmt.Errorf("failed to get overall metrics: %w", err)
 	}
 
-	// Calculate totals and growth
-	var totalRevenue float64
-	for _, item := range data {
-		totalRevenue += item.TotalRevenue
-	}
-
-	// For growth rate, we'd need to compare with previous period
-	// Simple implementation for now - compare first and last points if available
-	var growthRate float64
-	if len(data) >= 2 {
-		first := data[0].TotalRevenue
-		last := data[len(data)-1].TotalRevenue
-
-		if first > 0 {
-			growthRate = ((last - first) / first) * 100
-		}
-	}
-
-	return data, totalRevenue, growthRate, nil
+	return metrics, nil
 }
 
-// GetOccupancyAnalytics retrieves occupancy analytics data
-func (u *AnalyticsUsecase) GetOccupancyAnalytics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.OccupancyData, float64, error) {
-	// Validate inputs
-	if startDate.After(endDate) {
-		return nil, 0, errors.New("start date must be before end date")
+func (uc *useCase) GetDailyAnalytics(ctx context.Context, date time.Time) (*entity.DailyAnalytics, error) {
+	// Validate date
+	if date.IsZero() {
+		date = time.Now()
 	}
 
-	// Validate groupBy parameter
-	validGroupBy := map[string]bool{
-		"daily":          true,
-		"weekly":         true,
-		"monthly":        true,
-		"classification": true,
-	}
-
-	if !validGroupBy[groupBy] {
-		return nil, 0, errors.New("invalid group_by parameter")
-	}
-
-	// Get occupancy data from repository
-	data, err := u.analyticsRepo.GetOccupancyData(ctx, startDate, endDate, groupBy)
+	analytics, err := uc.analyticsRepo.GetDailyAnalytics(ctx, date)
 	if err != nil {
-		return nil, 0, err
+		return nil, fmt.Errorf("failed to get daily analytics for %s: %w", date.Format("2006-01-02"), err)
 	}
 
-	// Calculate average occupancy rate
-	var totalRate float64
-	for _, item := range data {
-		totalRate += item.OccupancyRate
-	}
-
-	var averageRate float64
-	if len(data) > 0 {
-		averageRate = totalRate / float64(len(data))
-	}
-
-	return data, averageRate, nil
+	return analytics, nil
 }
 
-// GetBookingTrendsAnalytics retrieves booking trend analytics
-func (u *AnalyticsUsecase) GetBookingTrendsAnalytics(ctx context.Context, startDate, endDate time.Time, groupBy string) ([]*entity.BookingTrendData, int, float64, error) {
-	// Validate inputs
-	if startDate.After(endDate) {
-		return nil, 0, 0, errors.New("start date must be before end date")
+func (uc *useCase) GetMonthlyAnalytics(ctx context.Context, year, month int) (*entity.MonthlyAnalytics, error) {
+	// Validate year and month
+	if year <= 0 {
+		year = time.Now().Year()
+	}
+	if month <= 0 || month > 12 {
+		month = int(time.Now().Month())
 	}
 
-	// Validate groupBy parameter
-	validGroupBy := map[string]bool{
-		"daily":       true,
-		"weekly":      true,
-		"monthly":     true,
-		"tenant_type": true,
-	}
-
-	if !validGroupBy[groupBy] {
-		return nil, 0, 0, errors.New("invalid group_by parameter")
-	}
-
-	// Get booking trends data from repository
-	data, err := u.analyticsRepo.GetBookingTrendsData(ctx, startDate, endDate, groupBy)
+	analytics, err := uc.analyticsRepo.GetMonthlyAnalytics(ctx, year, month)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, fmt.Errorf("failed to get monthly analytics for %d-%02d: %w", year, month, err)
 	}
 
-	// Calculate totals
-	var totalBookings int
-	var totalStayDuration float64
-	var dataPointsWithDuration int
-
-	for _, item := range data {
-		totalBookings += item.NewBookings
-		if item.AverageStayDuration > 0 {
-			totalStayDuration += item.AverageStayDuration
-			dataPointsWithDuration++
-		}
-	}
-
-	// Calculate average stay duration
-	var averageStayDuration float64
-	if dataPointsWithDuration > 0 {
-		averageStayDuration = totalStayDuration / float64(dataPointsWithDuration)
-	}
-
-	return data, totalBookings, averageStayDuration, nil
+	return analytics, nil
 }
 
-// GetRevenueForecasting provides revenue forecasts
-func (u *AnalyticsUsecase) GetRevenueForecasting(ctx context.Context, forecastMonths int, startFrom time.Time) ([]*entity.ForecastData, string, float64, error) {
-	if forecastMonths <= 0 || forecastMonths > 12 {
-		return nil, "", 0, errors.New("forecast_months must be between 1 and 12")
+func (uc *useCase) GetRevenueByMethod(ctx context.Context, filter *entity.AnalyticsFilter) ([]entity.RevenueByMethod, error) {
+	// Set default filter if none provided
+	if filter == nil {
+		filter = &entity.AnalyticsFilter{}
 	}
 
-	// This is a simplified forecasting method
-	// In a real application, you would use more sophisticated statistical models
-
-	// Get historical revenue data for the past year
-	oneYearAgo := startFrom.AddDate(-1, 0, 0)
-	historicalData, err := u.analyticsRepo.GetRevenueData(ctx, oneYearAgo, startFrom, "monthly")
+	revenue, err := uc.analyticsRepo.GetRevenueByMethod(ctx, filter)
 	if err != nil {
-		return nil, "", 0, err
+		return nil, fmt.Errorf("failed to get revenue by method: %w", err)
 	}
 
-	if len(historicalData) < 3 {
-		return nil, "", 0, errors.New("insufficient historical data for forecasting")
-	}
-
-	// Simplified forecasting using moving average
-	var forecast []*entity.ForecastData
-	var lastValues []float64
-
-	// Use the last 3 months for the moving average
-	if len(historicalData) >= 3 {
-		lastValues = append(lastValues, historicalData[len(historicalData)-3].TotalRevenue)
-		lastValues = append(lastValues, historicalData[len(historicalData)-2].TotalRevenue)
-		lastValues = append(lastValues, historicalData[len(historicalData)-1].TotalRevenue)
-	}
-
-	// Calculate the average
-	var sum float64
-	for _, value := range lastValues {
-		sum += value
-	}
-	movingAvg := sum / float64(len(lastValues))
-
-	// Calculate standard deviation for confidence intervals
-	var variance float64
-	for _, value := range lastValues {
-		variance += math.Pow(value-movingAvg, 2)
-	}
-	variance /= float64(len(lastValues))
-	stdDev := math.Sqrt(variance)
-
-	// Generate forecast for each month
-	currentMonth := startFrom
-	for i := 0; i < forecastMonths; i++ {
-		// Move to next month
-		currentMonth = currentMonth.AddDate(0, 1, 0)
-
-		// Simple forecast: base + small random variation
-		// In a real application, you would use seasonal patterns, trend analysis, etc.
-		forecastValue := movingAvg * (1 + float64(i)*0.02) // Assuming 2% growth per month
-
-		// 95% confidence interval is approximately +/- 2 standard deviations
-		confidenceLow := forecastValue - 2*stdDev
-		if confidenceLow < 0 {
-			confidenceLow = 0
-		}
-		confidenceHigh := forecastValue + 2*stdDev
-
-		forecast = append(forecast, &entity.ForecastData{
-			Period:            currentMonth.Format("2006-01"),
-			ForecastedRevenue: forecastValue,
-			ConfidenceLow:     confidenceLow,
-			ConfidenceHigh:    confidenceHigh,
-		})
-
-		// For each new forecast, update the moving average
-		lastValues = append(lastValues[1:], forecastValue)
-		sum = 0
-		for _, value := range lastValues {
-			sum += value
-		}
-		movingAvg = sum / float64(len(lastValues))
-	}
-
-	return forecast, "simple_moving_average", 0.7, nil // Mock accuracy of 70%
-}
-
-// GetPopularRoomsAnalytics retrieves data about the most popular rooms
-func (u *AnalyticsUsecase) GetPopularRoomsAnalytics(ctx context.Context, startDate, endDate time.Time, limit int) ([]*entity.RoomPopularityData, error) {
-	// Validate inputs
-	if startDate.After(endDate) {
-		return nil, errors.New("start date must be before end date")
-	}
-
-	if limit <= 0 {
-		limit = 10 // Default limit
-	}
-
-	return u.analyticsRepo.GetPopularRoomsData(ctx, startDate, endDate, limit)
-}
-
-// GetTenantDemographics retrieves demographic information about tenants
-func (u *AnalyticsUsecase) GetTenantDemographics(ctx context.Context, startDate, endDate time.Time) ([]*entity.DemographicData, int, error) {
-	// Validate inputs
-	if startDate.After(endDate) {
-		return nil, 0, errors.New("start date must be before end date")
-	}
-
-	data, err := u.analyticsRepo.GetTenantDemographicsData(ctx, startDate, endDate)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	// Calculate total tenants
-	var totalTenants int
-	if len(data) > 0 {
-		// Find the total from the first category group
-		currentCategory := data[0].Category
-		for _, item := range data {
-			if item.Category == currentCategory {
-				totalTenants += item.Count
-			}
-		}
-	}
-
-	return data, totalTenants, nil
-}
-
-// GetDashboardSummary retrieves summary data for the dashboard
-func (u *AnalyticsUsecase) GetDashboardSummary(ctx context.Context, timeRange string) (*entity.DashboardSummary, error) {
-	// Validate timeRange parameter
-	validTimeRanges := map[string]bool{
-		"today":      true,
-		"this_week":  true,
-		"this_month": true,
-		"this_year":  true,
-	}
-
-	if !validTimeRanges[timeRange] {
-		return nil, errors.New("invalid time_range parameter")
-	}
-
-	return u.analyticsRepo.GetDashboardSummary(ctx, timeRange)
+	return revenue, nil
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, useColorModeValue } from '@chakra-ui/react';
 import Navbar from '../Navbar';
 import Footer from '../Footer';
+import EnhancedNavigationBar from '../navigation/EnhancedNavigationBar';
 
 /**
  * Layout component for tenant pages
@@ -15,7 +16,12 @@ const TenantLayout = ({ children, hideHeader = false, hideFooter = false }) => {
   
   return (
     <Box minH="100vh" bg={bgColor} display="flex" flexDirection="column">
-      {!hideHeader && <Navbar />}
+      {!hideHeader && (
+        <>
+          <Navbar />
+          <EnhancedNavigationBar />
+        </>
+      )}
       
       <Box flex="1" as="main">
         {children}

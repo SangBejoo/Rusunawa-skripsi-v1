@@ -1,5 +1,9 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useTenantAuth } from './context/tenantAuthContext';
+
+// Landing page
+import Landing from './pages/Landing';
 
 // Auth pages
 import Login from './pages/auth/Login';
@@ -7,218 +11,237 @@ import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
 import EmailVerification from './pages/auth/EmailVerification';
+import VerificationPrompt from './pages/auth/VerificationPrompt';
 
 // Content pages
-import Dashboard from './pages/dashboard/Dashboard'; 
+import Dashboard from './pages/dashboard/Dashboard';
 import RoomsList from './pages/rooms/RoomsList';  
+import RoomListing from './pages/rooms/RoomListing';
 import RoomDetail from './pages/rooms/RoomDetail';
 import BookRoom from './pages/rooms/BookRoom';
 
+// Booking pages
+import BookingHistory from './pages/bookings/BookingsList';
+import BookingDetail from './pages/bookings/BookingDetail';
+import EnhancedBookingsList from './pages/bookings/EnhancedBookingsList';
+
+// Profile pages
+import Profile from './pages/profile/Profile';
+import Documents from './pages/profile/Documents';
+import UploadDocument from './pages/profile/UploadDocument';
+
 // Payment pages
+import PaymentHistory from './pages/payments/PaymentHistory';
+import PaymentDetails from './pages/payments/PaymentDetails';
+import PaymentProcess from './pages/payments/PaymentProcess';
 import PaymentMethodSelection from './pages/payments/PaymentMethodSelection';
-import PaymentHistory from './pages/payments/PaymentHistory';  
-import InvoiceHistory from './pages/payments/InvoiceHistory';
-import InvoiceDetail from './pages/payments/InvoiceDetail';  
 import ManualPayment from './pages/payments/ManualPayment';
+import MidtransPayment from './pages/payments/MidtransPayment';
+import MidtransCallback from './pages/payments/MidtransCallback';
+import CreateManualPayment from './pages/payments/CreateManualPayment';
 
-// Document pages
-import DocumentsPage from './pages/documents/DocumentsPage';
-import DocumentDetail from './pages/documents/DocumentDetail';
-
-// Issue pages
+// Issues pages
 import IssuesPage from './pages/issues/IssuesPage';
 import ReportIssuePage from './pages/issues/ReportIssuePage';
 import IssueDetail from './pages/issues/IssueDetail';
 
-// Profile pages
-import Profile from './pages/profile/Profile';
-import EditProfile from './pages/profile/EditProfile';
+// Home page
+import TenantHome from './pages/home/TenantHome';
+import TenantDashboard from './pages/dashboard/TenantDashboard';
 
-// Auth components
-import ProtectedRoute from './components/auth/ProtectedRoute'; 
-import { useTenantAuth } from './context/tenantAuthContext';
+// Check-in pages
+import CheckInPage from './pages/bookings/CheckInPage';
+
+// Invoice pages
+import InvoicesList from './pages/invoices/InvoicesList';
+import InvoiceDetail from './pages/invoices/InvoiceDetail';
 
 const TenantRoutes = () => {
   const { isAuthenticated } = useTenantAuth();
 
-  // Define a public only route (redirect to dashboard if already logged in)
-  const PublicOnlyRoute = ({ children }) => {
-    return !isAuthenticated ? children : <Navigate to="/tenant/dashboard" replace />;
+  // Protected route wrapper
+  const ProtectedRoute = ({ children }) => {
+    return isAuthenticated ? children : <Navigate to="/tenant/login" replace />;
   };
 
   return (
     <Routes>
-      {/* Public routes */}
-      <Route 
-        path="/login" 
-        element={
-          <PublicOnlyRoute>
-            <Login />
-          </PublicOnlyRoute>
-        } 
-      />
-      <Route 
-        path="/register" 
-        element={
-          <PublicOnlyRoute>
-            <Register />
-          </PublicOnlyRoute>
-        } 
-      />
+      {/* Public Routes */}
+      <Route path="/" element={<TenantHome />} />
+      <Route path="/rooms" element={<RoomsList />} />
+      <Route path="/rooms/listing" element={<RoomListing />} />
+      <Route path="/rooms/:roomId" element={<RoomDetail />} />
+
+      {/* Auth Routes */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/verify-email" element={<EmailVerification />} />
+      <Route path="/email-verification" element={<EmailVerification />} />
+      <Route path="/verification-prompt" element={<VerificationPrompt />} />
 
-      {/* Protected routes */}
-      <Route 
-        path="/dashboard" 
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        } 
-      />
+      {/* Protected Routes */}      <Route path="/dashboard" element={
+        <ProtectedRoute>
+          <TenantDashboard />
+        </ProtectedRoute>
+      } />
 
-      {/* Room routes */}
-      <Route 
-        path="/rooms" 
-        element={
-          <ProtectedRoute>
-            <RoomsList />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/rooms/:roomId" 
-        element={
-          <ProtectedRoute>
-            <RoomDetail />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/rooms/:roomId/book" 
-        element={
-          <ProtectedRoute>
-            <BookRoom />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/profile" element={
+        <ProtectedRoute>
+          <Profile />
+        </ProtectedRoute>
+      } />
 
-      {/* Payment routes */}
-      <Route 
-        path="/bookings/:bookingId/payment" 
-        element={
-          <ProtectedRoute>
-            <PaymentMethodSelection />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/payments/history" 
-        element={
-          <ProtectedRoute>
-            <PaymentHistory />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/invoices/history" 
-        element={
-          <ProtectedRoute>
-            <InvoiceHistory />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/invoices/:invoiceId" 
-        element={
-          <ProtectedRoute>
-            <InvoiceDetail />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/invoices/:invoiceId/pay" 
-        element={
-          <ProtectedRoute>
-            <PaymentMethodSelection />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/invoices/:invoiceId/manual-payment" 
-        element={
-          <ProtectedRoute>
-            <ManualPayment />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/documents" element={
+        <ProtectedRoute>
+          <Documents />
+        </ProtectedRoute>
+      } />      <Route path="/documents/upload" element={
+        <ProtectedRoute>
+          <UploadDocument />
+        </ProtectedRoute>
+      } />
 
-      {/* Document routes */}
-      <Route 
-        path="/documents" 
-        element={
-          <ProtectedRoute>
-            <DocumentsPage />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/documents/:documentId" 
-        element={
-          <ProtectedRoute>
-            <DocumentDetail />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/bookings" element={
+        <ProtectedRoute>
+          <EnhancedBookingsList />
+        </ProtectedRoute>
+      } />
 
-      {/* Issue routes */}
-      <Route 
-        path="/issues" 
-        element={
-          <ProtectedRoute>
-            <IssuesPage />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/issues/report" 
-        element={
-          <ProtectedRoute>
-            <ReportIssuePage />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/issues/:issueId" 
-        element={
-          <ProtectedRoute>
-            <IssueDetail />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/bookings/:bookingId" element={
+        <ProtectedRoute>
+          <BookingDetail />
+        </ProtectedRoute>
+      } />
 
-      {/* Profile routes */}
-      <Route 
-        path="/profile" 
-        element={
-          <ProtectedRoute>
-            <Profile />
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/profile/edit" 
-        element={
-          <ProtectedRoute>
-            <EditProfile />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/bookings/:bookingId/check-in" element={
+        <ProtectedRoute>
+          <CheckInPage />
+        </ProtectedRoute>
+      } />
 
-      {/* Redirect root to dashboard if logged in, otherwise to login */}
-      <Route path="/" element={isAuthenticated ? <Navigate to="/tenant/dashboard" /> : <Navigate to="/tenant/login" />} />
+      <Route path="/bookings/:bookingId/payment" element={
+        <ProtectedRoute>
+          <PaymentProcess />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bookings/:bookingId/payment-method" element={
+        <ProtectedRoute>
+          <PaymentMethodSelection />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bookings/:bookingId/manual-payment" element={
+        <ProtectedRoute>
+          <ManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bookings/:bookingId/midtrans-payment" element={
+        <ProtectedRoute>
+          <MidtransPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId/manual-payment" element={
+        <ProtectedRoute>
+          <ManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId/midtrans-payment" element={
+        <ProtectedRoute>
+          <MidtransPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/rooms/:roomId/book" element={
+        <ProtectedRoute>
+          <BookRoom />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/payments/history" element={
+        <ProtectedRoute>
+          <PaymentHistory />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/payments/:paymentId" element={
+        <ProtectedRoute>
+          <PaymentDetails />
+        </ProtectedRoute>
+      } />
+
+      {/* New manual payment creation routes */}
+      <Route path="/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bookings/:bookingId/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId/payments/create/manual" element={
+        <ProtectedRoute>
+          <CreateManualPayment />
+        </ProtectedRoute>
+      } />
+
+      {/* Midtrans Callback Route */}
+      <Route path="/payments/callback" element={
+        <ProtectedRoute>
+          <MidtransCallback />
+        </ProtectedRoute>
+      } />      <Route path="/issues" element={
+        <ProtectedRoute>
+          <IssuesPage />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/issues/report" element={
+        <ProtectedRoute>
+          <ReportIssuePage />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices" element={
+        <ProtectedRoute>
+          <InvoicesList />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/history" element={
+        <ProtectedRoute>
+          <InvoicesList />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId" element={
+        <ProtectedRoute>
+          <InvoiceDetail />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoices/:invoiceId/payment-method" element={
+        <ProtectedRoute>
+          <PaymentMethodSelection />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/payments/process/:invoiceId" element={
+        <ProtectedRoute>
+          <PaymentProcess />
+        </ProtectedRoute>
+      } />
+
+      {/* Fallback Route */}
+      <Route path="*" element={<Navigate to="/tenant" replace />} />
     </Routes>
   );
 };

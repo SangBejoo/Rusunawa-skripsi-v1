@@ -19,7 +19,8 @@ import {
   MdInfoOutline,
   MdMail,
   MdDashboard,
-  MdChevronRight
+  MdChevronRight,
+  MdBugReport
 } from 'react-icons/md';
 
 const NavLinks = ({ isAuthenticated, onClose }) => {
@@ -27,12 +28,12 @@ const NavLinks = ({ isAuthenticated, onClose }) => {
     <List spacing={4}>
       <NavLink to="/" icon={MdHome} label="Home" onClose={onClose} />
       <NavLink to="/rooms" icon={MdHotel} label="Rooms" onClose={onClose} />
-      
-      {isAuthenticated && (
+        {isAuthenticated && (
         <>
           <NavLink to="/dashboard" icon={MdDashboard} label="Dashboard" onClose={onClose} />
           <NavLink to="/bookings" icon={MdAssignment} label="My Bookings" onClose={onClose} />
           <NavLink to="/invoices" icon={MdPayment} label="Payments" onClose={onClose} />
+          <NavLink to="/payments/testing" icon={MdBugReport} label="Payment Testing" onClose={onClose} />
           <NavLink to="/profile" icon={MdPerson} label="Profile" onClose={onClose} />
         </>
       )}

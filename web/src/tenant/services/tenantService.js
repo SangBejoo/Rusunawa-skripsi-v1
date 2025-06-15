@@ -119,7 +119,29 @@ const tenantService = {
       console.error('Error changing password:', error);
       throw error.response?.data || { message: 'Failed to change password' };
     }
-  }
+  },
+
+  /**
+   * Get tenant details by ID
+   * @param {number} tenantId - The tenant ID
+   * @returns {Promise<Object>} The tenant details
+   */
+  getTenantById: async (tenantId) => {
+    try {
+      // Add authorization header
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      console.log(`Fetching tenant details for ID: ${tenantId}`);
+      const response = await axios.get(`${API_URL}/${tenantId}`, config);
+      console.log('Tenant details response:', response.data);
+      
+      return response.data;
+    } catch (error) {
+      console.error(`Error fetching tenant details for ID ${tenantId}:`, error);
+      throw error.response?.data || { message: 'Failed to fetch tenant details' };
+    }
+  },
 };
 
 export default tenantService;

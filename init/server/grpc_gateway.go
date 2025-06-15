@@ -26,8 +26,17 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 	// Register your services here
 	dependency.InitRestGatewayDependency(mux, opts, ctx, cfg)
 
+	// Create a new HTTP mux for additional routes
+	httpMux := http.NewServeMux()
+
+	// Register the gRPC gateway routes
+	httpMux.Handle("/", mux)
+
+	// Register custom Midtrans callback endpoint
+	dependency.RegisterMidtransCallbackRoute(httpMux, cfg, repo)
+
 	// Apply CORS middleware
-	corsHandler := CorsMiddleware(mux)
+	corsHandler := CorsMiddleware(httpMux)
 
 	// Start the server with CORS enabled
 	address := fmt.Sprintf(":%d", cfg.RestServer.Port)

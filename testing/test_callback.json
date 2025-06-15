@@ -1,0 +1,10 @@
+{
+  "order_id": "ORDER-8-testcb06",
+  "transaction_id": "test-txn-cancelled",
+  "status_code": "202",
+  "transaction_status": "cancel",
+  "payment_type": "bank_transfer",
+  "gross_amount": "100000.00",
+  "transaction_time": "2025-06-11T10:15:00Z",
+  "signature_key": "test_signature_key_6"
+}

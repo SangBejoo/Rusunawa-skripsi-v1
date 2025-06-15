@@ -1,19 +1,22 @@
 package analytics
 
 import (
-	base "github.com/SangBejoo/Rusunawa/gen/proto"
-	analyticsUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
+	"database/sql"
+
+	analyticsRepo "github.com/SangBejoo/Rusunawa/internal/repository/analytics"
+	analyticsUC "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 )
 
-// AnalyticsHandler implements the AnalyticsService
-type AnalyticsHandler struct {
-	base.UnimplementedAnalyticsServiceServer
-	analyticsUsecase *analyticsUsecase.AnalyticsUsecase
-}
+// InitAnalyticsHandler initializes the analytics handler with all dependencies
+func InitAnalyticsHandler(db *sql.DB) *Handler {
+	// Initialize repository
+	repo := analyticsRepo.NewRepository(db)
 
-// NewAnalyticsHandler creates a new analytics handler instance
-func NewAnalyticsHandler(analyticsUsecase *analyticsUsecase.AnalyticsUsecase) *AnalyticsHandler {
-	return &AnalyticsHandler{
-		analyticsUsecase: analyticsUsecase,
-	}
+	// Initialize use case
+	useCase := analyticsUC.NewUseCase(repo)
+
+	// Initialize handler
+	handler := NewHandler(useCase)
+
+	return handler
 }

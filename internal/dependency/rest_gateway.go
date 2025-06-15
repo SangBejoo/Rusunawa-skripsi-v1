@@ -3,9 +3,20 @@ package dependency
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/init/config"
+	"github.com/SangBejoo/Rusunawa/init/infra"
+	internalConfig "github.com/SangBejoo/Rusunawa/internal/config"
+	paymentHandler "github.com/SangBejoo/Rusunawa/internal/handler/payment"
+	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
+	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
+	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
+	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
+	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
+	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
+	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
 )
@@ -37,17 +48,131 @@ func InitRestGatewayDependency(mux *runtime.ServeMux, opts []grpc.DialOption, ct
 	// Register booking service
 	base.RegisterBookingServiceHandlerFromEndpoint(ctx, mux, port, opts)
 
-	// Register payment service
-	base.RegisterPaymentServiceHandlerFromEndpoint(ctx, mux, port, opts)
-
-	// Register issue service
+	// Register simplified payment service (includes Midtrans functionality)
+	base.RegisterPaymentServiceHandlerFromEndpoint(ctx, mux, port, opts) // Register issue service
 	base.RegisterIssueServiceHandlerFromEndpoint(ctx, mux, port, opts)
 
 	// Register analytics service
-	base.RegisterAnalyticsServiceHandlerFromEndpoint(ctx, mux, port, opts)
+	base.RegisterAnalyticsHandlerFromEndpoint(ctx, mux, port, opts)
+
+	// Register AI analytics service
+	base.RegisterAIAnalyticsHandlerFromEndpoint(ctx, mux, port, opts)
+
 	// Register notification service
 	base.RegisterNotificationServiceHandlerFromEndpoint(ctx, mux, port, opts)
+}
 
-	// Register midtrans service with proper endpoint handlers
-	base.RegisterMidtransServiceHandlerFromEndpoint(ctx, mux, port, opts)
+// RegisterMidtransCallbackRoute registers HTTP callback endpoint for Midtrans
+func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo infra.Repository) {
+	// Setup Midtrans configuration
+	midtransConfig := &internalConfig.MidtransConfig{}
+	midtransConfig.LoadFromEnv()
+
+	// Create Midtrans client
+	midtransClient := midtrans.NewMidtransClient(midtransConfig)
+	// Initialize all required repositories (following the same pattern as grpc.go)
+	paymentRepository := paymentRepo.NewSQLPaymentRepository(repo.DB)
+	invoiceRepository := paymentRepo.NewSQLInvoiceRepository(repo.DB)
+	midtransRepository := paymentRepo.NewSQLMidtransRepository(repo.DB)
+
+	// Initialize additional repositories needed for PaymentUseCase
+	bookingRepository := bookingRepo.NewBookingRepository(repo.DB)
+	tenantRepository := tenantRepo.NewTenantRepository(repo.DB)
+	roomRepository := roomRepo.NewRoomRepository(repo.DB)
+	roomAvailabilityRepository := roomRepo.NewRoomAvailabilityRepository(repo.DB)
+
+	// Initialize room usecase
+	roomUc := roomUsecase.NewRoomUsecase(roomRepository, bookingRepository, roomAvailabilityRepository)
+
+	// Initialize payment usecase with all required parameters
+	paymentUsecase := paymentUsecase.NewPaymentUseCase(
+		paymentRepository,
+		invoiceRepository,
+		midtransRepository,
+		midtransClient,
+		bookingRepository,
+		tenantRepository,
+		roomUc,
+	)
+
+	// Create webhook middleware
+	webhookMiddleware := paymentHandler.NewMidtransWebhookMiddleware(paymentUsecase, midtransClient, true)
+
+	// Create Midtrans HTTP handler
+	midtransHTTPHandler := paymentHandler.NewMidtransHTTPHandler(paymentUsecase, midtransClient)
+	// Register all Midtrans endpoints
+	httpMux.HandleFunc("/v1/midtrans/callback", webhookMiddleware.HandleMidtransWebhook)
+	httpMux.HandleFunc("/tenant/payments/callback", webhookMiddleware.HandleMidtransCallback)
+	httpMux.HandleFunc("/v1/midtrans/snap-token", midtransHTTPHandler.HandleSnapTokenGeneration)
+
+	// Add tenant dashboard redirect endpoint
+	httpMux.HandleFunc("/tenant/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `
+			<html>
+			<head>
+				<title>Tenant Dashboard</title>
+				<style>
+					body { 
+						font-family: Arial, sans-serif; 
+						text-align: center; 
+						padding: 50px; 
+						background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%);
+						color: white;
+						margin: 0;
+					}
+					.container {
+						background: white;
+						color: #333;
+						border-radius: 10px;
+						padding: 40px;
+						box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+						max-width: 600px;
+						margin: 0 auto;
+					}
+					.btn {
+						display: inline-block;
+						padding: 12px 24px;
+						margin: 10px;
+						border: none;
+						border-radius: 5px;
+						cursor: pointer;
+						text-decoration: none;
+						font-size: 16px;
+						background: #007bff;
+						color: white;
+						transition: background 0.3s;
+					}
+					.btn:hover {
+						background: #0056b3;
+					}
+				</style>
+			</head>
+			<body>
+				<div class="container">
+					<h1>Welcome to Tenant Dashboard</h1>
+					<p>Your payment has been processed successfully!</p>
+					<p>You can now access your booking and payment information.</p>
+					
+					<div style="margin-top: 30px;">
+						<a href="http://localhost:3000/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">View My Bookings</a>
+						<a href="http://localhost:3000/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">Payment History</a>
+					</div>
+					
+					<div style="margin-top: 20px; font-size: 14px; color: #666;">
+						<p>Note: This is a placeholder page. Please integrate with your frontend application.</p>
+					</div>
+				</div>
+			</body>
+			</html>
+		`)
+	})
+
+	// Add a simple test endpoint to debug routing
+	httpMux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status": "ok", "message": "Test endpoint working"}`))
+	})
 }

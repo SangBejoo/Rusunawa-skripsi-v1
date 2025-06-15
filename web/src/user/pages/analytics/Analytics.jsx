@@ -1,345 +1,638 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Button,
-  Flex,
+  Grid,
+  Card,
+  CardHeader,
+  CardBody,
   Heading,
-  SimpleGrid,
-  Select,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  StatArrow,
   Text,
   VStack,
   HStack,
-  useColorModeValue
+  Select,
+  Button,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  Skeleton,
+  Alert,
+  AlertIcon,
+  useColorModeValue,
+  Icon,
+  Badge,
+  Progress,
+  SimpleGrid,
+  Divider,
+  useToast,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  MenuDivider
 } from '@chakra-ui/react';
+import {  FiTrendingUp,
+  FiUsers,
+  FiDollarSign,
+  FiCalendar,
+  FiDownload,
+  FiHome,
+  FiCreditCard,
+  FiCheckCircle,
+  FiClock,
+  FiChevronDown
+} from 'react-icons/fi';
+import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-
-// Sample data for charts
-const revenueData = [
-  { month: 'Jan', amount: 12000000, growth: 5 },
-  { month: 'Feb', amount: 15000000, growth: 25 },
-  { month: 'Mar', amount: 18000000, growth: 20 },
-  { month: 'Apr', amount: 16000000, growth: -11 },
-  { month: 'May', amount: 17000000, growth: 6.25 },
-  { month: 'Jun', amount: 19000000, growth: 11.8 },
-];
-
-const occupancyData = [
-  { month: 'Jan', occupancyRate: 65 },
-  { month: 'Feb', occupancyRate: 68 },
-  { month: 'Mar', occupancyRate: 75 },
-  { month: 'Apr', occupancyRate: 82 },
-  { month: 'May', occupancyRate: 85 },
-  { month: 'Jun', occupancyRate: 82 },
-];
-
-const bookingData = [
-  { month: 'Jan', newBookings: 24, completedBookings: 18, cancelledBookings: 3 },
-  { month: 'Feb', newBookings: 32, completedBookings: 24, cancelledBookings: 4 },
-  { month: 'Mar', newBookings: 38, completedBookings: 30, cancelledBookings: 5 },
-  { month: 'Apr', newBookings: 34, completedBookings: 28, cancelledBookings: 2 },
-  { month: 'May', newBookings: 42, completedBookings: 34, cancelledBookings: 6 },
-  { month: 'Jun', newBookings: 36, completedBookings: 30, cancelledBookings: 4 },
-];
-
-const roomTypeData = [
-  { name: 'Female Rooms', value: 48, color: '#8884d8' },
-  { name: 'Male Rooms', value: 42, color: '#82ca9d' },
-  { name: 'VIP Rooms', value: 8, color: '#ffc658' },
-  { name: 'Meeting Rooms', value: 2, color: '#ff8042' },
-];
-
-const tenantTypeData = [
-  { name: 'Students', value: 85, color: '#0088FE' },
-  { name: 'Non-Students', value: 15, color: '#00C49F' },
-];
+import analyticsService from '../../services/analyticsService';
+import { MetricCard, RevenueBreakdown, AnalyticsSummary, AIAnalytics } from '../../components/analytics';
 
 const Analytics = () => {
-  const [timeRange, setTimeRange] = useState('6months');
-  const [loading, setLoading] = useState(false);
+  const cardBg = useColorModeValue('white', 'gray.700');
+  const toast = useToast();
   
-  // Fetch analytics data (simulated)
-  useEffect(() => {
-    const fetchAnalytics = async () => {
+  // Define all color mode values at the top level
+  const greenBg = useColorModeValue('green.50', 'green.900');
+  const blueBg = useColorModeValue('blue.50', 'blue.900');
+  const purpleBg = useColorModeValue('purple.50', 'purple.900');
+  const grayBg = useColorModeValue('gray.50', 'gray.700');
+  
+  const [period, setPeriod] = useState('30d');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [dashboardData, setDashboardData] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchAnalytics = async () => {
+    try {
       setLoading(true);
-      try {
-        // This would be API calls in a real application
-        setTimeout(() => {
-          setLoading(false);
-        }, 500);
-      } catch (error) {
-        console.error('Error fetching analytics:', error);
-        setLoading(false);
+      setError(null);
+      
+      console.log('Analytics: Fetching dashboard analytics...');
+      
+      // Get comprehensive analytics data
+      const result = await analyticsService.getDashboardAnalytics();
+      
+      console.log('Analytics: Received result:', result);
+      
+      if (result.success) {
+        setDashboardData(result);
+        
+        // Show warnings for any failed data
+        if (result.errors && Object.values(result.errors).some(error => error !== null)) {
+          const errorMessages = Object.values(result.errors).filter(Boolean);
+          if (errorMessages.length > 0) {
+            console.warn('Analytics: Some data failed to load:', errorMessages);
+            toast({
+              title: 'Some data failed to load',
+              description: 'Main metrics loaded successfully, but some details may be missing.',
+              status: 'warning',
+              duration: 5000,
+              isClosable: true,
+            });
+          }
+        }
+      } else {
+        setError(result.error);
+        toast({
+          title: 'Failed to load analytics',
+          description: result.error,
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
       }
-    };
+    } catch (err) {
+      console.error('Analytics fetch error:', err);
+      setError(err.message || 'Failed to load analytics');
+      toast({
+        title: 'Analytics Error',
+        description: 'Failed to load analytics data. Please try again.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await fetchAnalytics();
+    setRefreshing(false);
     
+    toast({
+      title: 'Analytics Refreshed',
+      description: 'Data has been updated successfully.',
+      status: 'success',
+      duration: 3000,
+      isClosable: true,
+    });
+  };
+
+  useEffect(() => {
     fetchAnalytics();
-  }, [timeRange]);
-  
+  }, [period]);  const handleExport = async (type) => {
+    try {
+      setRefreshing(true);
+      
+      toast({
+        title: 'Export Started',
+        description: `Preparing ${type} export...`,
+        status: 'info',
+        duration: 3000,
+        isClosable: true,
+      });
+      
+      let exportResult;
+      
+      // Handle different export types
+      if (type === 'comprehensive') {
+        exportResult = await analyticsService.exportComprehensive({
+          period: period,
+          includeCharts: true,
+          includeRecommendations: true
+        });
+      } else {
+        // Determine export format based on type
+        let exportFormat = 'csv';
+        if (type.includes('excel') || type.includes('xlsx')) {
+          exportFormat = 'excel';
+        } else if (type.includes('pdf')) {
+          exportFormat = 'pdf';
+        }
+        
+        // Call the export service
+        exportResult = await analyticsService.exportAnalytics(exportFormat, {
+          period: period,
+          includeCharts: true
+        });
+      }
+      
+      if (exportResult.success) {
+        // Create download link and trigger download
+        const link = document.createElement('a');
+        link.href = exportResult.url;
+        link.download = exportResult.fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Clean up object URL
+        window.URL.revokeObjectURL(exportResult.url);
+        
+        // Show detailed success message for comprehensive export
+        const description = type === 'comprehensive' && exportResult.dataPoints
+          ? `Comprehensive report exported with ${exportResult.dataPoints.overallMetrics} overall metrics, ${exportResult.dataPoints.monthlyTrends} monthly trends, ${exportResult.dataPoints.paymentMethods} payment methods, ${exportResult.dataPoints.kpis} KPIs, and ${exportResult.dataPoints.recommendations} recommendations.`
+          : `Analytics data exported successfully as ${exportResult.fileName}`;
+        
+        toast({
+          title: 'Export Complete',
+          description,
+          status: 'success',
+          duration: 7000,
+          isClosable: true,
+        });
+      } else {
+        throw new Error(exportResult.error);
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      toast({
+        title: 'Export Failed',
+        description: error.message || 'Failed to export analytics data.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Helper function to safely get nested values
+  const safeGet = (obj, path, defaultValue = 0) => {
+    return path.split('.').reduce((current, key) => {
+      return current && current[key] !== undefined ? current[key] : defaultValue;
+    }, obj);
+  };
+
+  if (error && !dashboardData) {
+    return (
+      <AdminLayout>
+        <Box p={6}>
+          <Alert status="error" borderRadius="md">
+            <AlertIcon />
+            <VStack align="flex-start" spacing={2}>
+              <Text fontWeight="bold">Failed to load analytics</Text>
+              <Text fontSize="sm">{error}</Text>
+              <Button size="sm" colorScheme="red" variant="outline" onClick={fetchAnalytics}>
+                Try Again
+              </Button>
+            </VStack>
+          </Alert>
+        </Box>
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout>
-      <Box>
-        <Flex justify="space-between" align="center" mb={5}>
-          <Heading size="lg">Analytics Dashboard</Heading>
-          <Select 
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
-            width="200px"
-            bg="white"
-          >
-            <option value="30days">Last 30 Days</option>
-            <option value="3months">Last 3 Months</option>
-            <option value="6months">Last 6 Months</option>
-            <option value="1year">Last Year</option>
-          </Select>
-        </Flex>
-        
-        {/* Revenue Stats */}
-        <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6} mb={8}>
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Total Revenue (6 months)
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              Rp 97,000,000
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              15.3%
-            </StatHelpText>
-          </Stat>
-          
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Average Occupancy Rate
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              76.2%
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              8.1%
-            </StatHelpText>
-          </Stat>
-          
-          <Stat
-            px={4}
-            py={5}
-            bg={useColorModeValue('white', 'gray.700')}
-            rounded={'lg'}
-            shadow={'sm'}
-          >
-            <StatLabel fontWeight={'medium'} isTruncated>
-              Total Bookings
-            </StatLabel>
-            <StatNumber fontSize={'2xl'} fontWeight={'medium'}>
-              206
-            </StatNumber>
-            <StatHelpText>
-              <StatArrow type='increase' />
-              12.5%
-            </StatHelpText>
-          </Stat>
-        </SimpleGrid>
-        
-        {/* Revenue Chart */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Revenue Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={revenueData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
+      <Box p={6}>
+        {/* Header */}
+        <VStack spacing={6} align="stretch">
+          <HStack justify="space-between" align="center">
+            <VStack align="flex-start" spacing={1}>
+              <Heading size="lg">Analytics Dashboard</Heading>
+              <Text color="gray.600">
+                Real-time insights into your rusunawa performance
+              </Text>
+            </VStack>
+            <HStack spacing={3}>
+              <Select
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+                w="150px"
+                size="sm"
               >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip 
-                  formatter={(value) => 
-                    ['Rp ' + value.toLocaleString(), 'Revenue']
-                  }
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="amount"
-                  stroke="#8884d8"
-                  activeDot={{ r: 8 }}
-                  name="Revenue"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Occupancy Chart */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Occupancy Rate Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={occupancyData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip 
-                  formatter={(value) => [value + '%', 'Occupancy Rate']}
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="occupancyRate"
-                  stroke="#82ca9d"
-                  activeDot={{ r: 8 }}
-                  name="Occupancy Rate"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Booking Trends */}
-        <Box 
-          bg="white" 
-          p={5} 
-          shadow="sm" 
-          borderRadius="lg" 
-          mb={8}
-        >
-          <Heading size="md" mb={4}>Booking Trends</Heading>
-          <Box height="400px">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={bookingData}
-                margin={{
-                  top: 5,
-                  right: 30,
-                  left: 20,
-                  bottom: 5,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="newBookings" fill="#8884d8" name="New Bookings" />
-                <Bar dataKey="completedBookings" fill="#82ca9d" name="Completed" />
-                <Bar dataKey="cancelledBookings" fill="#ff8042" name="Cancelled" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Box>
-        </Box>
-        
-        {/* Distribution Charts */}
-        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={8} mb={8}>
-          <Box 
-            bg="white" 
-            p={5} 
-            shadow="sm" 
-            borderRadius="lg" 
-          >
-            <Heading size="md" mb={4}>Room Type Distribution</Heading>
-            <Box height="300px">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={roomTypeData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
+                <option value="7d">Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="90d">Last 3 months</option>
+                <option value="1y">Last year</option>
+              </Select>              <Menu>
+                <MenuButton
+                  as={Button}
+                  leftIcon={<FiDownload />}
+                  rightIcon={<FiChevronDown />}
+                  colorScheme="blue"
+                  variant="outline"
+                  size="sm"
+                  isLoading={refreshing}
+                >
+                  Export
+                </MenuButton>
+                <MenuList>
+                  <MenuItem
+                    icon={<FiDownload />}
+                    onClick={() => handleExport('csv')}
                   >
-                    {roomTypeData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value, name) => [value, name]}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </Box>
-          </Box>
-          
-          <Box 
-            bg="white" 
-            p={5} 
-            shadow="sm" 
-            borderRadius="lg" 
-          >
-            <Heading size="md" mb={4}>Tenant Type Distribution</Heading>
-            <Box height="300px">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={tenantTypeData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
+                    Export as CSV
+                  </MenuItem>
+                  <MenuItem
+                    icon={<FiDownload />}
+                    onClick={() => handleExport('excel')}
                   >
-                    {tenantTypeData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value, name) => [value, name]}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </Box>
-          </Box>
-        </SimpleGrid>
+                    Export as Excel
+                  </MenuItem>
+                  <MenuItem
+                    icon={<FiDownload />}
+                    onClick={() => handleExport('pdf')}
+                  >
+                    Export as PDF
+                  </MenuItem>
+                  <MenuDivider />
+                  <MenuItem
+                    icon={<FiDownload />}
+                    onClick={() => handleExport('comprehensive')}
+                  >
+                    Comprehensive Report
+                  </MenuItem>
+                </MenuList>
+              </Menu>
+              <Button
+                colorScheme="blue"
+                size="sm"
+                onClick={handleRefresh}
+                isLoading={refreshing}
+                loadingText="Refreshing..."
+              >
+                Refresh
+              </Button>
+            </HStack>
+          </HStack>
+
+          {/* Main Metrics Grid */}
+          <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
+            <MetricCard
+              title="Total Revenue"
+              value={safeGet(dashboardData, 'overall.totalRevenue', 0)}
+              icon={FiDollarSign}
+              trend={safeGet(dashboardData, 'trends.monthlyGrowth')}
+              colorScheme="green"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Total revenue from all verified payments"
+              formatter={(val) => new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                minimumFractionDigits: 0
+              }).format(val)}
+            />
+            
+            <MetricCard
+              title="Total Bookings"
+              value={safeGet(dashboardData, 'overall.totalBookings', 0)}
+              icon={FiCalendar}
+              trend={safeGet(dashboardData, 'trends.bookingsGrowth')}
+              colorScheme="blue"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Total number of bookings in the system"
+            />
+            
+            <MetricCard
+              title="Active Bookings"
+              value={safeGet(dashboardData, 'overall.activeBookings', 0)}
+              icon={FiUsers}
+              colorScheme="teal"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Currently active and approved bookings"
+            />
+            
+            <MetricCard
+              title="Available Rooms"
+              value={safeGet(dashboardData, 'overall.availableRooms', 0)}
+              icon={FiHome}
+              colorScheme="purple"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Rooms currently available for booking"
+            />
+          </SimpleGrid>
+
+          {/* Payment Status Metrics */}
+          <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
+            <MetricCard
+              title="Verified Payments"
+              value={safeGet(dashboardData, 'overall.verifiedPayments', 0)}
+              icon={FiCheckCircle}
+              colorScheme="green"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Number of verified and completed payments"
+            />
+            
+            <MetricCard
+              title="Pending Payments"
+              value={safeGet(dashboardData, 'overall.pendingPayments', 0)}
+              icon={FiClock}
+              colorScheme="orange"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Payments awaiting verification"
+              badge={safeGet(dashboardData, 'overall.pendingPayments', 0) > 0 ? {
+                text: "Action Required",
+                colorScheme: "orange"
+              } : null}
+            />
+            
+            <MetricCard
+              title="Total Rooms"
+              value={safeGet(dashboardData, 'overall.totalRooms', 0)}
+              icon={FiBuilding}
+              colorScheme="gray"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.overallError')}
+              tooltip="Total number of rooms in the system"
+            />
+            
+            <MetricCard
+              title="Daily Revenue"
+              value={safeGet(dashboardData, 'daily.dailyRevenue', 0)}
+              icon={FiDollarSign}
+              colorScheme="cyan"
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.dailyError')}
+              tooltip="Revenue generated today"
+              formatter={(val) => new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                minimumFractionDigits: 0
+              }).format(val)}
+            />
+          </SimpleGrid>
+
+          <Divider />          {/* Analytics Summary and Revenue Breakdown */}
+          <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
+            <AnalyticsSummary
+              data={dashboardData}
+              loading={loading}
+              error={error}
+              title="Performance Summary"
+              period="Current Month"
+            />
+            
+            <RevenueBreakdown
+              data={safeGet(dashboardData, 'revenueByMethod', [])}
+              loading={loading}
+              error={safeGet(dashboardData, 'errors.revenueError')}
+              title="Revenue by Payment Method"
+            />
+          </SimpleGrid>
+
+          {/* AI Analytics Section */}
+          <AIAnalytics />
+
+          {/* Tabs for Additional Analytics */}
+          <Card bg={cardBg}>
+            <CardBody>              <Tabs variant="enclosed" colorScheme="blue">
+                <TabList>
+                  <Tab>Monthly Overview</Tab>
+                  <Tab>Daily Details</Tab>
+                  <Tab>System Health</Tab>
+                </TabList>
+                
+                <TabPanels>
+                  {/* Monthly Overview */}
+                  <TabPanel>
+                    <VStack spacing={6} align="stretch">
+                      {loading ? (
+                        <VStack spacing={4}>
+                          <Skeleton height="20px" width="200px" />
+                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} w="full">
+                            {[1, 2, 3].map((i) => (
+                              <Skeleton key={i} height="100px" />
+                            ))}
+                          </SimpleGrid>
+                        </VStack>
+                      ) : safeGet(dashboardData, 'monthly') ? (
+                        <>
+                          <Text fontSize="lg" fontWeight="semibold">
+                            {new Date().toLocaleDateString('id-ID', { 
+                              month: 'long', 
+                              year: 'numeric' 
+                            })} Performance
+                          </Text>
+                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
+                            <VStack spacing={2} p={4} bg={greenBg} borderRadius="md">
+                              <Text fontSize="2xl" fontWeight="bold" color="green.600">
+                                {new Intl.NumberFormat('id-ID', {
+                                  style: 'currency',
+                                  currency: 'IDR',
+                                  minimumFractionDigits: 0
+                                }).format(safeGet(dashboardData, 'monthly.monthlyRevenue', 0))}
+                              </Text>
+                              <Text fontSize="sm" color="gray.600">Monthly Revenue</Text>
+                            </VStack>
+                            <VStack spacing={2} p={4} bg={blueBg} borderRadius="md">
+                              <Text fontSize="2xl" fontWeight="bold" color="blue.600">
+                                {safeGet(dashboardData, 'monthly.monthlyBookings', 0)}
+                              </Text>
+                              <Text fontSize="sm" color="gray.600">Monthly Bookings</Text>
+                            </VStack>
+                            <VStack spacing={2} p={4} bg={purpleBg} borderRadius="md">
+                              <Text fontSize="2xl" fontWeight="bold" color="purple.600">
+                                {safeGet(dashboardData, 'monthly.monthlyPayments', 0)}
+                              </Text>
+                              <Text fontSize="sm" color="gray.600">Monthly Payments</Text>
+                            </VStack>
+                          </SimpleGrid>
+                        </>
+                      ) : (
+                        <Alert status="info">
+                          <AlertIcon />
+                          No monthly data available
+                        </Alert>
+                      )}
+                    </VStack>
+                  </TabPanel>
+
+                  {/* Daily Details */}
+                  <TabPanel>
+                    <VStack spacing={6} align="stretch">
+                      {loading ? (
+                        <Skeleton height="200px" />
+                      ) : safeGet(dashboardData, 'daily') ? (
+                        <>
+                          <Text fontSize="lg" fontWeight="semibold">
+                            Today's Performance - {new Date().toLocaleDateString('id-ID')}
+                          </Text>
+                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                              <Icon as={FiDollarSign} w={8} h={8} color="green.500" />
+                              <VStack align="flex-start" spacing={1}>
+                                <Text fontSize="lg" fontWeight="bold">
+                                  {new Intl.NumberFormat('id-ID', {
+                                    style: 'currency',
+                                    currency: 'IDR',
+                                    minimumFractionDigits: 0
+                                  }).format(safeGet(dashboardData, 'daily.dailyRevenue', 0))}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">Daily Revenue</Text>
+                              </VStack>
+                            </HStack>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                              <Icon as={FiCalendar} w={8} h={8} color="blue.500" />
+                              <VStack align="flex-start" spacing={1}>
+                                <Text fontSize="lg" fontWeight="bold">
+                                  {safeGet(dashboardData, 'daily.dailyBookings', 0)}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">Daily Bookings</Text>
+                              </VStack>
+                            </HStack>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                              <Icon as={FiCreditCard} w={8} h={8} color="purple.500" />
+                              <VStack align="flex-start" spacing={1}>
+                                <Text fontSize="lg" fontWeight="bold">
+                                  {safeGet(dashboardData, 'daily.dailyPayments', 0)}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">Daily Payments</Text>
+                              </VStack>
+                            </HStack>
+                          </SimpleGrid>
+                        </>
+                      ) : (
+                        <Alert status="info">
+                          <AlertIcon />
+                          No daily data available for today
+                        </Alert>
+                      )}
+                    </VStack>                  </TabPanel>
+
+                  {/* System Health */}
+                  <TabPanel>
+                    <VStack spacing={6} align="stretch">
+                      <Text fontSize="lg" fontWeight="semibold">System Health Overview</Text>
+                      
+                      {loading ? (
+                        <Skeleton height="150px" />
+                      ) : (
+                        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
+                          {/* Room Utilization */}
+                          <VStack spacing={4} align="stretch">
+                            <Text fontSize="md" fontWeight="medium">Room Utilization</Text>
+                            <VStack spacing={3}>
+                              <HStack justify="space-between" w="full">
+                                <Text fontSize="sm">Occupied Rooms</Text>
+                                <Text fontSize="sm" fontWeight="semibold">
+                                  {safeGet(dashboardData, 'overall.totalRooms', 0) - safeGet(dashboardData, 'overall.availableRooms', 0)}
+                                </Text>
+                              </HStack>
+                              <Progress 
+                                value={safeGet(dashboardData, 'overall.totalRooms', 0) > 0 
+                                  ? ((safeGet(dashboardData, 'overall.totalRooms', 0) - safeGet(dashboardData, 'overall.availableRooms', 0)) / safeGet(dashboardData, 'overall.totalRooms', 0) * 100)
+                                  : 0
+                                } 
+                                colorScheme="blue" 
+                                size="lg" 
+                                borderRadius="full"
+                              />
+                              <HStack justify="space-between" w="full">
+                                <Text fontSize="xs" color="gray.500">Available: {safeGet(dashboardData, 'overall.availableRooms', 0)}</Text>
+                                <Text fontSize="xs" color="gray.500">Total: {safeGet(dashboardData, 'overall.totalRooms', 0)}</Text>
+                              </HStack>
+                            </VStack>
+                          </VStack>
+
+                          {/* Payment Status */}
+                          <VStack spacing={4} align="stretch">
+                            <Text fontSize="md" fontWeight="medium">Payment Health</Text>
+                            <VStack spacing={3}>
+                              <HStack justify="space-between" w="full">
+                                <Text fontSize="sm">Payment Success Rate</Text>
+                                <Text fontSize="sm" fontWeight="semibold">
+                                  {(safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0)) > 0
+                                    ? ((safeGet(dashboardData, 'overall.verifiedPayments', 0) / (safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0))) * 100).toFixed(1)
+                                    : 0}%
+                                </Text>
+                              </HStack>
+                              <Progress 
+                                value={(safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0)) > 0
+                                  ? (safeGet(dashboardData, 'overall.verifiedPayments', 0) / (safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0))) * 100
+                                  : 0
+                                }
+                                colorScheme="green" 
+                                size="lg" 
+                                borderRadius="full"
+                              />
+                              <HStack justify="space-between" w="full">
+                                <Text fontSize="xs" color="gray.500">Pending: {safeGet(dashboardData, 'overall.pendingPayments', 0)}</Text>
+                                <Text fontSize="xs" color="gray.500">Verified: {safeGet(dashboardData, 'overall.verifiedPayments', 0)}</Text>
+                              </HStack>
+                            </VStack>
+                          </VStack>
+                        </SimpleGrid>
+                      )}
+                      
+                      {/* Warnings and Alerts */}
+                      {safeGet(dashboardData, 'overall.pendingPayments', 0) > 0 && (
+                        <Alert status="warning" borderRadius="md">
+                          <AlertIcon />
+                          <VStack align="flex-start" spacing={1}>
+                            <Text fontWeight="medium">Attention Required</Text>
+                            <Text fontSize="sm">
+                              There are {safeGet(dashboardData, 'overall.pendingPayments', 0)} pending payments that need verification.
+                            </Text>
+                          </VStack>
+                        </Alert>
+                      )}
+                    </VStack>
+                  </TabPanel>
+                </TabPanels>
+              </Tabs>
+            </CardBody>
+          </Card>
+        </VStack>
       </Box>
     </AdminLayout>
   );

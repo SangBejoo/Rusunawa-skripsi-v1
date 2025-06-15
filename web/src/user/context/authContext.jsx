@@ -1,114 +1,138 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
+import { useToast } from '@chakra-ui/react';
+import authService from '../services/authService';
 
 const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
 
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const toast = useToast();
+
+  // Check if user is logged in on app start
   useEffect(() => {
-    // Check if user is already logged in
-    const token = localStorage.getItem('admin-token');
-    const storedUser = localStorage.getItem('admin-user');
-    
-    if (token && storedUser) {
-      setCurrentUser(JSON.parse(storedUser));
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-    }
-    
-    setLoading(false);
+    const initAuth = async () => {
+      try {
+        const token = localStorage.getItem('adminToken');
+        if (token) {
+          const userData = await authService.verifyToken(token);
+          setUser(userData);
+          setIsAuthenticated(true);
+        }
+      } catch (error) {
+        console.error('Token verification failed:', error);
+        localStorage.removeItem('adminToken');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    initAuth();
   }, []);
 
   const login = async (email, password) => {
     try {
-      setLoading(true);
-      const response = await axios.post(`${API_BASE_URL}/v1/auth/login`, {
-        email,
-        password
+      setIsLoading(true);
+      const response = await authService.login(email, password);
+      
+      if (response.success) {
+        setUser(response.user);
+        setIsAuthenticated(true);
+        localStorage.setItem('adminToken', response.token);
+        
+        toast({
+          title: 'Login Successful',
+          description: `Welcome back, ${response.user.name}!`,
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+        
+        return { success: true };
+      }
+    } catch (error) {
+      toast({
+        title: 'Login Failed',
+        description: error.message || 'Invalid credentials',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
       });
-      
-      const { token, user } = response.data;
-      
-      // Store auth data
-      localStorage.setItem('admin-token', token);
-      localStorage.setItem('admin-user', JSON.stringify(user));
-      
-      // Set auth header for future requests
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      
-      setCurrentUser(user);
-      setError(null);
-      return user;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
-      throw err;
+      return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('admin-token');
-    localStorage.removeItem('admin-user');
-    delete axios.defaults.headers.common['Authorization'];
-    setCurrentUser(null);
   };
 
   const register = async (userData) => {
     try {
-      setLoading(true);
-      const response = await axios.post(`${API_BASE_URL}/v1/auth/register`, userData);
-      setError(null);
-      return response.data;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
-      throw err;
+      setIsLoading(true);
+      const response = await authService.register(userData);
+      
+      if (response.success) {
+        toast({
+          title: 'Registration Successful',
+          description: 'Account created successfully. Please login.',
+          status: 'success',
+          duration: 5000,
+          isClosable: true,
+        });
+        return { success: true };
+      }
+    } catch (error) {
+      toast({
+        title: 'Registration Failed',
+        description: error.message || 'Failed to create account',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+      return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  const verifyToken = async () => {
-    try {
-      const token = localStorage.getItem('admin-token');
-      
-      if (!token) {
-        logout();
-        return false;
-      }
-      
-      const response = await axios.post(`${API_BASE_URL}/v1/auth/verify-token`, {
-        token
-      });
-      
-      if (response.data.valid) {
-        setCurrentUser(response.data.user);
-        return true;
-      } else {
-        logout();
-        return false;
-      }
-    } catch (err) {
-      logout();
-      return false;
-    }
+  const logout = () => {
+    setUser(null);
+    setIsAuthenticated(false);
+    localStorage.removeItem('adminToken');
+    
+    toast({
+      title: 'Logged Out',
+      description: 'You have been successfully logged out.',
+      status: 'info',
+      duration: 3000,
+      isClosable: true,
+    });
+  };
+
+  const updateUser = (updatedUser) => {
+    setUser(updatedUser);
   };
 
   const value = {
-    currentUser,
-    loading,
-    error,
+    user,
+    isAuthenticated,
+    isLoading,
     login,
-    logout,
     register,
-    verifyToken,
-    isAuthenticated: !!currentUser,
+    logout,
+    updateUser
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 };
-
-export const useAuth = () => useContext(AuthContext);

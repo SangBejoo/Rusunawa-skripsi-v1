@@ -626,3 +626,13 @@ func (u *RoomUsecase) IsRoomAvailableForCapacity(ctx context.Context, roomID int
 func (u *RoomUsecase) getBookingRepository() *bookingRepo.BookingRepository {
 	return u.bookingRepo // Now this works because the field exists
 }
+
+// GetRoomStats retrieves room statistics
+func (u *RoomUsecase) GetRoomStats(ctx context.Context) (*entity.RoomStats, error) {
+	stats, err := u.roomRepo.GetRoomStats(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room stats: %w", err)
+	}
+
+	return stats, nil
+}

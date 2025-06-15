@@ -4,6 +4,7 @@ import (
 	"context"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // RoomServiceAdapter wraps a Handler and implements the RoomService gRPC interface
@@ -92,4 +93,9 @@ func (a *RoomServiceAdapter) RemoveRoomAmenity(ctx context.Context, req *base.Re
 // GetAvailableFeatures delegates to the handler
 func (a *RoomServiceAdapter) GetAvailableFeatures(ctx context.Context, req *base.GetAvailableFeaturesRequest) (*base.GetAvailableFeaturesResponse, error) {
 	return a.handler.GetAvailableFeatures(ctx, req)
+}
+
+// GetRoomStats delegates to the handler
+func (a *RoomServiceAdapter) GetRoomStats(ctx context.Context, req *emptypb.Empty) (*base.GetRoomStatsResponse, error) {
+	return a.handler.GetRoomStats(ctx, req)
 }

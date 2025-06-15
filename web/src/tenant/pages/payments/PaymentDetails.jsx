@@ -26,7 +26,8 @@ import {
   FaMoneyBillWave,
   FaCheck, 
   FaTimesCircle,
-  FaClock
+  FaClock,
+  FaDownload
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import { formatDateTime } from '../../components/helpers/dateFormatter';
@@ -55,6 +56,47 @@ const PaymentDetails = () => {
   
   const bgColor = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
+  
+  // Download payment proof function
+  const handleDownloadPaymentProof = () => {
+    try {
+      let base64Data, mimeType, fileName;
+      
+      if (payment?.paymentProof?.imageContent) {
+        base64Data = payment.paymentProof.imageContent;
+        mimeType = payment.paymentProof.fileType || 'image/png';
+        fileName = payment.paymentProof.fileName || `payment-proof-${paymentId}`;
+      } else if (payment?.receipt_image) {
+        base64Data = payment.receipt_image;
+        mimeType = payment.receipt_file_type || 'image/png';
+        fileName = `payment-proof-${paymentId}`;
+      } else {
+        return;
+      }
+      
+      // Convert base64 to blob
+      const byteCharacters = atob(base64Data);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      const blob = new Blob([byteArray], { type: mimeType });
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const link = window.document.createElement('a');
+      link.href = url;
+      const fileExtension = mimeType.split('/')[1] || 'png';
+      link.download = `${fileName}.${fileExtension}`;
+      window.document.body.appendChild(link);
+      link.click();
+      window.document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading payment proof:', error);
+    }
+  };
   
   useEffect(() => {
     const fetchPaymentDetails = async () => {
@@ -292,8 +334,7 @@ const PaymentDetails = () => {
             )}
           </VStack>
         </Box>
-        
-        {payment?.receipt_image && (
+          {(payment?.receipt_image || payment?.paymentProof?.imageContent) && (
           <Box 
             bg={bgColor} 
             p={6} 
@@ -302,20 +343,46 @@ const PaymentDetails = () => {
             borderColor={borderColor}
             boxShadow="md"
           >
-            <Heading as="h3" size="md" mb={4}>Bukti Pembayaran</Heading>
+            <HStack justify="space-between" align="center" mb={4}>
+              <Heading as="h3" size="md">Payment Proof</Heading>
+              <Button
+                leftIcon={<FaDownload />}
+                size="sm"
+                variant="outline"
+                onClick={handleDownloadPaymentProof}
+              >
+                Download
+              </Button>
+            </HStack>
             <Box 
               borderWidth="1px" 
               borderColor={borderColor} 
               borderRadius="md" 
               overflow="hidden"
             >
-              <Image 
-                src={`data:${payment.receipt_file_type};base64,${payment.receipt_image}`} 
-                alt="Bukti Pembayaran" 
-                maxH="500px" 
-                mx="auto"
-              />
+              {payment?.paymentProof?.imageContent ? (
+                <Image 
+                  src={`data:${payment.paymentProof.fileType || 'image/png'};base64,${payment.paymentProof.imageContent}`} 
+                  alt="Payment Proof" 
+                  maxH="500px" 
+                  mx="auto"
+                  objectFit="contain"
+                />
+              ) : payment?.receipt_image ? (
+                <Image 
+                  src={`data:${payment.receipt_file_type || 'image/png'};base64,${payment.receipt_image}`} 
+                  alt="Payment Proof" 
+                  maxH="500px" 
+                  mx="auto"
+                  objectFit="contain"
+                />
+              ) : null}
             </Box>
+            {payment?.paymentProof?.fileName && (
+              <Text fontSize="sm" color="gray.500" mt={2}>
+                File: {payment.paymentProof.fileName}
+              </Text>
+            )}
           </Box>
         )}
         

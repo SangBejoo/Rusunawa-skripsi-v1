@@ -1,0 +1,705 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Flex,
+  Text,
+  Button,
+  Badge,
+  Input,
+  Select,
+  InputGroup,
+  InputLeftElement,
+  HStack,
+  VStack,
+  IconButton,
+  useDisclosure,
+  Alert,
+  AlertIcon,
+  Spinner,
+  Center,
+  useToast,
+  Card,
+  CardBody,
+  CardHeader,
+  Heading,
+  Divider,
+  Avatar,
+  SimpleGrid,
+  Checkbox,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  Textarea,
+  Image,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  Stack,
+  Container
+} from '@chakra-ui/react';
+import {
+  FiSearch,
+  FiFilter,
+  FiEye,
+  FiCheck,
+  FiX,
+  FiDownload,
+  FiUser,
+  FiCalendar,
+  FiFileText,
+  FiUsers,
+  FiMoreVertical,
+  FiClock,
+  FiUpload,
+  FiEdit,
+  FiTrash2,
+  FiRefreshCw
+} from 'react-icons/fi';
+import documentService from '../../services/documentService';
+import DocumentDetailModal from '../../components/modals/DocumentDetailModal';
+import AdminLayout from '../../components/layout/AdminLayout'; // Add this import
+
+const DocumentManagement = () => {
+  const [documents, setDocuments] = useState([]);
+  const [groupedDocuments, setGroupedDocuments] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [selectedDocument, setSelectedDocument] = useState(null);
+  const [selectedTenantDetails, setSelectedTenantDetails] = useState(null);
+  const [documentWithContent, setDocumentWithContent] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [filters, setFilters] = useState({
+    search: '',
+    status: '',
+    documentType: '',
+    sortBy: 'uploaded_at',
+    sortOrder: 'desc'
+  });
+
+  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
+  const toast = useToast();
+
+  // Fetch documents
+  const fetchDocuments = async () => {
+    try {
+      setLoading(true);
+      const params = {
+        page: currentPage,
+        limit: 50,
+        ...filters
+      };
+
+      const response = await documentService.getAllDocuments(params);
+      
+      if (response.status.status === 'success') {
+        setDocuments(response.documents);
+        setTotalCount(response.totalCount);
+        
+        // Group documents by tenant
+        const grouped = response.documents.reduce((acc, doc) => {
+          const tenantId = doc.tenantId;
+          if (!acc[tenantId]) {
+            acc[tenantId] = {
+              tenant: doc.tenant,
+              documents: []
+            };
+          }
+          acc[tenantId].documents.push(doc);
+          return acc;
+        }, {});
+        
+        setGroupedDocuments(grouped);
+      } else {
+        throw new Error(response.status.message);
+      }
+    } catch (error) {
+      toast({
+        title: 'Error fetching documents',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDocuments();
+  }, [currentPage, filters]);
+
+  // Handle filter changes
+  const handleFilterChange = (key, value) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+    setCurrentPage(1);
+  };
+  // Handle modal close and reset state
+  const handleDetailClose = () => {
+    setSelectedDocument(null);
+    setSelectedTenantDetails(null);
+    setDocumentWithContent(null);
+    setDetailLoading(false);
+    setReviewNotes('');
+    onDetailClose();
+  };
+
+  // Open document detail modal with comprehensive information
+  const openDocumentDetail = async (document) => {
+    setSelectedDocument(document);
+    setReviewNotes(document.notes || '');
+    setDetailLoading(true);
+    onDetailOpen();
+
+    try {
+      // Fetch tenant details
+      const tenantResponse = await documentService.getTenantDetails(document.tenantId);
+      setSelectedTenantDetails(tenantResponse.tenant);
+
+      // Fetch tenant documents with content (base64 images)
+      const documentsResponse = await documentService.getTenantDocuments(document.tenantId);
+      const documentWithContent = documentsResponse.documents.find(doc => doc.docId === document.docId);
+      setDocumentWithContent(documentWithContent);
+    } catch (error) {
+      toast({
+        title: 'Error loading document details',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  // Review document (approve/reject)
+  const handleReviewDocument = async (approved) => {
+    if (!selectedDocument) return;
+
+    try {
+      setReviewLoading(true);
+      
+      const reviewData = {
+        reviewerId: 1, // TODO: Get from auth context
+        approved,
+        notes: reviewNotes
+      };
+
+      await documentService.reviewDocument(selectedDocument.docId, reviewData);
+      
+      toast({
+        title: `Document ${approved ? 'Approved' : 'Rejected'}`,
+        description: `Document has been ${approved ? 'approved' : 'rejected'} successfully`,
+        status: 'success',
+        duration: 3000,
+        isClosable: true
+      });
+
+      handleDetailClose();
+      fetchDocuments(); // Refresh the list
+    } catch (error) {
+      toast({
+        title: 'Error reviewing document',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  // Get status color
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'approved': return 'green';
+      case 'rejected': return 'red';
+      case 'pending': return 'yellow';
+      default: return 'gray';
+    }
+  };
+
+  // Format date
+  const formatDate = (dateString) => {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString('id-ID', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  if (loading) {
+    return (
+      <Center h="400px">
+        <VStack>
+          <Spinner size="xl" color="blue.500" />
+          <Text>Loading documents...</Text>
+        </VStack>
+      </Center>
+    );
+  }
+
+  return (
+    <AdminLayout>
+      <Container maxW="full" p={4}>
+        <VStack spacing={6} align="stretch">
+          {/* Header */}
+          <Box>
+            <Heading size="lg" mb={2}>Document Management</Heading>
+            <Text color="gray.600">Manage and review tenant documents</Text>
+          </Box>
+
+          {/* Filters */}
+          <Card>
+            <CardBody>
+              <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={4}>
+                <InputGroup>
+                  <InputLeftElement pointerEvents="none">
+                    <FiSearch color="gray.300" />
+                  </InputLeftElement>
+                  <Input
+                    placeholder="Search documents..."
+                    value={filters.search}
+                    onChange={(e) => handleFilterChange('search', e.target.value)}
+                  />
+                </InputGroup>
+
+                <Select
+                  placeholder="All Status"
+                  value={filters.status}
+                  onChange={(e) => handleFilterChange('status', e.target.value)}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </Select>
+
+                <Select
+                  placeholder="All Document Types"
+                  value={filters.documentType}
+                  onChange={(e) => handleFilterChange('documentType', e.target.value)}
+                >
+                  <option value="ktp">KTP</option>
+                  <option value="transkrip">Transkrip Nilai</option>
+                  <option value="kk">Kartu Keluarga</option>
+                </Select>
+
+                <Select
+                  value={`${filters.sortBy}_${filters.sortOrder}`}
+                  onChange={(e) => {
+                    const [sortBy, sortOrder] = e.target.value.split('_');
+                    handleFilterChange('sortBy', sortBy);
+                    handleFilterChange('sortOrder', sortOrder);
+                  }}
+                >
+                  <option value="uploaded_at_desc">Newest First</option>
+                  <option value="uploaded_at_asc">Oldest First</option>
+                  <option value="status_asc">Status A-Z</option>
+                  <option value="status_desc">Status Z-A</option>
+                </Select>
+              </SimpleGrid>
+            </CardBody>
+          </Card>
+
+          {/* Documents List - Grouped by Tenant */}
+          <VStack spacing={4} align="stretch">
+            {Object.keys(groupedDocuments).length === 0 ? (
+              <Card>
+                <CardBody>
+                  <Center py={8}>
+                    <VStack>
+                      <FiFileText size={48} color="gray.400" />
+                      <Text color="gray.500">No documents found</Text>
+                    </VStack>
+                  </Center>
+                </CardBody>
+              </Card>
+            ) : (
+              Object.entries(groupedDocuments).map(([tenantId, group]) => (
+                <Card key={tenantId}>
+                  <CardHeader>
+                    <HStack>
+                      <Avatar size="md" name={group.tenant?.nim || 'Unknown'} />
+                      <VStack align="start" spacing={0}>
+                        <Text fontWeight="bold">
+                          NIM: {group.tenant?.nim || 'N/A'}
+                        </Text>
+                        <Text fontSize="sm" color="gray.600">
+                          Tenant ID: {tenantId} • {group.documents.length} documents
+                        </Text>
+                      </VStack>
+                      <Badge colorScheme="blue" ml="auto">
+                        {group.documents.filter(doc => doc.status === 'pending').length} Pending
+                      </Badge>
+                    </HStack>
+                  </CardHeader>
+
+                  <CardBody pt={0}>
+                    <VStack spacing={3} align="stretch">
+                      {group.documents.map((document) => (
+                        <Box
+                          key={document.docId}
+                          p={4}
+                          border="1px"
+                          borderColor="gray.200"
+                          borderRadius="md"
+                          bg="gray.50"
+                        >
+                          <HStack justify="space-between">
+                            <HStack spacing={4}>
+                              <Box>
+                                <Text fontWeight="medium" fontSize="sm">
+                                  {document.documentType?.name || 'Unknown Type'}
+                                </Text>
+                                <Text fontSize="xs" color="gray.500">
+                                  {document.fileName}
+                                </Text>
+                              </Box>
+                              
+                              <Badge colorScheme={getStatusColor(document.status)}>
+                                {document.status.toUpperCase()}
+                              </Badge>
+                              
+                              <Text fontSize="xs" color="gray.500">
+                                <FiCalendar style={{ display: 'inline', marginRight: '4px' }} />
+                                {formatDate(document.uploadedAt)}
+                              </Text>
+                            </HStack>
+
+                            <HStack>
+                              <IconButton
+                                size="sm"
+                                icon={<FiEye />}
+                                variant="ghost"
+                                colorScheme="blue"
+                                onClick={() => openDocumentDetail(document)}
+                                title="View Details"
+                              />
+                              
+                              {document.status === 'pending' && (
+                                <>
+                                  <IconButton
+                                    size="sm"
+                                    icon={<FiCheck />}
+                                    variant="ghost"
+                                    colorScheme="green"
+                                    onClick={() => {
+                                      setSelectedDocument(document);
+                                      setReviewNotes('');
+                                      handleReviewDocument(true);
+                                    }}
+                                    title="Quick Approve"
+                                  />
+                                  <IconButton
+                                    size="sm"
+                                    icon={<FiX />}
+                                    variant="ghost"
+                                    colorScheme="red"
+                                    onClick={() => {
+                                      setSelectedDocument(document);
+                                      setReviewNotes('Document rejected');
+                                      handleReviewDocument(false);
+                                    }}
+                                    title="Quick Reject"
+                                  />
+                                </>
+                              )}
+                            </HStack>
+                          </HStack>
+
+                          {document.notes && (
+                            <Text fontSize="xs" color="gray.600" mt={2} fontStyle="italic">
+                              Notes: {document.notes}
+                            </Text>
+                          )}
+                        </Box>
+                      ))}
+                    </VStack>
+                  </CardBody>
+                </Card>
+              ))
+            )}
+          </VStack>        {/* Document Detail Modal */}
+        <Modal isOpen={isDetailOpen} onClose={handleDetailClose} size="4xl">
+          <ModalOverlay />
+          <ModalContent maxH="90vh" overflow="hidden">
+            <ModalHeader>Document Details</ModalHeader>
+            <ModalCloseButton />
+            
+            {selectedDocument && (
+              <ModalBody overflow="auto">
+                {detailLoading ? (
+                  <Center py={8}>
+                    <VStack>
+                      <Spinner size="lg" color="blue.500" />
+                      <Text>Loading details...</Text>
+                    </VStack>
+                  </Center>
+                ) : (
+                  <VStack spacing={6} align="stretch">
+                    {/* Image Preview */}
+                    {documentWithContent && documentWithContent.isImage && documentWithContent.content && (
+                      <Card>
+                        <CardHeader>
+                          <Heading size="sm">Document Preview</Heading>
+                        </CardHeader>
+                        <CardBody pt={0}>
+                          <Center>
+                            <Image
+                              src={`data:${documentWithContent.fileType};base64,${documentWithContent.content}`}
+                              alt={documentWithContent.fileName}
+                              maxW="100%"
+                              maxH="400px"
+                              objectFit="contain"
+                              border="1px"
+                              borderColor="gray.200"
+                              borderRadius="md"
+                            />
+                          </Center>
+                        </CardBody>
+                      </Card>
+                    )}
+
+                    {/* Tenant Information - Main Feature */}
+                    {selectedTenantDetails && (
+                      <Card bg="blue.50" borderColor="blue.200">
+                        <CardHeader>
+                          <HStack>
+                            <FiUser />
+                            <Heading size="sm">Tenant Information</Heading>
+                            <Badge colorScheme="blue" ml="auto">
+                              Distance: {selectedTenantDetails.distanceToCampus?.toFixed(2)} km to campus
+                            </Badge>
+                          </HStack>
+                        </CardHeader>
+                        <CardBody pt={0}>
+                          <SimpleGrid columns={2} spacing={4}>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Full Name</Text>
+                              <Text fontWeight="medium">{selectedTenantDetails.user?.fullName || 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">NIM</Text>
+                              <Text fontWeight="medium">{selectedTenantDetails.nim || 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Email</Text>
+                              <Text fontSize="sm">{selectedTenantDetails.user?.email || 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Phone</Text>
+                              <Text fontSize="sm">{selectedTenantDetails.phone || 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Gender</Text>
+                              <Text>{selectedTenantDetails.gender === 'L' ? 'Male' : selectedTenantDetails.gender === 'P' ? 'Female' : 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Type</Text>
+                              <Text>{selectedTenantDetails.tenantType?.name || 'N/A'}</Text>
+                            </Box>
+                            <Box gridColumn="span 2">
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Address</Text>
+                              <Text fontSize="sm">{selectedTenantDetails.address || 'N/A'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Registration Date</Text>
+                              <Text fontSize="sm">{formatDate(selectedTenantDetails.createdAt)}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Days as Tenant</Text>
+                              <Text fontSize="sm">{selectedTenantDetails.statistics?.daysAsTenant || 0} days</Text>
+                            </Box>
+                          </SimpleGrid>
+
+                          {/* Statistics Summary */}
+                          <Divider my={4} />
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={2}>Document Statistics</Text>
+                            <HStack spacing={4}>
+                              <Badge colorScheme="green">
+                                Approved: {selectedTenantDetails.statistics?.approvedDocuments || 0}
+                              </Badge>
+                              <Badge colorScheme="yellow">
+                                Pending: {selectedTenantDetails.statistics?.pendingDocuments || 0}
+                              </Badge>
+                              <Badge colorScheme="red">
+                                Rejected: {selectedTenantDetails.statistics?.rejectedDocuments || 0}
+                              </Badge>
+                            </HStack>
+                          </Box>
+                        </CardBody>
+                      </Card>
+                    )}
+
+                    {/* Document Info */}
+                    <Card>
+                      <CardHeader>
+                        <Heading size="sm">Document Information</Heading>
+                      </CardHeader>
+                      <CardBody pt={0}>
+                        <SimpleGrid columns={2} spacing={4}>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Document Type</Text>
+                            <Text>{selectedDocument.documentType?.name || 'Unknown'}</Text>
+                          </Box>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Status</Text>
+                            <Badge colorScheme={getStatusColor(selectedDocument.status)}>
+                              {selectedDocument.status.toUpperCase()}
+                            </Badge>
+                          </Box>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">File Name</Text>
+                            <Text fontSize="sm">{selectedDocument.fileName}</Text>
+                          </Box>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">File Type</Text>
+                            <Text fontSize="sm">{selectedDocument.fileType}</Text>
+                          </Box>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Uploaded At</Text>
+                            <Text fontSize="sm">{formatDate(selectedDocument.uploadedAt)}</Text>
+                          </Box>
+                          <Box>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Updated At</Text>
+                            <Text fontSize="sm">{formatDate(selectedDocument.updatedAt)}</Text>
+                          </Box>
+                        </SimpleGrid>
+                      </CardBody>
+                    </Card>
+
+                    {/* Review Section */}
+                    {selectedDocument.status === 'pending' && (
+                      <Card>
+                        <CardHeader>
+                          <Heading size="sm">Review Document</Heading>
+                        </CardHeader>
+                        <CardBody pt={0}>
+                          <VStack spacing={4} align="stretch">
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" mb={2}>Review Notes</Text>
+                              <Textarea
+                                value={reviewNotes}
+                                onChange={(e) => setReviewNotes(e.target.value)}
+                                placeholder="Add review notes (optional)"
+                                rows={3}
+                              />
+                            </Box>
+                          </VStack>
+                        </CardBody>
+                      </Card>
+                    )}
+
+                    {/* Current Notes */}
+                    {selectedDocument.notes && (
+                      <Card>
+                        <CardHeader>
+                          <Heading size="sm">Current Notes</Heading>
+                        </CardHeader>
+                        <CardBody pt={0}>
+                          <Text fontSize="sm" color="gray.600">
+                            {selectedDocument.notes}
+                          </Text>
+                        </CardBody>
+                      </Card>
+                    )}
+
+                    {/* Approval Info */}
+                    {selectedDocument.approver && (
+                      <Card>
+                        <CardHeader>
+                          <Heading size="sm">Approval Information</Heading>
+                        </CardHeader>
+                        <CardBody pt={0}>
+                          <SimpleGrid columns={2} spacing={4}>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Reviewed By</Text>
+                              <Text>{selectedDocument.approver.fullName || 'Unknown'}</Text>
+                            </Box>
+                            <Box>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Reviewed At</Text>
+                              <Text>{formatDate(selectedDocument.approvedAt)}</Text>
+                            </Box>
+                          </SimpleGrid>
+                        </CardBody>
+                      </Card>
+                    )}
+                  </VStack>
+                )}
+              </ModalBody>
+            )}
+
+            <ModalFooter>
+              <HStack spacing={3}>
+                <Button variant="ghost" onClick={handleDetailClose}>
+                  Close
+                </Button>
+                
+                {selectedDocument?.status === 'pending' && (
+                  <>
+                    <Button
+                      colorScheme="red"
+                      onClick={() => handleReviewDocument(false)}
+                      isLoading={reviewLoading}
+                      leftIcon={<FiX />}
+                    >
+                      Reject
+                    </Button>
+                    <Button
+                      colorScheme="green"
+                      onClick={() => handleReviewDocument(true)}
+                      isLoading={reviewLoading}
+                      leftIcon={<FiCheck />}
+                    >
+                      Approve
+                    </Button>
+                  </>
+                )}
+              </HStack>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+
+          {/* Summary */}
+          <Card>
+            <CardBody>
+              <HStack justify="space-between">
+                <Text fontSize="sm" color="gray.600">
+                  Showing {documents.length} of {totalCount} documents
+                </Text>
+                <HStack>
+                  <Badge colorScheme="yellow">
+                    {documents.filter(doc => doc.status === 'pending').length} Pending
+                  </Badge>
+                  <Badge colorScheme="green">
+                    {documents.filter(doc => doc.status === 'approved').length} Approved
+                  </Badge>
+                  <Badge colorScheme="red">
+                    {documents.filter(doc => doc.status === 'rejected').length} Rejected
+                  </Badge>
+                </HStack>
+              </HStack>
+            </CardBody>
+          </Card>
+        </VStack>
+      </Container>
+    </AdminLayout>
+  );
+};
+
+export default DocumentManagement;

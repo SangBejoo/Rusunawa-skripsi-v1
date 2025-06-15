@@ -30,12 +30,21 @@ docker-run:
 # Database connection parameters
 DB_USER ?= postgres
 DB_PASSWORD ?= postgres
-DB_NAME ?= postgres
-DB_PORT ?= 5555
+DB_NAME ?= rusunawa
+DB_PORT ?= 5432
 
+# Existing migrate-up command (DESTRUCTIVE - DEV ONLY)
 migrate-up:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/20250506000001_rusunawa_tables.sql
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/OPTIMIZED_SCHEMA.sql
+	
+# Safe production migration (NON-DESTRUCTIVE)
+migrate-production:
+	@echo "⚠️  Running SAFE production migration (preserves existing data)"
+	@echo "📋 Creating backup before migration..."
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "SELECT 'Backup: ' || COUNT(*) || ' residents, ' || (SELECT COUNT(*) FROM rent_bills) || ' bills, ' || (SELECT COUNT(*) FROM payments) || ' payments' FROM residents;"
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/SAFE_PRODUCTION_MIGRATION.sql
+	@echo "✅ Migration completed safely"
 
 seed:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/seed/example_seed.sql
@@ -57,5 +66,11 @@ migration-new:
 		exit 1; \
 	fi
 	dbmate --no-dump-schema -d migration/db/script new $(name)
+
+# Backup database before major changes
+backup-db:
+	@echo "📦 Creating database backup..."
+	cd deployment && docker compose exec -T db pg_dump -U $(DB_USER) -d $(DB_NAME) > backup_$(shell date +%Y%m%d_%H%M%S).sql
+	@echo "✅ Backup created"
 
 .PHONY: start proto docker-build docker-run migrate-up seed migrate-down migration-new

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
+import { API_BASE_URL } from '../utils/apiConfig';
 import tenantAuthService from './tenantAuthService';
 import { validateId } from '../utils/apiUtils';
 
@@ -13,8 +13,7 @@ const bookingService = {
    * Create a new booking
    * @param {Object} bookingData - The booking data
    * @returns {Promise<Object>} The booking creation response
-   */
-  createBooking: async (bookingData) => {
+   */  createBooking: async (bookingData) => {
     try {
       // Add authorization header if logged in
       const token = tenantAuthService.getToken();
@@ -22,84 +21,99 @@ const bookingService = {
         throw new Error("Authentication required");
       }
       
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      // Ensure date format matches API expectations (ISO string)
-      if (bookingData.checkInDate && !(bookingData.checkInDate instanceof Date)) {
-        bookingData.checkInDate = new Date(bookingData.checkInDate).toISOString();
+      const config = { 
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        } 
+      };
+        // Ensure date format matches API expectations (ISO string)
+      const processedBookingData = {
+        tenantId: parseInt(bookingData.tenantId),
+        roomId: parseInt(bookingData.roomId),
+        checkInDate: new Date(bookingData.checkInDate).toISOString(),
+        checkOutDate: new Date(bookingData.checkOutDate).toISOString()
+      };
+        // Add optional fields if they exist
+      if (bookingData.rentalTypeId) {
+        processedBookingData.rentalTypeId = parseInt(bookingData.rentalTypeId);
+      }
+      if (bookingData.totalAmount) {
+        processedBookingData.totalAmount = parseFloat(bookingData.totalAmount);
       }
       
-      if (bookingData.checkOutDate && !(bookingData.checkOutDate instanceof Date)) {
-        bookingData.checkOutDate = new Date(bookingData.checkOutDate).toISOString();
-      }
+      console.log("Sending booking request with data:", processedBookingData);
+      console.log("Using API URL:", API_URL);
+      console.log("Authorization header present:", !!config.headers.Authorization);
       
-      console.log("Sending booking request with data:", bookingData);
-      
-      const response = await axios.post(API_URL, bookingData, config);
-      console.log("Booking response:", response.data);
-      
-      // If response has status success but no booking object, handle it specially
-      if (response.data && response.data.status && response.data.status.status === "success") {
-        // For some reason the backend doesn't return the booking object directly
-        // Let's try to fetch the booking details by assuming it was created successfully
-        if (!response.data.booking && response.data.bookingId) {
-          // If the API returned a bookingId directly without nesting
-          return {
-            booking: {
-              bookingId: response.data.bookingId,
-              ...bookingData
-            },
-            status: response.data.status
-          };
-        } else if (!response.data.booking) {
-          // There's no booking object but status is success, so we should 
-          // fetch bookings for this tenant and find the most recent one
+      const response = await axios.post(API_URL, processedBookingData, config);
+      console.log("Booking response received:", response.data);
+      console.log("Response status:", response.status);
+        // Handle different response formats
+      if (response.data) {
+        // Check if the response status indicates an error
+        if (response.data.status && response.data.status.status === "error") {
+          throw new Error(response.data.status.message || 'Booking failed');
+        }
+        
+        // If the response has a booking object directly
+        if (response.data.booking) {
+          return response.data;
+        }
+        
+        // If the response has status success
+        if (response.data.status && response.data.status.status === "success") {
+          // Try to extract booking ID if available
+          if (response.data.bookingId) {
+            return {
+              booking: {
+                bookingId: response.data.bookingId,
+                ...processedBookingData
+              },
+              status: response.data.status
+            };
+          }
+          
+          // If no booking object but status is success, try to fetch the booking
           try {
+            console.log("Attempting to fetch booking after creation...");
             const bookingsResponse = await axios.get(
               `${API_BASE_URL}/v1/tenants/${bookingData.tenantId}/bookings`, 
               { ...config, params: { page: 1, limit: 1 } }
             );
             
             if (bookingsResponse.data?.bookings?.length > 0) {
+              const latestBooking = bookingsResponse.data.bookings[0];
+              console.log("Found latest booking:", latestBooking);
               return {
-                booking: bookingsResponse.data.bookings[0],
+                booking: latestBooking,
                 status: response.data.status
               };
             }
           } catch (fetchError) {
             console.error("Error fetching booking after creation:", fetchError);
-            // Continue with handling the original response
           }
         }
+        
+        // Return the response as-is if it doesn't match expected format
+        return response.data;
       }
       
-      // Check if the response has the expected structure
-      if (!response.data || !response.data.booking) {
-        // The booking was likely created but the response doesn't match our expectations
-        // Let's return a minimal response that will work with our front-end
-        const simulatedBooking = {
-          booking: {
-            bookingId: response.data?.bookingId || 'unknown',
-            tenantId: bookingData.tenantId,
-            roomId: bookingData.roomId,
-            status: 'pending'
-          },
-          status: response.data?.status || {
-            status: 'success',
-            message: 'Booking created successfully (response format adapted)'
-          }
-        };
-        
-        // Log the simulated response
-        console.log("Created simulated booking response:", simulatedBooking);
-        
-        return simulatedBooking;
-      }
-      
-      return response.data;
+      throw new Error("No response data received");
     } catch (error) {
       console.error('Error creating booking:', error);
-      throw error.response?.data || { message: 'Failed to create booking' };
+      console.error('Error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status,
+        url: error.config?.url
+      });
+      
+      // Throw the actual error response for better debugging
+      throw error.response?.data || { 
+        message: error.message || 'Failed to create booking',
+        details: error.toString()
+      };
     }
   },
 
@@ -130,26 +144,63 @@ const bookingService = {
   },
 
   /**
-   * Get bookings for the current tenant
-   * @param {Object} params - Query parameters for filtering
+   * Get bookings for a specific tenant
+   * @param {number} tenantId - The tenant ID
+   * @param {Object} params - Query parameters (optional)
    * @returns {Promise<Object>} The tenant's bookings
    */
-  getTenantBookings: async (params = {}) => {
+  getTenantBookings: async (tenantId, params = {}) => {
     try {
-      // Get current tenant ID
-      const tenant = tenantAuthService.getCurrentTenant();
-      if (!tenant) {
-        throw new Error('No authenticated tenant found');
+      const token = tenantAuthService.getToken();
+      if (!token) {
+        throw new Error('No authentication token found');
+      }
+
+      const config = {
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      };
+
+      // Add params to config if they exist and are not empty
+      if (params && Object.keys(params).length > 0) {
+        config.params = params;
       }
       
-      // Add authorization header
-      const token = tenantAuthService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
+      console.log(`Fetching bookings for tenant ${tenantId}...`);
+      console.log('Request config:', config);
       
+      // Fix the URL construction - use the correct endpoint
       const response = await axios.get(
-        `${API_BASE_URL}/v1/tenants/${tenant.tenantId}/bookings`, 
-        { ...config, params }
+        `${API_BASE_URL}/v1/tenants/${tenantId}/bookings`, 
+        config
       );
+      
+      console.log('Tenant bookings response:', response.data);
+      
+      // Map the response to ensure consistent field names
+      if (response.data && response.data.bookings) {
+        const mappedBookings = response.data.bookings.map(booking => ({
+          ...booking,
+          // Ensure consistent field mapping
+          booking_id: booking.bookingId,
+          room_id: booking.roomId,
+          tenant_id: booking.tenantId,
+          check_in: booking.checkInDate,
+          check_out: booking.checkOutDate,
+          start_date: booking.checkInDate,
+          end_date: booking.checkOutDate,
+          total_amount: booking.totalAmount,
+          amount: booking.totalAmount,
+          payment_status: booking.paymentStatus || 'pending'
+        }));
+        
+        return {
+          ...response.data,
+          bookings: mappedBookings
+        };
+      }
       
       return response.data;
     } catch (error) {

@@ -59,7 +59,8 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import bookingService from '../../services/bookingService';
 import invoiceService from '../../services/invoiceService';
 import documentService from '../../services/documentService';
-import { formatDate, formatDateRange } from '../../utils/dateUtils';
+import paymentService from '../../services/paymentService';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { formatCurrency } from '../../../utils/formatters';
 import BookingStatusBadge from '../../components/booking/BookingStatusBadge';
 import PaymentStatusBadge from '../../components/payment/PaymentStatusBadge';
@@ -84,15 +85,25 @@ const TenantDashboard = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const statCardBg = useColorModeValue('gray.50', 'gray.800');
   const highlightColor = useColorModeValue('brand.50', 'brand.900');
-  
   useEffect(() => {
     const fetchDashboardData = async () => {
+      console.log('Tenant object:', tenant);
+      console.log('Tenant ID:', tenant?.tenantId);
+      console.log('Tenant ID (alt):', tenant?.id);
+      
+      if (!tenant?.tenantId) {
+        console.log('No tenant ID available, skipping dashboard fetch');
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError(null);
       
       try {
-        // Fetch bookings
-        const bookingsResponse = await bookingService.getTenantBookings();
+        console.log('Fetching dashboard data for tenant:', tenant.tenantId);
+          // Fetch bookings
+        const bookingsResponse = await bookingService.getTenantBookings(tenant.tenantId);
         
         if (bookingsResponse && bookingsResponse.bookings) {
           const sortedBookings = [...bookingsResponse.bookings].sort((a, b) => {
@@ -100,31 +111,39 @@ const TenantDashboard = () => {
           });
           
           setBookings(sortedBookings);
+            // Find active booking (prioritize checked-in, then approved)
+          const activeBookings = sortedBookings.filter(b => ['checked_in', 'approved'].includes(b.status));
+          const activeBooking = activeBookings.find(b => b.status === 'checked_in') || 
+                               activeBookings.find(b => b.status === 'approved');
           
-          // Find active booking (checked-in or approved)
-          const activeBooking = sortedBookings.find(b => b.status === 'checked_in') || 
-                               sortedBookings.find(b => b.status === 'approved');
-          
+          console.log('Active booking found:', activeBooking);
+          console.log('Active booking dates:', {
+            checkInDate: activeBooking?.checkInDate,
+            checkOutDate: activeBooking?.checkOutDate,
+            checkIn: activeBooking?.checkIn,
+            checkOut: activeBooking?.checkOut
+          });
           setActiveBooking(activeBooking);
         }
         
-        // Fetch invoices
-        const invoicesResponse = await invoiceService.getTenantInvoices();
-        
-        if (invoicesResponse && invoicesResponse.invoices) {
-          const sortedInvoices = [...invoicesResponse.invoices].sort((a, b) => {
-            return new Date(b.issuedAt) - new Date(a.issuedAt);
-          });
+        // Fetch invoices using tenant-specific endpoint
+        if (tenant?.tenantId) {
+          const invoicesResponse = await paymentService.getTenantInvoices(tenant.tenantId);
           
-          setInvoices(sortedInvoices);
-          
-          // Find pending invoice
-          const pendingInvoice = sortedInvoices.find(inv => inv.status === 'pending');
-          setPendingInvoice(pendingInvoice);
+          if (invoicesResponse && invoicesResponse.invoices) {
+            const sortedInvoices = [...invoicesResponse.invoices].sort((a, b) => {
+              return new Date(b.issuedAt) - new Date(a.issuedAt);
+            });
+            
+            setInvoices(sortedInvoices);
+            
+            // Find pending invoice
+            const pendingInvoice = sortedInvoices.find(inv => inv.status === 'pending');
+            setPendingInvoice(pendingInvoice);
+          }
         }
-        
-        // Fetch documents
-        const documentsResponse = await documentService.getTenantDocuments();
+          // Fetch documents
+        const documentsResponse = await documentService.getTenantDocuments(tenant.tenantId);
         
         if (documentsResponse && documentsResponse.documents) {
           setDocuments(documentsResponse.documents);
@@ -145,24 +164,74 @@ const TenantDashboard = () => {
       }
     };
     
-    fetchDashboardData();
-  }, [toast]);
-  
-  // Calculate document verification status
-  const documentsVerified = documents.length > 0 && documents.every(doc => doc.status === 'approved');
-  const documentsPending = documents.length > 0 && documents.some(doc => doc.status === 'pending');
+    fetchDashboardData();  }, [toast, tenant?.tenantId]);
+    // Handle document deletion
+  const handleDocumentDelete = async (documentId) => {
+    try {
+      console.log('Dashboard: Attempting to delete document', documentId);
+      console.log('Current tenant:', tenant);
+      
+      await documentService.deleteDocument(documentId);
+      
+      // Update the documents list
+      setDocuments(prev => prev.filter(doc => doc.docId !== documentId));
+        toast({
+        title: '🗑️ Document Deleted Successfully',
+        description: 'The document has been removed from your dashboard.',
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+        position: 'top-right',
+        variant: 'subtle',
+      });
+    } catch (err) {
+      console.error("Error deleting document:", err);      toast({
+        title: '❌ Delete Failed',
+        description: err.message || 'Failed to delete document. Please try again.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+        position: 'top-right',
+        variant: 'subtle',
+      });
+      throw err; // Re-throw so DocumentViewer can handle it too
+    }
+  };
+    // Calculate document verification status
+  const safeDocuments = Array.isArray(documents) ? documents : [];
+  const documentsVerified = safeDocuments.length > 0 && safeDocuments.every(doc => doc.status === 'approved');
+  const documentsPending = safeDocuments.length > 0 && safeDocuments.some(doc => doc.status === 'pending');
   
   // Count documents by status
   const documentCounts = {
-    total: documents.length,
-    approved: documents.filter(doc => doc.status === 'approved').length,
-    pending: documents.filter(doc => doc.status === 'pending').length,
-    rejected: documents.filter(doc => doc.status === 'rejected').length
+    total: safeDocuments.length,
+    approved: safeDocuments.filter(doc => doc.status === 'approved').length,
+    pending: safeDocuments.filter(doc => doc.status === 'pending').length,
+    rejected: safeDocuments.filter(doc => doc.status === 'rejected').length
   };
-  
   // Calculate verification progress percentage
-  const verificationProgress = documents.length ? 
-    (documentCounts.approved / documentCounts.total) * 100 : 0;
+  const verificationProgress = safeDocuments.length && documentCounts.total > 0 ? 
+    Math.round((documentCounts.approved / documentCounts.total) * 100) : 0;
+    // Helper function to format date range
+  const formatDateRange = (startDate, endDate) => {
+    if (!startDate || !endDate) return 'N/A';
+    return `${formatDate(startDate)} - ${formatDate(endDate)}`;
+  };
+  // Helper function to safely format a single date
+  const safeFormatDate = (date) => {
+    if (!date) return 'N/A';
+    try {
+      // Add debug logging for problematic dates
+      if (date === 'Invalid date' || date === null || date === undefined) {
+        console.warn('Problematic date value:', date);
+        return 'N/A';
+      }
+      return formatDate(date);
+    } catch (error) {
+      console.warn('Date formatting error:', error, 'for date:', date);
+      return 'Invalid date';
+    }
+  };
   
   return (
     <TenantLayout>
@@ -190,7 +259,7 @@ const TenantDashboard = () => {
               </Box>
               <Box>
                 <StatLabel fontWeight="medium">Total Bookings</StatLabel>
-                <StatNumber>{bookings.length}</StatNumber>
+                <StatNumber>{Array.isArray(bookings) ? bookings.length : 0}</StatNumber>
                 <StatHelpText>All time</StatHelpText>
               </Box>
             </HStack>
@@ -214,7 +283,7 @@ const TenantDashboard = () => {
               </Box>
               <Box>
                 <StatLabel fontWeight="medium">Completed Stays</StatLabel>
-                <StatNumber>{bookings.filter(b => b.status === 'completed').length}</StatNumber>
+                <StatNumber>{Array.isArray(bookings) ? bookings.filter(b => b.status === 'completed').length : 0}</StatNumber>
                 <StatHelpText>Check-out completed</StatHelpText>
               </Box>
             </HStack>
@@ -237,9 +306,8 @@ const TenantDashboard = () => {
                 <Icon as={BsHouseCheck} w={6} h={6} />
               </Box>
               <Box>
-                <StatLabel fontWeight="medium">Active Bookings</StatLabel>
-                <StatNumber>
-                  {bookings.filter(b => ['approved', 'checked_in'].includes(b.status)).length}
+                <StatLabel fontWeight="medium">Active Bookings</StatLabel>                <StatNumber>
+                  {Array.isArray(bookings) ? bookings.filter(b => ['approved', 'checked_in'].includes(b.status)).length : 0}
                 </StatNumber>
                 <StatHelpText>Current stays</StatHelpText>
               </Box>
@@ -295,11 +363,15 @@ const TenantDashboard = () => {
                     {documents.length === 0 ? 'Upload Documents' : 'View Documents'}
                   </Button>
                 </HStack>
-                
-                {documents.length > 0 && (
+                  {documents.length > 0 && (
                   <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mt={6}>
                     {documents.map(doc => (
-                      <DocumentCard key={doc.docId} document={doc} showStatus />
+                      <DocumentCard 
+                        key={doc.docId} 
+                        document={doc} 
+                        showStatus 
+                        onDelete={handleDocumentDelete}
+                      />
                     ))}
                   </SimpleGrid>
                 )}
@@ -316,47 +388,71 @@ const TenantDashboard = () => {
                   </Flex>
                 </CardHeader>
                 <CardBody>
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-                    <Box>
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>                    <Box>
                       <Text fontWeight="bold" mb={2}>Room</Text>
-                      <Text>{activeBooking.room?.name || 'N/A'}</Text>
+                      <Text fontSize="lg" fontWeight="semibold">{activeBooking.room?.name || 'N/A'}</Text>
                       {activeBooking.room?.classification && (
-                        <Badge colorScheme="blue" mt={1}>
-                          {activeBooking.room.classification.name}
+                        <Badge colorScheme="blue" mt={1} fontSize="sm">
+                          {activeBooking.room.classification.name === 'laki_laki' ? 'Male' : 
+                           activeBooking.room.classification.name === 'perempuan' ? 'Female' :
+                           activeBooking.room.classification.name === 'ruang_rapat' ? 'Meeting Room' :
+                           activeBooking.room.classification.name}
                         </Badge>
                       )}
                     </Box>
-                    
-                    <Box>
+                      <Box>
                       <Text fontWeight="bold" mb={2}>Dates</Text>
-                      <HStack>
-                        <Icon as={FaCalendarAlt} color="brand.500" />
-                        <Text>
-                          {formatDateRange(activeBooking.checkIn || activeBooking.startDate, 
-                                          activeBooking.checkOut || activeBooking.endDate)}
-                        </Text>
-                      </HStack>
+                      <VStack align="start" spacing={2}>
+                        <HStack>
+                          <Icon as={FaCalendarAlt} color="green.500" />
+                          <Box>
+                            <Text fontSize="sm" color="gray.600">Check-in</Text>
+                            <Text fontSize="lg" fontWeight="bold">
+                              {safeFormatDate(activeBooking.checkInDate || activeBooking.checkIn || activeBooking.startDate)}
+                            </Text>
+                          </Box>
+                        </HStack>
+                        <HStack>
+                          <Icon as={FaCalendarAlt} color="red.500" />
+                          <Box>
+                            <Text fontSize="sm" color="gray.600">Check-out</Text>
+                            <Text fontSize="lg" fontWeight="bold">
+                              {safeFormatDate(activeBooking.checkOutDate || activeBooking.checkOut || activeBooking.endDate)}
+                            </Text>
+                          </Box>
+                        </HStack>
+                      </VStack>
                     </Box>
-                    
-                    <Box>
-                      <Text fontWeight="bold" mb={2}>Total Amount</Text>
-                      <Text fontSize="xl" fontWeight="bold" color="brand.500">
-                        {formatCurrency(activeBooking.totalAmount || activeBooking.amount)}
+                      <Box>
+                      <Text fontWeight="bold" mb={2}>Total Amount</Text>                      <Text fontSize="2xl" fontWeight="bold" color="brand.500">
+                        {formatCurrency(activeBooking?.totalAmount || activeBooking?.amount || 0)}
                       </Text>
-                    </Box>
-                    
-                    <Box>
-                      <Text fontWeight="bold" mb={2}>Actions</Text>
-                      {activeBooking.status === 'approved' ? (
-                        <Button 
-                          leftIcon={<FaKey />} 
-                          colorScheme="green" 
-                          size="sm"
-                          as={RouterLink}
-                          to={`/tenant/bookings/${activeBooking.bookingId}/check-in`}
-                        >
-                          Check In
-                        </Button>
+                      <Text fontSize="sm" color="gray.500">
+                        Booking total cost
+                      </Text>
+                    </Box>                    <Box>
+                      <Text fontWeight="bold" mb={2}>Actions</Text>                      {activeBooking.status === 'approved' ? (
+                        (activeBooking.invoice && (activeBooking.invoice.invoiceId || activeBooking.invoice.id)) ? (
+                          <Button 
+                            leftIcon={<FaFileInvoice />} 
+                            colorScheme="blue" 
+                            size="sm"
+                            as={RouterLink}
+                            to={`/tenant/invoices/${activeBooking.invoice.invoiceId || activeBooking.invoice.id}`}
+                          >
+                            View Invoice Details
+                          </Button>
+                        ) : (
+                          <Button 
+                            leftIcon={<FaFileInvoice />} 
+                            colorScheme="blue" 
+                            size="sm"
+                            as={RouterLink}
+                            to={`/tenant/invoices`}
+                          >
+                            View Invoices
+                          </Button>
+                        )
                       ) : activeBooking.status === 'checked_in' ? (
                         <Button 
                           leftIcon={<FaSignOutAlt />} 
@@ -440,13 +536,18 @@ const TenantDashboard = () => {
                           p={3} 
                           borderRadius="md"
                           minW="50px"
-                          textAlign="center"
-                        >
+                          textAlign="center"                        >
                           <Text fontWeight="bold" fontSize="lg">
-                            {new Date(booking.checkIn || booking.startDate).getDate()}
+                            {(() => {
+                              const date = new Date(booking.checkIn || booking.startDate);
+                              return isNaN(date.getTime()) ? 'N/A' : date.getDate();
+                            })()}
                           </Text>
                           <Text fontSize="xs">
-                            {new Date(booking.checkIn || booking.startDate).toLocaleDateString('en-US', { month: 'short' })}
+                            {(() => {
+                              const date = new Date(booking.checkIn || booking.startDate);
+                              return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-US', { month: 'short' });
+                            })()}
                           </Text>
                         </Box>
                         
@@ -564,10 +665,9 @@ const TenantDashboard = () => {
                       <Text fontWeight="bold" fontSize="lg" color="brand.600">
                         {formatCurrency(pendingInvoice.amount)}
                       </Text>
-                    </HStack>
-                    <HStack justify="space-between">
+                    </HStack>                    <HStack justify="space-between">
                       <Text fontWeight="medium">Due Date</Text>
-                      <Text>{formatDate(pendingInvoice.dueDate)}</Text>
+                      <Text>{safeFormatDate(pendingInvoice.dueDate)}</Text>
                     </HStack>
                     <Button
                       colorScheme="brand"
@@ -638,10 +738,9 @@ const TenantDashboard = () => {
                               {invoice.invoiceNo}
                             </Text>
                             <PaymentStatusBadge status={invoice.status} />
-                          </HStack>
-                          <HStack justify="space-between" mt={1}>
+                          </HStack>                          <HStack justify="space-between" mt={1}>
                             <Text fontSize="sm" color="gray.500">
-                              {formatDate(invoice.issuedAt, true)}
+                              {safeFormatDate(invoice.issuedAt)}
                             </Text>
                             <Text fontWeight="medium">
                               {formatCurrency(invoice.amount)}

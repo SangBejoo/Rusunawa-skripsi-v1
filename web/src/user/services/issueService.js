@@ -1,172 +1,269 @@
-import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
-import { createApiClient, handleApiError } from '../utils/apiHelper';
-
-// Create API client
-const api = createApiClient();
-
-/**
- * Get all issues with optional filtering
- * @param {Object} params - Query parameters for filtering
- * @returns {Promise} - List of issues
- */
-const getIssues = async (params = {}) => {
-  try {
-    const response = await api.get('/issues', { params });
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Get issue by ID
- * @param {number} id - Issue ID
- * @returns {Promise} - Issue details
- */
-const getIssueById = async (id) => {
-  try {
-    const response = await api.get(`/issues/${id}`);
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Create new issue
- * @param {Object} issueData - Issue data
- * @returns {Promise} - Created issue data
- */
-const createIssue = async (issueData) => {
-  try {
-    const response = await api.post('/issues', issueData);
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Update issue status
- * @param {number} id - Issue ID
- * @param {string} status - New issue status
- * @param {string} comment - Optional status change comment
- * @returns {Promise} - Updated issue data
- */
-const updateIssueStatus = async (id, status, comment = '') => {
-  try {
-    const response = await api.put(`/issues/${id}/status`, { status, comment });
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Add comment to issue
- * @param {number} issueId - Issue ID
- * @param {string} content - Comment content
- * @returns {Promise} - Added comment data
- */
-const addComment = async (issueId, content) => {
-  try {
-    const response = await api.post(`/issues/${issueId}/comments`, { content });
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Upload issue image
- * @param {number} issueId - Issue ID
- * @param {File} imageFile - Image file
- * @returns {Promise} - Upload response
- */
-const uploadIssueImage = async (issueId, imageFile) => {
-  try {
-    const formData = new FormData();
-    formData.append('image', imageFile);
-    
-    const response = await api.post(`/issues/${issueId}/images`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data'
-      }
-    });
-    
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Get tenant issues
- * @param {number} tenantId - Tenant ID
- * @returns {Promise} - List of tenant's issues
- */
-const getTenantIssues = async (tenantId, params = {}) => {
-  try {
-    const response = await api.get(`/tenants/${tenantId}/issues`, { params });
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Get room issues
- * @param {number} roomId - Room ID
- * @returns {Promise} - List of room issues
- */
-const getRoomIssues = async (roomId, params = {}) => {
-  try {
-    const response = await api.get(`/rooms/${roomId}/issues`, { params });
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Get issue categories
- * @returns {Promise} - List of issue categories
- */
-const getIssueCategories = async () => {
-  try {
-    const response = await api.get('/issues/categories');
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
-
-/**
- * Delete an issue (admin only)
- * @param {number} issueId - Issue ID
- * @returns {Promise} - Deletion response
- */
-const deleteIssue = async (issueId) => {
-  try {
-    const response = await api.delete(`/issues/${issueId}`);
-    return response.data;
-  } catch (error) {
-    throw handleApiError(error);
-  }
-};
+import api from '../utils/apiClient';
 
 const issueService = {
-  getIssues,
-  getIssueById,
-  createIssue,
-  updateIssueStatus,
-  addComment,
-  uploadIssueImage,
-  getTenantIssues,
-  getRoomIssues,
-  getIssueCategories,
-  deleteIssue
+  /**
+   * Get all issues with pagination and filters
+   */
+  getIssues: async (params = {}) => {
+    try {
+      const response = await api.get('/issues', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issues');
+    }
+  },
+
+  /**
+   * Get issue by ID
+   */
+  getIssueById: async (issueId) => {
+    try {
+      const response = await api.get(`/issues/${issueId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issue details');
+    }
+  },
+
+  /**
+   * Create new issue
+   */
+  createIssue: async (issueData) => {
+    try {
+      const response = await api.post('/issues', issueData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to create issue');
+    }
+  },
+
+  /**
+   * Update issue
+   */
+  updateIssue: async (issueId, issueData) => {
+    try {
+      const response = await api.put(`/issues/${issueId}`, issueData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update issue');
+    }
+  },
+
+  /**
+   * Update issue status
+   */
+  updateIssueStatus: async (issueId, statusData) => {
+    try {
+      const response = await api.put(`/issues/${issueId}/status`, statusData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update issue status');
+    }
+  },
+  /**
+   * Assign issue to user
+   * NOTE: This endpoint is not implemented yet in the backend
+   */
+  assignIssue: async (issueId, assignmentData) => {
+    try {
+      // TEMPORARILY DISABLED - Backend doesn't support assignee system yet
+      throw new Error('Assignee system is not implemented in the backend yet. Please use status updates instead.');
+      
+      // This would be the correct implementation when backend supports it:
+      // const response = await api.post(`/issues/${issueId}/assign`, assignmentData);
+      // return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to assign issue');
+    }
+  },
+
+  /**
+   * Add comment to issue
+   */
+  addIssueComment: async (issueId, commentData) => {
+    try {
+      const response = await api.post(`/issues/${issueId}/comments`, commentData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to add comment');
+    }
+  },
+
+  /**
+   * Upload issue image
+   * @param {number} issueId - Issue ID
+   * @param {File} imageFile - Image file
+   * @returns {Promise} - Upload response
+   */
+  uploadIssueImage: async (issueId, imageFile) => {
+    try {
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      
+      const response = await api.post(`/issues/${issueId}/images`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to upload issue image');
+    }
+  },
+
+  /**
+   * Get tenant issues
+   * @param {number} tenantId - Tenant ID
+   * @returns {Promise} - List of tenant's issues
+   */
+  getTenantIssues: async (tenantId, params = {}) => {
+    try {
+      const response = await api.get(`/tenants/${tenantId}/issues`, { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch tenant issues');
+    }
+  },
+
+  /**
+   * Get open issues
+   */
+  getOpenIssues: async (params = {}) => {
+    try {
+      const response = await api.get('/issues/open', { params });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch open issues');
+    }
+  },
+
+  /**
+   * Get issue categories
+   */
+  getIssueCategories: async () => {
+    try {
+      const response = await api.get('/issues/categories');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issue categories');
+    }
+  },
+
+  /**
+   * Get issue statistics
+   */
+  getIssueStatistics: async (period = '30d') => {
+    try {
+      const response = await api.get(`/issues/statistics?period=${period}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issue statistics');
+    }
+  },
+
+  /**
+   * Close issue
+   */
+  closeIssue: async (issueId, closureData) => {
+    try {
+      const response = await api.post(`/issues/${issueId}/close`, closureData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to close issue');
+    }
+  },
+
+  /**
+   * Reopen issue
+   */
+  reopenIssue: async (issueId, reopenData) => {
+    try {
+      const response = await api.post(`/issues/${issueId}/reopen`, reopenData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to reopen issue');
+    }
+  },
+
+  /**
+   * Export issues
+   */
+  exportIssues: async (params = {}) => {
+    try {
+      const response = await api.get('/issues/export', { 
+        params,
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to export issues');
+    }
+  },  /**
+   * Get issue image (base64 format)
+   */
+  getIssueImage: async (issueId) => {
+    try {
+      const response = await api.get(`/issues/${issueId}/image`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch issue image');
+    }
+  },
+
+  /**
+   * Get issue details (alias for getIssueById for consistency)
+   */
+  getIssueDetails: async (issueId) => {
+    return issueService.getIssueById(issueId);
+  },
+
+  /**
+   * Get issue comments (placeholder - not implemented in backend yet)
+   */
+  getIssueComments: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get issue attachments (placeholder - not implemented in backend yet)
+   */
+  getIssueAttachments: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get issue activity log (placeholder - not implemented in backend yet)
+   */
+  getIssueActivity: async (issueId) => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Get available assignees (placeholder - not implemented in backend yet)
+   */
+  getAvailableAssignees: async () => {
+    // Return empty array for now since this endpoint is not yet implemented
+    return { data: [] };
+  },
+
+  /**
+   * Resolve issue (using status update endpoint)
+   */
+  resolveIssue: async (issueId, resolutionData) => {
+    try {
+      const response = await api.put(`/issues/${issueId}/status`, {
+        status: 'resolved',
+        ...resolutionData
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to resolve issue');
+    }
+  }
 };
 
 export default issueService;

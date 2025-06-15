@@ -135,9 +135,8 @@ const BookingModal = ({ isOpen, onClose, room, startDate, endDate, totalPrice })
         duration: 5000,
         isClosable: true,
       });
-      
-      // Navigate to payment selection page with the booking ID
-      navigate(`/tenant/bookings/${bookingId}/payment`);
+        // Navigate to payment method selection page with the booking ID
+      navigate(`/tenant/bookings/${bookingId}/payment-method`);
       
     } catch (error) {
       console.error('Error creating booking:', error);

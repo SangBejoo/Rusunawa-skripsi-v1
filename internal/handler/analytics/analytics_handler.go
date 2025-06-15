@@ -5,309 +5,156 @@ import (
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
-	"go.elastic.co/apm/v2"
+	"github.com/SangBejoo/Rusunawa/internal/entity"
+	analyticsUseCase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// GetRevenueAnalytics handles revenue analytics requests
-func (h *AnalyticsHandler) GetRevenueAnalytics(ctx context.Context, req *base.RevenueAnalyticsRequest) (*base.RevenueAnalyticsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetRevenueAnalytics", "handler")
-	defer span.End()
+type Handler struct {
+	base.UnimplementedAnalyticsServer
+	analyticsUC analyticsUseCase.UseCase
+}
 
-	// Validate request
-	if req.StartDate == nil || req.EndDate == nil {
-		return nil, status.Error(codes.InvalidArgument, "start_date and end_date are required")
+func NewHandler(analyticsUC analyticsUseCase.UseCase) *Handler {
+	return &Handler{
+		analyticsUC: analyticsUC,
 	}
+}
 
-	startDate := req.StartDate.AsTime()
-	endDate := req.EndDate.AsTime()
-
-	// Default groupBy to monthly if not specified
-	groupBy := req.GroupBy
-	if groupBy == "" {
-		groupBy = "monthly"
-	}
-
-	// Call usecase
-	revenueData, totalRevenue, growthRate, err := h.analyticsUsecase.GetRevenueAnalytics(
-		ctx,
-		startDate,
-		endDate,
-		groupBy,
-		req.IncludeUnpaid,
-	)
+// GetOverallMetrics returns overall system metrics
+func (h *Handler) GetOverallMetrics(ctx context.Context, req *emptypb.Empty) (*base.OverallMetricsResponse, error) {
+	metrics, err := h.analyticsUC.GetOverallMetrics(ctx)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get revenue analytics: %v", err)
+		return nil, status.Errorf(codes.Internal, "failed to get overall metrics: %v", err)
 	}
 
-	// Convert data to proto
-	protoData := make([]*base.RevenueData, len(revenueData))
-	for i, data := range revenueData {
-		protoData[i] = data.ToProto()
-	}
-
-	// Calculate average revenue
-	var averageRevenue float64
-	if len(protoData) > 0 {
-		averageRevenue = totalRevenue / float64(len(protoData))
-	}
-
-	return &base.RevenueAnalyticsResponse{
-		RevenueData:    protoData,
-		TotalRevenue:   totalRevenue,
-		AverageRevenue: averageRevenue,
-		GrowthRate:     growthRate,
+	return &base.OverallMetricsResponse{
+		TotalRevenue:     metrics.TotalRevenue,
+		TotalBookings:    int32(metrics.TotalBookings),
+		TotalRooms:       int32(metrics.TotalRooms),
+		ActiveBookings:   int32(metrics.ActiveBookings),
+		AvailableRooms:   int32(metrics.AvailableRooms),
+		PendingPayments:  int32(metrics.PendingPayments),
+		VerifiedPayments: int32(metrics.VerifiedPayments),
 		Status: &base.MessageStatusResponse{
+			Message: "Overall metrics retrieved successfully",
 			Status:  "success",
-			Message: "Revenue analytics retrieved successfully",
 		},
 	}, nil
 }
 
-// GetOccupancyAnalytics handles occupancy analytics requests
-func (h *AnalyticsHandler) GetOccupancyAnalytics(ctx context.Context, req *base.OccupancyAnalyticsRequest) (*base.OccupancyAnalyticsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetOccupancyAnalytics", "handler")
-	defer span.End()
+// GetDailyAnalytics returns analytics for a specific date
+func (h *Handler) GetDailyAnalytics(ctx context.Context, req *base.DailyAnalyticsRequest) (*base.DailyAnalyticsResponse, error) {
+	var date time.Time
+	var err error
 
-	// Validate request
-	if req.StartDate == nil || req.EndDate == nil {
-		return nil, status.Error(codes.InvalidArgument, "start_date and end_date are required")
+	if req.Date != "" {
+		date, err = time.Parse("2006-01-02", req.Date)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid date format: %v", err)
+		}
+	} else {
+		date = time.Now()
 	}
 
-	startDate := req.StartDate.AsTime()
-	endDate := req.EndDate.AsTime()
-
-	// Default groupBy to monthly if not specified
-	groupBy := req.GroupBy
-	if groupBy == "" {
-		groupBy = "monthly"
-	}
-
-	// Call usecase
-	occupancyData, averageRate, err := h.analyticsUsecase.GetOccupancyAnalytics(
-		ctx,
-		startDate,
-		endDate,
-		groupBy,
-	)
+	analytics, err := h.analyticsUC.GetDailyAnalytics(ctx, date)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get occupancy analytics: %v", err)
+		return nil, status.Errorf(codes.Internal, "failed to get daily analytics: %v", err)
 	}
 
-	// Convert data to proto
-	protoData := make([]*base.OccupancyData, len(occupancyData))
-	for i, data := range occupancyData {
-		protoData[i] = data.ToProto()
-	}
-
-	return &base.OccupancyAnalyticsResponse{
-		OccupancyData:        protoData,
-		AverageOccupancyRate: averageRate,
+	return &base.DailyAnalyticsResponse{
+		Date:          analytics.Date.Format("2006-01-02"),
+		DailyRevenue:  analytics.DailyRevenue,
+		DailyBookings: int32(analytics.DailyBookings),
+		DailyPayments: int32(analytics.DailyPayments),
 		Status: &base.MessageStatusResponse{
+			Message: "Daily analytics retrieved successfully",
 			Status:  "success",
-			Message: "Occupancy analytics retrieved successfully",
 		},
 	}, nil
 }
 
-// GetBookingTrendsAnalytics handles booking trends analytics requests
-func (h *AnalyticsHandler) GetBookingTrendsAnalytics(ctx context.Context, req *base.BookingTrendsRequest) (*base.BookingTrendsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetBookingTrendsAnalytics", "handler")
-	defer span.End()
+// GetMonthlyAnalytics returns analytics for a specific month
+func (h *Handler) GetMonthlyAnalytics(ctx context.Context, req *base.MonthlyAnalyticsRequest) (*base.MonthlyAnalyticsResponse, error) {
+	year := int(req.Year)
+	month := int(req.Month)
 
-	// Validate request
-	if req.StartDate == nil || req.EndDate == nil {
-		return nil, status.Error(codes.InvalidArgument, "start_date and end_date are required")
+	// Set defaults if not provided
+	if year <= 0 {
+		year = time.Now().Year()
+	}
+	if month <= 0 || month > 12 {
+		month = int(time.Now().Month())
 	}
 
-	startDate := req.StartDate.AsTime()
-	endDate := req.EndDate.AsTime()
-
-	// Default groupBy to monthly if not specified
-	groupBy := req.GroupBy
-	if groupBy == "" {
-		groupBy = "monthly"
-	}
-
-	// Call usecase
-	bookingData, totalBookings, averageDuration, err := h.analyticsUsecase.GetBookingTrendsAnalytics(
-		ctx,
-		startDate,
-		endDate,
-		groupBy,
-	)
+	analytics, err := h.analyticsUC.GetMonthlyAnalytics(ctx, year, month)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get booking trends analytics: %v", err)
+		return nil, status.Errorf(codes.Internal, "failed to get monthly analytics: %v", err)
 	}
 
-	// Convert data to proto
-	protoData := make([]*base.BookingTrendData, len(bookingData))
-	for i, data := range bookingData {
-		protoData[i] = data.ToProto()
-	}
-
-	return &base.BookingTrendsResponse{
-		BookingData:         protoData,
-		TotalBookings:       int32(totalBookings),
-		AverageStayDuration: averageDuration,
+	return &base.MonthlyAnalyticsResponse{
+		Year:            int32(analytics.Year),
+		Month:           int32(analytics.Month),
+		MonthlyRevenue:  analytics.MonthlyRevenue,
+		MonthlyBookings: int32(analytics.MonthlyBookings),
+		MonthlyPayments: int32(analytics.MonthlyPayments),
 		Status: &base.MessageStatusResponse{
+			Message: "Monthly analytics retrieved successfully",
 			Status:  "success",
-			Message: "Booking trends analytics retrieved successfully",
 		},
 	}, nil
 }
 
-// GetRevenueForecasting handles revenue forecasting requests
-func (h *AnalyticsHandler) GetRevenueForecasting(ctx context.Context, req *base.RevenueForecastingRequest) (*base.RevenueForecastingResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetRevenueForecasting", "handler")
-	defer span.End()
+// GetRevenueByMethod returns revenue breakdown by payment method
+func (h *Handler) GetRevenueByMethod(ctx context.Context, req *base.RevenueByMethodRequest) (*base.RevenueByMethodResponse, error) {
+	var filter *entity.AnalyticsFilter
 
-	// Validate forecast months
-	if req.ForecastMonths <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "forecast_months must be greater than 0")
+	// Parse date range if provided
+	if req.StartDate != "" && req.EndDate != "" {
+		startDate, err := time.Parse("2006-01-02", req.StartDate)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid start_date format: %v", err)
+		}
+
+		endDate, err := time.Parse("2006-01-02", req.EndDate)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid end_date format: %v", err)
+		}
+
+		if startDate.After(endDate) {
+			return nil, status.Errorf(codes.InvalidArgument, "start_date must be before or equal to end_date")
+		}
+
+		filter = &entity.AnalyticsFilter{
+			DateRange: &entity.DateRangeAnalytics{
+				StartDate: startDate,
+				EndDate:   endDate,
+			},
+		}
 	}
 
-	// Set start date to now if not provided
-	startFrom := time.Now()
-	if req.StartFrom != nil {
-		startFrom = req.StartFrom.AsTime()
-	}
-
-	// Call usecase
-	forecastData, modelType, accuracy, err := h.analyticsUsecase.GetRevenueForecasting(
-		ctx,
-		int(req.ForecastMonths),
-		startFrom,
-	)
+	revenue, err := h.analyticsUC.GetRevenueByMethod(ctx, filter)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get revenue forecasting: %v", err)
+		return nil, status.Errorf(codes.Internal, "failed to get revenue by method: %v", err)
 	}
 
-	// Convert data to proto
-	protoData := make([]*base.ForecastData, len(forecastData))
-	for i, data := range forecastData {
-		protoData[i] = data.ToProto()
+	// Convert to protobuf format
+	var revenueItems []*base.RevenueByMethodItem
+	for _, item := range revenue {
+		revenueItems = append(revenueItems, &base.RevenueByMethodItem{
+			PaymentMethod: item.PaymentMethod,
+			Amount:        item.Amount,
+			Count:         int32(item.Count),
+		})
 	}
 
-	return &base.RevenueForecastingResponse{
-		Forecast:      protoData,
-		ModelType:     modelType,
-		AccuracyScore: accuracy,
+	return &base.RevenueByMethodResponse{
+		Revenue: revenueItems,
 		Status: &base.MessageStatusResponse{
+			Message: "Revenue by method retrieved successfully",
 			Status:  "success",
-			Message: "Revenue forecasting completed successfully",
 		},
 	}, nil
-}
-
-// GetPopularRoomsAnalytics handles popular rooms analytics requests
-func (h *AnalyticsHandler) GetPopularRoomsAnalytics(ctx context.Context, req *base.PopularRoomsRequest) (*base.PopularRoomsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetPopularRoomsAnalytics", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.StartDate == nil || req.EndDate == nil {
-		return nil, status.Error(codes.InvalidArgument, "start_date and end_date are required")
-	}
-
-	startDate := req.StartDate.AsTime()
-	endDate := req.EndDate.AsTime()
-
-	// Default limit to 10 if not specified or invalid
-	limit := int(req.Limit)
-	if limit <= 0 {
-		limit = 10
-	}
-
-	// Call usecase
-	popularRooms, err := h.analyticsUsecase.GetPopularRoomsAnalytics(
-		ctx,
-		startDate,
-		endDate,
-		limit,
-	)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get popular rooms analytics: %v", err)
-	}
-
-	// Convert data to proto
-	protoData := make([]*base.RoomPopularityData, len(popularRooms))
-	for i, data := range popularRooms {
-		protoData[i] = data.ToProto()
-	}
-
-	return &base.PopularRoomsResponse{
-		PopularRooms: protoData,
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Popular rooms analytics retrieved successfully",
-		},
-	}, nil
-}
-
-// GetTenantDemographics handles tenant demographics analytics requests
-func (h *AnalyticsHandler) GetTenantDemographics(ctx context.Context, req *base.TenantDemographicsRequest) (*base.TenantDemographicsResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetTenantDemographics", "handler")
-	defer span.End()
-
-	// Validate request
-	if req.StartDate == nil || req.EndDate == nil {
-		return nil, status.Error(codes.InvalidArgument, "start_date and end_date are required")
-	}
-
-	startDate := req.StartDate.AsTime()
-	endDate := req.EndDate.AsTime()
-
-	// Call usecase
-	demographics, totalTenants, err := h.analyticsUsecase.GetTenantDemographics(
-		ctx,
-		startDate,
-		endDate,
-	)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get tenant demographics: %v", err)
-	}
-
-	// Convert data to proto
-	protoData := make([]*base.DemographicData, len(demographics))
-	for i, data := range demographics {
-		protoData[i] = data.ToProto()
-	}
-
-	return &base.TenantDemographicsResponse{
-		Demographics: protoData,
-		TotalTenants: int32(totalTenants),
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Tenant demographics retrieved successfully",
-		},
-	}, nil
-}
-
-// GetDashboardSummary handles the dashboard summary request
-func (h *AnalyticsHandler) GetDashboardSummary(ctx context.Context, req *base.DashboardSummaryRequest) (*base.DashboardSummaryResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetDashboardSummary", "handler")
-	defer span.End()
-
-	// Default to "today" if not specified
-	timeRange := req.TimeRange
-	if timeRange == "" {
-		timeRange = "today"
-	}
-
-	// Call usecase
-	summary, err := h.analyticsUsecase.GetDashboardSummary(ctx, timeRange)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get dashboard summary: %v", err)
-	}
-
-	return summary.ToProto(), nil
 }

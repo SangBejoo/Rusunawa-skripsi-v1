@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import authService from '../services/authService';
+import tenantAuthService from '../services/tenantAuthService';
 
 // Create the context
 const TenantAuthContext = createContext(null);
@@ -25,25 +25,24 @@ export const TenantAuthProvider = ({ children }) => {
           setIsLoading(false);
           return;
         }
-        
-        // Verify token with backend
-        const response = await authService.verifyToken(token);
+          // Verify token with backend
+        const response = await tenantAuthService.verifyToken({ token });
         
         if (response.valid && response.tenant) {
           setIsAuthenticated(true);
-          setTenant(response.tenant);
-        } else {
-          // Invalid token
+          setTenant(response.tenant);        } else {
+          // Invalid token - clean up all auth-related localStorage
           setIsAuthenticated(false);
           setTenant(null);
           localStorage.removeItem('tenant_token');
-        }
-      } catch (error) {
+          localStorage.removeItem('email_verified');
+        }      } catch (error) {
         console.error('Authentication error:', error);
         setError('Authentication failed. Please try again.');
         setIsAuthenticated(false);
         setTenant(null);
         localStorage.removeItem('tenant_token');
+        localStorage.removeItem('email_verified');
       } finally {
         setIsLoading(false);
       }
@@ -51,14 +50,17 @@ export const TenantAuthProvider = ({ children }) => {
     
     checkAuth();
   }, []);
-  
   // Login function
-  const login = async (email, password) => {
+  const login = async (credentials) => {
     setIsLoading(true);
     setError(null);
     
     try {
-      const response = await authService.login(email, password);
+      // Extract email and password from credentials
+      const { email, password } = credentials;
+      
+      // Call the tenant auth service with credentials object
+      const response = await tenantAuthService.login({ email, password });
       
       if (response.token && response.tenant) {
         localStorage.setItem('tenant_token', response.token);
@@ -70,17 +72,24 @@ export const TenantAuthProvider = ({ children }) => {
         return { success: false, error: 'Login failed' };
       }
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Login failed. Please try again.';
+      // Handle email verification error specifically
+      if (error.message?.includes('not verified') || error.message?.includes('verification')) {
+        const errorMessage = 'Email not verified. Please check your email for the verification link.';
+        setError(errorMessage);
+        return { success: false, error: errorMessage, needsVerification: true, email: credentials.email };
+      }
+      
+      const errorMessage = error.message || 'Login failed. Please try again.';
       setError(errorMessage);
       return { success: false, error: errorMessage };
     } finally {
       setIsLoading(false);
     }
   };
-  
-  // Logout function
+    // Logout function
   const logout = () => {
     localStorage.removeItem('tenant_token');
+    localStorage.removeItem('email_verified'); // Clear email verification status on logout
     setIsAuthenticated(false);
     setTenant(null);
   };
@@ -91,7 +100,7 @@ export const TenantAuthProvider = ({ children }) => {
     setError(null);
     
     try {
-      const response = await authService.register(userData);
+      const response = await tenantAuthService.register(userData);
       
       if (response.tenant) {
         return { success: true, tenant: response.tenant };

@@ -7,14 +7,20 @@ import {
   Spinner, Alert, AlertIcon, AlertTitle, AlertDescription,
   useSteps, Step, StepIcon, StepIndicator, StepNumber, StepStatus,
   StepTitle, StepDescription, Stepper, Flex, useToast,
-  Input, Icon
+  Input, Icon, Radio, RadioGroup, Stack, Select, Grid
 } from '@chakra-ui/react';
-import { FaInfo, FaCalendarAlt, FaFileInvoice, FaCheck } from 'react-icons/fa';
+import { 
+  FaInfo, FaCalendarAlt, FaFileInvoice, FaCheck, FaBed, FaWifi, 
+  FaSnowflake, FaTv, FaBath, FaCoffee, FaParking, FaDumbbell,
+  FaSwimmingPool, FaUtensils, FaTshirt, FaHome, FaCouch, FaLightbulb,
+  FaMoneyBillWave, FaClock, FaMapMarkerAlt, FaUsers, FaTag
+} from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import roomService from '../../services/roomService';
 import bookingService from '../../services/bookingService';
-import { isRoomAvailable } from '../../utils/roomUtils';
+import { isRoomAvailable, validateDateSelectionByRentalType } from '../../utils/roomUtils';
+import tenantAuthService from '../../services/tenantAuthService';
 
 const steps = [
   { title: 'Room Details', description: 'Check room information', icon: FaInfo },
@@ -24,6 +30,28 @@ const steps = [
 ];
 
 const BookRoom = () => {
+  // Function to get appropriate icon for amenities
+  const getAmenityIcon = (amenityName) => {
+    const name = amenityName?.toLowerCase() || '';
+    
+    if (name.includes('bed') || name.includes('kasur') || name.includes('tempat tidur')) return FaBed;
+    if (name.includes('wifi') || name.includes('internet')) return FaWifi;
+    if (name.includes('ac') || name.includes('air') || name.includes('conditioning')) return FaSnowflake;
+    if (name.includes('tv') || name.includes('television')) return FaTv;
+    if (name.includes('bath') || name.includes('kamar mandi') || name.includes('shower')) return FaBath;
+    if (name.includes('coffee') || name.includes('kopi') || name.includes('kitchen')) return FaCoffee;
+    if (name.includes('parking') || name.includes('parkir')) return FaParking;
+    if (name.includes('gym') || name.includes('fitness')) return FaDumbbell;
+    if (name.includes('pool') || name.includes('kolam')) return FaSwimmingPool;
+    if (name.includes('dining') || name.includes('makan') || name.includes('restaurant')) return FaUtensils;
+    if (name.includes('laundry') || name.includes('cuci')) return FaTshirt;
+    if (name.includes('living') || name.includes('ruang') || name.includes('room')) return FaCouch;
+    if (name.includes('lamp') || name.includes('light') || name.includes('lampu')) return FaLightbulb;
+    
+    // Default icon
+    return FaHome;
+  };
+
   const { roomId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
@@ -31,18 +59,20 @@ const BookRoom = () => {
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [roomAvailability, setRoomAvailability] = useState([]);
-  const [bookingDates, setBookingDates] = useState({
+  const [roomAvailability, setRoomAvailability] = useState([]);  const [bookingDates, setBookingDates] = useState({
     startDate: '',
     endDate: ''
-  });
+  });  const [selectedRentalType, setSelectedRentalType] = useState(null); // Store rental type object
+  const [availableRentalTypes, setAvailableRentalTypes] = useState([]);
   const [calculatedAmount, setCalculatedAmount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { activeStep, setActiveStep } = useSteps({
     index: 0,
     count: steps.length,
   });
-
+  // State untuk existing bookings
+  const [existingBookings, setExistingBookings] = useState([]);
+  const [showConflictWarning, setShowConflictWarning] = useState(false);
   // Fetch room details when component loads
   useEffect(() => {
     const fetchRoomDetails = async () => {
@@ -53,6 +83,37 @@ const BookRoom = () => {
         // Fetch room details
         const roomResponse = await roomService.getRoom(roomId);
         setRoom(roomResponse.room);
+          // Fetch available rental types
+        try {
+          const rentalTypesResponse = await roomService.getRentalTypes();
+          setAvailableRentalTypes(rentalTypesResponse.rentalTypes || []);
+          
+          // Set default rental type based on room's rental type
+          if (roomResponse.room && rentalTypesResponse.rentalTypes) {
+            const roomRentalTypeId = roomResponse.room.rentalType?.rentalTypeId || roomResponse.room.rental_type_id;
+            
+            // Find matching rental type from available types
+            const matchingRentalType = rentalTypesResponse.rentalTypes.find(rt => 
+              rt.rentalTypeId === roomRentalTypeId
+            );
+            
+            if (matchingRentalType) {
+              setSelectedRentalType(matchingRentalType);
+            } else {
+              // Default to first available rental type
+              setSelectedRentalType(rentalTypesResponse.rentalTypes[0]);
+            }
+          }
+        } catch (err) {
+          console.warn('Could not fetch rental types:', err);
+          // Set default rental types based on database structure
+          const defaultRentalTypes = [
+            { rentalTypeId: 1, name: 'harian' },
+            { rentalTypeId: 2, name: 'bulanan' }
+          ];
+          setAvailableRentalTypes(defaultRentalTypes);
+          setSelectedRentalType(defaultRentalTypes[0]);
+        }
         
         // Get query parameters for dates if available
         const params = new URLSearchParams(window.location.search);
@@ -101,13 +162,12 @@ const BookRoom = () => {
     
     fetchRoomDetails();
   }, [roomId, toast]);
-
-  // Calculate amount when dates change
+  // Calculate amount when dates or rental type change
   useEffect(() => {
     if (room && bookingDates.startDate && bookingDates.endDate) {
       calculateAmount();
     }
-  }, [room, bookingDates]);
+  }, [room, bookingDates, selectedRentalType]);
 
   const calculateTotalPrice = (room, startDate, endDate) => {
     if (!room || !startDate || !endDate) return 0;
@@ -123,39 +183,74 @@ const BookRoom = () => {
     const multiplier = isMonthly ? Math.ceil(daysDiff / 30) : daysDiff;
     
     return room.rate * multiplier;
-  };
-
-  const calculateAmount = () => {
-    if (!room || !bookingDates.startDate || !bookingDates.endDate) return;
+  };  const calculateAmount = () => {
+    if (!room || !bookingDates.startDate || !bookingDates.endDate || !selectedRentalType) return;
     
     const startDate = new Date(bookingDates.startDate);
     const endDate = new Date(bookingDates.endDate);
     
-    // Calculate the difference in days or months depending on rental type
+    // Calculate the difference in days or months depending on selected rental type
     let amount = 0;
-    const isDaily = room.rentalType === 'harian' || room.rental_type === 'harian';
+    let duration = 0;
+    
+    // Check if it's daily (harian) or monthly (bulanan) based on rental type ID
+    const isDaily = selectedRentalType.rentalTypeId === 1 || 
+                   selectedRentalType.name.toLowerCase().includes('harian') ||
+                   selectedRentalType.name.toLowerCase().includes('daily');
     
     if (isDaily) {
       // Calculate days difference
       const diffTime = Math.abs(endDate - startDate);
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      duration = diffDays;
       amount = room.rate * diffDays;
     } else {
-      // Calculate months difference
-      const diffMonths = 
-        (endDate.getFullYear() - startDate.getFullYear()) * 12 + 
-        (endDate.getMonth() - startDate.getMonth());
-      amount = room.rate * Math.max(1, diffMonths);
+      // For monthly rentals, calculate months difference
+      // If less than a month, still charge for 1 month minimum
+      const diffTime = Math.abs(endDate - startDate);
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      const diffMonths = Math.max(1, Math.ceil(diffDays / 30)); // Minimum 1 month
+      duration = diffMonths;
+      amount = room.rate * diffMonths;
     }
     
+    console.log(`Rental type: ${selectedRentalType.name} (ID: ${selectedRentalType.rentalTypeId}), Duration: ${duration}, Amount: ${amount}`);
     setCalculatedAmount(amount);
+  };  const handleRentalTypeChange = (newRentalType) => {
+    setSelectedRentalType(newRentalType);
+    
+    // Reset dates when changing rental type
+    setBookingDates({
+      startDate: '',
+      endDate: ''
+    });
+    
+    setCalculatedAmount(0);
   };
-
   const handleDateChange = (name, date) => {
-    setBookingDates(prev => ({
-      ...prev,
-      [name]: date
-    }));
+    setBookingDates(prev => {
+      const newDates = {
+        ...prev,
+        [name]: date
+      };
+      
+      // Auto-calculate end date for monthly rentals
+      if (name === 'startDate' && selectedRentalType && date) {
+        const isMonthly = selectedRentalType.rentalTypeId === 2 || 
+                         selectedRentalType.name.toLowerCase().includes('bulanan') ||
+                         selectedRentalType.name.toLowerCase().includes('monthly');
+        
+        if (isMonthly) {
+          const startDate = new Date(date);
+          const endDate = new Date(startDate);
+          endDate.setMonth(endDate.getMonth() + 1); // Add 1 month
+          
+          newDates.endDate = endDate.toISOString().split('T')[0];
+        }
+      }
+      
+      return newDates;
+    });
   };
 
   const isDateAvailable = (date) => {
@@ -169,7 +264,6 @@ const BookRoom = () => {
     
     return foundDate ? foundDate.isAvailable : true;
   };
-
   const validateDates = () => {
     if (!bookingDates.startDate || !bookingDates.endDate) {
       return "Both start and end dates are required";
@@ -180,6 +274,21 @@ const BookRoom = () => {
     
     if (startDate >= endDate) {
       return "End date must be after start date";
+    }
+      // Special validation for monthly rentals
+    if (selectedRentalType) {
+      const isMonthly = selectedRentalType.rentalTypeId === 2 || 
+                       selectedRentalType.name.toLowerCase().includes('bulanan') ||
+                       selectedRentalType.name.toLowerCase().includes('monthly');
+      
+      if (isMonthly) {
+        const diffTime = Math.abs(endDate - startDate);
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        if (diffDays < 30) {
+          return "Monthly rental requires minimum 30 days duration";
+        }
+      }
     }
     
     // Check if the selected dates are available
@@ -192,6 +301,75 @@ const BookRoom = () => {
     }
     
     return null;
+  };
+  // Check existing bookings when dates change
+  useEffect(() => {
+    const checkConflicts = async () => {
+      if (tenant?.tenantId && bookingDates.startDate && bookingDates.endDate) {
+        try {
+          const bookingsResponse = await bookingService.getTenantBookings(tenant.tenantId);
+          const bookings = bookingsResponse.bookings || [];
+          
+          const startDate = new Date(bookingDates.startDate);
+          const endDate = new Date(bookingDates.endDate);
+          
+          const conflictingBookings = bookings.filter(booking => {
+            if (booking.status === 'cancelled' || booking.status === 'completed') {
+              return false;
+            }
+            
+            // Handle different field names for dates
+            const bookingStart = new Date(booking.checkInDate || booking.check_in || booking.start_date);
+            const bookingEnd = new Date(booking.checkOutDate || booking.check_out || booking.end_date);
+            
+            return (startDate < bookingEnd && endDate > bookingStart);
+          });
+          
+          setExistingBookings(conflictingBookings);
+          setShowConflictWarning(conflictingBookings.length > 0);
+        } catch (error) {
+          console.warn("Could not check existing bookings:", error);
+          setShowConflictWarning(false);
+        }
+      } else {
+        setShowConflictWarning(false);
+      }
+    };
+    
+    checkConflicts();
+  }, [tenant?.tenantId, bookingDates.startDate, bookingDates.endDate]);
+
+  // Check if tenant has existing active bookings that might conflict
+  const checkExistingBookings = async () => {
+    try {
+      if (!tenant?.tenantId) return false;
+      
+      const bookingsResponse = await bookingService.getTenantBookings(tenant.tenantId);
+      const existingBookingsList = bookingsResponse.bookings || [];
+      
+      // Check for overlapping bookings
+      const startDate = new Date(bookingDates.startDate);
+      const endDate = new Date(bookingDates.endDate);
+      
+      const hasConflict = existingBookingsList.some(booking => {
+        // Skip cancelled or completed bookings
+        if (booking.status === 'cancelled' || booking.status === 'completed') {
+          return false;
+        }
+        
+        // Handle different field names for dates
+        const bookingStart = new Date(booking.checkInDate || booking.check_in || booking.start_date);
+        const bookingEnd = new Date(booking.checkOutDate || booking.check_out || booking.end_date);
+        
+        // Check for date overlap
+        return (startDate < bookingEnd && endDate > bookingStart);
+      });
+      
+      return hasConflict;
+    } catch (error) {
+      console.warn("Could not check existing bookings:", error);
+      return false; // Continue with booking attempt
+    }
   };
 
   const handleNextStep = () => {
@@ -248,13 +426,42 @@ const BookRoom = () => {
     
     setIsSubmitting(true);
     try {
-      const bookingData = {
-        tenantId: tenant.tenantId,
-        roomId: parseInt(roomId),
-        checkInDate: new Date(bookingDates.startDate).toISOString(),
-        checkOutDate: new Date(bookingDates.endDate).toISOString()
-      };
-      
+      // Final validation
+      const dateError = validateDates();
+      if (dateError) {
+        toast({
+          title: "Validation Error",
+          description: dateError,
+          status: "error",
+          duration: 5000,
+          isClosable: true
+        });
+        return;
+      }
+
+      // Check for existing bookings that might conflict
+      const hasBookingConflict = await checkExistingBookings();
+      if (hasBookingConflict) {
+        toast({
+          title: "Booking Conflict",
+          description: "You already have an active booking that overlaps with these dates. Please check your existing bookings or choose different dates.",
+          status: "warning",
+          duration: 8000,
+          isClosable: true,
+          action: (
+            <Button 
+              size="sm" 
+              onClick={() => navigate('/tenant/bookings')}
+              colorScheme="orange"
+              variant="outline"
+            >
+              View My Bookings
+            </Button>
+          )
+        });
+        return;
+      }
+
       // Check room availability before submitting
       if (!checkRoomAvailability()) {
         toast({
@@ -266,26 +473,92 @@ const BookRoom = () => {
         });
         return;
       }
+
+      const bookingData = {
+        tenantId: tenant.tenantId,
+        roomId: parseInt(roomId),
+        checkInDate: new Date(bookingDates.startDate).toISOString(),
+        checkOutDate: new Date(bookingDates.endDate).toISOString(),
+        rentalTypeId: selectedRentalType.rentalTypeId,
+        totalAmount: calculatedAmount
+      };
+      
+      console.log("Submitting booking with data:", bookingData);
       
       const response = await bookingService.createBooking(bookingData);
       
-      toast({
-        title: "Booking Created Successfully",
-        description: "Your room booking has been submitted",
-        status: "success",
-        duration: 3000,
-        isClosable: true
-      });
+      console.log("Booking response received:", response);
       
-      setActiveStep(3); // Move to confirmation step
+      // Check if booking was actually created
+      if (response && (response.booking || response.bookingId || response.status)) {
+        toast({
+          title: "Booking Created Successfully",
+          description: "Your room booking has been submitted and will be processed shortly",
+          status: "success",
+          duration: 3000,
+          isClosable: true
+        });
+        
+        setActiveStep(3); // Move to confirmation step
+      } else {
+        // If response doesn't contain expected data, show warning but still proceed
+        console.warn("Unexpected response format:", response);
+        toast({
+          title: "Booking Submitted",
+          description: "Your booking has been submitted. Please check your bookings page for status.",
+          status: "info",
+          duration: 5000,
+          isClosable: true
+        });
+        
+        setActiveStep(3);
+      }
     } catch (err) {
       console.error("Error creating booking:", err);
+      
+      // Handle specific error cases with user-friendly messages
+      let errorTitle = "Booking Failed";
+      let errorMessage = "Could not complete your booking. Please try again later.";
+      let errorStatus = "error";
+      
+      if (err.message) {
+        const message = err.message.toLowerCase();
+        
+        if (message.includes("already has a booking") || message.includes("tenant already has a booking")) {
+          errorTitle = "Booking Conflict";
+          errorMessage = "You already have an active booking for this period. Please check your existing bookings or choose different dates.";
+          errorStatus = "warning";
+        } else if (message.includes("room not available") || message.includes("not available")) {
+          errorTitle = "Room Unavailable";
+          errorMessage = "This room is not available for the selected dates. Please choose different dates.";
+          errorStatus = "warning";
+        } else if (message.includes("authentication") || message.includes("unauthorized")) {
+          errorTitle = "Authentication Required";
+          errorMessage = "Please login again to continue.";
+          errorStatus = "warning";
+        } else {
+          errorMessage = err.message;
+        }
+      } else if (err.response?.data?.message) {
+        errorMessage = err.response.data.message;
+      }
+      
       toast({
-        title: "Booking Failed",
-        description: "Could not complete your booking. Please try again later.",
-        status: "error",
-        duration: 3000,
-        isClosable: true
+        title: errorTitle,
+        description: errorMessage,
+        status: errorStatus,
+        duration: 8000,
+        isClosable: true,
+        action: errorTitle === "Booking Conflict" ? (
+          <Button 
+            size="sm" 
+            onClick={() => navigate('/tenant/bookings')}
+            colorScheme="orange"
+            variant="outline"
+          >
+            View My Bookings
+          </Button>
+        ) : undefined
       });
     } finally {
       setIsSubmitting(false);
@@ -336,48 +609,95 @@ const BookRoom = () => {
               </Box>
             </Step>
           ))}
-        </Stepper>
-
-        {activeStep === 0 && room && (
+        </Stepper>        {activeStep === 0 && room && (
           <Card>
             <CardHeader>
-              <Heading as="h2" size="lg">{room.name}</Heading>
-              <HStack mt={2}>
-                <Badge colorScheme="blue">{room.classification?.name || room.classification}</Badge>
-                <Badge colorScheme="green">{room.rentalType?.name || room.rentalType}</Badge>
-              </HStack>
+              <VStack align="start" spacing={3}>
+                <Heading as="h2" size="lg" display="flex" alignItems="center">
+                  <Icon as={FaHome} mr={3} color="brand.500" />
+                  {room.name}
+                </Heading>
+                <HStack spacing={3}>
+                  <Badge colorScheme="blue" variant="subtle" px={3} py={1}>
+                    <Icon as={FaUsers} mr={1} />
+                    {room.classification?.name || room.classification}
+                  </Badge>
+                  <Badge colorScheme="green" variant="subtle" px={3} py={1}>
+                    <Icon as={FaTag} mr={1} />
+                    {room.rentalType?.name || room.rentalType}
+                  </Badge>
+                </HStack>
+              </VStack>
             </CardHeader>
             <CardBody>
-              <Text mb={4}>{room.description}</Text>
-              
-              <Box mb={4}>
-                <Heading as="h3" size="md" mb={2}>Price</Heading>
-                <Text fontSize="xl" fontWeight="bold">
-                  Rp {room.rate?.toLocaleString()}
-                  <Text as="span" fontSize="md" fontWeight="normal">
-                    {' '}/{room.rentalType === 'harian' || room.rental_type === 'harian' ? 'day' : 'month'}
-                  </Text>
-                </Text>
-              </Box>
-              
-              <Box mb={4}>
-                <Heading as="h3" size="md" mb={2}>Amenities</Heading>
-                {room.amenities && room.amenities.length > 0 ? (
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                    {room.amenities.map((amenity, index) => (
-                      <HStack key={index}>
-                        <Text fontWeight="bold">{amenity.quantity}x</Text>
-                        <Text>{amenity.feature?.name || 'Amenity'}</Text>
-                      </HStack>
-                    ))}
-                  </SimpleGrid>
-                ) : (
-                  <Text>Information about amenities is not available</Text>
-                )}
-              </Box>
+              <VStack spacing={6} align="stretch">
+                <Text fontSize="md" color="gray.600">{room.description}</Text>
+                
+                <Divider />
+                
+                <Box>
+                  <Heading as="h3" size="md" mb={4} display="flex" alignItems="center">
+                    <Icon as={FaMoneyBillWave} mr={2} color="green.500" />
+                    Price
+                  </Heading>
+                  <Card variant="outline" bg="green.50" borderColor="green.200">
+                    <CardBody>
+                      <Text fontSize="2xl" fontWeight="bold" color="green.700" textAlign="center">
+                        Rp {room.rate?.toLocaleString()}
+                        <Text as="span" fontSize="lg" fontWeight="normal" color="green.600">
+                          {' '}/ {room.rentalType === 'harian' || room.rental_type === 'harian' ? 'day' : 'month'}
+                        </Text>
+                      </Text>
+                    </CardBody>
+                  </Card>
+                </Box>
+                
+                <Divider />
+                
+                <Box>
+                  <Heading as="h3" size="md" mb={4} display="flex" alignItems="center">
+                    <Icon as={FaCouch} mr={2} color="blue.500" />
+                    Amenities
+                  </Heading>
+                  {room.amenities && room.amenities.length > 0 ? (
+                    <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }} gap={4}>
+                      {room.amenities.map((amenity, index) => {
+                        const AmenityIcon = getAmenityIcon(amenity.feature?.name);
+                        return (
+                          <Card key={index} variant="outline" size="sm">
+                            <CardBody>
+                              <HStack spacing={3}>
+                                <Icon as={AmenityIcon} color="brand.500" boxSize={5} />
+                                <VStack align="start" spacing={0}>
+                                  <Text fontWeight="semibold">
+                                    {amenity.feature?.name || 'Amenity'}
+                                  </Text>
+                                  <Text fontSize="sm" color="gray.600">
+                                    Quantity: {amenity.quantity}x
+                                  </Text>
+                                </VStack>
+                              </HStack>
+                            </CardBody>
+                          </Card>
+                        );
+                      })}
+                    </Grid>
+                  ) : (
+                    <Card variant="outline">
+                      <CardBody textAlign="center" py={8}>
+                        <Icon as={FaHome} boxSize={8} color="gray.400" mb={2} />
+                        <Text color="gray.500">No amenities information available</Text>
+                      </CardBody>
+                    </Card>
+                  )}
+                </Box>
+              </VStack>
             </CardBody>
             <CardFooter>
-              <Button colorScheme="brand" onClick={handleNextStep}>Select Dates</Button>
+              <Button colorScheme="brand" size="lg" onClick={handleNextStep} width="full">
+                <Icon as={FaCalendarAlt} mr={2} />
+                Select Dates
+              </Button>
             </CardFooter>
           </Card>
         )}
@@ -385,12 +705,50 @@ const BookRoom = () => {
         {activeStep === 1 && (
           <Card>
             <CardHeader>
-              <Heading as="h2" size="md">Select Your Stay Period</Heading>
-            </CardHeader>
-            <CardBody>
-              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-                <FormControl isRequired>
-                  <FormLabel>Check-in Date</FormLabel>
+              <Heading as="h2" size="md">Select Your Stay Period</Heading>            </CardHeader>
+            <CardBody>              {/* Rental Type Selection */}
+              <FormControl mb={6}>
+                <FormLabel>Rental Type</FormLabel>
+                {availableRentalTypes.length > 1 ? (
+                  <RadioGroup 
+                    value={selectedRentalType?.rentalTypeId?.toString()} 
+                    onChange={(value) => {
+                      const selectedType = availableRentalTypes.find(rt => 
+                        rt.rentalTypeId.toString() === value
+                      );
+                      handleRentalTypeChange(selectedType);
+                    }}
+                  >
+                    <Stack direction="row" spacing={4}>
+                      {availableRentalTypes.map((rentalType) => (
+                        <Radio key={rentalType.rentalTypeId} value={rentalType.rentalTypeId.toString()}>
+                          {rentalType.name === 'harian' ? 'Harian (Per Hari)' : 
+                           rentalType.name === 'bulanan' ? 'Bulanan (Per Bulan)' : 
+                           rentalType.name}
+                        </Radio>
+                      ))}
+                    </Stack>
+                  </RadioGroup>
+                ) : (
+                  <Text fontWeight="bold">
+                    {selectedRentalType?.name === 'harian' ? 'Harian (Per Hari)' : 
+                     selectedRentalType?.name === 'bulanan' ? 'Bulanan (Per Bulan)' : 
+                     selectedRentalType?.name || 'Loading...'}
+                  </Text>
+                )}
+                <Text fontSize="sm" color="gray.600" mt={2}>
+                  {selectedRentalType?.name === 'harian' 
+                    ? 'Cocok untuk tinggal sementara (beberapa hari)' 
+                    : selectedRentalType?.name === 'bulanan'
+                    ? 'Cocok untuk tinggal jangka panjang (minimal 1 bulan)'
+                    : 'Pilih jenis sewa yang sesuai dengan kebutuhan Anda'}
+                </Text>
+              </FormControl>
+
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>                <FormControl isRequired>
+                  <FormLabel>
+                    {selectedRentalType?.name === 'harian' ? 'Check-in Date' : 'Start Date'}
+                  </FormLabel>
                   <Input
                     type="date"
                     name="startDate"
@@ -398,104 +756,265 @@ const BookRoom = () => {
                     onChange={(e) => handleDateChange('startDate', e.target.value)}
                     min={new Date().toISOString().split('T')[0]}
                   />
+                  {selectedRentalType?.name === 'bulanan' && (
+                    <Text fontSize="sm" color="gray.600" mt={1}>
+                      Tanggal mulai sewa (tanggal masuk ke kamar)
+                    </Text>
+                  )}
                 </FormControl>
                 
                 <FormControl isRequired>
-                  <FormLabel>Check-out Date</FormLabel>
+                  <FormLabel>
+                    {selectedRentalType?.name === 'harian' ? 'Check-out Date' : 'End Date'}
+                  </FormLabel>
                   <Input
                     type="date"
                     name="endDate"
                     value={bookingDates.endDate}
                     onChange={(e) => handleDateChange('endDate', e.target.value)}
                     min={bookingDates.startDate || new Date().toISOString().split('T')[0]}
+                    readOnly={selectedRentalType?.name === 'bulanan'}
                   />
+                  {selectedRentalType?.name === 'bulanan' && (
+                    <Text fontSize="sm" color="gray.600" mt={1}>
+                      Tanggal berakhir sewa (otomatis +1 bulan dari tanggal mulai)
+                    </Text>
+                  )}
                 </FormControl>
               </SimpleGrid>
-              
-              {roomAvailability.length === 0 && (
+                {roomAvailability.length === 0 && (
                 <Alert status="warning" mt={4}>
                   <AlertIcon />
                   Availability data couldn't be loaded. Some dates may not be available.
                 </Alert>
               )}
 
-              {calculatedAmount > 0 && (
+              {showConflictWarning && existingBookings.length > 0 && (
+                <Alert status="error" mt={4}>
+                  <AlertIcon />
+                  <VStack align="start" spacing={2} width="100%">
+                    <Text fontWeight="bold">
+                      You have conflicting bookings for these dates:
+                    </Text>
+                    {existingBookings.map((booking, index) => (
+                      <Box key={index} fontSize="sm">
+                        <Text>
+                          <strong>Room:</strong> {booking.room?.name || `Room ${booking.roomId || booking.room_id}`}
+                        </Text>
+                        <Text>
+                          <strong>Period:</strong> {new Date(booking.checkInDate || booking.check_in).toLocaleDateString()} - {new Date(booking.checkOutDate || booking.check_out).toLocaleDateString()}
+                        </Text>
+                        <Text>
+                          <strong>Status:</strong> {booking.status}
+                        </Text>
+                      </Box>
+                    ))}
+                    <Button 
+                      size="sm" 
+                      colorScheme="red" 
+                      variant="outline"
+                      onClick={() => navigate('/tenant/bookings')}
+                    >
+                      View All My Bookings
+                    </Button>
+                  </VStack>
+                </Alert>
+              )}{calculatedAmount > 0 && (
                 <Box mt={6} p={4} borderWidth={1} borderRadius="md">
                   <Heading as="h3" size="md" mb={2}>Price Summary</Heading>
-                  <Text>
-                    Rate: Rp {room.rate?.toLocaleString()} 
-                    {room.rentalType === 'harian' || room.rental_type === 'harian' ? '/day' : '/month'}
-                  </Text>
-                  <Text fontWeight="bold" fontSize="lg" mt={2}>
-                    Total: Rp {calculatedAmount.toLocaleString()}
-                  </Text>
+                  <VStack align="stretch" spacing={2}>                    <HStack justify="space-between">
+                      <Text>Rental Type:</Text>
+                      <Text fontWeight="bold">
+                        {selectedRentalType?.name === 'harian' ? 'Harian' : 
+                         selectedRentalType?.name === 'bulanan' ? 'Bulanan' : 
+                         selectedRentalType?.name}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between">
+                      <Text>Rate:</Text>
+                      <Text>
+                        Rp {room.rate?.toLocaleString()} 
+                        /{selectedRentalType?.name === 'harian' ? 'day' : 'month'}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between">
+                      <Text>Duration:</Text>
+                      <Text>
+                        {(() => {
+                          if (!bookingDates.startDate || !bookingDates.endDate) return '-';
+                          const startDate = new Date(bookingDates.startDate);
+                          const endDate = new Date(bookingDates.endDate);
+                          const diffTime = Math.abs(endDate - startDate);
+                          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                          
+                          if (selectedRentalType?.name === 'harian') {
+                            return `${diffDays} day${diffDays > 1 ? 's' : ''}`;
+                          } else {
+                            const diffMonths = Math.max(1, Math.ceil(diffDays / 30));
+                            return `${diffMonths} month${diffMonths > 1 ? 's' : ''}`;
+                          }
+                        })()}
+                      </Text>
+                    </HStack>
+                    <Divider />
+                    <HStack justify="space-between">
+                      <Text fontWeight="bold" fontSize="lg">Total:</Text>
+                      <Text fontWeight="bold" fontSize="lg" color="brand.500">
+                        Rp {calculatedAmount.toLocaleString()}
+                      </Text>
+                    </HStack>
+                  </VStack>
                 </Box>
               )}
             </CardBody>
             <CardFooter>
               <HStack spacing={4}>
-                <Button onClick={handlePrevStep}>Back</Button>
-                <Button 
+                <Button onClick={handlePrevStep}>Back</Button>                <Button 
                   colorScheme="brand" 
                   onClick={handleNextStep}
-                  isDisabled={!bookingDates.startDate || !bookingDates.endDate || calculatedAmount <= 0}
+                  isDisabled={!bookingDates.startDate || !bookingDates.endDate || calculatedAmount <= 0 || showConflictWarning}
                 >
-                  Continue
+                  {showConflictWarning ? 'Resolve Conflicts First' : 'Continue'}
                 </Button>
               </HStack>
             </CardFooter>
           </Card>
-        )}
-
-        {activeStep === 2 && (
+        )}        {activeStep === 2 && (
           <Card>
             <CardHeader>
-              <Heading as="h2" size="md">Review Booking</Heading>
+              <Heading as="h2" size="md" display="flex" alignItems="center">
+                <Icon as={FaFileInvoice} mr={3} color="brand.500" />
+                Review Booking
+              </Heading>
             </CardHeader>
             <CardBody>
-              <VStack spacing={4} align="stretch">
-                <Box>
-                  <Heading as="h3" size="sm">Room Details</Heading>
-                  <Text>{room.name}</Text>
-                  <Text>{room.classification?.name || room.classification}</Text>
-                </Box>
+              <VStack spacing={6} align="stretch">
                 
-                <Divider />
+                <Card variant="outline" bg="blue.50" borderColor="blue.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="blue.700">
+                      <Icon as={FaHome} mr={2} />
+                      Room Details
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <VStack align="start" spacing={2}>
+                      <Text fontWeight="bold" fontSize="lg">{room.name}</Text>
+                      <HStack>
+                        <Badge colorScheme="blue" variant="subtle">
+                          <Icon as={FaUsers} mr={1} />
+                          {room.classification?.name || room.classification}
+                        </Badge>
+                        <Badge colorScheme="green" variant="subtle">
+                          <Icon as={FaTag} mr={1} />
+                          {selectedRentalType?.name === 'harian' ? 'Daily Rental' : 
+                           selectedRentalType?.name === 'bulanan' ? 'Monthly Rental' : 
+                           `${selectedRentalType?.name} Rental`}
+                        </Badge>
+                      </HStack>
+                    </VStack>
+                  </CardBody>
+                </Card>
                 
-                <Box>
-                  <Heading as="h3" size="sm">Stay Period</Heading>
-                  <Text>Check-in: {new Date(bookingDates.startDate).toLocaleDateString()}</Text>
-                  <Text>Check-out: {new Date(bookingDates.endDate).toLocaleDateString()}</Text>
-                </Box>
+                <Card variant="outline" bg="orange.50" borderColor="orange.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="orange.700">
+                      <Icon as={FaCalendarAlt} mr={2} />
+                      Stay Period
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <VStack align="start" spacing={2}>
+                      <HStack>
+                        <Icon as={FaMapMarkerAlt} color="green.500" />
+                        <Text fontWeight="semibold">
+                          {selectedRentalType?.name === 'harian' ? 'Check-in' : 'Start'}: 
+                        </Text>
+                        <Text>{new Date(bookingDates.startDate).toLocaleDateString('id-ID', {
+                          weekday: 'long',
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric'
+                        })}</Text>
+                      </HStack>
+                      <HStack>
+                        <Icon as={FaMapMarkerAlt} color="red.500" />
+                        <Text fontWeight="semibold">
+                          {selectedRentalType?.name === 'harian' ? 'Check-out' : 'End'}: 
+                        </Text>
+                        <Text>{new Date(bookingDates.endDate).toLocaleDateString('id-ID', {
+                          weekday: 'long',
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric'
+                        })}</Text>
+                      </HStack>
+                      <HStack>
+                        <Icon as={FaClock} color="blue.500" />
+                        <Text fontWeight="semibold">Duration:</Text>
+                        <Text>{(() => {
+                          const startDate = new Date(bookingDates.startDate);
+                          const endDate = new Date(bookingDates.endDate);
+                          const diffTime = Math.abs(endDate - startDate);
+                          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                          
+                          if (selectedRentalType?.name === 'harian') {
+                            return `${diffDays} day${diffDays > 1 ? 's' : ''}`;
+                          } else {
+                            const diffMonths = Math.max(1, Math.ceil(diffDays / 30));
+                            return `${diffMonths} month${diffMonths > 1 ? 's' : ''}`;
+                          }
+                        })()}</Text>
+                      </HStack>
+                    </VStack>
+                  </CardBody>
+                </Card>
                 
-                <Divider />
-                
-                <Box>
-                  <Heading as="h3" size="sm">Payment Details</Heading>
-                  <Text fontWeight="bold" fontSize="lg">
-                    Total: Rp {calculatedAmount.toLocaleString()}
-                  </Text>
-                </Box>
+                <Card variant="outline" bg="green.50" borderColor="green.200">
+                  <CardHeader pb={2}>
+                    <Heading as="h3" size="sm" display="flex" alignItems="center" color="green.700">
+                      <Icon as={FaMoneyBillWave} mr={2} />
+                      Payment Details
+                    </Heading>
+                  </CardHeader>
+                  <CardBody pt={0}>
+                    <HStack justify="space-between" align="center">
+                      <Text fontSize="lg" fontWeight="semibold">Total Amount:</Text>
+                      <Text fontWeight="bold" fontSize="2xl" color="green.600">
+                        Rp {calculatedAmount.toLocaleString('id-ID')}
+                      </Text>
+                    </HStack>
+                  </CardBody>
+                </Card>
 
                 {!tenant && (
-                  <Alert status="warning">
+                  <Alert status="warning" borderRadius="md">
                     <AlertIcon />
-                    You need to be logged in to complete your booking.
+                    <VStack align="start" spacing={1}>
+                      <Text fontWeight="bold">Authentication Required</Text>
+                      <Text>You need to be logged in to complete your booking.</Text>
+                    </VStack>
                   </Alert>
                 )}
               </VStack>
             </CardBody>
             <CardFooter>
-              <HStack spacing={4}>
-                <Button onClick={handlePrevStep}>Back</Button>
+              <HStack spacing={4} width="full">
+                <Button onClick={handlePrevStep} variant="outline" size="lg" flex={1}>
+                  <Icon as={FaCalendarAlt} mr={2} />
+                  Back
+                </Button>
                 <Button 
                   colorScheme="brand" 
                   onClick={handleSubmitBooking}
                   isLoading={isSubmitting}
-                  loadingText="Submitting"
-                  isDisabled={!tenant}
+                  loadingText="Processing..."
+                  isDisabled={!tenant || showConflictWarning}
+                  size="lg"
+                  flex={2}
                 >
-                  Complete Booking
+                  <Icon as={FaCheck} mr={2} />
+                  {showConflictWarning ? 'Resolve Conflicts First' : 'Complete Booking'}
                 </Button>
               </HStack>
             </CardFooter>

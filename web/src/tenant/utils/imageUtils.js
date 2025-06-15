@@ -1,21 +1,25 @@
+import femaleRoomImage from '../../assets/images/female-room.jpg';
+import maleRoomImage from '../../assets/images/male-room.jpg';
+import meetingRoomImage from '../../assets/images/Ruang_rapat.jpg';
+
 /**
  * Default room images to use when room images are not available
  */
 export const defaultImages = {
   // Image for female dormitory rooms
-  perempuan: "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+  perempuan: femaleRoomImage,
   
   // Image for male dormitory rooms
-  laki_laki: "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+  laki_laki: maleRoomImage,
   
-  // Image for VIP rooms
-  VIP: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+  // Image for VIP rooms (using male room as fallback)
+  VIP: maleRoomImage,
   
   // Image for meeting rooms
-  ruang_rapat: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+  ruang_rapat: meetingRoomImage,
   
   // Default image for any other room type
-  default: "https://images.unsplash.com/photo-1560448204-603b3fc33ddc?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80"
+  default: maleRoomImage
 };
 
 /**

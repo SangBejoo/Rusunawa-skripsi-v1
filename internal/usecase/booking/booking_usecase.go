@@ -14,13 +14,22 @@ import (
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 )
 
+// PaymentUseCase interface to interact with payment service
+type PaymentUseCase interface {
+	GenerateInvoiceWithMidtrans(ctx context.Context, bookingID int, tenantID int, dueDate time.Time,
+		notes string, items []entity.InvoiceItem, enableMidtrans bool) (*entity.Invoice, *entity.MidtransToken, error)
+	GetInvoice(ctx context.Context, invoiceID int) (*entity.Invoice, error)
+}
+
 // BookingUsecase manages booking operations
 type BookingUsecase struct {
 	bookingRepo         *bookingRepo.BookingRepository
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
 	tenantRepo          *tenantRepo.TenantRepository
 	roomUsecase         *roomUsecase.RoomUsecase
-	paymentRepo         *paymentRepo.PaymentRepository // Added paymentRepo field
+	paymentRepo         paymentRepo.PaymentRepository // Changed to interface type
+	invoiceRepo         paymentRepo.InvoiceRepository // Added invoiceRepo field
+	paymentUseCase      PaymentUseCase                // Add this field
 }
 
 // NewBookingUsecase creates a new booking usecase
@@ -29,7 +38,9 @@ func NewBookingUsecase(
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository,
 	roomUsecase *roomUsecase.RoomUsecase,
 	tenantRepo *tenantRepo.TenantRepository,
-	paymentRepo *paymentRepo.PaymentRepository, // Added paymentRepo parameter
+	paymentRepo paymentRepo.PaymentRepository, // Changed to interface type
+	invoiceRepo paymentRepo.InvoiceRepository, // Added invoiceRepo parameter
+	paymentUseCase PaymentUseCase, // Add this parameter
 ) *BookingUsecase {
 	return &BookingUsecase{
 		bookingRepo:         bookingRepo,
@@ -37,6 +48,8 @@ func NewBookingUsecase(
 		roomUsecase:         roomUsecase,
 		tenantRepo:          tenantRepo,
 		paymentRepo:         paymentRepo, // Initialize paymentRepo
+		invoiceRepo:         invoiceRepo, // Initialize invoiceRepo
+		paymentUseCase:      paymentUseCase,
 	}
 }
 
@@ -186,7 +199,6 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	if err != nil {
 		return nil, fmt.Errorf("failed to get booking: %w", err)
 	}
-
 	// Prevent invalid state transitions
 	if booking.Status == entity.BookingStatusCancelled && status != string(entity.BookingStatusCancelled) {
 		return nil, errors.New("cannot change status of a cancelled booking")
@@ -196,6 +208,27 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 		return nil, errors.New("cannot change status of a completed booking")
 	}
 
+	// CRITICAL: Prevent cancellation of bookings with successful payments
+	if status == string(entity.BookingStatusCancelled) || status == string(entity.BookingStatusRejected) {
+		// Check if there are any successful payments for this booking
+		payments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check payment status: %w", err)
+		}
+
+		hasSuccessfulPayment := false
+		for _, payment := range payments {
+			if payment.Status == "paid" || payment.Status == "verified" || payment.Status == "completed" {
+				hasSuccessfulPayment = true
+				break
+			}
+		}
+
+		if hasSuccessfulPayment {
+			return nil, fmt.Errorf("cannot cancel/reject booking with successful payments - refund processing required")
+		}
+	}
+
 	// If cancelling, no need to update room availability anymore since we're using capacity
 	// Simply update the status
 
@@ -203,7 +236,6 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, status); err != nil {
 		return nil, fmt.Errorf("failed to update booking status: %w", err)
 	}
-
 	// Get updated booking
 	updatedBooking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
@@ -211,6 +243,29 @@ func (u *BookingUsecase) UpdateBookingStatus(ctx context.Context, bookingID int,
 	}
 
 	return updatedBooking, nil
+}
+
+// ValidateBookingForPayment checks if a booking is valid for payment operations
+func (u *BookingUsecase) ValidateBookingForPayment(ctx context.Context, bookingID int) error {
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("booking not found: %w", err)
+	}
+
+	// Check booking status
+	switch booking.Status {
+	case entity.BookingStatusCancelled:
+		return errors.New("payment not allowed for cancelled booking")
+	case entity.BookingStatusRejected:
+		return errors.New("payment not allowed for rejected booking")
+	case entity.BookingStatusCompleted:
+		return errors.New("payment not allowed for completed booking")
+	case entity.BookingStatusApproved, entity.BookingStatusPending:
+		// These statuses allow payment
+		return nil
+	default:
+		return fmt.Errorf("payment not allowed for booking status: %s", booking.Status)
+	}
 }
 
 // ApproveBooking approves or rejects a booking
@@ -256,9 +311,54 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 		return nil, fmt.Errorf("failed to update booking status: %w", err)
 	}
 
-	// If rejected, no need to make room available again since we're using capacity
+	// If booking is approved, generate invoice
+	if approved {
+		invoice, _, err := u.GenerateBookingInvoice(ctx, bookingID, true)
+		if err != nil {
+			// Log error but don't fail the approval process
+			log.Printf("Warning: Failed to generate invoice for booking %d: %v", bookingID, err)
+		} else {
+			log.Printf("Invoice %d generated for booking %d", invoice.ID, bookingID)
+		}
+	}
 
 	return approval, nil
+}
+
+// GenerateBookingInvoice generates an invoice for a booking
+func (u *BookingUsecase) GenerateBookingInvoice(ctx context.Context, bookingID int, enableMidtrans bool) (*entity.Invoice, *entity.MidtransToken, error) {
+	// Get booking
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get booking: %w", err)
+	}
+
+	// Create invoice items
+	items := []entity.InvoiceItem{
+		{
+			Description: fmt.Sprintf("Room booking: %s (%s - %s)",
+				booking.Room.Name,
+				booking.CheckIn.Format("Jan 2, 2006"),
+				booking.CheckOut.Format("Jan 2, 2006")),
+			Quantity:  1,
+			UnitPrice: booking.TotalAmount,
+			Total:     booking.TotalAmount,
+		},
+	}
+
+	// Set due date (e.g., 7 days from now)
+	dueDate := time.Now().AddDate(0, 0, 7)
+
+	// Generate invoice with optional Midtrans token
+	return u.paymentUseCase.GenerateInvoiceWithMidtrans(
+		ctx,
+		booking.BookingID,
+		booking.TenantID,
+		dueDate,
+		fmt.Sprintf("Invoice for booking #%d", booking.BookingID),
+		items,
+		enableMidtrans,
+	)
 }
 
 // GetRoomBookings retrieves all bookings for a specific room
@@ -271,29 +371,119 @@ func (u *BookingUsecase) GetRoomBookings(ctx context.Context, roomID int) ([]*en
 	return bookings, err
 }
 
-// GetBookingPaymentStatus retrieves the payment status for a booking
-func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, float64, float64, *time.Time, []*entity.Payment, error) {
-	// Correctly assign all 5 return values from the repository call
-	paymentStatus, totalAmount, paidAmount, lastPaymentDate, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
+// GetBookingPaymentStatus retrieves payment status details for a booking
+func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID int) (*entity.BookingPaymentStatus, error) {
+	// Verify booking exists
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
 	if err != nil {
-		return nil, 0.0, 0.0, nil, nil, fmt.Errorf("failed to get booking payment status from repository: %w", err)
+		return nil, fmt.Errorf("failed to get booking: %w", err)
 	}
 
-	// Fetch individual payments for the booking
-	valPayments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
+	// Get all payments and invoices by booking ID
+	payments, err := u.paymentRepo.GetByBookingID(ctx, bookingID)
 	if err != nil {
-		// Log or handle error, but might proceed with status and amounts
-		log.Printf("Warning: could not fetch individual payments for booking %d: %v", bookingID, err)
-		return paymentStatus, totalAmount, paidAmount, lastPaymentDate, nil, nil
+		return nil, fmt.Errorf("failed to get payments: %w", err)
 	}
 
-	// Convert []entity.Payment to []*entity.Payment
-	ptrPayments := make([]*entity.Payment, len(valPayments))
-	for i := range valPayments {
-		ptrPayments[i] = &valPayments[i]
+	invoices, err := u.invoiceRepo.GetInvoicesByBookingID(ctx, bookingID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get invoices: %w", err)
 	}
 
-	return paymentStatus, totalAmount, paidAmount, lastPaymentDate, ptrPayments, nil
+	// Calculate totals
+	var totalAmount, paidAmount, pendingAmount float64
+	var lastPaymentDate *time.Time
+
+	for _, invoice := range invoices {
+		totalAmount += invoice.TotalAmount
+	}
+
+	for _, payment := range payments {
+		if payment.Status == entity.PaymentVerified {
+			paidAmount += payment.Amount
+			if lastPaymentDate == nil || payment.PaymentDate.After(*lastPaymentDate) {
+				lastPaymentDate = payment.PaymentDate
+			}
+		} else if payment.Status == entity.PaymentPending {
+			pendingAmount += payment.Amount
+		}
+	}
+
+	return &entity.BookingPaymentStatus{
+		BookingID:       bookingID,
+		TotalAmount:     totalAmount,
+		PaidAmount:      paidAmount,
+		PendingAmount:   pendingAmount,
+		PaymentStatus:   booking.PaymentStatus,
+		LastPaymentDate: lastPaymentDate,
+		Payments:        payments,
+		Invoices:        invoices,
+	}, nil
+}
+
+// InitiatePaymentForBooking starts a payment flow for a booking
+func (u *BookingUsecase) InitiatePaymentForBooking(ctx context.Context, bookingID int, paymentMethod string) (*entity.PaymentInitiation, error) {
+	// Get the booking
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return nil, fmt.Errorf("booking not found: %w", err)
+	}
+
+	// Get invoices for this booking
+	invoices, err := u.invoiceRepo.GetInvoicesByBookingID(ctx, bookingID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get invoices: %w", err)
+	}
+
+	if len(invoices) == 0 {
+		return nil, errors.New("no invoices found for this booking")
+	}
+
+	// Use the first unpaid or partially paid invoice
+	var targetInvoice *entity.Invoice
+	for _, invoice := range invoices {
+		if invoice.Status != entity.InvoicePaid {
+			targetInvoice = invoice
+			break
+		}
+	}
+
+	if targetInvoice == nil {
+		return nil, errors.New("all invoices for this booking are already paid")
+	}
+
+	return &entity.PaymentInitiation{
+		BookingID:     bookingID,
+		InvoiceID:     targetInvoice.ID,
+		TenantID:      booking.TenantID,
+		Amount:        targetInvoice.TotalAmount,
+		PaymentMethod: paymentMethod,
+	}, nil
+}
+
+// SynchronizeBookingStatus ensures booking status is in sync with payment status
+func (u *BookingUsecase) SynchronizeBookingStatus(ctx context.Context, bookingID int) error {
+	paymentStatus, err := u.GetBookingPaymentStatus(ctx, bookingID)
+	if err != nil {
+		return err
+	}
+
+	// Get the booking
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("booking not found: %w", err)
+	}
+
+	// Update booking status based on payment if needed
+	if paymentStatus.PaymentStatus == "paid" && booking.Status == entity.BookingStatusPending {
+		booking.Status = entity.BookingStatusApproved
+		err = u.bookingRepo.Update(ctx, booking)
+		if err != nil {
+			return fmt.Errorf("failed to update booking status: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // GetCurrentAndUpcomingBookingsByTenant retrieves current and upcoming bookings for a tenant.

@@ -1,4 +1,4 @@
-package repository
+package payment
 
 import (
 	"context"
@@ -10,20 +10,20 @@ import (
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
 
-// PaymentRepository handles database operations for payments
-type PaymentRepository struct {
+// PaymentRepositoryImpl handles database operations for payments
+type PaymentRepositoryImpl struct {
 	db *sql.DB
 }
 
 // NewPaymentRepository creates a new payment repository
-func NewPaymentRepository(db *sql.DB) *PaymentRepository {
-	return &PaymentRepository{
+func NewPaymentRepository(db *sql.DB) *PaymentRepositoryImpl {
+	return &PaymentRepositoryImpl{
 		db: db,
 	}
 }
 
 // Create inserts a new payment into the database
-func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment) error {
+func (r *PaymentRepositoryImpl) Create(ctx context.Context, payment *entity.Payment) error {
 	query := `
 		INSERT INTO payments (
 			booking_id, tenant_id, invoice_id, amount, status, 
@@ -57,7 +57,7 @@ func (r *PaymentRepository) Create(ctx context.Context, payment *entity.Payment)
 }
 
 // GetByID retrieves a payment by ID
-func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Payment, error) {
+func (r *PaymentRepositoryImpl) GetByID(ctx context.Context, id int) (*entity.Payment, error) {
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
@@ -66,10 +66,10 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 		FROM payments 
 		WHERE payment_id = $1
 	`
-
 	payment := &entity.Payment{}
 	var verifiedBy sql.NullInt32
 	var verifiedAt, paymentDate sql.NullTime
+	var transactionID sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&payment.ID,
@@ -80,7 +80,7 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 		&payment.Status,
 		&payment.PaymentMethod,
 		&payment.PaymentChannel,
-		&payment.TransactionID,
+		&transactionID,
 		&payment.PaymentURL,
 		&paymentDate,
 		&verifiedAt,
@@ -108,7 +108,7 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 
 	if verifiedBy.Valid {
 		verifiedByInt := int(verifiedBy.Int32)
-		payment.VerifiedBy = &verifiedByInt
+		payment.VerifiedBy = verifiedByInt
 	}
 
 	// Get payment proof if exists
@@ -121,7 +121,7 @@ func (r *PaymentRepository) GetByID(ctx context.Context, id int) (*entity.Paymen
 }
 
 // GetAll retrieves all payments with pagination
-func (r *PaymentRepository) GetAll(ctx context.Context, page, limit int) ([]entity.Payment, int, error) {
+func (r *PaymentRepositoryImpl) GetAll(ctx context.Context, page, limit int) ([]entity.Payment, int, error) {
 	offset := (page - 1) * limit
 
 	// Get total count
@@ -187,7 +187,7 @@ func (r *PaymentRepository) GetAll(ctx context.Context, page, limit int) ([]enti
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -201,7 +201,7 @@ func (r *PaymentRepository) GetAll(ctx context.Context, page, limit int) ([]enti
 }
 
 // GetByStatus retrieves payments by status with pagination
-func (r *PaymentRepository) GetByStatus(ctx context.Context, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
+func (r *PaymentRepositoryImpl) GetByStatus(ctx context.Context, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
 	offset := (page - 1) * limit
 
 	// Get total count
@@ -268,7 +268,7 @@ func (r *PaymentRepository) GetByStatus(ctx context.Context, status entity.Payme
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -282,7 +282,7 @@ func (r *PaymentRepository) GetByStatus(ctx context.Context, status entity.Payme
 }
 
 // GetByTenantID retrieves payments for a specific tenant with pagination
-func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Payment, int, error) {
+func (r *PaymentRepositoryImpl) GetByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Payment, int, error) {
 	offset := (page - 1) * limit
 
 	// Get total count
@@ -349,7 +349,7 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, pag
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -363,7 +363,7 @@ func (r *PaymentRepository) GetByTenantID(ctx context.Context, tenantID int, pag
 }
 
 // GetByBookingID retrieves payments for a specific booking
-func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID int) ([]entity.Payment, error) {
+func (r *PaymentRepositoryImpl) GetByBookingID(ctx context.Context, bookingID int) ([]entity.Payment, error) {
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
@@ -419,7 +419,7 @@ func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID int) (
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -433,7 +433,7 @@ func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID int) (
 }
 
 // GetByInvoiceID retrieves payments for a specific invoice
-func (r *PaymentRepository) GetByInvoiceID(ctx context.Context, invoiceID int) ([]entity.Payment, error) {
+func (r *PaymentRepositoryImpl) GetByInvoiceID(ctx context.Context, invoiceID int) ([]entity.Payment, error) {
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
@@ -489,7 +489,7 @@ func (r *PaymentRepository) GetByInvoiceID(ctx context.Context, invoiceID int) (
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -503,7 +503,7 @@ func (r *PaymentRepository) GetByInvoiceID(ctx context.Context, invoiceID int) (
 }
 
 // Update updates a payment record
-func (r *PaymentRepository) Update(ctx context.Context, payment *entity.Payment) error {
+func (r *PaymentRepositoryImpl) Update(ctx context.Context, payment *entity.Payment) error {
 	query := `
 		UPDATE payments 
 		SET 
@@ -522,13 +522,12 @@ func (r *PaymentRepository) Update(ctx context.Context, payment *entity.Payment)
 	`
 
 	payment.UpdatedAt = time.Now()
-
 	var verifiedBy sql.NullInt32
 	var verifiedAt, paymentDate sql.NullTime
 
 	// Convert pointers to SQL nullables
-	if payment.VerifiedBy != nil {
-		verifiedBy.Int32 = int32(*payment.VerifiedBy)
+	if payment.VerifiedBy != 0 {
+		verifiedBy.Int32 = int32(payment.VerifiedBy)
 		verifiedBy.Valid = true
 	}
 
@@ -570,7 +569,7 @@ func (r *PaymentRepository) Update(ctx context.Context, payment *entity.Payment)
 }
 
 // Delete deletes a payment record
-func (r *PaymentRepository) Delete(ctx context.Context, id int) error {
+func (r *PaymentRepositoryImpl) Delete(ctx context.Context, id int) error {
 	query := "DELETE FROM payments WHERE payment_id = $1"
 
 	result, err := r.db.ExecContext(ctx, query, id)
@@ -591,7 +590,7 @@ func (r *PaymentRepository) Delete(ctx context.Context, id int) error {
 }
 
 // CreateProof creates a payment proof record
-func (r *PaymentRepository) CreateProof(ctx context.Context, proof *entity.PaymentProof) error {
+func (r *PaymentRepositoryImpl) CreateProof(ctx context.Context, proof *entity.PaymentProof) error {
 	query := `
 		INSERT INTO payment_proofs (
 			payment_id, file_url, file_name, file_type, thumbnail_url, 
@@ -636,7 +635,7 @@ func (r *PaymentRepository) CreateProof(ctx context.Context, proof *entity.Payme
 }
 
 // GetProofByPaymentID retrieves a payment proof by payment ID
-func (r *PaymentRepository) GetProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
+func (r *PaymentRepositoryImpl) GetProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
 	query := `
 		SELECT 
 			proof_id, payment_id, file_url, file_name, file_type,
@@ -684,7 +683,7 @@ func (r *PaymentRepository) GetProofByPaymentID(ctx context.Context, paymentID i
 }
 
 // GetByTransactionID retrieves a payment by transaction ID (Midtrans order ID)
-func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error) {
+func (r *PaymentRepositoryImpl) GetByTransactionID(ctx context.Context, transactionID string) (*entity.Payment, error) {
 	query := `
 		SELECT 
 			payment_id, booking_id, tenant_id, invoice_id, amount, 
@@ -735,7 +734,7 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 
 	if verifiedBy.Valid {
 		verifiedByInt := int(verifiedBy.Int32)
-		payment.VerifiedBy = &verifiedByInt
+		payment.VerifiedBy = verifiedByInt
 	}
 
 	// Get payment proof if exists
@@ -748,7 +747,7 @@ func (r *PaymentRepository) GetByTransactionID(ctx context.Context, transactionI
 }
 
 // GetByTenantIDAndStatus retrieves payments for a specific tenant filtered by status
-func (r *PaymentRepository) GetByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
+func (r *PaymentRepositoryImpl) GetByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.PaymentStatus, page, limit int) ([]entity.Payment, int, error) {
 	offset := (page - 1) * limit
 
 	// Get total count
@@ -816,7 +815,7 @@ func (r *PaymentRepository) GetByTenantIDAndStatus(ctx context.Context, tenantID
 
 		if verifiedBy.Valid {
 			verifiedByInt := int(verifiedBy.Int32)
-			payment.VerifiedBy = &verifiedByInt
+			payment.VerifiedBy = verifiedByInt
 		}
 
 		payments = append(payments, payment)
@@ -830,80 +829,49 @@ func (r *PaymentRepository) GetByTenantIDAndStatus(ctx context.Context, tenantID
 }
 
 // GetInvoiceByID is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error) {
+func (r *PaymentRepositoryImpl) GetInvoiceByID(ctx context.Context, id int) (*entity.Invoice, error) {
 	return nil, nil
 }
 
 // GetInvoices is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoices(ctx context.Context, page, limit int) ([]entity.Invoice, int, error) {
+func (r *PaymentRepositoryImpl) GetInvoices(ctx context.Context, page, limit int) ([]entity.Invoice, int, error) {
 	return nil, 0, nil
 }
 
 // GetInvoicesByTenantID is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoicesByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Invoice, int, error) {
+func (r *PaymentRepositoryImpl) GetInvoicesByTenantID(ctx context.Context, tenantID int, page, limit int) ([]entity.Invoice, int, error) {
 	return nil, 0, nil
 }
 
 // GetInvoicesByTenantIDAndStatus is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoicesByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
+func (r *PaymentRepositoryImpl) GetInvoicesByTenantIDAndStatus(ctx context.Context, tenantID int, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
 	return nil, 0, nil
 }
 
 // GetInvoicesByStatus is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoicesByStatus(ctx context.Context, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
+func (r *PaymentRepositoryImpl) GetInvoicesByStatus(ctx context.Context, status entity.InvoiceStatus, page, limit int) ([]entity.Invoice, int, error) {
 	return nil, 0, nil
 }
 
 // UpdateInvoice is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) UpdateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+func (r *PaymentRepositoryImpl) UpdateInvoice(ctx context.Context, invoice *entity.Invoice) error {
 	return nil
 }
 
 // AddInvoiceItem is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) AddInvoiceItem(ctx context.Context, item *entity.InvoiceItem) error {
+func (r *PaymentRepositoryImpl) AddInvoiceItem(ctx context.Context, item *entity.InvoiceItem) error {
 	// Not implemented, stub for interface compatibility
 	return nil
 }
 
 // CreateInvoice is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) CreateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+func (r *PaymentRepositoryImpl) CreateInvoice(ctx context.Context, invoice *entity.Invoice) error {
 	// Not implemented, stub for interface compatibility
 	return nil
 }
 
 // GetInvoiceItems is a stub to satisfy the PaymentRepository interface
-func (r *PaymentRepository) GetInvoiceItems(ctx context.Context, invoiceID int) ([]entity.InvoiceItem, error) {
+func (r *PaymentRepositoryImpl) GetInvoiceItems(ctx context.Context, invoiceID int) ([]entity.InvoiceItem, error) {
 	// Not implemented, stub for interface compatibility
 	return nil, nil
-}
-
-// Add the missing SavePaymentProof method
-func (r *PaymentRepository) SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
-	query := `
-		INSERT INTO payment_proofs (
-			payment_id, file_url, file_name, file_type, thumbnail_url,
-			bank_name, account_number, account_holder_name, transfer_date,
-			notes, uploaded_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		RETURNING proof_id`
-
-	err := r.db.QueryRowContext(ctx, query,
-		proof.PaymentID,
-		proof.FileURL,
-		proof.FileName,
-		proof.FileType,
-		proof.ThumbnailURL,
-		proof.BankName,
-		proof.AccountNumber,
-		proof.AccountHolderName,
-		proof.TransferDate,
-		proof.Notes,
-		proof.UploadedAt,
-	).Scan(&proof.ID)
-
-	if err != nil {
-		return fmt.Errorf("failed to save payment proof: %w", err)
-	}
-
-	return nil
 }

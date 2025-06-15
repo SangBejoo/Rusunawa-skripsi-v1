@@ -37,6 +37,7 @@ import {
 import TenantLayout from '../../components/layout/TenantLayout';
 import RoomCard from '../../components/room/RoomCard';
 import roomService from '../../services/roomService';
+import maleRoomImage from '../../../assets/images/male-room.jpg';
 
 const TenantHome = () => {
   const [featuredRooms, setFeaturedRooms] = useState([]);
@@ -98,12 +99,10 @@ const TenantHome = () => {
   };
 
   return (
-    <TenantLayout>
-      {/* Hero Section */}
+    <TenantLayout>      {/* Hero Section */}
       <Box
-        bgImage="url('https://images.unsplash.com/photo-1554995207-c18c203602cb?ixlib=rb-4.0.3')"
-        bgSize="cover"
-        bgPosition="center"
+        bg="blue.500"
+        bgGradient="linear(to-r, blue.500, purple.600)"
         position="relative"
         py={{ base: 16, md: 32 }}
       >
@@ -221,10 +220,9 @@ const TenantHome = () => {
               >
                 Learn More
               </Button>
-            </Box>
-            <Box flex="1">
+            </Box>            <Box flex="1">
               <Image
-                src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3"
+                src={maleRoomImage}
                 alt="Rusunawa building"
                 borderRadius="lg"
                 boxShadow="xl"
@@ -249,72 +247,21 @@ const TenantHome = () => {
             Explore our most popular accommodation options
           </Text>
           
-          <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={8}>
-            {featuredRooms.length > 0 ? (
-              featuredRooms.map(room => (
-                <RoomCard key={room.room_id} room={room} />
-              ))
-            ) : (
-              <>
-                <Card borderWidth="1px" borderColor={cardBorder} bg={cardBg} overflow="hidden">
-                  <Image
-                    src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3"
-                    alt="Female Dorm"
-                    height="200px"
-                    objectFit="cover"
-                  />
-                  <CardBody>
-                    <Stack spacing={3}>
-                      <Heading size="md">Female Dormitory</Heading>
-                      <Text>Comfortable rooms for female students with shared facilities</Text>
-                      <Text color="brand.500" fontWeight="bold">From Rp 350,000 / month</Text>
-                      <Button as={RouterLink} to="/tenant/rooms" colorScheme="brand" variant="outline">
-                        View Details
-                      </Button>
-                    </Stack>
-                  </CardBody>
-                </Card>
+          {featuredRooms.length > 0 && (
+            <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
+              {featuredRooms.map((room) => {
+                // Generate a proper unique key
+                const roomKey = room.roomId || room.room_id || room.id || `room-${Math.random().toString(36).substr(2, 9)}`;
                 
-                <Card borderWidth="1px" borderColor={cardBorder} bg={cardBg} overflow="hidden">
-                  <Image
-                    src="https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3"
-                    alt="Male Dorm"
-                    height="200px"
-                    objectFit="cover"
+                return (
+                  <RoomCard 
+                    key={roomKey}
+                    room={room} 
                   />
-                  <CardBody>
-                    <Stack spacing={3}>
-                      <Heading size="md">Male Dormitory</Heading>
-                      <Text>Well-maintained rooms for male students</Text>
-                      <Text color="brand.500" fontWeight="bold">From Rp 300,000 / month</Text>
-                      <Button as={RouterLink} to="/tenant/rooms" colorScheme="brand" variant="outline">
-                        View Details
-                      </Button>
-                    </Stack>
-                  </CardBody>
-                </Card>
-                
-                <Card borderWidth="1px" borderColor={cardBorder} bg={cardBg} overflow="hidden">
-                  <Image
-                    src="https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3"
-                    alt="VIP Room"
-                    height="200px"
-                    objectFit="cover"
-                  />
-                  <CardBody>
-                    <Stack spacing={3}>
-                      <Heading size="md">VIP Rooms</Heading>
-                      <Text>Premium private rooms with enhanced amenities</Text>
-                      <Text color="brand.500" fontWeight="bold">From Rp 500,000 / month</Text>
-                      <Button as={RouterLink} to="/tenant/rooms" colorScheme="brand" variant="outline">
-                        View Details
-                      </Button>
-                    </Stack>
-                  </CardBody>
-                </Card>
-              </>
-            )}
-          </SimpleGrid>
+                );
+              })}
+            </SimpleGrid>
+          )}
           
           <Box textAlign="center" mt={10}>
             <Button

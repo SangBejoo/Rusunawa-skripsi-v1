@@ -1,56 +1,47 @@
 import React from 'react';
-import { NavLink as RouterLink, useLocation } from 'react-router-dom';
 import {
   Box,
   CloseButton,
   Flex,
-  Icon,
   useColorModeValue,
-  Link,
-  Drawer,
-  DrawerContent,
   Text,
-  useDisclosure,
-  BoxProps,
-  FlexProps,
-  Image,
+  VStack,
+  Icon,
+  Link,
+  Badge,
+  HStack,
 } from '@chakra-ui/react';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
+import rusunawa_logo from '../../../assets/images/rusunawa-logo.png';
 import {
   FiHome,
   FiTrendingUp,
   FiUsers,
-  FiSettings,
+  FiGrid,
   FiCalendar,
-  FiDollarSign,
-  FiFolder,
+  FiCreditCard,
+  FiFileText,
   FiAlertCircle,
-  FiList,
+  FiSettings,
+  FiTool,
 } from 'react-icons/fi';
-import { IconType } from 'react-icons';
-import logo from '../../../assets/images/rusunawa-logo.png';
-
-/**
- * @typedef {Object} LinkItemProps
- * @property {string} name
- * @property {IconType} icon
- * @property {string} path
- */
 
 const LinkItems = [
-  { name: 'Dashboard', icon: FiHome, path: '/admin/dashboard' },
-  { name: 'Tenants', icon: FiUsers, path: '/admin/tenants' },
-  { name: 'Rooms', icon: FiList, path: '/admin/rooms' },
-  { name: 'Bookings', icon: FiCalendar, path: '/admin/bookings' },
-  { name: 'Payments', icon: FiDollarSign, path: '/admin/payments' },
-  { name: 'Documents', icon: FiFolder, path: '/admin/documents' },
-  { name: 'Issues', icon: FiAlertCircle, path: '/admin/issues' },
-  { name: 'Analytics', icon: FiTrendingUp, path: '/admin/analytics' },
-  { name: 'Settings', icon: FiSettings, path: '/admin/settings' },
+  { name: 'Dashboard', icon: FiHome, href: '/admin/dashboard' },
+  { name: 'Analytics', icon: FiTrendingUp, href: '/admin/analytics' },
+  { name: 'Tenants', icon: FiUsers, href: '/admin/tenants' },
+  { name: 'Rooms', icon: FiGrid, href: '/admin/rooms' },
+  { name: 'Bookings', icon: FiCalendar, href: '/admin/bookings' },
+  { name: 'Payments', icon: FiCreditCard, href: '/admin/payments' },
+  { name: 'Documents', icon: FiFileText, href: '/admin/documents' },
+  { name: 'Issues', icon: FiAlertCircle, href: '/admin/issues' },
+  { name: 'Settings', icon: FiSettings, href: '/admin/settings' },
+  { name: 'System Test', icon: FiTool, href: '/admin/system-test' },
 ];
 
-const Sidebar = ({ onClose, ...rest }) => {
+const SidebarContent = ({ onClose, ...rest }) => {
   const location = useLocation();
-  
+
   return (
     <Box
       transition="3s ease"
@@ -63,34 +54,41 @@ const Sidebar = ({ onClose, ...rest }) => {
       {...rest}
     >
       <Flex h="20" alignItems="center" mx="8" justifyContent="space-between">
-        <Flex alignItems="center">
-          <Image src={logo} h="40px" mr={2} />
-          <Text fontSize="lg" fontWeight="bold" color="brand.500">
+        <HStack spacing={3}>
+          <Box>
+            <img
+              src={rusunawa_logo}
+              alt="Rusunawa Logo"
+              style={{ maxHeight: '35px', width: 'auto' }}
+            />
+          </Box>
+          <Text fontSize="xl" fontFamily="monospace" fontWeight="bold">
             Rusunawa Admin
           </Text>
-        </Flex>
+        </HStack>
         <CloseButton display={{ base: 'flex', md: 'none' }} onClick={onClose} />
       </Flex>
-      
-      {LinkItems.map((link) => (
-        <NavItem 
-          key={link.name} 
-          icon={link.icon} 
-          path={link.path}
-          isActive={location.pathname === link.path}
-        >
-          {link.name}
-        </NavItem>
-      ))}
+      <VStack spacing={1} align="stretch" px={4}>
+        {LinkItems.map((link) => (
+          <NavItem
+            key={link.name}
+            icon={link.icon}
+            href={link.href}
+            isActive={location.pathname === link.href}
+          >
+            {link.name}
+          </NavItem>
+        ))}
+      </VStack>
     </Box>
   );
 };
 
-const NavItem = ({ icon, children, path, isActive, ...rest }) => {
+const NavItem = ({ icon, children, href, isActive, ...rest }) => {
   return (
     <Link
       as={RouterLink}
-      to={path}
+      to={href}
       style={{ textDecoration: 'none' }}
       _focus={{ boxShadow: 'none' }}
     >
@@ -101,10 +99,10 @@ const NavItem = ({ icon, children, path, isActive, ...rest }) => {
         borderRadius="lg"
         role="group"
         cursor="pointer"
-        bg={isActive ? 'brand.500' : 'transparent'}
+        bg={isActive ? 'blue.400' : 'transparent'}
         color={isActive ? 'white' : 'inherit'}
         _hover={{
-          bg: 'brand.400',
+          bg: isActive ? 'blue.400' : 'gray.400',
           color: 'white',
         }}
         {...rest}
@@ -113,6 +111,9 @@ const NavItem = ({ icon, children, path, isActive, ...rest }) => {
           <Icon
             mr="4"
             fontSize="16"
+            _groupHover={{
+              color: 'white',
+            }}
             as={icon}
           />
         )}
@@ -122,22 +123,8 @@ const NavItem = ({ icon, children, path, isActive, ...rest }) => {
   );
 };
 
-const MobileSidebar = ({ isOpen, onClose }) => {
-  return (
-    <Drawer
-      autoFocus={false}
-      isOpen={isOpen}
-      placement="left"
-      onClose={onClose}
-      returnFocusOnClose={false}
-      onOverlayClick={onClose}
-      size="full"
-    >
-      <DrawerContent>
-        <Sidebar onClose={onClose} />
-      </DrawerContent>
-    </Drawer>
-  );
+const Sidebar = ({ onClose, ...rest }) => {
+  return <SidebarContent onClose={onClose} {...rest} />;
 };
 
-export { Sidebar, MobileSidebar };
+export default Sidebar;

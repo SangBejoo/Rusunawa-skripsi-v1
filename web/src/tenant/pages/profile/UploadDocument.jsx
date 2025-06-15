@@ -116,7 +116,7 @@ const UploadDocument = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateForm()) { // Ensure validateForm is called
+    if (!validateForm()) {
         toast({
             title: "Validation Error",
             description: "Please correct the errors in the form.",
@@ -127,10 +127,10 @@ const UploadDocument = () => {
         return;
     }
     
-    if (isSubmitting) return; // Prevent multiple submissions
+    if (isSubmitting) return;
     
-    setIsSubmitting(true); // Set loading state
-    setError(""); // Clear previous main error
+    setIsSubmitting(true);
+    setError("");
     
     try {
       if (!selectedFile) {
@@ -139,7 +139,6 @@ const UploadDocument = () => {
         return;
       }
       
-      // Log the raw docType string before parsing
       console.log(`Raw docType state before parsing: "${docType}"`);
 
       if (!docType) {
@@ -149,7 +148,6 @@ const UploadDocument = () => {
       }
       
       // Parse document type to get the ID
-      // Format is typically "1 - KTP" or similar
       let docTypeId = 1; // Default to 1 (KTP)
       
       if (docType) {
@@ -161,29 +159,41 @@ const UploadDocument = () => {
         }
       }
       
-      // Ensure it's a positive integer
       docTypeId = Math.abs(docTypeId);
       
       console.log(`Using document type ID: ${docTypeId} from selected type: ${docType}`);
       
-      // Prepare data for the service. Pass the actual File object.
+      // Convert file to base64
+      const base64Content = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64 = reader.result.split(',')[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(selectedFile);
+      });
+
+      // Prepare data for the service
       const documentUploadData = {
-        doc_type_id: docTypeId,
-        description: notes,
-        fileObject: selectedFile // Pass the File object
+        docTypeId: docTypeId,
+        fileName: selectedFile.name,
+        fileType: selectedFile.type,
+        content: base64Content,
+        description: notes || '',
+        isImage: selectedFile.type.startsWith('image/')
       };
       
       console.log("Submitting document data to service:", {
-        doc_type_id: documentUploadData.doc_type_id,
+        docTypeId: documentUploadData.docTypeId,
+        fileName: documentUploadData.fileName,
+        fileType: documentUploadData.fileType,
         description: documentUploadData.description,
-        fileName: selectedFile.name,
-        fileType: selectedFile.type,
+        isImage: documentUploadData.isImage
       });
       
-      // Add a log before calling the service
       console.log("Calling documentService.uploadDocument...");
       const response = await documentService.uploadDocument(documentUploadData);
-      // Add a log after the service call completes
       console.log("documentService.uploadDocument responded:", response);
       
       toast({
@@ -194,10 +204,9 @@ const UploadDocument = () => {
         isClosable: true,
       });
       
-      // Redirect back to documents list
       navigate('/tenant/documents');
     } catch (err) {
-      console.error("Error uploading document in component:", err); // Ensure this logs
+      console.error("Error uploading document in component:", err);
       setError(err.message || "Failed to upload document. Please try again.");
       toast({
         title: "Upload Failed",
@@ -207,7 +216,7 @@ const UploadDocument = () => {
         isClosable: true,
       });
     } finally {
-      setIsSubmitting(false); // Clear loading state in all cases
+      setIsSubmitting(false);
     }
   };
 
