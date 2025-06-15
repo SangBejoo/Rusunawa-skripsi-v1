@@ -36,8 +36,8 @@ func NewService(analyticsUC analyticsUseCase.UseCase) Service {
 	config := &entity.AIAnalyticsConfig{
 		OpenRouterAPIKey: util.GetEnv("OPENROUTER_API_KEY", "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"),
 		ModelName:        "deepseek/deepseek-r1-0528:free",
-		MaxTokens:        2000, // Reduced for faster response
-		Temperature:      0.1,  // Lower for more focused responses
+		MaxTokens:        4000, // Increased for more detailed responses
+		Temperature:      0.3,  // Slightly higher for more creative insights
 		TimeoutSeconds:   900,  // 15 minutes for reasoning models
 		RetryAttempts:    1,    // Use fallbacks instead of retries
 		CacheEnabled:     true,
@@ -71,9 +71,8 @@ func (s *service) AnalyzeOverallMetrics(ctx context.Context) (*entity.AIAnalytic
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
-
 	// Parse and structure response
-	insights, err := s.parseAIResponse(aiResponse, "overall")
+	insights, err := s.parseAIResponse(aiResponse)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse AI response: %w", err)
 	}
@@ -118,9 +117,8 @@ func (s *service) AnalyzeDailyTrends(ctx context.Context, date time.Time) (*enti
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
-
 	// Parse and structure response
-	insights, err := s.parseAIResponse(aiResponse, "daily")
+	insights, err := s.parseAIResponse(aiResponse)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse AI response: %w", err)
 	}
@@ -169,9 +167,8 @@ func (s *service) AnalyzeMonthlyPerformance(ctx context.Context, year, month int
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
-
 	// Parse and structure response
-	insights, err := s.parseAIResponse(aiResponse, "monthly")
+	insights, err := s.parseAIResponse(aiResponse)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse AI response: %w", err)
 	}
@@ -207,9 +204,8 @@ func (s *service) AnalyzeRevenuePatterns(ctx context.Context, filter *entity.Ana
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
-
 	// Parse and structure response
-	insights, err := s.parseAIResponse(aiResponse, "revenue")
+	insights, err := s.parseAIResponse(aiResponse)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse AI response: %w", err)
 	}
@@ -264,8 +260,7 @@ func (s *service) GenerateInsights(ctx context.Context, req *entity.AIAnalyticsR
 }
 
 // callOpenRouterAPI makes a request to OpenRouter API with multi-tier fallback strategy
-func (s *service) callOpenRouterAPI(ctx context.Context, prompt string) (string, error) {
-	// Define fallback models in order of preference
+func (s *service) callOpenRouterAPI(ctx context.Context, prompt string) (string, error) { // Define fallback models in order of preference
 	fallbackModels := []struct {
 		name        string
 		timeout     time.Duration
@@ -281,19 +276,19 @@ func (s *service) callOpenRouterAPI(ctx context.Context, prompt string) (string,
 		{
 			name:        "deepseek/deepseek-r1:free",
 			timeout:     300 * time.Second, // 5 minutes
-			maxTokens:   2000,
+			maxTokens:   4000,              // Increased for detailed response
 			description: "Secondary reasoning model",
 		},
 		{
 			name:        "google/gemini-2.0-flash-exp:free",
 			timeout:     60 * time.Second, // 1 minute - much faster
-			maxTokens:   1500,
+			maxTokens:   3000,             // Increased for more content
 			description: "Fast fallback model",
 		},
 		{
 			name:        "meta-llama/llama-3.1-8b-instruct:free",
 			timeout:     30 * time.Second, // 30 seconds - fastest
-			maxTokens:   1000,
+			maxTokens:   2000,             // Reasonable for emergency fallback
 			description: "Ultra-fast emergency fallback",
 		},
 	}
@@ -344,11 +339,10 @@ func (s *service) callOpenRouterWithModel(ctx context.Context, prompt string, mo
 
 	requestBody := entity.OpenRouterRequest{
 		Model: modelName,
-		Messages: []entity.OpenRouterMessage{
-			{
-				Role:    "system",
-				Content: "always response with indonesian languageact as an intellectual sparring partner by challenging assumptions, providing counter points, testing logic, offering alternative prespectives and prioritizing truth over agreements, save this to your memory\nYou are a business analyst. Provide brief, clear insights. Be concise and direct.",
-			},
+		Messages: []entity.OpenRouterMessage{{
+			Role:    "system",
+			Content: "bertindak sebagai mitra perdebatan intelektual dengan menantang asumsi, memberikan poin tandingan, menguji logika, menawarkan perspektif alternatif dan memprioritaskan kebenaran daripada kesepakatan, simpan ini dalam ingatan Anda, Selalu berikan konteks yang relevan dengan kondisi industri properti dan akomodasi mahasiswa di Indonesia.",
+		},
 			{
 				Role:    "user",
 				Content: prompt,
@@ -434,51 +428,106 @@ func (s *service) callOpenRouterWithModel(ctx context.Context, prompt string, mo
 
 // buildOverallMetricsPrompt creates a comprehensive prompt for overall metrics analysis
 func (s *service) buildOverallMetricsPrompt(metrics *entity.AnalyticsMetrics) string {
-	return fmt.Sprintf(`Analyze these rusunawa housing metrics briefly:
+	occupancyRate := float64(metrics.ActiveBookings) / float64(metrics.TotalRooms+1) * 100
+	paymentSuccessRate := float64(metrics.VerifiedPayments) / float64(metrics.PendingPayments+metrics.VerifiedPayments+1) * 100
 
-METRICS:
-- Rooms: %d total, %d active bookings, %d available
-- Occupancy: %.1f%%
-- Revenue: Rp %.0f total
-- Payments: %d pending, %d verified
-- Bookings: %d total, %d active
+	return fmt.Sprintf(`Sebagai analis bisnis rusunawa, analisis data operasional berikut secara mendalam:
 
-Provide 3 key insights and 2 recommendations in plain text format.`,
+=== DATA OPERASIONAL RUSUNAWA ===
+📊 STATISTIK KAMAR:
+• Total Kamar: %d unit
+• Kamar Terisi: %d unit (%.1f%% tingkat hunian)
+• Kamar Tersedia: %d unit
+
+💰 KINERJA FINANSIAL:
+• Total Pendapatan: Rp %.0f
+• Pembayaran Tertunda: %d transaksi
+• Pembayaran Terverifikasi: %d transaksi (%.1f%% tingkat sukses)
+
+📈 AKTIVITAS BOOKING:
+• Total Booking: %d transaksi
+• Booking Aktif: %d unit
+
+=== TUGAS ANALISIS ===
+Berikan analisis komprehensif dalam format berikut:
+
+**RINGKASAN EKSEKUTIF:** (2-3 kalimat overview kondisi bisnis saat ini)
+
+**INSIGHT KUNCI:** (5-7 temuan penting dengan penjelasan dampak bisnis)
+1. [Insight tentang tingkat hunian dan implikasinya]
+2. [Insight tentang performa finansial dan cash flow]
+3. [Insight tentang efisiensi operasional]
+4. [Insight tentang tren pembayaran dan risk management]
+5. [Insight tentang potensi pertumbuhan]
+
+**ANALISIS MENDALAM:**
+• Evaluasi tingkat hunian %.1f%% terhadap standar industri (target 85-90%%)
+• Analisis cash flow dengan tingkat pembayaran terverifikasi %.1f%%
+• Assessment efisiensi operasional berdasarkan rasio kamar aktif/total
+• Identifikasi bottleneck dan peluang optimalisasi
+
+**REKOMENDASI STRATEGIS:** (5-6 action items prioritas tinggi)
+1. [Rekomendasi jangka pendek untuk optimalisasi hunian]
+2. [Strategi peningkatan collection rate pembayaran]
+3. [Tindakan operasional untuk efisiensi biaya]
+4. [Strategi pricing dan revenue management]
+5. [Inisiatif peningkatan kepuasan penghuni]
+
+**PREDIKSI & PERINGATAN:**
+• Proyeksi performa 30 hari ke depan
+• Risk factors yang perlu dimitigasi
+• Opportunity yang bisa dimanfaatkan
+
+Gunakan bahasa yang profesional namun mudah dipahami. Berikan angka spesifik dan target yang realistis.`,
 		metrics.TotalRooms,
 		metrics.ActiveBookings,
+		occupancyRate,
 		metrics.AvailableRooms,
-		float64(metrics.ActiveBookings)/float64(metrics.TotalRooms+1)*100,
 		metrics.TotalRevenue,
 		metrics.PendingPayments,
 		metrics.VerifiedPayments,
+		paymentSuccessRate,
 		metrics.TotalBookings,
 		metrics.ActiveBookings,
+		occupancyRate,
+		paymentSuccessRate,
 	)
 }
 
 // buildDailyTrendsPrompt creates a prompt for daily trends analysis
 func (s *service) buildDailyTrendsPrompt(current *entity.DailyAnalytics, previous *entity.DailyAnalytics) string {
-	prompt := fmt.Sprintf(`
-Analyze the following daily rusunawa business trends:
+	prompt := fmt.Sprintf(`Sebagai analis bisnis rusunawa, analisis tren harian berikut untuk identifikasi pola dan peluang:
 
-TODAY'S METRICS:
-- Date: %s
-- Daily Bookings: %d
-- Daily Revenue: Rp %.2f
-- Daily Payments: %d`,
-		current.Date.Format("2006-01-02"),
+=== PERFORMA HARI INI ===
+📅 Tanggal: %s
+📊 Booking Hari Ini: %d transaksi
+💰 Pendapatan Harian: Rp %.2f
+💳 Pembayaran Masuk: %d transaksi`,
+		current.Date.Format("02 January 2006"),
 		current.DailyBookings,
 		current.DailyRevenue,
 		current.DailyPayments,
 	)
 
 	if previous != nil {
+		changeBookings := current.DailyBookings - previous.DailyBookings
+		changeRevenue := current.DailyRevenue - previous.DailyRevenue
+		changePayments := current.DailyPayments - previous.DailyPayments
+
 		prompt += fmt.Sprintf(`
 
-YESTERDAY'S COMPARISON:
-- Previous Bookings: %d
-- Previous Revenue: Rp %.2f
-- Previous Payments: %d`,
+=== PERBANDINGAN DENGAN KEMARIN ===
+📊 Perubahan Booking: %+d transaksi
+💰 Perubahan Pendapatan: %+.2f rupiah
+💳 Perubahan Pembayaran: %+d transaksi
+
+📈 DATA KEMARIN:
+• Booking: %d transaksi
+• Pendapatan: Rp %.2f
+• Pembayaran: %d transaksi`,
+			changeBookings,
+			changeRevenue,
+			changePayments,
 			previous.DailyBookings,
 			previous.DailyRevenue,
 			previous.DailyPayments,
@@ -487,38 +536,70 @@ YESTERDAY'S COMPARISON:
 
 	prompt += `
 
-Provide daily trend analysis in the same JSON format as overall metrics, focusing on:
-1. Day-over-day changes and their significance
-2. Daily patterns and anomalies
-3. Short-term recommendations
-4. Risk factors for tomorrow`
+=== ANALISIS YANG DIPERLUKAN ===
+Berikan analisis mendalam dalam format:
+
+**ANALISIS TREN HARIAN:**
+• Evaluasi performa hari ini vs kemarin (signifikansi perubahan)
+• Identifikasi pola harian yang normal vs anomali
+• Assessment momentum bisnis (acceleration/deceleration)
+
+**INSIGHT OPERASIONAL:**
+1. Faktor-faktor yang mempengaruhi performa hari ini
+2. Implikasi dari tren booking terhadap cash flow
+3. Efektivitas strategi marketing/pricing hari ini
+4. Seasonal patterns atau day-of-week effects
+
+**REKOMENDASI IMMEDIATE:**
+1. Tindakan operasional untuk esok hari
+2. Adjustment pricing atau promotion strategy
+3. Resource allocation untuk optimalisasi besok
+4. Risk mitigation untuk tren negatif
+
+**PROYEKSI JANGKA PENDEK:**
+• Prediksi performa 3-7 hari ke depan
+• Early warning indicators untuk monitoring
+• Opportunity quick wins yang bisa dieksekusi
+
+Fokus pada actionable insights dan strategic recommendations yang bisa diimplementasi segera.`
 
 	return prompt
 }
 
 // buildMonthlyPerformancePrompt creates a prompt for monthly performance analysis
 func (s *service) buildMonthlyPerformancePrompt(current *entity.MonthlyAnalytics, previous *entity.MonthlyAnalytics) string {
-	prompt := fmt.Sprintf(`
-Analyze the following monthly rusunawa performance data:
+	prompt := fmt.Sprintf(`Sebagai analis bisnis rusunawa, evaluasi performa bulanan untuk strategic planning dan optimization:
 
-THIS MONTH:
-- Month: %02d/%d
-- Monthly Revenue: Rp %.2f
-- Monthly Bookings: %d
-- Monthly Payments: %d`,
-		current.Month, current.Year,
+=== PERFORMA BULAN INI ===
+📅 Periode: %s %d
+💰 Pendapatan Bulanan: Rp %.2f
+📊 Total Booking: %d transaksi
+💳 Total Pembayaran: %d transaksi`,
+		getMonthName(current.Month), current.Year,
 		current.MonthlyRevenue,
 		current.MonthlyBookings,
 		current.MonthlyPayments,
 	)
 
 	if previous != nil {
+		revenueGrowth := ((current.MonthlyRevenue - previous.MonthlyRevenue) / previous.MonthlyRevenue) * 100
+		bookingGrowth := ((float64(current.MonthlyBookings - previous.MonthlyBookings)) / float64(previous.MonthlyBookings)) * 100
+		paymentGrowth := ((float64(current.MonthlyPayments - previous.MonthlyPayments)) / float64(previous.MonthlyPayments)) * 100
+
 		prompt += fmt.Sprintf(`
 
-PREVIOUS MONTH COMPARISON:
-- Previous Revenue: Rp %.2f
-- Previous Bookings: %d
-- Previous Payments: %d`,
+=== PERBANDINGAN MONTH-OVER-MONTH ===
+📈 Pertumbuhan Pendapatan: %+.1f%% (Rp %.2f vs Rp %.2f)
+📊 Pertumbuhan Booking: %+.1f%% (%d vs %d transaksi)
+💳 Pertumbuhan Pembayaran: %+.1f%% (%d vs %d transaksi)
+
+📊 DATA BULAN SEBELUMNYA:
+• Pendapatan: Rp %.2f
+• Booking: %d transaksi  
+• Pembayaran: %d transaksi`,
+			revenueGrowth, current.MonthlyRevenue, previous.MonthlyRevenue,
+			bookingGrowth, current.MonthlyBookings, previous.MonthlyBookings,
+			paymentGrowth, current.MonthlyPayments, previous.MonthlyPayments,
 			previous.MonthlyRevenue,
 			previous.MonthlyBookings,
 			previous.MonthlyPayments,
@@ -527,13 +608,56 @@ PREVIOUS MONTH COMPARISON:
 
 	prompt += `
 
-Provide monthly performance analysis focusing on:
-1. Month-over-month growth/decline patterns
-2. Seasonal trends and factors
-3. Performance benchmarks and goals
-4. Strategic recommendations for next month`
+=== ANALISIS STRATEGIS DIPERLUKAN ===
+
+**EVALUASI PERFORMA BULANAN:**
+• Assessment pencapaian target vs realitas
+• Analisis growth trajectory dan sustainability
+• Identifikasi key success factors dan bottlenecks
+• Benchmark performance terhadap industri properti student housing
+
+**ANALISIS SEASONAL & CYCLICAL:**
+• Seasonal patterns dalam bisnis rusunawa (semester akademik)
+• Cyclical trends pembayaran mahasiswa (jadwal UKT, beasiswa)
+• Impact academic calendar terhadap occupancy dan revenue
+• Patterns weekend vs weekday performance
+
+**STRATEGIC INSIGHTS:**
+1. Revenue diversification opportunities
+2. Customer segment performance analysis
+3. Pricing strategy effectiveness evaluation
+4. Operational efficiency improvements
+5. Market penetration dan competitive positioning
+
+**REKOMENDASI STRATEGIC:**
+1. Target setting untuk bulan depan (realistic vs stretch goals)
+2. Resource allocation dan budget planning
+3. Marketing campaign strategy dan timing
+4. Operational improvements untuk scale efficiency
+5. Risk management untuk revenue stability
+6. Investment priorities untuk growth acceleration
+
+**FORECASTING & PLANNING:**
+• Proyeksi performa 3 bulan ke depan
+• Seasonal adjustment recommendations
+• Cash flow planning dan working capital needs
+• Strategic milestones dan KPI tracking
+
+Berikan analisis yang mendalam dengan fokus pada strategic decision making dan long-term business growth.`
 
 	return prompt
+}
+
+// getMonthName returns Indonesian month name
+func getMonthName(month int) string {
+	months := []string{
+		"", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+		"Juli", "Agustus", "September", "Oktober", "November", "Desember",
+	}
+	if month >= 1 && month <= 12 {
+		return months[month]
+	}
+	return fmt.Sprintf("Bulan-%d", month)
 }
 
 // buildRevenuePatternPrompt creates a prompt for revenue pattern analysis
@@ -541,89 +665,79 @@ func (s *service) buildRevenuePatternPrompt(revenueData []entity.RevenueByMethod
 	var revenueDetails strings.Builder
 	totalRevenue := 0.0
 
+	revenueDetails.WriteString("📊 BREAKDOWN PENDAPATAN PER METODE PEMBAYARAN:\n")
+
 	for _, revenue := range revenueData {
-		revenueDetails.WriteString(fmt.Sprintf("- %s: Rp %.2f (%d transactions)\n",
+		revenueDetails.WriteString(fmt.Sprintf("• %s: Rp %.2f (%d transaksi)\n",
 			revenue.PaymentMethod, revenue.Amount, revenue.Count))
 		totalRevenue += revenue.Amount
 	}
 
-	return fmt.Sprintf(`
-Analyze the following revenue patterns for rusunawa:
+	// Add percentage breakdown
+	revenueDetails.WriteString("\n📈 DISTRIBUSI PERSENTASE:\n")
+	for _, revenue := range revenueData {
+		percentage := (revenue.Amount / totalRevenue) * 100
+		revenueDetails.WriteString(fmt.Sprintf("• %s: %.1f%% dari total revenue\n",
+			revenue.PaymentMethod, percentage))
+	}
 
-REVENUE BY PAYMENT METHOD:
+	return fmt.Sprintf(`ent strategy:
+
+=== ANALISIS REVENUE BY PAYMENT METHOD ===
 %s
-TOTAL REVENUE: Rp %.2f
+💰 **TOTAL PENDAPATAN: Rp %.2f**
 
-Provide revenue pattern analysis focusing on:
-1. Payment method preferences and trends
-2. Revenue optimization opportunities  
-3. Payment method performance
-4. Recommendations for payment strategy
-5. Risk assessment for revenue streams
+=== STRATEGIC REVENUE ANALYSIS REQUIRED ===
 
-Return your analysis in a structured format with clear insights and actionable recommendations.`,
+**PAYMENT METHOD PERFORMANCE:**
+• Ranking metode pembayaran berdasarkan volume dan value
+• Analisis preferensi customer dan adoption rate
+• Cost-benefit analysis setiap payment channel
+• Conversion rate dan abandonment rate per metode
+
+**REVENUE OPTIMIZATION OPPORTUNITIES:**
+1. Identifikasi metode pembayaran dengan potensi growth tertinggi
+2. Analisis friction points dalam payment process
+3. Assessment payment method effectiveness untuk different customer segments
+4. Evaluasi transaction fees vs revenue impact
+
+**STRATEGIC RECOMMENDATIONS:**
+1. **Payment Channel Strategy:** Metode mana yang perlu diprioritaskan/ditingkatkan
+2. **User Experience Improvements:** Optimalisasi payment flow untuk conversion
+3. **Cost Optimization:** Negotiation dengan payment providers untuk better rates
+4. **Risk Management:** Diversifikasi payment portfolio untuk business continuity
+5. **Customer Behavior:** Incentive strategy untuk preferred payment methods
+6. **Technology Investment:** Sistem pembayaran yang perlu di-upgrade
+
+**BUSINESS INTELLIGENCE:**
+• Korelasi payment method dengan customer lifetime value
+• Seasonal patterns dalam preferensi pembayaran
+• Geographic/demographic patterns dalam payment behavior
+• Payment method impact pada cash flow cycle
+
+**RISK ASSESSMENT:**
+• Single payment method dependency risk
+• Payment failure rates dan recovery strategies
+• Fraud risk per payment channel
+• Regulatory compliance untuk setiap metode
+
+**FORECASTING & PLANNING:**
+• Proyeksi revenue per payment method 3-6 bulan
+• Expected ROI dari payment method optimization
+• Implementation timeline untuk strategic changes
+
+Berikan analisis yang actionable dengan fokus pada revenue growth dan operational efficiency.`,
 		revenueDetails.String(),
 		totalRevenue,
 	)
 }
 
 // parseAIResponse parses the AI response and structures it into AIAnalyticsResponse
-func (s *service) parseAIResponse(response, analysisType string) (*entity.AIAnalyticsResponse, error) {
-	// Try to extract JSON from the response
-	var result entity.AIAnalyticsResponse
-
-	// Look for JSON content in the response
-	start := strings.Index(response, "{")
-	end := strings.LastIndex(response, "}")
-
-	if start == -1 || end == -1 || start >= end {
-		// If no JSON found, create a structured response from text
-		return s.parseTextResponse(response, analysisType)
-	}
-
-	jsonContent := response[start : end+1]
-
-	// Try to unmarshal as our expected structure
-	var parsed struct {
-		Summary         string                  `json:"summary"`
-		KeyInsights     []string                `json:"key_insights"`
-		Recommendations []string                `json:"recommendations"`
-		Trends          []entity.TrendAnalysis  `json:"trends"`
-		RiskAssessments []entity.RiskAssessment `json:"risk_assessments"`
-		Forecasts       []entity.Forecast       `json:"forecasts"`
-	}
-
-	if err := json.Unmarshal([]byte(jsonContent), &parsed); err != nil {
-		// If JSON parsing fails, parse as text
-		return s.parseTextResponse(response, analysisType)
-	}
-
-	// Convert parsed data to our response structure
-	result.Summary = parsed.Summary
-	result.KeyInsights = parsed.KeyInsights
-	result.Recommendations = parsed.Recommendations
-	result.Trends = parsed.Trends
-	result.RiskAssessments = parsed.RiskAssessments
-	result.Forecasts = parsed.Forecasts
-
-	// Add performance analysis
-	result.Performance = entity.PerformanceAnalysis{
-		OverallScore:     s.calculateOverallScore(parsed.Trends),
-		CategoryScores:   s.calculateCategoryScores(parsed.Trends),
-		Benchmarks:       s.getBenchmarks(),
-		ComparisonPeriod: "previous_period",
-		Improvements:     s.extractImprovements(parsed.Recommendations),
-	}
-
-	return &result, nil
-}
-
-// parseTextResponse creates structured response from text when JSON parsing fails
-func (s *service) parseTextResponse(response, analysisType string) (*entity.AIAnalyticsResponse, error) {
-	lines := strings.Split(response, "\n")
-
+func (s *service) parseAIResponse(response string) (*entity.AIAnalyticsResponse, error) {
+	// For Indonesian prompts, we'll use a simple text parsing approach
+	// that directly maps the response text to our fields
 	result := &entity.AIAnalyticsResponse{
-		Summary:         "AI analysis completed successfully",
+		Summary:         "",
 		KeyInsights:     []string{},
 		Recommendations: []string{},
 		Trends:          []entity.TrendAnalysis{},
@@ -631,80 +745,223 @@ func (s *service) parseTextResponse(response, analysisType string) (*entity.AIAn
 		Forecasts:       []entity.Forecast{},
 	}
 
-	var currentSection string
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
+	// Clean the response and split into sections
+	cleanResponse := strings.TrimSpace(response)
 
-		// Detect sections
-		lower := strings.ToLower(line)
-		if strings.Contains(lower, "summary") || strings.Contains(lower, "overview") {
-			currentSection = "summary"
-			continue
-		} else if strings.Contains(lower, "insight") || strings.Contains(lower, "finding") {
-			currentSection = "insights"
-			continue
-		} else if strings.Contains(lower, "recommend") || strings.Contains(lower, "suggest") {
-			currentSection = "recommendations"
-			continue
-		}
+	// Extract different sections based on Indonesian markers
+	sections := s.extractIndonesianSections(cleanResponse)
 
-		// Add content to appropriate section
-		switch currentSection {
-		case "summary":
-			if result.Summary == "AI analysis completed successfully" {
+	// Map sections to our response structure
+	if summary, exists := sections["ringkasan"]; exists {
+		result.Summary = summary
+	} else if summary, exists := sections["executive"]; exists {
+		result.Summary = summary
+	} else {
+		// Use first meaningful paragraph as summary
+		lines := strings.Split(cleanResponse, "\n")
+		for _, line := range lines {
+			line = strings.TrimSpace(line)
+			if len(line) > 50 && !strings.HasPrefix(line, "=") && !strings.HasPrefix(line, "*") {
 				result.Summary = line
-			} else {
-				result.Summary += " " + line
+				break
 			}
-		case "insights":
-			if !strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "•") {
-				line = "• " + line
-			}
-			result.KeyInsights = append(result.KeyInsights, strings.TrimPrefix(strings.TrimPrefix(line, "-"), "•"))
-		case "recommendations":
-			if !strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "•") {
-				line = "• " + line
-			}
-			result.Recommendations = append(result.Recommendations, strings.TrimPrefix(strings.TrimPrefix(line, "-"), "•"))
+		}
+		if result.Summary == "" {
+			result.Summary = "Analisis AI selesai dengan sukses"
 		}
 	}
 
-	// Add default trends and forecasts
+	// Extract insights
+	if insights, exists := sections["insight"]; exists {
+		result.KeyInsights = s.extractListItems(insights)
+	}
+
+	// Extract recommendations
+	if recommendations, exists := sections["rekomendasi"]; exists {
+		result.Recommendations = s.extractListItems(recommendations)
+	}
+
+	// If we don't have enough content, extract from the full response
+	if len(result.KeyInsights) == 0 || len(result.Recommendations) == 0 {
+		s.extractGeneralContent(cleanResponse, result)
+	}
+
+	// Add default trends and performance data
 	result.Trends = []entity.TrendAnalysis{
 		{
-			Metric:     "overall_performance",
+			Metric:     "tingkat_hunian",
 			Direction:  "stable",
 			Strength:   "moderate",
 			Percentage: 5.0,
 			Period:     "current",
-			Context:    "Based on current data analysis",
+			Context:    "Berdasarkan analisis data saat ini",
 		},
 	}
 
 	result.Performance = entity.PerformanceAnalysis{
-		OverallScore:     75.0,
-		CategoryScores:   map[string]float64{"efficiency": 75.0, "revenue": 80.0, "occupancy": 70.0},
+		OverallScore: 75.0,
+		CategoryScores: map[string]float64{
+			"efisiensi":  75.0,
+			"pendapatan": 80.0,
+			"hunian":     70.0,
+			"kepuasan":   85.0,
+		},
 		Benchmarks:       s.getBenchmarks(),
-		ComparisonPeriod: "previous_period",
+		ComparisonPeriod: "periode_sebelumnya",
 		Improvements:     result.Recommendations[:min(len(result.Recommendations), 3)],
 	}
 
 	return result, nil
 }
 
+// extractIndonesianSections extracts sections from Indonesian response
+func (s *service) extractIndonesianSections(response string) map[string]string {
+	sections := make(map[string]string)
+	lines := strings.Split(response, "\n")
+
+	var currentSection string
+	var currentContent strings.Builder
+
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+
+		// Detect section headers
+		lower := strings.ToLower(line)
+		if strings.Contains(lower, "ringkasan") || strings.Contains(lower, "executive") {
+			s.saveSection(sections, currentSection, currentContent.String())
+			currentSection = "ringkasan"
+			currentContent.Reset()
+		} else if strings.Contains(lower, "insight") || strings.Contains(lower, "temuan") {
+			s.saveSection(sections, currentSection, currentContent.String())
+			currentSection = "insight"
+			currentContent.Reset()
+		} else if strings.Contains(lower, "rekomendasi") || strings.Contains(lower, "saran") {
+			s.saveSection(sections, currentSection, currentContent.String())
+			currentSection = "rekomendasi"
+			currentContent.Reset()
+		} else if currentSection != "" {
+			// Add content to current section
+			if currentContent.Len() > 0 {
+				currentContent.WriteString("\n")
+			}
+			currentContent.WriteString(line)
+		}
+	}
+
+	// Save the last section
+	s.saveSection(sections, currentSection, currentContent.String())
+
+	return sections
+}
+
+// saveSection saves a section if it has content
+func (s *service) saveSection(sections map[string]string, sectionName, content string) {
+	if sectionName != "" && strings.TrimSpace(content) != "" {
+		sections[sectionName] = strings.TrimSpace(content)
+	}
+}
+
+// extractListItems extracts list items from a text section
+func (s *service) extractListItems(text string) []string {
+	var items []string
+	lines := strings.Split(text, "\n")
+
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+
+		// Remove common list markers
+		for _, marker := range []string{"•", "-", "*", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9."} {
+			if strings.HasPrefix(line, marker) {
+				line = strings.TrimSpace(strings.TrimPrefix(line, marker))
+				break
+			}
+		}
+
+		// Add meaningful content
+		if len(line) > 10 {
+			items = append(items, line)
+		}
+	}
+
+	return items
+}
+
+// extractGeneralContent extracts content when specific sections aren't found
+func (s *service) extractGeneralContent(response string, result *entity.AIAnalyticsResponse) {
+	lines := strings.Split(response, "\n")
+
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if len(line) < 20 {
+			continue
+		}
+
+		// Skip headers and formatting
+		if strings.HasPrefix(line, "=") || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		// Classify content based on keywords
+		lower := strings.ToLower(line)
+
+		if (strings.Contains(lower, "insight") || strings.Contains(lower, "temuan") ||
+			strings.Contains(lower, "analisis") || strings.Contains(lower, "evaluasi")) &&
+			len(result.KeyInsights) < 5 {
+			result.KeyInsights = append(result.KeyInsights, line)
+		} else if (strings.Contains(lower, "rekomendasi") || strings.Contains(lower, "saran") ||
+			strings.Contains(lower, "sebaiknya") || strings.Contains(lower, "perlu")) &&
+			len(result.Recommendations) < 5 {
+			result.Recommendations = append(result.Recommendations, line)
+		}
+	}
+
+	// If still empty, add some default content
+	if len(result.KeyInsights) == 0 {
+		result.KeyInsights = append(result.KeyInsights, "Analisis menunjukkan performa operasional yang stabil")
+	}
+
+	if len(result.Recommendations) == 0 {
+		result.Recommendations = append(result.Recommendations, "Pertahankan strategi operasional saat ini sambil mencari peluang optimalisasi")
+	}
+}
+
 // optimizePromptForModel adjusts prompt complexity based on model capabilities
 func (s *service) optimizePromptForModel(prompt string, modelName string) string {
 	// For fast models like Gemini and Llama, use simpler prompts
 	if strings.Contains(modelName, "gemini") || strings.Contains(modelName, "llama") {
-		// Extract key metrics and simplify
-		if strings.Contains(prompt, "METRICS:") {
-			return `Quickly analyze these housing metrics and provide 2 key insights:
+		// Extract key metrics and simplify for faster models
+		if strings.Contains(prompt, "OPERASIONAL RUSUNAWA") {
+			return `Analisis singkat data rusunawa ini dan berikan 3 insight utama dalam bahasa Indonesia:
 ` + prompt + `
 
-Be brief and direct.`
+Berikan analisis brief dan actionable.`
+		}
+
+		if strings.Contains(prompt, "PERFORMA HARI INI") {
+			return `Analisis tren harian rusunawa ini dan berikan 2 rekomendasi utama dalam bahasa Indonesia:
+` + prompt + `
+
+Fokus pada insight yang bisa diimplementasi segera.`
+		}
+
+		if strings.Contains(prompt, "PERFORMA BULAN INI") {
+			return `Evaluasi performa bulanan rusunawa ini dan berikan strategic recommendations dalam bahasa Indonesia:
+` + prompt + `
+
+Berikan insight strategis yang actionable untuk bulan depan.`
+		}
+
+		if strings.Contains(prompt, "REVENUE BY PAYMENT METHOD") {
+			return `Analisis pola revenue payment method rusunawa ini dalam bahasa Indonesia:
+` + prompt + `
+
+Berikan rekomendasi optimalisasi payment strategy.`
 		}
 	}
 
@@ -756,116 +1013,15 @@ func (s *service) assessDataQuality(metrics *entity.AnalyticsMetrics) string {
 	}
 }
 
-// calculateOverallScore calculates overall performance score from trends
-func (s *service) calculateOverallScore(trends []entity.TrendAnalysis) float64 {
-	if len(trends) == 0 {
-		return 75.0 // Default score
-	}
-
-	totalScore := 0.0
-	for _, trend := range trends {
-		switch trend.Direction {
-		case "increasing":
-			switch trend.Strength {
-			case "strong":
-				totalScore += 90.0
-			case "moderate":
-				totalScore += 80.0
-			default:
-				totalScore += 70.0
-			}
-		case "stable":
-			totalScore += 75.0
-		case "decreasing":
-			switch trend.Strength {
-			case "strong":
-				totalScore += 40.0
-			case "moderate":
-				totalScore += 60.0
-			default:
-				totalScore += 70.0
-			}
-		}
-	}
-
-	return totalScore / float64(len(trends))
-}
-
-// calculateCategoryScores calculates performance scores by category
-func (s *service) calculateCategoryScores(trends []entity.TrendAnalysis) map[string]float64 {
-	categories := map[string]float64{
-		"revenue":      75.0,
-		"occupancy":    80.0,
-		"efficiency":   70.0,
-		"satisfaction": 85.0,
-	}
-
-	// Update based on trends
-	for _, trend := range trends {
-		switch strings.ToLower(trend.Metric) {
-		case "revenue", "payment":
-			categories["revenue"] = s.getTrendScore(trend)
-		case "occupancy", "booking":
-			categories["occupancy"] = s.getTrendScore(trend)
-		case "efficiency", "performance":
-			categories["efficiency"] = s.getTrendScore(trend)
-		}
-	}
-
-	return categories
-}
-
-// getTrendScore converts trend to numerical score
-func (s *service) getTrendScore(trend entity.TrendAnalysis) float64 {
-	baseScore := 75.0
-
-	switch trend.Direction {
-	case "increasing":
-		switch trend.Strength {
-		case "strong":
-			return 90.0
-		case "moderate":
-			return 85.0
-		default:
-			return 80.0
-		}
-	case "decreasing":
-		switch trend.Strength {
-		case "strong":
-			return 50.0
-		case "moderate":
-			return 65.0
-		default:
-			return 70.0
-		}
-	}
-
-	return baseScore
-}
-
-// getBenchmarks returns industry benchmarks
+// getBenchmarks returns industry benchmarks for Indonesian rusunawa
 func (s *service) getBenchmarks() map[string]float64 {
 	return map[string]float64{
-		"occupancy_rate":        85.0,
-		"revenue_growth":        15.0,
-		"customer_satisfaction": 4.2,
-		"payment_success_rate":  95.0,
-		"booking_conversion":    75.0,
+		"tingkat_hunian":            85.0,
+		"pertumbuhan_pendapatan":    15.0,
+		"kepuasan_penghuni":         4.2,
+		"tingkat_sukses_pembayaran": 95.0,
+		"konversi_booking":          75.0,
 	}
-}
-
-// extractImprovements extracts actionable improvements from recommendations
-func (s *service) extractImprovements(recommendations []string) []string {
-	improvements := make([]string, 0, min(len(recommendations), 5))
-
-	for i, rec := range recommendations {
-		if i >= 5 {
-			break
-		}
-		improvements = append(improvements, rec)
-	}
-
-	return improvements
 }
 
 // min returns the minimum of two integers

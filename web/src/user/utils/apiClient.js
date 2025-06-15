@@ -6,7 +6,7 @@ const API_VERSION = process.env.REACT_APP_VERSION || 'v1';
 // Create axios instance
 const api = axios.create({
   baseURL: `${API_BASE_URL}/${API_VERSION}`,
-  timeout: 10000,
+  timeout: 600000, // 10 minutes for reasoning models
   headers: {
     'Content-Type': 'application/json',
   },

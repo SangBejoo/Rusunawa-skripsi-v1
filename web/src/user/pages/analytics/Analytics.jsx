@@ -46,7 +46,7 @@ import {  FiTrendingUp,
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import analyticsService from '../../services/analyticsService';
-import { MetricCard, RevenueBreakdown, AnalyticsSummary } from '../../components/analytics';
+import { MetricCard, RevenueBreakdown, AnalyticsSummary, AIAnalytics } from '../../components/analytics';
 
 const Analytics = () => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -415,9 +415,7 @@ const Analytics = () => {
             />
           </SimpleGrid>
 
-          <Divider />
-
-          {/* Analytics Summary and Revenue Breakdown */}
+          <Divider />          {/* Analytics Summary and Revenue Breakdown */}
           <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
             <AnalyticsSummary
               data={dashboardData}
@@ -435,10 +433,12 @@ const Analytics = () => {
             />
           </SimpleGrid>
 
+          {/* AI Analytics Section */}
+          <AIAnalytics />
+
           {/* Tabs for Additional Analytics */}
           <Card bg={cardBg}>
-            <CardBody>
-              <Tabs variant="enclosed" colorScheme="blue">
+            <CardBody>              <Tabs variant="enclosed" colorScheme="blue">
                 <TabList>
                   <Tab>Monthly Overview</Tab>
                   <Tab>Daily Details</Tab>
@@ -547,8 +547,7 @@ const Analytics = () => {
                           No daily data available for today
                         </Alert>
                       )}
-                    </VStack>
-                  </TabPanel>
+                    </VStack>                  </TabPanel>
 
                   {/* System Health */}
                   <TabPanel>
