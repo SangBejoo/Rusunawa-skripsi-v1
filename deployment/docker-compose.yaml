@@ -16,7 +16,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
   app:
     build:
       context: ..
@@ -24,38 +23,17 @@ services:
     ports:
       - "50051:50051"  # gRPC port
       - "8001:8001"    # REST port - changed from 8001:8000
+    env_file:
+      - ../.env  # Load environment variables from .env file
     environment:
       - DB_DRIVER=postgres
       - DB_DSN=postgres://postgres:postgres@db:5432/rusunawa?sslmode=disable
       - DB_HOST=db
       - DB_USERNAME=postgres
       - DB_PASSWORD=postgres      
-      - DB_NAME=rusunawa
-      - DB_PORT=5432
+      - DB_NAME=rusunawa      - DB_PORT=5432
       - GRPC_PORT=50051
-      - REST_PORT=8001      
-      - SMTP_HOST=smtp.gmail.com
-      - SMTP_PORT=587
-      - SMTP_USERNAME=rusunawapnj@gmail.com
-      # Note: For Gmail, you need to use an App Password instead of your regular password
-      # Generate an App Password at https://myaccount.google.com/apppasswords
-      # You need to enable 2-step verification first at https://myaccount.google.com/security
-      # This is the App Password generated from Google account
-      - SMTP_PASSWORD=dlxf ccpv exna yoce
-      - EMAIL_SENDER_NAME=Rusunawa PNJ
-      - EMAIL_SENDER_ADDRESS=rusunawapnj@gmail.com
-      - APP_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
-      # Midtrans Configuration
-      - MIDTRANS_SERVER_KEY=SB-Mid-server-OLssWoYppczjUMFc8hIiCMBV
-      - MIDTRANS_CLIENT_KEY=SB-Mid-client-gwnCne71y8wmtFvq
-      - MIDTRANS_MERCHANT_ID=G793700637
-      - MIDTRANS_ENVIRONMENT=sandbox
-      - MIDTRANS_WEBHOOK_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback      - MIDTRANS_NOTIFICATION_URL=https://qtd9x9cp-8001.asse.devtunnels.ms/v1/midtrans/callback
-      - MIDTRANS_CALLBACK_BASE_URL=https://qtd9x9cp-8001.asse.devtunnels.ms
-      - MIDTRANS_DEBUG=true      # Google Gemini AI Analytics Configuration
-      - GEMINI_ENABLED=true
-      - GEMINI_API_KEY=AIzaSyAG11yLwewEimtP4yMWQOhUB2804gP0W1w
-      - GEMINI_MODEL=gemini-2.0-flash
+      - REST_PORT=8001
  
     depends_on:
       db:

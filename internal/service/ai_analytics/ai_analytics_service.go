@@ -3,6 +3,7 @@ package ai_analytics
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ type service struct {
 // NewService creates a new AI analytics service
 func NewService(analyticsUC analyticsUseCase.UseCase) Service {
 	config := &entity.AIAnalyticsConfig{
-		GeminiAPIKey:   util.GetEnv("GEMINI_API_KEY", "AIzaSyAG11yLwewEimtP4yMWQOhUB2804gP0W1w"),
+		GeminiAPIKey:   util.GetEnv("GEMINI_API_KEY", ""),
 		ModelName:      "gemini-2.0-flash",
 		MaxTokens:      4000, // Increased for more detailed responses
 		Temperature:    0.3,  // Slightly higher for more creative insights
@@ -39,6 +40,11 @@ func NewService(analyticsUC analyticsUseCase.UseCase) Service {
 		RetryAttempts:  2,    // Gemini is more reliable
 		CacheEnabled:   true,
 		CacheDuration:  30, // Cache duration in minutes
+	}
+
+	// Validate required configuration
+	if config.GeminiAPIKey == "" {
+		log.Fatal("GEMINI_API_KEY environment variable is required but not set")
 	}
 
 	// Create Gemini client

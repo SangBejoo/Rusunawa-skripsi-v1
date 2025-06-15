@@ -43,6 +43,16 @@
 .env.test
 .env.production
 
+# API Keys and secrets
+*.key
+*.pem
+config/secrets.yaml
+config/secrets.json
+
+# Payment proof uploads (may contain sensitive data)
+storage/payment_proofs/*
+!storage/payment_proofs/.gitkeep
+
 # Log files
 *.log
 logs/
