@@ -143,7 +143,6 @@ const documentService = {
       throw new Error(error.message || 'Failed to upload document');
     }
   },
-
   /**
    * Approve document
    * @param {number} documentId - Document ID
@@ -158,8 +157,14 @@ const documentService = {
         approved: true,
         comment 
       });
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.message || 'Failed to approve document');
     }
   },
@@ -167,20 +172,42 @@ const documentService = {
   /**
    * Reject document
    * @param {number} documentId - Document ID
-   * @param {number} approverId - Approver user ID
-   * @param {string} reason - Rejection reason
+   * @param {Object} rejectData - Rejection data with reason and notes
    * @returns {Promise} - Rejection response
    */
-  rejectDocument: async (documentId, approverId, reason) => {
+  rejectDocument: async (documentId, rejectData) => {
     try {
-      const response = await api.post(`/documents/${documentId}/reject`, { 
-        approverId,
-        approved: false,
-        reason 
-      });
+      const response = await api.post(`/documents/${documentId}/reject`, rejectData);
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.message || 'Failed to reject document');
+    }
+  },
+
+  /**
+   * Verify document (alias for approve document for compatibility)
+   * @param {number} documentId - Document ID
+   * @param {Object} verifyData - Verification data with notes
+   * @returns {Promise} - Verification response
+   */
+  verifyDocument: async (documentId, verifyData) => {
+    try {
+      const response = await api.post(`/documents/${documentId}/verify`, verifyData);
+      // Always return the response data, even if it contains an error status
+      return response.data;
+    } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
+      throw new Error(error.message || 'Failed to verify document');
     }
   },
 
@@ -272,7 +299,6 @@ const documentService = {
       throw new Error(error.message || 'Failed to fetch document verification');
     }
   },
-
   /**
    * Review document
    * @param {number} documentId - Document ID
@@ -282,8 +308,14 @@ const documentService = {
   reviewDocument: async (documentId, reviewData) => {
     try {
       const response = await api.post(`/documents/${documentId}/review`, reviewData);
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.message || 'Failed to review document');
     }
   }

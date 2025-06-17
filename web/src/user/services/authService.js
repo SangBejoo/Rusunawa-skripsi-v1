@@ -3,17 +3,24 @@ import api from '../utils/apiClient';
 const authService = {
   /**
    * Login user
-   */
-  login: async (email, password) => {
+   */  login: async (email, password) => {
     try {
       const response = await api.post('/auth/login', {
         email,
         password
       });
       
+      // Normalize user data for frontend compatibility
+      const user = response.data.user;
+      const normalizedUser = {
+        ...user,
+        name: user.fullName, // Map fullName to name for compatibility
+        role: user.role?.name || user.role // Extract role name from role object
+      };
+      
       return {
         success: true,
-        user: response.data.user,
+        user: normalizedUser,
         token: response.data.token
       };
     } catch (error) {
@@ -39,14 +46,21 @@ const authService = {
 
   /**
    * Verify token
-   */
-  verifyToken: async (token) => {
+   */  verifyToken: async (token) => {
     try {
       const response = await api.post('/auth/verify-token', {
         token
       });
       
-      return response.data.user;
+      // Normalize user data for frontend compatibility
+      const user = response.data.user;
+      const normalizedUser = {
+        ...user,
+        name: user.fullName, // Map fullName to name for compatibility
+        role: user.role?.name || user.role // Extract role name from role object
+      };
+      
+      return normalizedUser;
     } catch (error) {
       throw new Error('Token verification failed');
     }

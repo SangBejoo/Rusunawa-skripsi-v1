@@ -32,7 +32,11 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.response?.status === 401) {
+    // Only redirect to login on 401 if we're not already on a login/auth page
+    const currentPath = window.location.pathname;
+    const isAuthPage = currentPath.includes('/login') || currentPath.includes('/register');
+    
+    if (error.response?.status === 401 && !isAuthPage) {
       localStorage.removeItem('adminToken');
       window.location.href = '/admin/login';
     }

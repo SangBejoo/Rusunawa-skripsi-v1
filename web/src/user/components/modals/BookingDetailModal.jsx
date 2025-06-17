@@ -88,7 +88,6 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
   const [tenantDetails, setTenantDetails] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState('');
   const [activeTab, setActiveTab] = useState(0);
   const [selectedDocumentImage, setSelectedDocumentImage] = useState(null);
   const [imageLoading, setImageLoading] = useState(false);
@@ -164,73 +163,10 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         status: 'error',
         duration: 3000,
         isClosable: true,
-      });
-    } finally {
+      });    } finally {
       setImageLoading(false);
-    }  };
-
-  const handleApproveBooking = async () => {
-    try {
-      // Get current user ID from auth context or localStorage
-      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-      const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
-      
-      await bookingService.approveBooking(booking.bookingId, approverId, 'Approved through booking detail modal');      toast({
-        title: 'Success',
-        description: 'Booking approved successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      onBookingUpdated();
-      fetchTenantDetails();
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.message || 'Failed to approve booking',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
     }
   };
-
-  const handleRejectBooking = async () => {
-    if (!rejectionReason.trim()) {
-      toast({
-        title: 'Error',
-        description: 'Please provide a rejection reason',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    try {
-      // Get current user ID from auth context or localStorage
-      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-      const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
-      
-      await bookingService.rejectBooking(booking.bookingId, approverId, rejectionReason);      toast({
-        title: 'Success',
-        description: 'Booking rejected successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      onBookingUpdated();
-      fetchTenantDetails();
-      setRejectionReason('');
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.message || 'Failed to reject booking',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }  };
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -391,61 +327,12 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                       <Text fontSize="sm" color="gray.600" _dark={{ color: "gray.400" }}>
                         Rental Type: {booking.room?.rentalType?.name}
                       </Text>
-                    </Box>
-                  </VStack>
+                    </Box>                  </VStack>
                 </CardBody>
               </Card>
 
-              {/* Quick Actions */}
-              {booking.status === 'pending' && (
-                <Card>
-                  <CardHeader>
-                    <Heading size="md">Quick Actions</Heading>
-                  </CardHeader>
-                  <CardBody>
-                    <VStack spacing={4} align="stretch">
-                      <HStack spacing={4}>
-                        <Button
-                          leftIcon={<FiCheck />}
-                          colorScheme="green"
-                          onClick={handleApproveBooking}
-                        >
-                          Approve Booking
-                        </Button>
-                        <Button
-                          leftIcon={<FiX />}
-                          colorScheme="red"
-                          variant="outline"
-                        >
-                          Reject Booking
-                        </Button>
-                      </HStack>
-                      
-                      <FormControl>
-                        <FormLabel>Rejection Reason (if rejecting)</FormLabel>
-                        <Textarea
-                          placeholder="Provide reason for rejection..."
-                          value={rejectionReason}
-                          onChange={(e) => setRejectionReason(e.target.value)}
-                          rows={3}
-                        />
-                        <Button
-                          size="sm"
-                          colorScheme="red"
-                          mt={2}
-                          onClick={handleRejectBooking}
-                          isDisabled={!rejectionReason.trim()}
-                        >
-                          Confirm Rejection
-                        </Button>
-                      </FormControl>
-                    </VStack>
-                  </CardBody>
-                </Card>
-              )}
-
               {/* Detailed Information Tabs */}
-              <Tabs index={activeTab} onChange={setActiveTab}>                <TabList>
+              <Tabs index={activeTab} onChange={setActiveTab}><TabList>
                   <Tab>Tenant Profile</Tab>
                   <Tab>Documents ({documents.length})</Tab>
                 </TabList>

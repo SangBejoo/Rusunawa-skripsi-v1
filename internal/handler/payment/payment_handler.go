@@ -9,6 +9,7 @@ import (
 
 	proto "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
 	paymentUC "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -17,7 +18,7 @@ import (
 type PaymentGRPCHandler struct {
 	proto.UnimplementedPaymentServiceServer
 	useCase         paymentUC.PaymentUseCase
-	
+	approvalService *rbac.ApprovalService
 }
 
 // StorageProvider interface for file operations
@@ -26,7 +27,7 @@ type PaymentGRPCHandler struct {
 func NewPaymentGRPCHandler(useCase paymentUC.PaymentUseCase) *PaymentGRPCHandler {
 	return &PaymentGRPCHandler{
 		useCase:         useCase,
-	
+		approvalService: rbac.NewApprovalService(),
 	}
 }
 
@@ -233,12 +234,46 @@ func (h *PaymentGRPCHandler) CreateManualPayment(ctx context.Context, req *proto
 
 // VerifyManualPayment verifies a manual payment and updates invoice status
 func (h *PaymentGRPCHandler) VerifyManualPayment(ctx context.Context, req *proto.VerifyManualPaymentRequest) (*proto.VerifyManualPaymentResponse, error) {
+	// CRITICAL SECURITY CHECK: Only wakil_direktorat can verify payments
+	if err := h.approvalService.CanApprovePayment(ctx); err != nil {
+		return &proto.VerifyManualPaymentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Payment verification permission denied: %v", err),
+			},
+		}, nil
+	}
+
+	// Get approval info for audit trail
+	verifierID, verifierRole, err := h.approvalService.GetApprovalInfo(ctx)
+	if err != nil {
+		return &proto.VerifyManualPaymentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get verification info: %v", err),
+			},
+		}, nil
+	}
+
+	// Log verification action for audit
+	actionType := "approve"
+	if !req.Approved {
+		actionType = "reject"
+	}
+
+	oldStatus := "pending"
+	newStatus := "verified"
+	if !req.Approved {
+		newStatus = "failed"
+	}
+
+	// Perform the verification action
 	payment, invoice, err := h.useCase.VerifyManualPayment(
 		ctx,
 		int(req.PaymentId),
 		req.Approved,
-		int(req.VerifierId),   // Changed from VerifiedBy to VerifierId to match proto
-		req.VerificationNotes, // Changed from Notes to VerificationNotes to match proto
+		verifierID, // Use actual verifier ID from context
+		req.VerificationNotes,
 	)
 	if err != nil {
 		return &proto.VerifyManualPaymentResponse{
@@ -247,6 +282,21 @@ func (h *PaymentGRPCHandler) VerifyManualPayment(ctx context.Context, req *proto
 				Message: fmt.Sprintf("Failed to verify payment: %v", err),
 			},
 		}, nil
+	}
+
+	// Log the verification action for audit trail
+	if err := h.approvalService.LogApprovalAction(
+		ctx,
+		rbac.EntityPayment,
+		int(req.PaymentId),
+		actionType,
+		oldStatus,
+		newStatus,
+		req.VerificationNotes,
+		fmt.Sprintf("Payment %s by %s (ID: %d)", actionType, verifierRole, verifierID),
+	); err != nil {
+		// Log error but don't fail the operation
+		fmt.Printf("Warning: Failed to log verification action: %v\n", err)
 	}
 
 	// Build the response
@@ -261,7 +311,7 @@ func (h *PaymentGRPCHandler) VerifyManualPayment(ctx context.Context, req *proto
 		Payment: payment.ToProto(),
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
-			Message: fmt.Sprintf("Payment %s successfully", statusMsg),
+			Message: fmt.Sprintf("Payment %s successfully by %s", statusMsg, verifierRole),
 		},
 	}
 

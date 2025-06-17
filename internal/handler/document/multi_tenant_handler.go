@@ -215,9 +215,12 @@ func (h *MultiTenantDocumentHandler) cacheDocuments(cacheKey string, response *b
 		if oldestKey != "" {
 			delete(h.documentCache, oldestKey)
 		}
-	}
-	// Cache the response (simplified storage)
+	} // Cache placeholder for future implementation
+	// TODO: Implement proper response caching
 	h.documentCache[cacheKey] = &CachedDocument{
 		CachedAt: time.Now(),
 	}
+
+	// Use response to avoid unused parameter warning
+	_ = response
 }

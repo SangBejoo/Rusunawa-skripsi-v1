@@ -90,12 +90,15 @@ import {
 import AdminLayout from '../../components/layout/AdminLayout';
 import paymentService from '../../services/paymentService';
 import { useAuth } from '../../context/authContext';
+import { canUserVerifyPayments, getPermissionDeniedMessage, isRegularAdmin } from '../../utils/roleUtils';
 
 const PaymentManagement = () => {
   // ===================================================================
-  // AUTH CONTEXT
+  // AUTH CONTEXT & ROLE-BASED ACCESS
   // ===================================================================
   const { user } = useAuth();
+  const canVerify = canUserVerifyPayments(user);
+  const isAdmin = isRegularAdmin(user);
   
   // ===================================================================
   // STATE MANAGEMENT
@@ -331,8 +334,20 @@ const PaymentManagement = () => {
   const handleViewDetails = (payment) => {
     setSelectedPayment(payment);
     fetchPaymentDetails(payment.paymentId);
-  };
-  const handleVerifyPayment = async (approved = true) => {
+  };  const handleVerifyPayment = async (approved = true) => {
+    // Check if user has permission to verify
+    if (!canVerify) {
+      toast({
+        title: 'Access Denied',
+        description: getPermissionDeniedMessage('verify payments'),
+        status: 'warning',
+        duration: 6000,
+        isClosable: true,
+        position: 'top',
+      });
+      return;
+    }
+
     if (!approved && !verificationReason.trim()) {
       toast({
         title: 'Validation Error',
@@ -353,10 +368,71 @@ const PaymentManagement = () => {
         verifiedAt: new Date().toISOString()
       };
 
-      console.log('Submitting verification:', verificationData);
+      console.log('🔍 Payment Debug: Submitting verification:', verificationData);
 
-      await paymentService.verifyPayment(selectedPayment.paymentId, verificationData);
+      const response = await paymentService.verifyPayment(selectedPayment.paymentId, verificationData);
       
+      console.log('🔍 Payment Debug: Backend response:', response);
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        const errorMessage = response.message || 'Unknown error occurred';
+        
+        // Check if it's a permission-denied error
+        if (errorMessage.toLowerCase().includes('permission denied') || 
+            errorMessage.toLowerCase().includes('insufficient privileges') ||
+            errorMessage.toLowerCase().includes('only wakil_direktorat can')) {
+          
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can verify payments. Please contact an authorized user.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+        } else {
+          // Other types of errors
+          toast({
+            title: 'Verification Failed',
+            description: errorMessage,
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        return;
+      }
+      
+      // Check if backend silently rejected/failed instead of approving (permission issue)
+      if (response && response.payment && approved) {
+        const paymentStatus = response.payment.status;
+        
+        if (paymentStatus === 'failed' || paymentStatus === 'rejected') {
+          console.log('🔍 Payment Debug: Backend silently failed payment instead of approving - permission issue detected');
+          
+          // Check if the message mentions wakil_direktorat (indicating permission issue)
+          const statusMessage = response.status?.message || '';
+          if (statusMessage.toLowerCase().includes('wakil_direktorat')) {
+            toast({
+              title: 'Access Denied',
+              description: 'Only Wakil Direktorat can verify payments. Your request was automatically rejected.',
+              status: 'warning',
+              duration: 6000,
+              isClosable: true,
+              position: 'top',
+            });
+            await fetchPayments();
+            verifyModal.onClose();
+            detailsModal.onClose();
+            setVerificationReason('');
+            setSelectedPayment(null);
+            return;
+          }
+        }
+      }
+      
+      // Success case
       toast({
         title: approved ? 'Payment Approved' : 'Payment Rejected',
         description: `Payment has been successfully ${approved ? 'approved' : 'rejected'}.`,
@@ -374,12 +450,13 @@ const PaymentManagement = () => {
       setVerificationReason('');
       setSelectedPayment(null);
     } catch (err) {
+      // Network or other critical errors
       console.error('Verification error:', err);
       toast({
         title: 'Error',
-        description: err.message || 'Failed to process payment verification',
+        description: err.message || 'Failed to process payment verification - please try again',
         status: 'error',
-        duration: 5000,
+        duration: 4000,
         isClosable: true,
       });
     } finally {
@@ -815,15 +892,14 @@ const PaymentManagement = () => {
                               variant="ghost"
                               size="sm"
                             />
-                            <MenuList>
-                              <MenuItem
+                            <MenuList>                              <MenuItem
                                 icon={<FiEye />}
                                 onClick={() => handleViewDetails(payment)}
                               >
                                 View Details
                               </MenuItem>
                               
-                              {payment.status === 'pending' && (
+                              {payment.status === 'pending' && canVerify && (
                                 <>
                                   <MenuItem
                                     icon={<FiCheckCircle />}
@@ -1149,10 +1225,8 @@ const PaymentManagement = () => {
                         </Grid>
                       </CardBody>
                     </Card>
-                  )}
-
-                  {/* Actions for Pending Payments */}
-                  {detailedPayment.status === 'pending' && (
+                  )}                  {/* Actions for Pending Payments */}
+                  {detailedPayment.status === 'pending' && canVerify && (
                     <Card bg="orange.50" borderColor="orange.200">
                       <CardBody>
                         <HStack spacing={4} justify="center">
@@ -1182,6 +1256,20 @@ const PaymentManagement = () => {
                         </Text>
                       </CardBody>
                     </Card>
+                  )}
+
+                  {/* Info banner for admin users */}
+                  {detailedPayment.status === 'pending' && isAdmin && (
+                    <Alert status="info" borderRadius="md">
+                      <AlertIcon />
+                      <Box>
+                        <Text fontWeight="bold">Limited Access</Text>
+                        <Text fontSize="sm">
+                          You can view payment details but cannot approve or reject payments. 
+                          Only Wakil Direktorat and Super Admin users can verify payments.
+                        </Text>
+                      </Box>
+                    </Alert>
                   )}
                 </VStack>
               ) : (

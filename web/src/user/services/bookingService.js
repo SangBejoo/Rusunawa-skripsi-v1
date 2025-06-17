@@ -102,27 +102,31 @@ const bookingService = {
       throw new Error(error.message || 'Failed to update booking status');
     }
   },
-
   /**
    * Approve booking
    * @param {number} bookingId - Booking ID
    * @param {number} approverId - Approver user ID
    * @param {string} comments - Approval comments (optional)
    * @returns {Promise<Object>} Approval response
-   */
-  approveBooking: async (bookingId, approverId, comments = '') => {
+   */  approveBooking: async (bookingId, approverId, comments = '') => {
     try {
       const response = await api.post(`/bookings/${bookingId}/approve`, {
         approverId: approverId,
         approved: true,
         comments: comments
       });
+      
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.message || 'Failed to approve booking');
     }
   },
-
   /**
    * Reject booking
    * @param {number} bookingId - Booking ID
@@ -137,8 +141,14 @@ const bookingService = {
         approved: false,
         comments: reason
       });
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.message || 'Failed to reject booking');
     }
   },

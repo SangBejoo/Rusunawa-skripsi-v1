@@ -6,6 +6,7 @@ import (
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
 	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,14 +15,16 @@ import (
 
 // BookingHandler implements the BookingService gRPC interface
 type BookingHandler struct {
-	bookingUsecase *bookingUsecase.BookingUsecase
+	bookingUsecase  *bookingUsecase.BookingUsecase
+	approvalService *rbac.ApprovalService
 	base.UnimplementedBookingServiceServer
 }
 
 // NewBookingHandler creates a new bookingHandler instance
 func NewBookingHandler(bookingUsecase *bookingUsecase.BookingUsecase) *BookingHandler {
 	return &BookingHandler{
-		bookingUsecase: bookingUsecase,
+		bookingUsecase:  bookingUsecase,
+		approvalService: rbac.NewApprovalService(),
 	}
 }
 
@@ -195,11 +198,44 @@ func (h *BookingHandler) UpdateBookingStatus(ctx context.Context, req *base.Upda
 
 // ApproveBooking implements the ApproveBooking RPC method
 func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBookingRequest) (*base.ApproveBookingResponse, error) {
-	// Convert IDs from int32 to int for usecase
+	// CRITICAL SECURITY CHECK: Only wakil_direktorat can approve bookings
+	if err := h.approvalService.CanApproveBooking(ctx); err != nil {
+		return &base.ApproveBookingResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Approval permission denied: %v", err),
+			},
+		}, nil
+	}
+
+	// Get approval info for audit trail
+	approverID, approverRole, err := h.approvalService.GetApprovalInfo(ctx)
+	if err != nil {
+		return &base.ApproveBookingResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get approval info: %v", err),
+			},
+		}, nil
+	}
+
+	// Log approval action for audit
+	actionType := "approve"
+	if !req.Approved {
+		actionType = "reject"
+	}
+
+	oldStatus := "pending"
+	newStatus := "approved"
+	if !req.Approved {
+		newStatus = "rejected"
+	}
+
+	// Perform the approval action
 	approval, err := h.bookingUsecase.ApproveBooking(
 		ctx,
 		int(req.BookingId),
-		int(req.ApproverId),
+		approverID, // Use actual approver ID from context
 		req.Approved,
 		req.Comments,
 	)
@@ -212,6 +248,21 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 		}, nil
 	}
 
+	// Log the approval action for audit trail
+	if err := h.approvalService.LogApprovalAction(
+		ctx,
+		rbac.EntityBooking,
+		int(req.BookingId),
+		actionType,
+		oldStatus,
+		newStatus,
+		req.Comments,
+		fmt.Sprintf("Booking %s by %s (ID: %d)", actionType, approverRole, approverID),
+	); err != nil {
+		// Log error but don't fail the operation
+		fmt.Printf("Warning: Failed to log approval action: %v\n", err)
+	}
+
 	// Convert approval entity to proto
 	approvalProto := approval.ToProto()
 
@@ -219,7 +270,7 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 		Approval: approvalProto,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: fmt.Sprintf("Booking %s successfully", getApprovalMessage(approval.Approved)),
+			Message: fmt.Sprintf("Booking %s successfully by %s", getApprovalMessage(approval.Approved), approverRole),
 		},
 	}, nil
 }

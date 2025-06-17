@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/google/uuid"
 )
 
 // EmailVerificationRepository handles database operations for email verifications
@@ -22,12 +23,18 @@ func NewEmailVerificationRepository(db *sql.DB) *EmailVerificationRepository {
 	}
 }
 
+// generateSimpleToken creates a simple 6-digit verification code
+func generateSimpleToken() string {
+	// Generate a random 6-digit number (100000-999999)
+	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
+}
+
 // CreateVerification creates a new email verification record
 func (r *EmailVerificationRepository) CreateVerification(ctx context.Context, tenantID int, email string) (*entity.TenantEmailVerification, error) {
 	verification := &entity.TenantEmailVerification{
 		TenantID:   tenantID,
 		Email:      email,
-		Token:      uuid.New().String(),
+		Token:      generateSimpleToken(),          // Use simple 6-digit code instead of UUID
 		ExpiresAt:  time.Now().Add(24 * time.Hour), // Token valid for 24 hours
 		IsVerified: false,
 		CreatedAt:  time.Now(),

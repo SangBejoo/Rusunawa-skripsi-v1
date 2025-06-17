@@ -149,7 +149,6 @@ const AdminPaymentVerification = ({
       });
     }
   };
-
   // Handle verification
   const handleVerification = async () => {
     if (!verificationDecision) {
@@ -172,7 +171,37 @@ const AdminPaymentVerification = ({
         verification_notes: verificationNotes || (verificationDecision === 'approve' ? 'Payment approved' : 'Payment rejected')
       };
 
-      await paymentService.verifyManualPayment(payment.id, verificationData);
+      const response = await paymentService.verifyManualPayment(payment.id, verificationData);
+
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        const errorMessage = response.message || 'Unknown error occurred';
+        
+        // Check if it's a permission-denied error
+        if (errorMessage.toLowerCase().includes('permission denied') || 
+            errorMessage.toLowerCase().includes('insufficient privileges') ||
+            errorMessage.toLowerCase().includes('only wakil_direktorat can')) {
+          
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can verify payments. Please contact an authorized user.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+        } else {
+          // Other types of errors
+          toast({
+            title: 'Verification Failed',
+            description: errorMessage,
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        return;
+      }
 
       toast({
         title: 'Success',
@@ -187,11 +216,12 @@ const AdminPaymentVerification = ({
       }
 
     } catch (error) {
+      // Network or other critical errors
       toast({
         title: 'Error',
-        description: 'Failed to verify payment',
+        description: error.message || 'Failed to verify payment - please try again',
         status: 'error',
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
     } finally {

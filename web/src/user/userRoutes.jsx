@@ -111,13 +111,11 @@ const UserRoutes = () => {
               <BookingManagement />
             </ProtectedRoute>
           }
-        />
-
-        {/* Payment Management */}
+        />        {/* Payment Management - Admin can view, but only wakil_direktorat can approve */}
         <Route
           path="/admin/payments"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'wakil_direktorat', 'super_admin']}>
               <PaymentManagement />
             </ProtectedRoute>
           }
@@ -125,7 +123,7 @@ const UserRoutes = () => {
         <Route
           path="/admin/payments/pending"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'wakil_direktorat', 'super_admin']}>
               <PaymentManagement />
             </ProtectedRoute>
           }
@@ -133,7 +131,7 @@ const UserRoutes = () => {
         <Route
           path="/admin/invoices"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'wakil_direktorat', 'super_admin']}>
               <PaymentManagement />
             </ProtectedRoute>
           }
@@ -141,7 +139,7 @@ const UserRoutes = () => {
         <Route
           path="/admin/payments/reports"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'wakil_direktorat', 'super_admin']}>
               <PaymentManagement />
             </ProtectedRoute>
           }

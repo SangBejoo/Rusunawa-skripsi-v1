@@ -41,6 +41,15 @@ type TenantClaims struct {
 	jwt.StandardClaims
 }
 
+// UserClaims represents the JWT claims for admin/user authentication
+type UserClaims struct {
+	UserID int    `json:"user_id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+	Name   string `json:"name"`
+	jwt.StandardClaims
+}
+
 // GenerateToken generates a JWT token for user authentication
 func (m *JWTManager) GenerateToken(user *entity.User) (string, error) {
 	expiresAt := time.Now().Add(m.tokenDuration)
@@ -77,6 +86,24 @@ func (m *JWTManager) GenerateTenantToken(tenant *entity.Tenant) (string, error) 
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
+	return token.SignedString([]byte(m.secretKey))
+}
+
+// GenerateUserToken generates a JWT token for admin/user authentication
+func (m *JWTManager) GenerateUserToken(user *entity.User) (string, error) {
+	expiresAt := time.Now().Add(m.tokenDuration)
+
+	claims := &UserClaims{
+		UserID: user.ID,
+		Email:  user.Email,
+		Role:   user.Role,
+		Name:   user.Name,
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: expiresAt.Unix(),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(m.secretKey))
 }
 
@@ -126,6 +153,33 @@ func (m *JWTManager) VerifyTenantToken(tokenString string) (*TenantClaims, error
 	}
 
 	claims, ok := token.Claims.(*TenantClaims)
+	if !ok {
+		return nil, fmt.Errorf("invalid token claims")
+	}
+
+	return claims, nil
+}
+
+// VerifyUserToken verifies an admin/user JWT token and returns UserClaims
+func (m *JWTManager) VerifyUserToken(tokenString string) (*UserClaims, error) {
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		&UserClaims{},
+		func(token *jwt.Token) (interface{}, error) {
+			_, ok := token.Method.(*jwt.SigningMethodHMAC)
+			if !ok {
+				return nil, fmt.Errorf("unexpected token signing method")
+			}
+
+			return []byte(m.secretKey), nil
+		},
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf("invalid token: %w", err)
+	}
+
+	claims, ok := token.Claims.(*UserClaims)
 	if !ok {
 		return nil, fmt.Errorf("invalid token claims")
 	}

@@ -11,8 +11,6 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// contextKey is a custom type for context keys to avoid collisions
-type contextKey string
 
 // AuthInterceptor is a server interceptor for authentication and authorization
 type AuthInterceptor struct {

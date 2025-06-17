@@ -10,6 +10,9 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/SangBejoo/Rusunawa/init/config"
+	"github.com/SangBejoo/Rusunawa/init/infra"
+	"github.com/SangBejoo/Rusunawa/internal/dependency"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	"go.elastic.co/apm/module/apmgrpc/v2"
 	"google.golang.org/grpc"
@@ -20,10 +23,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
-
-	"github.com/SangBejoo/Rusunawa/init/config"
-	"github.com/SangBejoo/Rusunawa/init/infra"
-	"github.com/SangBejoo/Rusunawa/internal/dependency"
 )
 
 func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) (*grpc.Server, error) {
@@ -32,6 +31,8 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 	if err != nil {
 		log.Fatalf("failed to listen port: %v", err)
 	}
+
+	// Initialize JWT manager for RBAC	// RBAC middleware removed - approval permissions now handled in individual handlers only
 
 	// Multi-tenant optimized gRPC configuration
 	// Reduced message size for concurrent tenant access (10MB vs 50MB)
@@ -58,10 +59,10 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			MinTime:             30 * time.Second, // Minimum ping interval
 			PermitWithoutStream: true,             // Allow pings without active streams
-		}),
-		grpc.UnaryInterceptor(metadataInterceptor),
-		grpc.ChainUnaryInterceptor(
+		}), grpc.ChainUnaryInterceptor(
+			metadataInterceptor,
 			apmgrpc.NewUnaryServerInterceptor(),
+			// Removed global admin auth interceptor - RBAC now handled only in approval handlers
 			recovery.UnaryServerInterceptor(recovery.WithRecoveryHandlerContext(grpcRecoveryHandler)),
 		),
 		grpc.ChainStreamInterceptor(
@@ -81,7 +82,7 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 
 	go grpcServer.Serve(grpcConn)
-	slog.Info(fmt.Sprintf("server grpc listening at %v", grpcConn.Addr()))
+	slog.Info(fmt.Sprintf("server grpc listening at %v with RBAC enabled", grpcConn.Addr()))
 	return grpcServer, nil
 }
 

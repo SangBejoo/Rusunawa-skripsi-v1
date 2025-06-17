@@ -35,6 +35,7 @@ const Login = () => {
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
   
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -77,21 +78,25 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!validateForm()) {
       return;
     }
-    
+
     setIsLoading(true);
-    
+    setLoginError('');
+
     try {
       const result = await login(formData.email, formData.password);
-      
       if (result.success) {
         navigate('/admin/dashboard');
+      } else if (result.error) {
+        setLoginError(result.error);
+      } else {
+        setLoginError('Login failed. Please try again.');
       }
     } catch (error) {
-      console.error('Login error:', error);
+      setLoginError(error.message || 'Login failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -124,6 +129,12 @@ const Login = () => {
           {/* Login Form */}
           <Card>
             <CardBody>
+              {loginError && (
+                <Alert status="error" mb={4} borderRadius="md">
+                  <AlertIcon />
+                  {loginError}
+                </Alert>
+              )}
               <form onSubmit={handleSubmit}>
                 <VStack spacing={4}>
                   <FormControl isInvalid={!!errors.email}>

@@ -124,12 +124,25 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
       setLoading(false);
     }
   };
-
   const handleVerifyDocument = async () => {
     try {
-      await documentService.verifyDocument(document.id, {
+      const response = await documentService.verifyDocument(document.id, {
         notes: verificationNotes
       });
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        toast({
+          title: 'Access Denied',
+          description: response.message || 'You do not have permission to verify documents',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+        return;
+      }
+      
+      // Success case
       toast({
         title: 'Success',
         description: 'Document verified successfully',
@@ -150,7 +163,6 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
       });
     }
   };
-
   const handleRejectDocument = async () => {
     if (!rejectionReason.trim()) {
       toast({
@@ -164,10 +176,24 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
     }
 
     try {
-      await documentService.rejectDocument(document.id, { 
+      const response = await documentService.rejectDocument(document.id, { 
         reason: rejectionReason,
         notes: verificationNotes
       });
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        toast({
+          title: 'Access Denied',
+          description: response.message || 'You do not have permission to reject documents',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+        return;
+      }
+      
+      // Success case
       toast({
         title: 'Success',
         description: 'Document rejected successfully',

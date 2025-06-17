@@ -9,6 +9,7 @@ import (
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
 	"github.com/SangBejoo/Rusunawa/internal/usecase/document"
 )
 
@@ -16,11 +17,15 @@ import (
 type DocumentHandler struct {
 	base.UnimplementedTenantDocumentServiceServer
 	documentUsecase document.Usecase
+	approvalService *rbac.ApprovalService
 }
 
 // NewDocumentHandler creates a new document handler
 func NewDocumentHandler(documentUsecase document.Usecase) *DocumentHandler {
-	return &DocumentHandler{documentUsecase: documentUsecase}
+	return &DocumentHandler{
+		documentUsecase: documentUsecase,
+		approvalService: rbac.NewApprovalService(),
+	}
 }
 
 // UploadApprovalDocument uploads a document for approval
@@ -178,10 +183,44 @@ func (h *DocumentHandler) DeleteDocument(ctx context.Context, req *base.DeleteDo
 
 // ReviewDocument reviews a document (approve/reject)
 func (h *DocumentHandler) ReviewDocument(ctx context.Context, req *base.ReviewDocumentRequest) (*base.ReviewDocumentResponse, error) {
+	// CRITICAL SECURITY CHECK: Only wakil_direktorat can approve documents
+	if err := h.approvalService.CanApproveDocument(ctx); err != nil {
+		return &base.ReviewDocumentResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Document review permission denied: %v", err),
+			},
+		}, nil
+	}
+
+	// Get approval info for audit trail
+	reviewerID, reviewerRole, err := h.approvalService.GetApprovalInfo(ctx)
+	if err != nil {
+		return &base.ReviewDocumentResponse{
+			Status: &base.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get reviewer info: %v", err),
+			},
+		}, nil
+	}
+
+	// Log review action for audit
+	actionType := "approve"
+	if !req.Approved {
+		actionType = "reject"
+	}
+
+	oldStatus := "pending"
+	newStatus := "approved"
+	if !req.Approved {
+		newStatus = "rejected"
+	}
+
+	// Perform the review action
 	doc, err := h.documentUsecase.ReviewDocument(
 		ctx,
-		int(req.DocumentId), // Convert proto int32 to int
-		int(req.ReviewerId), // Convert proto int32 to int
+		int(req.DocumentId),
+		reviewerID, // Use actual reviewer ID from context
 		req.Approved,
 		req.Notes,
 	)
@@ -195,11 +234,26 @@ func (h *DocumentHandler) ReviewDocument(ctx context.Context, req *base.ReviewDo
 		}, nil
 	}
 
+	// Log the review action for audit trail
+	if err := h.approvalService.LogApprovalAction(
+		ctx,
+		rbac.EntityDocument,
+		int(req.DocumentId),
+		actionType,
+		oldStatus,
+		newStatus,
+		req.Notes,
+		fmt.Sprintf("Document %s by %s (ID: %d)", actionType, reviewerRole, reviewerID),
+	); err != nil {
+		// Log error but don't fail the operation
+		fmt.Printf("Warning: Failed to log review action: %v\n", err)
+	}
+
 	return &base.ReviewDocumentResponse{
 		Document: convertEntityDocumentToProto(doc),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Document reviewed successfully",
+			Message: fmt.Sprintf("Document %s successfully by %s", actionType, reviewerRole),
 		},
 	}, nil
 }
@@ -334,12 +388,43 @@ func (h *DocumentHandler) GetDocumentsByStatus(ctx context.Context, req *base.Ge
 
 // BatchApproveDocuments batch approves documents
 func (h *DocumentHandler) BatchApproveDocuments(ctx context.Context, req *base.BatchApproveDocumentsRequest) (*base.MessageStatusResponse, error) {
+	// CRITICAL SECURITY CHECK: Only wakil_direktorat can approve documents
+	if err := h.approvalService.CanApproveDocument(ctx); err != nil {
+		return &base.MessageStatusResponse{
+			Status:  "error",
+			Message: fmt.Sprintf("Batch document approval permission denied: %v", err),
+		}, nil
+	}
+
+	// Get approval info for audit trail
+	reviewerID, reviewerRole, err := h.approvalService.GetApprovalInfo(ctx)
+	if err != nil {
+		return &base.MessageStatusResponse{
+			Status:  "error",
+			Message: fmt.Sprintf("Failed to get reviewer info: %v", err),
+		}, nil
+	}
+
+	// Convert document IDs
 	var documentIDs []int
 	for _, id := range req.DocumentIds {
 		documentIDs = append(documentIDs, int(id))
 	}
 
-	err := h.documentUsecase.BatchApproveDocuments(ctx, documentIDs, int(req.ReviewerId), req.Approved, req.Notes)
+	// Log batch action for audit
+	actionType := "approve"
+	if !req.Approved {
+		actionType = "reject"
+	}
+
+	oldStatus := "pending"
+	newStatus := "approved"
+	if !req.Approved {
+		newStatus = "rejected"
+	}
+
+	// Perform the batch approval action
+	err = h.documentUsecase.BatchApproveDocuments(ctx, documentIDs, reviewerID, req.Approved, req.Notes)
 
 	if err != nil {
 		return &base.MessageStatusResponse{
@@ -348,9 +433,26 @@ func (h *DocumentHandler) BatchApproveDocuments(ctx context.Context, req *base.B
 		}, nil
 	}
 
+	// Log the batch action for audit trail (for each document)
+	for _, docID := range documentIDs {
+		if err := h.approvalService.LogApprovalAction(
+			ctx,
+			rbac.EntityDocument,
+			docID,
+			actionType,
+			oldStatus,
+			newStatus,
+			req.Notes,
+			fmt.Sprintf("Batch document %s by %s (ID: %d)", actionType, reviewerRole, reviewerID),
+		); err != nil {
+			// Log error but don't fail the operation
+			fmt.Printf("Warning: Failed to log batch action for document %d: %v\n", docID, err)
+		}
+	}
+
 	return &base.MessageStatusResponse{
 		Status:  "success",
-		Message: "Documents processed successfully",
+		Message: fmt.Sprintf("Batch documents %s successfully by %s", actionType, reviewerRole),
 	}, nil
 }
 

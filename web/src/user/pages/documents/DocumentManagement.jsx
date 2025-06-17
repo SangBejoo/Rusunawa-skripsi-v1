@@ -63,9 +63,21 @@ import {
 } from 'react-icons/fi';
 import documentService from '../../services/documentService';
 import DocumentDetailModal from '../../components/modals/DocumentDetailModal';
-import AdminLayout from '../../components/layout/AdminLayout'; // Add this import
+import AdminLayout from '../../components/layout/AdminLayout';
+import { useAuth } from '../../context/authContext';
+import { canUserReviewDocuments, getPermissionDeniedMessage, isRegularAdmin } from '../../utils/roleUtils';
 
 const DocumentManagement = () => {
+  // ===================================================================
+  // AUTH CONTEXT & ROLE-BASED ACCESS
+  // ===================================================================
+  const { user } = useAuth();
+  const canReview = canUserReviewDocuments(user);
+  const isAdmin = isRegularAdmin(user);
+
+  // ===================================================================
+  // STATE MANAGEMENT
+  // ===================================================================
   const [documents, setDocuments] = useState([]);
   const [groupedDocuments, setGroupedDocuments] = useState({});
   const [loading, setLoading] = useState(true);
@@ -180,11 +192,22 @@ const DocumentManagement = () => {
     } finally {
       setDetailLoading(false);
     }
-  };
-
-  // Review document (approve/reject)
+  };  // Review document (approve/reject)
   const handleReviewDocument = async (approved) => {
     if (!selectedDocument) return;
+
+    // Check if user has permission to review
+    if (!canReview) {
+      toast({
+        title: 'Access Denied',
+        description: getPermissionDeniedMessage('review documents'),
+        status: 'warning',
+        duration: 6000,
+        isClosable: true,
+        position: 'top',
+      });
+      return;
+    }
 
     try {
       setReviewLoading(true);
@@ -195,7 +218,66 @@ const DocumentManagement = () => {
         notes: reviewNotes
       };
 
-      await documentService.reviewDocument(selectedDocument.docId, reviewData);
+      console.log('🔍 Document Debug: Submitting review:', reviewData);
+
+      const response = await documentService.reviewDocument(selectedDocument.docId, reviewData);
+      
+      console.log('🔍 Document Debug: Backend response:', response);
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        const errorMessage = response.message || 'Unknown error occurred';
+        
+        // Check if it's a permission-denied error
+        if (errorMessage.toLowerCase().includes('permission denied') || 
+            errorMessage.toLowerCase().includes('insufficient privileges') ||
+            errorMessage.toLowerCase().includes('only wakil_direktorat can')) {
+          
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can review documents. Please contact an authorized user.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+        } else {
+          // Other types of errors
+          toast({
+            title: 'Review Failed',
+            description: errorMessage,
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        return;
+      }
+      
+      // Check if backend silently rejected instead of approving (permission issue)
+      if (response && response.document && approved) {
+        const documentStatus = response.document.status;
+        
+        if (documentStatus === 'rejected') {
+          console.log('🔍 Document Debug: Backend silently rejected document instead of approving - permission issue detected');
+          
+          // Check if the message mentions wakil_direktorat (indicating permission issue)
+          const statusMessage = response.status?.message || '';
+          if (statusMessage.toLowerCase().includes('wakil_direktorat')) {
+            toast({
+              title: 'Access Denied',
+              description: 'Only Wakil Direktorat can review documents. Your request was automatically rejected.',
+              status: 'warning',
+              duration: 6000,
+              isClosable: true,
+              position: 'top',
+            });
+            handleDetailClose();
+            fetchDocuments(); // Refresh the list
+            return;
+          }
+        }
+      }
       
       toast({
         title: `Document ${approved ? 'Approved' : 'Rejected'}`,
@@ -208,11 +290,12 @@ const DocumentManagement = () => {
       handleDetailClose();
       fetchDocuments(); // Refresh the list
     } catch (error) {
+      // Network or other critical errors
       toast({
         title: 'Error reviewing document',
-        description: error.message,
+        description: error.message || 'Failed to review document - please try again',
         status: 'error',
-        duration: 3000,
+        duration: 4000,
         isClosable: true
       });
     } finally {
@@ -390,7 +473,7 @@ const DocumentManagement = () => {
                                 title="View Details"
                               />
                               
-                              {document.status === 'pending' && (
+                              {document.status === 'pending' && canReview && (
                                 <>
                                   <IconButton
                                     size="sm"
@@ -650,7 +733,7 @@ const DocumentManagement = () => {
                   Close
                 </Button>
                 
-                {selectedDocument?.status === 'pending' && (
+                {selectedDocument?.status === 'pending' && canReview && (
                   <>
                     <Button
                       colorScheme="red"
@@ -669,6 +752,17 @@ const DocumentManagement = () => {
                       Approve
                     </Button>
                   </>
+                )}
+                {selectedDocument?.status === 'pending' && isAdmin && (
+                  <Alert status="info" borderRadius="md">
+                    <AlertIcon />
+                    <Box>
+                      <Text fontWeight="bold">Limited Access</Text>
+                      <Text fontSize="sm">
+                        You can view document details but cannot approve or reject documents. Only Wakil Direktorat and Super Admin users can review documents.
+                      </Text>
+                    </Box>
+                  </Alert>
                 )}
               </HStack>
             </ModalFooter>

@@ -5,12 +5,13 @@ import (
 	"errors"
 	"time"
 
+	"strconv"
+
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	authRepo "github.com/SangBejoo/Rusunawa/internal/repository/auth"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"golang.org/x/crypto/bcrypt"
-	"strconv"
 )
 
 // AuthUsecase handles authentication business logic
@@ -44,9 +45,8 @@ func (u *AuthUsecase) Login(ctx context.Context, credentials *entity.LoginCreden
 	if err != nil {
 		return nil, "", errors.New("invalid email or password")
 	}
-
-	// Generate JWT token
-	token, err := u.jwtManager.GenerateToken(user)
+	// Generate JWT token for admin/user authentication
+	token, err := u.jwtManager.GenerateUserToken(user)
 	if err != nil {
 		return nil, "", err
 	}

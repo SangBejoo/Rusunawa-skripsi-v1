@@ -77,8 +77,18 @@ import {
 import AdminLayout from '../../components/layout/AdminLayout';
 import bookingService from '../../services/bookingService';
 import BookingDetailModal from '../../components/modals/BookingDetailModal';
+import { handleApiCall } from '../../utils/errorHandler';
+import { useAuth } from '../../context/authContext';
+import { canUserApproveBookings, getPermissionDeniedMessage, isRegularAdmin } from '../../utils/roleUtils';
 
 const BookingManagement = () => {
+  // ===================================================================
+  // AUTHENTICATION & ROLE-BASED ACCESS
+  // ===================================================================
+  const { user } = useAuth();
+  const canApprove = canUserApproveBookings(user);
+  const isAdmin = isRegularAdmin(user);
+
   // ===================================================================
   // STATE MANAGEMENT
   // ===================================================================
@@ -204,42 +214,159 @@ const BookingManagement = () => {
   const handleViewBooking = (booking) => {
     setSelectedBooking(booking);
     onDetailOpen();
-  };
+  };  const handleApproveBooking = async (bookingId) => {
+    // Check if user has permission to approve
+    if (!canApprove) {
+      toast({
+        title: 'Access Denied',
+        description: getPermissionDeniedMessage('approve bookings'),
+        status: 'warning',
+        duration: 6000,
+        isClosable: true,
+        position: 'top',
+      });
+      return;
+    }
 
-  const handleApproveBooking = async (bookingId) => {
     try {
       // Get current user ID from auth context or localStorage
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
       const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
       
-      await bookingService.approveBooking(bookingId, approverId, 'Booking approved by admin');
+      console.log('🔍 Debug: Attempting to approve booking with user:', currentUser);
+      console.log('🔍 Debug: Approver ID:', approverId);
+      
+      const response = await bookingService.approveBooking(bookingId, approverId, 'Booking approved by admin');
+      
+      console.log('🔍 Debug: Backend response:', response);
+      console.log('🔍 Debug: Response status:', response?.status);
+      console.log('🔍 Debug: Response message:', response?.message);
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        const errorMessage = response.message || 'Unknown error occurred';
+        
+        console.log('🔍 Debug: Error detected, message:', errorMessage);
+        
+        // Check if it's a permission-denied error
+        if (errorMessage.toLowerCase().includes('permission denied') || 
+            errorMessage.toLowerCase().includes('insufficient privileges') ||
+            errorMessage.toLowerCase().includes('only wakil_direktorat can approve')) {
+          
+          console.log('🔍 Debug: Permission denied error detected');
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can approve bookings. Please contact an authorized user.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+        } else {
+          // Other types of errors
+          console.log('🔍 Debug: Other error type detected');
+          toast({
+            title: 'Approval Failed',
+            description: errorMessage,
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        return;
+      }
+      
+      // Check if backend silently rejected instead of approving (permission issue)
+      if (response && response.approval && response.approval.approved === false) {
+        console.log('🔍 Debug: Backend silently rejected booking instead of approving - permission issue detected');
+        
+        // Check if the message mentions wakil_direktorat (indicating permission issue)
+        const statusMessage = response.status?.message || '';
+        if (statusMessage.toLowerCase().includes('wakil_direktorat')) {
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can approve bookings. Your request was automatically rejected.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+          fetchBookings();
+          fetchBookingStats();
+          return;
+        }
+        
+        // Other rejection reasons
+        toast({
+          title: 'Booking Rejected',
+          description: statusMessage || 'Booking was rejected instead of approved.',
+          status: 'info',
+          duration: 5000,
+          isClosable: true,
+        });
+        fetchBookings();
+        fetchBookingStats();
+        return;
+      }
+      
+      // Check if we got a successful approval
+      if (response && response.approval && response.approval.approved === true) {
+        console.log('🔍 Debug: Legitimate approval success');
+        toast({
+          title: 'Success',
+          description: 'Booking approved successfully',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+        fetchBookings();
+        fetchBookingStats();
+        return;
+      }
+      
+      // Fallback - something unexpected happened
+      console.log('🔍 Debug: Unexpected response structure');
       toast({
-        title: 'Success',
-        description: 'Booking approved successfully',
-        status: 'success',
-        duration: 3000,
+        title: 'Unexpected Response',
+        description: 'Received unexpected response from server. Please refresh and try again.',
+        status: 'warning',
+        duration: 5000,
         isClosable: true,
       });
-      fetchBookings();
-      fetchBookingStats();
+      
     } catch (error) {
+      // Network or other critical errors
+      console.log('🔍 Debug: Exception caught:', error);
       toast({
         title: 'Error',
-        description: error.message || 'Failed to approve booking',
+        description: error.message || 'Failed to approve booking - please try again',
         status: 'error',
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
     }
   };
-
   const handleRejectBooking = async (bookingId, reason = 'Admin decision') => {
     try {
       // Get current user ID from auth context or localStorage
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
       const approverId = currentUser.userId || currentUser.user_id || 1; // fallback to 1 if not found
       
-      await bookingService.rejectBooking(bookingId, approverId, reason);
+      const response = await bookingService.rejectBooking(bookingId, approverId, reason);
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        toast({
+          title: 'Access Denied',
+          description: response.message || 'You do not have permission to reject bookings',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+        return;
+      }
+      
+      // Success case
       toast({
         title: 'Success',
         description: 'Booking rejected successfully',
@@ -257,6 +384,28 @@ const BookingManagement = () => {
         duration: 3000,
         isClosable: true,
       });
+    }
+  };
+
+  // Alternative simpler approval function using the utility
+  const handleApproveBookingSimple = async (bookingId) => {
+    // Get current user ID from auth context or localStorage
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const approverId = currentUser.userId || currentUser.user_id || 1;
+    
+    const success = await handleApiCall(
+      () => bookingService.approveBooking(bookingId, approverId, 'Booking approved by admin'),
+      toast,
+      {
+        action: 'approve bookings',
+        successTitle: 'Success',
+        successMessage: 'Booking approved successfully'
+      }
+    );
+    
+    if (success) {
+      fetchBookings();
+      fetchBookingStats();
     }
   };
 
@@ -402,8 +551,7 @@ const BookingManagement = () => {
           <Spinner size="xl" color="blue.500" />
         </Center>
       </AdminLayout>
-    );
-  }
+    );  }
 
   // ===================================================================
   // MAIN RENDER
@@ -411,6 +559,19 @@ const BookingManagement = () => {
   return (
     <AdminLayout>
       <Box p={6}>
+        {/* Admin Permission Warning */}
+        {isAdmin && (
+          <Alert status="info" mb={6} borderRadius="md">
+            <AlertIcon />
+            <Box>
+              <Text fontWeight="bold">Information for Administrators</Text>
+              <Text fontSize="sm">
+                You can view and manage booking details, but only Wakil Direktorat and Super Admin can approve or reject bookings.
+              </Text>
+            </Box>
+          </Alert>
+        )}
+
         {/* Header Section */}
         <Flex justify="space-between" align="center" mb={6}>
           <VStack align="start" spacing={1}>
@@ -737,8 +898,7 @@ const BookingManagement = () => {
                                 as={IconButton}
                                 icon={<FiMoreVertical />}
                                 variant="ghost"
-                                size="sm"
-                              />
+                                size="sm"                              />
                               <MenuList>
                                 <MenuItem 
                                   icon={<FiEye />}
@@ -746,7 +906,7 @@ const BookingManagement = () => {
                                 >
                                   View Details
                                 </MenuItem>
-                                {booking.status === 'pending' && (
+                                {booking.status === 'pending' && canApprove && (
                                   <>
                                     <MenuItem 
                                       icon={<FiCheck />}
@@ -763,6 +923,15 @@ const BookingManagement = () => {
                                       Reject Booking
                                     </MenuItem>
                                   </>
+                                )}
+                                {booking.status === 'pending' && isAdmin && (
+                                  <MenuItem 
+                                    icon={<FiAlertCircle />}
+                                    color="orange.500"
+                                    isDisabled
+                                  >
+                                    Only Wakil Direktorat Can Approve
+                                  </MenuItem>
                                 )}
                               </MenuList>
                             </Menu>

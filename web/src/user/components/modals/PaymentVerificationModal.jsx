@@ -34,6 +34,8 @@ import {
 } from '@chakra-ui/react';
 import { FiCheck, FiX, FiClock, FiUser, FiCreditCard } from 'react-icons/fi';
 import paymentService from '../../services/paymentService';
+import { useAuth } from '../../context/authContext';
+import { canUserVerifyPayments, isRegularAdmin } from '../../utils/roleUtils';
 
 const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
   const [loading, setLoading] = useState(false);
@@ -41,6 +43,10 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
   const [verificationNotes, setVerificationNotes] = useState('');
   const [paymentProof, setPaymentProof] = useState(null);
   const [proofLoading, setProofLoading] = useState(false);
+
+  const { user } = useAuth();
+  const canVerify = canUserVerifyPayments(user);
+  const isAdmin = isRegularAdmin(user);
 
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -82,9 +88,7 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
     } finally {
       setProofLoading(false);
     }
-  };
-
-  const handleVerifyPayment = async () => {
+  };  const handleVerifyPayment = async () => {
     if (!verificationDecision) {
       toast({
         title: 'Warning',
@@ -105,8 +109,66 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
         verification_notes: verificationNotes || (verificationDecision === 'approve' ? 'Payment approved' : 'Payment rejected')
       };
 
-      await paymentService.verifyManualPayment(payment.id, verificationData);
+      const response = await paymentService.verifyManualPayment(payment.id, verificationData);
       
+      console.log('🔍 Payment Modal Debug: Backend response:', response);
+      
+      // Check if the backend returned an error status
+      if (response && response.status === 'error') {
+        const errorMessage = response.message || 'Unknown error occurred';
+        
+        // Check if it's a permission-denied error
+        if (errorMessage.toLowerCase().includes('permission denied') || 
+            errorMessage.toLowerCase().includes('insufficient privileges') ||
+            errorMessage.toLowerCase().includes('only wakil_direktorat can')) {
+          
+          toast({
+            title: 'Access Denied',
+            description: 'Only Wakil Direktorat can verify payments. Please contact an authorized user.',
+            status: 'warning',
+            duration: 6000,
+            isClosable: true,
+            position: 'top',
+          });
+        } else {
+          // Other types of errors
+          toast({
+            title: 'Verification Failed',
+            description: errorMessage,
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        return;
+      }
+      
+      // Check if backend silently rejected/failed instead of approving (permission issue)
+      if (response && response.payment && verificationDecision === 'approve') {
+        const paymentStatus = response.payment.status;
+        
+        if (paymentStatus === 'failed' || paymentStatus === 'rejected') {
+          console.log('🔍 Payment Modal Debug: Backend silently failed payment instead of approving - permission issue detected');
+          
+          // Check if the message mentions wakil_direktorat (indicating permission issue)
+          const statusMessage = response.status?.message || '';
+          if (statusMessage.toLowerCase().includes('wakil_direktorat')) {
+            toast({
+              title: 'Access Denied',
+              description: 'Only Wakil Direktorat can verify payments. Your request was automatically rejected.',
+              status: 'warning',
+              duration: 6000,
+              isClosable: true,
+              position: 'top',
+            });
+            onPaymentUpdated();
+            onClose();
+            return;
+          }
+        }
+      }
+      
+      // Success case
       toast({
         title: 'Success',
         description: `Payment ${verificationDecision === 'approve' ? 'approved' : 'rejected'} successfully`,
@@ -118,11 +180,12 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
       onPaymentUpdated();
       onClose();
     } catch (error) {
+      // Network or other critical errors
       toast({
         title: 'Error',
-        description: 'Failed to verify payment',
+        description: error.message || 'Failed to verify payment - please try again',
         status: 'error',
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
     } finally {
@@ -160,19 +223,26 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
   if (!payment) return null;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="xl">
+    <Modal isOpen={isOpen} onClose={onClose} size="lg">
       <ModalOverlay />
-      <ModalContent maxW="800px">
-        <ModalHeader>
-          <HStack>
-            <FiCreditCard />
-            <Text>Payment Verification</Text>
-          </HStack>
-        </ModalHeader>
+      <ModalContent>
+        <ModalHeader>Verify Payment</ModalHeader>
         <ModalCloseButton />
-        
         <ModalBody>
-          <VStack spacing={6} align="stretch">
+          <VStack spacing={4} align="stretch">
+            {/* Info banner for admin users */}
+            {isAdmin && (
+              <Alert status="info" borderRadius="md">
+                <AlertIcon />
+                <Box>
+                  <Text fontWeight="bold">Limited Access</Text>
+                  <Text fontSize="sm">
+                    You can view payment details but cannot approve or reject payments. Only Wakil Direktorat and Super Admin users can verify payments.
+                  </Text>
+                </Box>
+              </Alert>
+            )}
+
             {/* Payment Information */}
             <Card bg={cardBg} borderColor={borderColor}>
               <CardBody>
@@ -273,43 +343,45 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
             </Card>
 
             {/* Verification Form */}
-            <Card bg={cardBg} borderColor={borderColor}>
-              <CardBody>
-                <Text fontSize="lg" fontWeight="semibold" mb={4}>Verification Decision</Text>
-                
-                <VStack spacing={4} align="stretch">
-                  <FormControl isRequired>
-                    <FormLabel>Decision</FormLabel>
-                    <RadioGroup value={verificationDecision} onChange={setVerificationDecision}>
-                      <VStack align="start" spacing={3}>
-                        <Radio value="approve" colorScheme="green">
-                          <HStack>
-                            <FiCheck color="green" />
-                            <Text>Approve Payment</Text>
-                          </HStack>
-                        </Radio>
-                        <Radio value="reject" colorScheme="red">
-                          <HStack>
-                            <FiX color="red" />
-                            <Text>Reject Payment</Text>
-                          </HStack>
-                        </Radio>
-                      </VStack>
-                    </RadioGroup>
-                  </FormControl>
+            {canVerify && (
+              <Card bg={cardBg} borderColor={borderColor}>
+                <CardBody>
+                  <Text fontSize="lg" fontWeight="semibold" mb={4}>Verification Decision</Text>
+                  
+                  <VStack spacing={4} align="stretch">
+                    <FormControl isRequired>
+                      <FormLabel>Decision</FormLabel>
+                      <RadioGroup value={verificationDecision} onChange={setVerificationDecision}>
+                        <VStack align="start" spacing={3}>
+                          <Radio value="approve" colorScheme="green">
+                            <HStack>
+                              <FiCheck color="green" />
+                              <Text>Approve Payment</Text>
+                            </HStack>
+                          </Radio>
+                          <Radio value="reject" colorScheme="red">
+                            <HStack>
+                              <FiX color="red" />
+                              <Text>Reject Payment</Text>
+                            </HStack>
+                          </Radio>
+                        </VStack>
+                      </RadioGroup>
+                    </FormControl>
 
-                  <FormControl>
-                    <FormLabel>Verification Notes</FormLabel>
-                    <Textarea
-                      value={verificationNotes}
-                      onChange={(e) => setVerificationNotes(e.target.value)}
-                      placeholder="Add any notes about your verification decision..."
-                      rows={4}
-                    />
-                  </FormControl>
-                </VStack>
-              </CardBody>
-            </Card>
+                    <FormControl>
+                      <FormLabel>Verification Notes</FormLabel>
+                      <Textarea
+                        value={verificationNotes}
+                        onChange={(e) => setVerificationNotes(e.target.value)}
+                        placeholder="Add any notes about your verification decision..."
+                        rows={4}
+                      />
+                    </FormControl>
+                  </VStack>
+                </CardBody>
+              </Card>
+            )}
           </VStack>
         </ModalBody>
 
@@ -318,15 +390,17 @@ const PaymentVerificationModal = ({ isOpen, onClose, payment, onPaymentUpdated }
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              colorScheme={verificationDecision === 'approve' ? 'green' : 'red'}
-              onClick={handleVerifyPayment}
-              isLoading={loading}
-              isDisabled={!verificationDecision}
-              leftIcon={verificationDecision === 'approve' ? <FiCheck /> : <FiX />}
-            >
-              {verificationDecision === 'approve' ? 'Approve Payment' : 'Reject Payment'}
-            </Button>
+            {canVerify && (
+              <Button
+                colorScheme={verificationDecision === 'approve' ? 'green' : 'red'}
+                onClick={handleVerifyPayment}
+                isLoading={loading}
+                isDisabled={!verificationDecision}
+                leftIcon={verificationDecision === 'approve' ? <FiCheck /> : <FiX />}
+              >
+                {verificationDecision === 'approve' ? 'Approve Payment' : 'Reject Payment'}
+              </Button>
+            )}
           </HStack>
         </ModalFooter>
       </ModalContent>

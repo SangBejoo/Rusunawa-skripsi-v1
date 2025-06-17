@@ -92,10 +92,10 @@ const paymentService = {
       throw new Error(error.message || 'Failed to fetch booking payments');
     }
   },
-
   // ===================================================================
   // PAYMENT MANAGEMENT
   // ===================================================================
+
   /**
    * Verify payment (admin) - Unified endpoint for both approve and reject
    * @param {number} paymentId - Payment ID
@@ -119,9 +119,15 @@ const paymentService = {
       console.log('Sending verification payload:', payload);
       
       const response = await api.post(`/payments/${paymentId}/verify`, payload);
+      // Always return the response data, even if it contains an error status
       return response.data;
     } catch (error) {
       console.error('Payment verification error:', error.response?.data || error);
+      // Only throw if it's a network error or other HTTP error
+      if (error.response && error.response.data) {
+        // Return the error response from the backend
+        return error.response.data;
+      }
       throw new Error(error.response?.data?.status?.message || error.message || 'Failed to verify payment');
     }
   },
@@ -292,7 +298,17 @@ const paymentService = {
         rejected_count: 0
       };
     }
-  }
+  },
+
+  /**
+   * Verify manual payment (alias for verifyPayment for compatibility)
+   * @param {number} paymentId - Payment ID
+   * @param {Object} verificationData - Verification data
+   * @returns {Promise<Object>} Verification result
+   */
+  verifyManualPayment: async (paymentId, verificationData) => {
+    return paymentService.verifyPayment(paymentId, verificationData);
+  },
 };
 
 export default paymentService;
