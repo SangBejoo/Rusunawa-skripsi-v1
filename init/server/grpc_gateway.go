@@ -19,8 +19,16 @@ import (
 func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repository) error {
 	mux := runtime.NewServeMux()
 
+	// Configure larger message size limits for gRPC client connections
+	// Use the same max message size as the server configuration
+	maxMsgSize := cfg.GrpcServer.MaxMessageSize
+
 	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(maxMsgSize),
+			grpc.MaxCallSendMsgSize(maxMsgSize),
+		),
 	}
 
 	// Register your services here

@@ -27,7 +27,10 @@ type restServer struct {
 }
 
 type grpcServer struct {
-	Port int
+	Port               int
+	MaxMessageSize     int // Maximum message size in bytes (default: 10MB for multi-tenant)
+	MaxConcurrentUsers int // Maximum concurrent tenant connections (default: 50)
+	ConnectionPoolSize int // Database connection pool size (default: 20)
 }
 
 func Load() *Main {
@@ -43,9 +46,11 @@ func Load() *Main {
 		},
 		RestServer: restServer{
 			Port: util.GetEnv("REST_PORT", 8001),
-		},
-		GrpcServer: grpcServer{
-			Port: util.GetEnv("GRPC_PORT", 6000),
+		}, GrpcServer: grpcServer{
+			Port:               util.GetEnv("GRPC_PORT", 6000),
+			MaxMessageSize:     util.GetEnv("GRPC_MAX_MESSAGE_SIZE", 10*1024*1024), // Default 10MB for multi-tenant
+			MaxConcurrentUsers: util.GetEnv("GRPC_MAX_CONCURRENT_USERS", 50),
+			ConnectionPoolSize: util.GetEnv("DB_CONNECTION_POOL_SIZE", 20),
 		},
 	}
 }

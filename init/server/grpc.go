@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"runtime/debug"
+	"time"
 
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	"go.elastic.co/apm/module/apmgrpc/v2"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
@@ -30,7 +32,33 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 	if err != nil {
 		log.Fatalf("failed to listen port: %v", err)
 	}
+
+	// Multi-tenant optimized gRPC configuration
+	// Reduced message size for concurrent tenant access (10MB vs 50MB)
+	// This prevents memory exhaustion with 30+ concurrent tenants
+	maxMsgSize := cfg.GrpcServer.MaxMessageSize
+	if maxMsgSize > 10*1024*1024 && maxMsgSize <= 50*1024*1024 {
+		// For multi-tenant environment, use smaller message size
+		maxMsgSize = 10 * 1024 * 1024 // 10MB per message
+		slog.Info("Multi-tenant mode: Reduced message size to 10MB for better concurrency")
+	}
+
 	grpcServer := grpc.NewServer(
+		grpc.MaxRecvMsgSize(maxMsgSize),
+		grpc.MaxSendMsgSize(maxMsgSize),
+		// Connection limits for multi-tenant environment
+		grpc.MaxConcurrentStreams(100), // Limit concurrent streams
+		grpc.KeepaliveParams(keepalive.ServerParameters{
+			MaxConnectionIdle:     15 * time.Minute, // Close idle connections
+			MaxConnectionAge:      30 * time.Minute, // Force connection refresh
+			MaxConnectionAgeGrace: 5 * time.Minute,  // Grace period for active RPCs
+			Time:                  5 * time.Minute,  // Ping interval
+			Timeout:               1 * time.Minute,  // Ping timeout
+		}),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime:             30 * time.Second, // Minimum ping interval
+			PermitWithoutStream: true,             // Allow pings without active streams
+		}),
 		grpc.UnaryInterceptor(metadataInterceptor),
 		grpc.ChainUnaryInterceptor(
 			apmgrpc.NewUnaryServerInterceptor(),

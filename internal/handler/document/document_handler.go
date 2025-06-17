@@ -53,17 +53,22 @@ func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.
 	}, nil
 }
 
-// GetTenantDocuments gets documents for a tenant
+// GetTenantDocuments gets documents for a tenant with enhanced pagination
 func (h *DocumentHandler) GetTenantDocuments(ctx context.Context, req *base.GetTenantDocumentsRequest) (*base.GetTenantDocumentsResponse, error) {
-	// Set default pagination values if not provided
+	// Set default pagination values with smaller limits to prevent large payloads
 	page := int(req.Page)
 	limit := int(req.Limit)
 
 	if page <= 0 {
 		page = 1
 	}
+	// Limit the maximum number of documents per request to prevent message size issues
+	// For documents with large content, smaller pagination is better
 	if limit <= 0 {
-		limit = 10
+		limit = 5 // Reduced default from 10 to 5 for better performance
+	}
+	if limit > 20 { // Cap maximum at 20 documents per request
+		limit = 20
 	}
 
 	docs, total, err := h.documentUsecase.GetTenantDocuments(
