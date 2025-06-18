@@ -2223,7 +2223,11 @@ const (
 	RoomService_AddRoomAmenities_FullMethodName       = "/base.RoomService/AddRoomAmenities"
 	RoomService_UpdateRoomAmenity_FullMethodName      = "/base.RoomService/UpdateRoomAmenity"
 	RoomService_RemoveRoomAmenity_FullMethodName      = "/base.RoomService/RemoveRoomAmenity"
-	RoomService_GetAvailableFeatures_FullMethodName   = "/base.RoomService/GetAvailableFeatures"
+	RoomService_GetRoomImages_FullMethodName          = "/base.RoomService/GetRoomImages"
+	RoomService_GetRoomImage_FullMethodName           = "/base.RoomService/GetRoomImage"
+	RoomService_AddRoomImage_FullMethodName           = "/base.RoomService/AddRoomImage"
+	RoomService_DeleteRoomImage_FullMethodName        = "/base.RoomService/DeleteRoomImage"
+	RoomService_SetPrimaryRoomImage_FullMethodName    = "/base.RoomService/SetPrimaryRoomImage"
 )
 
 // RoomServiceClient is the client API for RoomService service.
@@ -2249,7 +2253,12 @@ type RoomServiceClient interface {
 	AddRoomAmenities(ctx context.Context, in *AddRoomAmenitiesRequest, opts ...grpc.CallOption) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(ctx context.Context, in *UpdateRoomAmenityRequest, opts ...grpc.CallOption) (*UpdateRoomAmenityResponse, error)
 	RemoveRoomAmenity(ctx context.Context, in *RemoveRoomAmenityRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
-	GetAvailableFeatures(ctx context.Context, in *GetAvailableFeaturesRequest, opts ...grpc.CallOption) (*GetAvailableFeaturesResponse, error)
+	// Room image management
+	GetRoomImages(ctx context.Context, in *GetRoomImagesRequest, opts ...grpc.CallOption) (*GetRoomImagesResponse, error)
+	GetRoomImage(ctx context.Context, in *GetRoomImageRequest, opts ...grpc.CallOption) (*GetRoomImageResponse, error)
+	AddRoomImage(ctx context.Context, in *AddRoomImageRequest, opts ...grpc.CallOption) (*AddRoomImageResponse, error)
+	DeleteRoomImage(ctx context.Context, in *DeleteRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	SetPrimaryRoomImage(ctx context.Context, in *SetPrimaryRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 }
 
 type roomServiceClient struct {
@@ -2410,10 +2419,50 @@ func (c *roomServiceClient) RemoveRoomAmenity(ctx context.Context, in *RemoveRoo
 	return out, nil
 }
 
-func (c *roomServiceClient) GetAvailableFeatures(ctx context.Context, in *GetAvailableFeaturesRequest, opts ...grpc.CallOption) (*GetAvailableFeaturesResponse, error) {
+func (c *roomServiceClient) GetRoomImages(ctx context.Context, in *GetRoomImagesRequest, opts ...grpc.CallOption) (*GetRoomImagesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetAvailableFeaturesResponse)
-	err := c.cc.Invoke(ctx, RoomService_GetAvailableFeatures_FullMethodName, in, out, cOpts...)
+	out := new(GetRoomImagesResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomImages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetRoomImage(ctx context.Context, in *GetRoomImageRequest, opts ...grpc.CallOption) (*GetRoomImageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomImageResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomImage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) AddRoomImage(ctx context.Context, in *AddRoomImageRequest, opts ...grpc.CallOption) (*AddRoomImageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddRoomImageResponse)
+	err := c.cc.Invoke(ctx, RoomService_AddRoomImage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) DeleteRoomImage(ctx context.Context, in *DeleteRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, RoomService_DeleteRoomImage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) SetPrimaryRoomImage(ctx context.Context, in *SetPrimaryRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, RoomService_SetPrimaryRoomImage_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2443,7 +2492,12 @@ type RoomServiceServer interface {
 	AddRoomAmenities(context.Context, *AddRoomAmenitiesRequest) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(context.Context, *UpdateRoomAmenityRequest) (*UpdateRoomAmenityResponse, error)
 	RemoveRoomAmenity(context.Context, *RemoveRoomAmenityRequest) (*MessageStatusResponse, error)
-	GetAvailableFeatures(context.Context, *GetAvailableFeaturesRequest) (*GetAvailableFeaturesResponse, error)
+	// Room image management
+	GetRoomImages(context.Context, *GetRoomImagesRequest) (*GetRoomImagesResponse, error)
+	GetRoomImage(context.Context, *GetRoomImageRequest) (*GetRoomImageResponse, error)
+	AddRoomImage(context.Context, *AddRoomImageRequest) (*AddRoomImageResponse, error)
+	DeleteRoomImage(context.Context, *DeleteRoomImageRequest) (*MessageStatusResponse, error)
+	SetPrimaryRoomImage(context.Context, *SetPrimaryRoomImageRequest) (*MessageStatusResponse, error)
 	mustEmbedUnimplementedRoomServiceServer()
 }
 
@@ -2499,8 +2553,20 @@ func (UnimplementedRoomServiceServer) UpdateRoomAmenity(context.Context, *Update
 func (UnimplementedRoomServiceServer) RemoveRoomAmenity(context.Context, *RemoveRoomAmenityRequest) (*MessageStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RemoveRoomAmenity not implemented")
 }
-func (UnimplementedRoomServiceServer) GetAvailableFeatures(context.Context, *GetAvailableFeaturesRequest) (*GetAvailableFeaturesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetAvailableFeatures not implemented")
+func (UnimplementedRoomServiceServer) GetRoomImages(context.Context, *GetRoomImagesRequest) (*GetRoomImagesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomImages not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomImage(context.Context, *GetRoomImageRequest) (*GetRoomImageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomImage not implemented")
+}
+func (UnimplementedRoomServiceServer) AddRoomImage(context.Context, *AddRoomImageRequest) (*AddRoomImageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddRoomImage not implemented")
+}
+func (UnimplementedRoomServiceServer) DeleteRoomImage(context.Context, *DeleteRoomImageRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteRoomImage not implemented")
+}
+func (UnimplementedRoomServiceServer) SetPrimaryRoomImage(context.Context, *SetPrimaryRoomImageRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPrimaryRoomImage not implemented")
 }
 func (UnimplementedRoomServiceServer) mustEmbedUnimplementedRoomServiceServer() {}
 func (UnimplementedRoomServiceServer) testEmbeddedByValue()                     {}
@@ -2793,20 +2859,92 @@ func _RoomService_RemoveRoomAmenity_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RoomService_GetAvailableFeatures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetAvailableFeaturesRequest)
+func _RoomService_GetRoomImages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomImagesRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RoomServiceServer).GetAvailableFeatures(ctx, in)
+		return srv.(RoomServiceServer).GetRoomImages(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RoomService_GetAvailableFeatures_FullMethodName,
+		FullMethod: RoomService_GetRoomImages_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RoomServiceServer).GetAvailableFeatures(ctx, req.(*GetAvailableFeaturesRequest))
+		return srv.(RoomServiceServer).GetRoomImages(ctx, req.(*GetRoomImagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetRoomImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomImageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomImage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomImage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomImage(ctx, req.(*GetRoomImageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_AddRoomImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddRoomImageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).AddRoomImage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_AddRoomImage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).AddRoomImage(ctx, req.(*AddRoomImageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_DeleteRoomImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteRoomImageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).DeleteRoomImage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_DeleteRoomImage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).DeleteRoomImage(ctx, req.(*DeleteRoomImageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_SetPrimaryRoomImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPrimaryRoomImageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).SetPrimaryRoomImage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_SetPrimaryRoomImage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).SetPrimaryRoomImage(ctx, req.(*SetPrimaryRoomImageRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2879,8 +3017,24 @@ var RoomService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RoomService_RemoveRoomAmenity_Handler,
 		},
 		{
-			MethodName: "GetAvailableFeatures",
-			Handler:    _RoomService_GetAvailableFeatures_Handler,
+			MethodName: "GetRoomImages",
+			Handler:    _RoomService_GetRoomImages_Handler,
+		},
+		{
+			MethodName: "GetRoomImage",
+			Handler:    _RoomService_GetRoomImage_Handler,
+		},
+		{
+			MethodName: "AddRoomImage",
+			Handler:    _RoomService_AddRoomImage_Handler,
+		},
+		{
+			MethodName: "DeleteRoomImage",
+			Handler:    _RoomService_DeleteRoomImage_Handler,
+		},
+		{
+			MethodName: "SetPrimaryRoomImage",
+			Handler:    _RoomService_SetPrimaryRoomImage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

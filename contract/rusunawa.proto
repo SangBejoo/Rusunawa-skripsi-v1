@@ -574,11 +574,15 @@ service RoomService {
     rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
     rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
     rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
-    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};
-    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
+    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
     rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
     rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
-    rpc GetAvailableFeatures(GetAvailableFeaturesRequest) returns (GetAvailableFeaturesResponse){};
+    // Room image management
+    rpc GetRoomImages(GetRoomImagesRequest) returns (GetRoomImagesResponse){};
+    rpc GetRoomImage(GetRoomImageRequest) returns (GetRoomImageResponse){};
+    rpc AddRoomImage(AddRoomImageRequest) returns (AddRoomImageResponse){};
+    rpc DeleteRoomImage(DeleteRoomImageRequest) returns (MessageStatusResponse){};
+    rpc SetPrimaryRoomImage(SetPrimaryRoomImageRequest) returns (MessageStatusResponse){};
 }
 
 // Room Service Messages
@@ -630,7 +634,8 @@ message CreateRoomRequest {
     int32 rental_type_id = 3;
     int32 capacity = 4;
     string description = 5;
-    repeated RoomAmenityInput amenities = 6; 
+    repeated RoomAmenityInput amenities = 6;
+    repeated RoomImageInput images = 7; // New field for room images
 }
 
 message CreateRoomResponse {
@@ -646,6 +651,7 @@ message UpdateRoomRequest {
     int32 capacity = 5;
     string description = 6;
     repeated RoomAmenityInput amenities = 7;
+    repeated RoomImageInput images = 8; // New field for room images
 }
 
 message UpdateRoomResponse {
@@ -717,7 +723,7 @@ message AddRoomAmenitiesResponse {
 
 message UpdateRoomAmenityRequest {
     int32 room_id = 1;
-    int32 feature_id = 2;
+    string amenity_name = 2;  // Name of the amenity to update
     int32 quantity = 3;
 }
 
@@ -728,16 +734,84 @@ message UpdateRoomAmenityResponse {
 
 message RemoveRoomAmenityRequest {
     int32 room_id = 1;
-    int32 feature_id = 2;
+    string amenity_name = 2;  // Name of the amenity to remove
 }
 
-message GetAvailableFeaturesRequest {
-    google.protobuf.Empty empty = 1;
+// ===================================================================
+// Room Image Messages
+// ===================================================================
+
+// Room image data structure
+message RoomImage {
+    int32 image_id = 1;
+    int32 room_id = 2;
+    string image_name = 3;
+    string content_type = 4;
+    int32 file_size = 5;
+    bool is_primary = 6;
+    google.protobuf.Timestamp uploaded_at = 7;
+    // Note: image_data is not included here for listing purposes
+    // Use GetRoomImage RPC to get the actual bytes
 }
 
-message GetAvailableFeaturesResponse {
-    repeated RoomFeature features = 1;
+// Room image input for creating/updating
+message RoomImageInput {
+    bytes image_data = 1;       // Binary image data
+    string image_name = 2;      // Original filename
+    string content_type = 3;    // MIME type (image/jpeg, image/png, etc.)
+    string alt_text = 4;        // Optional alt text for accessibility
+    bool is_primary = 5;        // Mark as primary display image
+}
+
+// Get room images request
+message GetRoomImagesRequest {
+    int32 room_id = 1;
+}
+
+// Get room images response
+message GetRoomImagesResponse {
+    repeated RoomImage images = 1;
     MessageStatusResponse status = 2;
+}
+
+// Get single room image with binary data
+message GetRoomImageRequest {
+    int32 image_id = 1;
+}
+
+// Get room image response with binary data
+message GetRoomImageResponse {
+    int32 image_id = 1;
+    int32 room_id = 2;
+    bytes image_data = 3;       // Binary image data
+    string image_name = 4;
+    string content_type = 5;
+    int32 file_size = 6;
+    bool is_primary = 7;
+    google.protobuf.Timestamp uploaded_at = 8;
+    MessageStatusResponse status = 9;
+}
+
+// Add room image request
+message AddRoomImageRequest {
+    int32 room_id = 1;
+    RoomImageInput image = 2;
+}
+
+// Add room image response
+message AddRoomImageResponse {
+    RoomImage image = 1;
+    MessageStatusResponse status = 2;
+}
+
+// Delete room image request
+message DeleteRoomImageRequest {
+    int32 image_id = 1;
+}
+
+// Set primary room image request
+message SetPrimaryRoomImageRequest {
+    int32 image_id = 1;
 }
 
 // ===================================================================
@@ -1293,6 +1367,7 @@ message Room {
     RentalType rental_type = 12;
     repeated RoomAmenity amenities = 13;
     repeated RoomOccupant occupants = 14; // New field - list of current occupants
+    repeated RoomImage images = 15; // New field for room images
 }
 
 message Booking {
@@ -1512,29 +1587,22 @@ message RoomRate {
     int32 rate_id = 1;
     int32 classification_id = 2;
     int32 rental_type_id = 3;
-    double rate = 4;
-    RoomClassification classification = 5;
+    double rate = 4;    RoomClassification classification = 5;
     RentalType rental_type = 6;
-}
-
-message RoomFeature {
-    int32 feature_id = 1;
-    string name = 2;
-    string description = 3;
 }
 
 message RoomAmenity {
     int32 room_id = 1;
-    int32 feature_id = 2;
-    int32 quantity = 3;
-    RoomFeature feature = 4;
+    int32 quantity = 2;
+    string name = 3;                // Name of the amenity
+    string description = 4;         // Description of the amenity  
 }
 
-// Placeholder for RoomAmenityInput, used in CreateRoomRequest and UpdateRoomRequest.
-// Define its structure if it's different from RoomAmenity, e.g., for input-specific fields.
+// Enhanced RoomAmenityInput for creating/updating amenities
 message RoomAmenityInput {
-    int32 feature_id = 1;
-    int32 quantity = 2;
+    int32 quantity = 1;
+    string name = 2;        // Name of the amenity
+    string description = 3; // Description of the amenity
 }
 
 // RoomAvailability message for room availability per date

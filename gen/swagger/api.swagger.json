@@ -2515,6 +2515,105 @@
         ]
       }
     },
+    "/v1/room-images/{imageId}": {
+      "get": {
+        "operationId": "RoomService_GetRoomImage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetRoomImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "delete": {
+        "operationId": "RoomService_DeleteRoomImage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/room-images/{imageId}/set-primary": {
+      "put": {
+        "operationId": "RoomService_SetPrimaryRoomImage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RoomServiceSetPrimaryRoomImageBody"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
     "/v1/room-rates": {
       "get": {
         "operationId": "RoomService_GetRoomRates",
@@ -2904,7 +3003,7 @@
         ]
       }
     },
-    "/v1/rooms/{roomId}/amenities/{featureId}": {
+    "/v1/rooms/{roomId}/amenities/{amenityName}": {
       "delete": {
         "operationId": "RoomService_RemoveRoomAmenity",
         "responses": {
@@ -2930,11 +3029,11 @@
             "format": "int32"
           },
           {
-            "name": "featureId",
+            "name": "amenityName",
+            "description": "Name of the amenity to remove",
             "in": "path",
             "required": true,
-            "type": "integer",
-            "format": "int32"
+            "type": "string"
           }
         ],
         "tags": [
@@ -2966,11 +3065,11 @@
             "format": "int32"
           },
           {
-            "name": "featureId",
+            "name": "amenityName",
+            "description": "Name of the amenity to update",
             "in": "path",
             "required": true,
-            "type": "integer",
-            "format": "int32"
+            "type": "string"
           },
           {
             "name": "body",
@@ -3060,6 +3159,75 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/RoomServiceUpdateRoomAvailabilityBody"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/rooms/{roomId}/images": {
+      "get": {
+        "summary": "Room image management",
+        "operationId": "RoomService_GetRoomImages",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetRoomImagesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "post": {
+        "operationId": "RoomService_AddRoomImage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseAddRoomImageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RoomServiceAddRoomImageBody"
             }
           }
         ],
@@ -4476,6 +4644,19 @@
         }
       }
     },
+    "RoomServiceAddRoomImageBody": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/baseRoomImageInput"
+        }
+      },
+      "title": "Add room image request"
+    },
+    "RoomServiceSetPrimaryRoomImageBody": {
+      "type": "object",
+      "title": "Set primary room image request"
+    },
     "RoomServiceUpdateRoomAmenityBody": {
       "type": "object",
       "properties": {
@@ -4524,6 +4705,14 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
           }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoomImageInput"
+          },
+          "title": "New field for room images"
         }
       }
     },
@@ -4743,6 +4932,18 @@
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
+    },
+    "baseAddRoomImageResponse": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/baseRoomImage"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      },
+      "title": "Add room image response"
     },
     "baseApproveBookingResponse": {
       "type": "object",
@@ -5083,6 +5284,14 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
           }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoomImageInput"
+          },
+          "title": "New field for room images"
         }
       }
     },
@@ -5423,21 +5632,6 @@
         }
       }
     },
-    "baseGetAvailableFeaturesResponse": {
-      "type": "object",
-      "properties": {
-        "features": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseRoomFeature"
-          }
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseGetBookingPaymentStatusResponse": {
       "type": "object",
       "properties": {
@@ -5705,6 +5899,61 @@
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
+    },
+    "baseGetRoomImageResponse": {
+      "type": "object",
+      "properties": {
+        "imageId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "roomId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "imageData": {
+          "type": "string",
+          "format": "byte",
+          "title": "Binary image data"
+        },
+        "imageName": {
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        },
+        "fileSize": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      },
+      "title": "Get room image response with binary data"
+    },
+    "baseGetRoomImagesResponse": {
+      "type": "object",
+      "properties": {
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoomImage"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      },
+      "title": "Get room images response"
     },
     "baseGetRoomRatesResponse": {
       "type": "object",
@@ -7124,6 +7373,14 @@
             "$ref": "#/definitions/baseRoomOccupant"
           },
           "title": "New field - list of current occupants"
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoomImage"
+          },
+          "title": "New field for room images"
         }
       }
     },
@@ -7134,32 +7391,37 @@
           "type": "integer",
           "format": "int32"
         },
-        "featureId": {
-          "type": "integer",
-          "format": "int32"
-        },
         "quantity": {
           "type": "integer",
           "format": "int32"
         },
-        "feature": {
-          "$ref": "#/definitions/baseRoomFeature"
+        "name": {
+          "type": "string",
+          "title": "Name of the amenity"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description of the amenity"
         }
       }
     },
     "baseRoomAmenityInput": {
       "type": "object",
       "properties": {
-        "featureId": {
-          "type": "integer",
-          "format": "int32"
-        },
         "quantity": {
           "type": "integer",
           "format": "int32"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name of the amenity"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description of the amenity"
         }
       },
-      "description": "Placeholder for RoomAmenityInput, used in CreateRoomRequest and UpdateRoomRequest.\nDefine its structure if it's different from RoomAmenity, e.g., for input-specific fields."
+      "title": "Enhanced RoomAmenityInput for creating/updating amenities"
     },
     "baseRoomAssignment": {
       "type": "object",
@@ -7244,20 +7506,64 @@
         }
       }
     },
-    "baseRoomFeature": {
+    "baseRoomImage": {
       "type": "object",
       "properties": {
-        "featureId": {
+        "imageId": {
           "type": "integer",
           "format": "int32"
         },
-        "name": {
+        "roomId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "imageName": {
           "type": "string"
         },
-        "description": {
+        "contentType": {
           "type": "string"
+        },
+        "fileSize": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Note: image_data is not included here for listing purposes\n Use GetRoomImage RPC to get the actual bytes"
         }
-      }
+      },
+      "title": "Room image data structure"
+    },
+    "baseRoomImageInput": {
+      "type": "object",
+      "properties": {
+        "imageData": {
+          "type": "string",
+          "format": "byte",
+          "title": "Binary image data"
+        },
+        "imageName": {
+          "type": "string",
+          "title": "Original filename"
+        },
+        "contentType": {
+          "type": "string",
+          "title": "MIME type (image/jpeg, image/png, etc.)"
+        },
+        "altText": {
+          "type": "string",
+          "title": "Optional alt text for accessibility"
+        },
+        "isPrimary": {
+          "type": "boolean",
+          "title": "Mark as primary display image"
+        }
+      },
+      "title": "Room image input for creating/updating"
     },
     "baseRoomOccupant": {
       "type": "object",

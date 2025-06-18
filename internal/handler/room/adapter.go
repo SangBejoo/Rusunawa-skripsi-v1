@@ -90,12 +90,36 @@ func (a *RoomServiceAdapter) RemoveRoomAmenity(ctx context.Context, req *base.Re
 	return a.handler.RemoveRoomAmenity(ctx, req)
 }
 
-// GetAvailableFeatures delegates to the handler
-func (a *RoomServiceAdapter) GetAvailableFeatures(ctx context.Context, req *base.GetAvailableFeaturesRequest) (*base.GetAvailableFeaturesResponse, error) {
-	return a.handler.GetAvailableFeatures(ctx, req)
-}
-
 // GetRoomStats delegates to the handler
 func (a *RoomServiceAdapter) GetRoomStats(ctx context.Context, req *emptypb.Empty) (*base.GetRoomStatsResponse, error) {
 	return a.handler.GetRoomStats(ctx, req)
+}
+
+// ============================================================================
+// ROOM IMAGE METHODS
+// ============================================================================
+
+// GetRoomImages delegates to the handler
+func (a *RoomServiceAdapter) GetRoomImages(ctx context.Context, req *base.GetRoomImagesRequest) (*base.GetRoomImagesResponse, error) {
+	return a.handler.GetRoomImages(ctx, req)
+}
+
+// GetRoomImage delegates to the handler
+func (a *RoomServiceAdapter) GetRoomImage(ctx context.Context, req *base.GetRoomImageRequest) (*base.GetRoomImageResponse, error) {
+	return a.handler.GetRoomImage(ctx, req)
+}
+
+// AddRoomImage delegates to the handler
+func (a *RoomServiceAdapter) AddRoomImage(ctx context.Context, req *base.AddRoomImageRequest) (*base.AddRoomImageResponse, error) {
+	return a.handler.AddRoomImage(ctx, req)
+}
+
+// DeleteRoomImage delegates to the handler
+func (a *RoomServiceAdapter) DeleteRoomImage(ctx context.Context, req *base.DeleteRoomImageRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.DeleteRoomImage(ctx, req)
+}
+
+// SetPrimaryRoomImage delegates to the handler
+func (a *RoomServiceAdapter) SetPrimaryRoomImage(ctx context.Context, req *base.SetPrimaryRoomImageRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.SetPrimaryRoomImage(ctx, req)
 }

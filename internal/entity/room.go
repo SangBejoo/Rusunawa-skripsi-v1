@@ -22,6 +22,7 @@ type Room struct {
 	CreatedAt        time.Time      `db:"created_at" json:"created_at"`
 	UpdatedAt        time.Time      `db:"updated_at" json:"updated_at"`
 	Amenities        []*RoomAmenity // Room amenities
+	Images           []*RoomImage   // Room images
 
 	// Add occupants field
 	Occupants []*RoomOccupant `json:"occupants"`
@@ -54,23 +55,75 @@ func (ro *RoomOccupant) ToProto() *base.RoomOccupant {
 		CheckIn:       timestamppb.New(ro.CheckIn),
 		CheckOut:      timestamppb.New(ro.CheckOut),
 		Status:        ro.Status,
-		PaymentStatus: ro.PaymentStatus,
+		PaymentStatus: ro.PaymentStatus}
+}
+
+// RoomAmenity represents an amenity in a specific room - simplified structure
+type RoomAmenity struct {
+	RoomID      int       `db:"room_id"`
+	Name        string    `db:"name"`
+	Description string    `db:"description"`
+	Quantity    int       `db:"quantity"`
+	AddedAt     time.Time `db:"added_at"`
+}
+
+// RoomImage represents an image associated with a room
+type RoomImage struct {
+	ImageID     int       `db:"image_id" json:"image_id"`
+	RoomID      int       `db:"room_id" json:"room_id"`
+	ImageData   []byte    `db:"image_data" json:"-"` // Don't include in JSON by default
+	ImageName   string    `db:"image_name" json:"image_name"`
+	ContentType string    `db:"content_type" json:"content_type"`
+	FileSize    int       `db:"file_size" json:"file_size"`
+	IsPrimary   bool      `db:"is_primary" json:"is_primary"`
+	UploadedAt  time.Time `db:"uploaded_at" json:"uploaded_at"`
+}
+
+// ToProto converts a RoomImage entity to a RoomImage proto message (without binary data)
+func (ri *RoomImage) ToProto() *base.RoomImage {
+	if ri == nil {
+		return nil
+	}
+	return &base.RoomImage{
+		ImageId:     int32(ri.ImageID),
+		RoomId:      int32(ri.RoomID),
+		ImageName:   ri.ImageName,
+		ContentType: ri.ContentType,
+		FileSize:    int32(ri.FileSize),
+		IsPrimary:   ri.IsPrimary,
+		UploadedAt:  timestamppb.New(ri.UploadedAt),
 	}
 }
 
-// RoomFeature represents a feature that can be added to rooms
-type RoomFeature struct {
-	ID          int    `db:"feature_id"`
-	Name        string `db:"name"`
-	Description string `db:"description"`
+// ToProtoWithData converts a RoomImage entity to a RoomImageResponse proto message (with binary data)
+func (ri *RoomImage) ToProtoWithData() *base.GetRoomImageResponse {
+	if ri == nil {
+		return nil
+	}
+	return &base.GetRoomImageResponse{
+		ImageId:     int32(ri.ImageID),
+		RoomId:      int32(ri.RoomID),
+		ImageData:   ri.ImageData,
+		ImageName:   ri.ImageName,
+		ContentType: ri.ContentType,
+		FileSize:    int32(ri.FileSize),
+		IsPrimary:   ri.IsPrimary,
+		UploadedAt:  timestamppb.New(ri.UploadedAt),
+	}
 }
 
-// RoomAmenity represents a feature added to a specific room
-type RoomAmenity struct {
-	RoomID    int          `db:"room_id"`
-	FeatureID int          `db:"feature_id"`
-	Quantity  int          `db:"quantity"`
-	Feature   *RoomFeature // The feature details
+// FromProtoInput populates a RoomImage entity from a RoomImageInput proto message
+func (ri *RoomImage) FromProtoInput(proto *base.RoomImageInput, roomID int) {
+	if proto == nil {
+		return
+	}
+	ri.RoomID = roomID
+	ri.ImageData = proto.ImageData
+	ri.ImageName = proto.ImageName
+	ri.ContentType = proto.ContentType
+	ri.FileSize = len(proto.ImageData)
+	ri.IsPrimary = proto.IsPrimary
+	ri.UploadedAt = time.Now()
 }
 
 // RoomClassification represents a classification of a room (e.g., perempuan, laki_laki, VIP, ruang_rapat)
@@ -201,25 +254,20 @@ func (r *Room) ToProto() *base.Room {
 		Capacity:    int32(r.Capacity),
 		Description: r.Description,
 		CreatedAt:   timestamppb.New(r.CreatedAt),
-		UpdatedAt:   timestamppb.New(r.UpdatedAt),
-	}
-
+		UpdatedAt:   timestamppb.New(r.UpdatedAt)}
 	// Add amenities if available
 	if r.Amenities != nil {
 		for _, amenity := range r.Amenities {
-			protoRoom.Amenities = append(protoRoom.Amenities, &base.RoomAmenity{
-				RoomId:    int32(amenity.RoomID),
-				FeatureId: int32(amenity.FeatureID),
-				Quantity:  int32(amenity.Quantity),
-				Feature: &base.RoomFeature{
-					FeatureId:   int32(amenity.Feature.ID),
-					Name:        amenity.Feature.Name,
-					Description: amenity.Feature.Description,
-				},
-			})
+			protoAmenity := &base.RoomAmenity{
+				RoomId:      int32(amenity.RoomID),
+				Name:        amenity.Name,
+				Description: amenity.Description,
+				Quantity:    int32(amenity.Quantity),
+			}
+
+			protoRoom.Amenities = append(protoRoom.Amenities, protoAmenity)
 		}
 	}
-
 	// Convert occupant entities to proto using RoomOccupant's ToProto method
 	if len(r.Occupants) > 0 {
 		protoOccupants := make([]*base.RoomOccupant, 0, len(r.Occupants))
@@ -227,6 +275,15 @@ func (r *Room) ToProto() *base.Room {
 			protoOccupants = append(protoOccupants, occupant.ToProto())
 		}
 		protoRoom.Occupants = protoOccupants
+	}
+
+	// Convert room images to proto (without binary data for listing)
+	if len(r.Images) > 0 {
+		protoImages := make([]*base.RoomImage, 0, len(r.Images))
+		for _, image := range r.Images {
+			protoImages = append(protoImages, image.ToProto())
+		}
+		protoRoom.Images = protoImages
 	}
 
 	return protoRoom

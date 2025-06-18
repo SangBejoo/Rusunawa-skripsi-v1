@@ -53,8 +53,8 @@ import {
 } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import roomService from '../../services/roomService';
-import RoomDetailModal from '../../components/modals/RoomDetailModal';
-import RoomCreateModal from '../../components/modals/RoomCreateModal';
+import ModernRoomDetailModal from '../../components/modals/ModernRoomDetailModal';
+import ModernRoomCreateModal from '../../components/modals/ModernRoomCreateModal';
 
 const RoomManagement = () => {
   const [rooms, setRooms] = useState([]);
@@ -458,17 +458,15 @@ const RoomManagement = () => {
               </Box>
             )}
           </CardBody>
-        </Card>
-
-        {/* Modals */}
-        <RoomDetailModal
+        </Card>        {/* Modals */}
+        <ModernRoomDetailModal
           isOpen={isDetailOpen}
           onClose={onDetailClose}
           room={selectedRoom}
           onRoomUpdated={fetchRooms}
         />
 
-        <RoomCreateModal
+        <ModernRoomCreateModal
           isOpen={isCreateOpen}
           onClose={onCreateClose}
           onRoomCreated={onRoomCreated}

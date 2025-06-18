@@ -192,16 +192,31 @@ func (h *roomHandler) GetRoomRates(ctx context.Context, req *base.GetRoomRatesRe
 // CreateRoom creates a new room
 func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomRequest) (*base.CreateRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.CreateRoom", "handler")
-	defer span.End()
-
-	// Convert amenities from proto to domain entities
+	defer span.End() // Convert amenities from proto to domain entities
 	var amenities []*entity.RoomAmenity
 	if len(req.Amenities) > 0 {
 		amenities = make([]*entity.RoomAmenity, len(req.Amenities))
 		for i, a := range req.Amenities {
-			amenities[i] = &entity.RoomAmenity{
-				FeatureID: int(a.FeatureId),
-				Quantity:  int(a.Quantity),
+			amenity := &entity.RoomAmenity{
+				Name:        a.Name,
+				Description: a.Description,
+				Quantity:    int(a.Quantity),
+			}
+
+			amenities[i] = amenity
+		}
+	}
+
+	// Convert images from proto to domain entities
+	var images []*entity.RoomImage
+	if len(req.Images) > 0 {
+		images = make([]*entity.RoomImage, len(req.Images))
+		for i, img := range req.Images {
+			images[i] = &entity.RoomImage{
+				ImageData:   img.ImageData,
+				ImageName:   img.ImageName,
+				ContentType: img.ContentType,
+				IsPrimary:   img.IsPrimary,
 			}
 		}
 	}
@@ -214,6 +229,7 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 		int(req.Capacity),
 		req.Description,
 		amenities, // Pass amenities to the usecase
+		images,    // Pass images to the usecase
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
@@ -233,15 +249,15 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomRequest) (*base.UpdateRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateRoom", "handler")
 	defer span.End()
-
 	// Convert amenities from proto to domain entities
 	var amenities []*entity.RoomAmenity
 	if len(req.Amenities) > 0 {
 		amenities = make([]*entity.RoomAmenity, len(req.Amenities))
 		for i, a := range req.Amenities {
 			amenities[i] = &entity.RoomAmenity{
-				FeatureID: int(a.FeatureId),
-				Quantity:  int(a.Quantity),
+				Name:        a.Name,
+				Description: a.Description,
+				Quantity:    int(a.Quantity),
 			}
 		}
 	}
@@ -344,18 +360,10 @@ func (h *roomHandler) GetRoomAmenities(ctx context.Context, req *base.GetRoomAme
 	var protoAmenities []*base.RoomAmenity
 	for _, amenity := range amenities {
 		protoAmenity := &base.RoomAmenity{
-			RoomId:    int32(amenity.RoomID),
-			FeatureId: int32(amenity.FeatureID),
-			Quantity:  int32(amenity.Quantity),
-		}
-
-		// Add feature details if available
-		if amenity.Feature != nil {
-			protoAmenity.Feature = &base.RoomFeature{
-				FeatureId:   int32(amenity.Feature.ID),
-				Name:        amenity.Feature.Name,
-				Description: amenity.Feature.Description,
-			}
+			RoomId:      int32(amenity.RoomID),
+			Name:        amenity.Name,
+			Description: amenity.Description,
+			Quantity:    int32(amenity.Quantity),
 		}
 
 		protoAmenities = append(protoAmenities, protoAmenity)
@@ -374,13 +382,13 @@ func (h *roomHandler) GetRoomAmenities(ctx context.Context, req *base.GetRoomAme
 func (h *roomHandler) AddRoomAmenities(ctx context.Context, req *base.AddRoomAmenitiesRequest) (*base.AddRoomAmenitiesResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.AddRoomAmenities", "handler")
 	defer span.End()
-
 	var amenities []*entity.RoomAmenity
 	for _, a := range req.Amenities {
 		amenities = append(amenities, &entity.RoomAmenity{
-			RoomID:    int(req.RoomId),
-			FeatureID: int(a.FeatureId),
-			Quantity:  int(a.Quantity),
+			RoomID:      int(req.RoomId),
+			Name:        a.Name,
+			Description: a.Description,
+			Quantity:    int(a.Quantity),
 		})
 	}
 
@@ -411,28 +419,23 @@ func (h *roomHandler) UpdateRoomAmenity(ctx context.Context, req *base.UpdateRoo
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateRoomAmenity", "handler")
 	defer span.End()
 
-	updatedAmenity, err := h.roomUsecase.UpdateRoomAmenity(ctx, int(req.RoomId), int(req.FeatureId), int(req.Quantity))
+	updatedAmenity, err := h.roomUsecase.UpdateRoomAmenity(ctx, int(req.RoomId), req.AmenityName, int(req.Quantity))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to update room amenity: %v", err)
 	}
 
 	protoAmenity := &base.RoomAmenity{
-		RoomId:    int32(updatedAmenity.RoomID),
-		FeatureId: int32(updatedAmenity.FeatureID),
-		Quantity:  int32(updatedAmenity.Quantity),
-		Feature: &base.RoomFeature{
-			FeatureId:   int32(updatedAmenity.Feature.ID),
-			Name:        updatedAmenity.Feature.Name,
-			Description: updatedAmenity.Feature.Description,
-		},
+		RoomId:      int32(updatedAmenity.RoomID),
+		Name:        updatedAmenity.Name,
+		Description: updatedAmenity.Description,
+		Quantity:    int32(updatedAmenity.Quantity),
 	}
-
 	return &base.UpdateRoomAmenityResponse{
 		Amenity: protoAmenity,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
-			Message: "Room amenity updated successfully",
+			Message: "Amenity updated successfully",
 		},
 	}, nil
 }
@@ -442,7 +445,7 @@ func (h *roomHandler) RemoveRoomAmenity(ctx context.Context, req *base.RemoveRoo
 	span, ctx := apm.StartSpan(ctx, "handler.RemoveRoomAmenity", "handler")
 	defer span.End()
 
-	err := h.roomUsecase.RemoveRoomAmenity(ctx, int(req.RoomId), int(req.FeatureId))
+	err := h.roomUsecase.RemoveRoomAmenity(ctx, int(req.RoomId), req.AmenityName)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to remove room amenity: %v", err)
@@ -450,37 +453,7 @@ func (h *roomHandler) RemoveRoomAmenity(ctx context.Context, req *base.RemoveRoo
 
 	return &base.MessageStatusResponse{
 		Status:  "success",
-		Message: "Room amenity removed successfully",
-	}, nil
-}
-
-// GetAvailableFeatures retrieves all available room features
-func (h *roomHandler) GetAvailableFeatures(ctx context.Context, req *base.GetAvailableFeaturesRequest) (*base.GetAvailableFeaturesResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetAvailableFeatures", "handler")
-	defer span.End()
-
-	features, err := h.roomUsecase.GetAvailableFeatures(ctx)
-	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get available features: %v", err)
-	}
-
-	var protoFeatures []*base.RoomFeature
-	for _, feature := range features {
-		protoFeatures = append(protoFeatures, &base.RoomFeature{
-			FeatureId:   int32(feature.ID),
-			Name:        feature.Name,
-			Description: feature.Description,
-		})
-	}
-
-	return &base.GetAvailableFeaturesResponse{
-		Features: protoFeatures,
-		Status: &base.MessageStatusResponse{
-			Status:  "success",
-			Message: "Available features retrieved successfully",
-		},
-	}, nil
+		Message: "Room amenity removed successfully"}, nil
 }
 
 // Comment out or remove GetRoomFeatures method
@@ -606,5 +579,120 @@ func (h *roomHandler) GetRoomStats(ctx context.Context, req *emptypb.Empty) (*ba
 			Status:  "success",
 			Message: "Room statistics retrieved successfully",
 		},
+	}, nil
+}
+
+// ============================================================================
+// ROOM IMAGE HANDLERS
+// ============================================================================
+
+// GetRoomImages retrieves all images for a room
+func (h *roomHandler) GetRoomImages(ctx context.Context, req *base.GetRoomImagesRequest) (*base.GetRoomImagesResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomImages", "handler")
+	defer span.End()
+
+	images, err := h.roomUsecase.GetRoomImages(ctx, int(req.RoomId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get room images: %v", err)
+	}
+
+	// Convert to proto
+	protoImages := make([]*base.RoomImage, len(images))
+	for i, img := range images {
+		protoImages[i] = img.ToProto()
+	}
+
+	return &base.GetRoomImagesResponse{
+		Images: protoImages,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room images retrieved successfully",
+		},
+	}, nil
+}
+
+// GetRoomImage retrieves a single room image with binary data
+func (h *roomHandler) GetRoomImage(ctx context.Context, req *base.GetRoomImageRequest) (*base.GetRoomImageResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomImage", "handler")
+	defer span.End()
+
+	image, err := h.roomUsecase.GetRoomImage(ctx, int(req.ImageId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get room image: %v", err)
+	}
+
+	response := image.ToProtoWithData()
+	response.Status = &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Room image retrieved successfully",
+	}
+
+	return response, nil
+}
+
+// AddRoomImage adds a new image to a room
+func (h *roomHandler) AddRoomImage(ctx context.Context, req *base.AddRoomImageRequest) (*base.AddRoomImageResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.AddRoomImage", "handler")
+	defer span.End()
+
+	if req.Image == nil {
+		return nil, status.Errorf(codes.InvalidArgument, "Image data is required")
+	}
+
+	image, err := h.roomUsecase.AddRoomImage(
+		ctx,
+		int(req.RoomId),
+		req.Image.ImageData,
+		req.Image.ImageName,
+		req.Image.ContentType,
+		req.Image.IsPrimary,
+	)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.InvalidArgument, "Failed to add room image: %v", err)
+	}
+
+	return &base.AddRoomImageResponse{
+		Image: image.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Room image added successfully",
+		},
+	}, nil
+}
+
+// DeleteRoomImage deletes a room image
+func (h *roomHandler) DeleteRoomImage(ctx context.Context, req *base.DeleteRoomImageRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.DeleteRoomImage", "handler")
+	defer span.End()
+
+	err := h.roomUsecase.DeleteRoomImage(ctx, int(req.ImageId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to delete room image: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Room image deleted successfully",
+	}, nil
+}
+
+// SetPrimaryRoomImage sets an image as the primary image for a room
+func (h *roomHandler) SetPrimaryRoomImage(ctx context.Context, req *base.SetPrimaryRoomImageRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.SetPrimaryRoomImage", "handler")
+	defer span.End()
+
+	err := h.roomUsecase.SetPrimaryRoomImage(ctx, int(req.ImageId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to set primary room image: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Primary room image set successfully",
 	}, nil
 }

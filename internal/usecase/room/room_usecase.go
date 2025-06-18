@@ -89,7 +89,7 @@ func (u *RoomUsecase) ValidateRoomGenderMatch(ctx context.Context, roomID int, g
 }
 
 // CreateRoom creates a new room with pricing based on classification and rental type
-func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificationID, rentalTypeID int, capacity int, description string, amenities []*entity.RoomAmenity) (*entity.Room, error) {
+func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificationID, rentalTypeID int, capacity int, description string, amenities []*entity.RoomAmenity, images []*entity.RoomImage) (*entity.Room, error) {
 	// Validate inputs
 	if name == "" {
 		return nil, errors.New("room name is required")
@@ -148,7 +148,6 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificatio
 
 	// Use the first rate found
 	rateInfo := rates[0]
-
 	room := &entity.Room{
 		Name:             name,
 		ClassificationID: classificationID,
@@ -159,35 +158,22 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificatio
 		Rate:             rateInfo.Rate,
 		Capacity:         capacity,
 		Description:      description,
+		Amenities:        amenities, // Add amenities to room
+		Images:           images,    // Add images to room
 	}
-
-	// Create the room first
+	// Create the room with amenities and images
 	err = u.roomRepo.CreateRoom(ctx, room)
 	if err != nil {
 		return nil, err
 	}
 
-	// Add amenities if provided
-	if len(amenities) > 0 {
-		// Update room IDs for all amenities
-		for _, amenity := range amenities {
-			amenity.RoomID = room.ID
-
-			// Add each amenity individually
-			err := u.roomRepo.AddRoomAmenity(ctx, amenity)
-			if err != nil {
-				return nil, fmt.Errorf("room created but failed to add amenity: %w", err)
-			}
-		}
-
-		// Fetch the updated amenities
-		room.Amenities, err = u.roomRepo.GetRoomAmenities(ctx, room.ID)
-		if err != nil {
-			return nil, fmt.Errorf("room created but failed to fetch amenities: %w", err)
-		}
+	// Fetch the complete room data with amenities and images
+	createdRoom, err := u.roomRepo.GetRoomByID(ctx, room.ID)
+	if err != nil {
+		return nil, fmt.Errorf("room created but failed to fetch complete data: %w", err)
 	}
 
-	return room, nil
+	return createdRoom, nil
 }
 
 // UpdateRoom updates room details while enforcing pricing rules
@@ -290,7 +276,6 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 	if err != nil {
 		return nil, err
 	}
-
 	// Handle amenity updates if provided
 	if amenities != nil {
 		// First, get existing amenities
@@ -299,24 +284,24 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 			return nil, fmt.Errorf("failed to get existing amenities: %w", err)
 		}
 
-		// Create a map of existing amenities for quick lookup
-		existingMap := make(map[int]*entity.RoomAmenity)
+		// Create a map of existing amenities for quick lookup by name
+		existingMap := make(map[string]*entity.RoomAmenity)
 		for _, a := range existingAmenities {
-			existingMap[a.FeatureID] = a
+			existingMap[a.Name] = a
 		}
 
-		// Track feature IDs to keep
-		featureIDsToKeep := make(map[int]bool)
+		// Track amenity names to keep
+		amenityNamesToKeep := make(map[string]bool)
 
 		// Process each new/updated amenity
 		for _, a := range amenities {
 			a.RoomID = roomID
-			featureIDsToKeep[a.FeatureID] = true
+			amenityNamesToKeep[a.Name] = true
 
-			if existing, ok := existingMap[a.FeatureID]; ok {
+			if existing, ok := existingMap[a.Name]; ok {
 				// Update if quantity changed
 				if existing.Quantity != a.Quantity {
-					err := u.roomRepo.UpdateRoomAmenity(ctx, roomID, a.FeatureID, a.Quantity)
+					err := u.roomRepo.UpdateRoomAmenity(ctx, roomID, a.Name, a.Quantity)
 					if err != nil {
 						return nil, fmt.Errorf("failed to update amenity: %w", err)
 					}
@@ -332,8 +317,8 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 
 		// Remove amenities not in the new set
 		for _, existing := range existingAmenities {
-			if !featureIDsToKeep[existing.FeatureID] {
-				err := u.roomRepo.RemoveRoomAmenity(ctx, roomID, existing.FeatureID)
+			if !amenityNamesToKeep[existing.Name] {
+				err := u.roomRepo.RemoveRoomAmenity(ctx, roomID, existing.Name)
 				if err != nil {
 					return nil, fmt.Errorf("failed to remove amenity: %w", err)
 				}
@@ -509,13 +494,13 @@ func (u *RoomUsecase) GetRoomAmenities(ctx context.Context, roomID int) ([]*enti
 }
 
 // UpdateRoomAmenity updates the quantity of an amenity for a room
-func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID, featureID, quantity int) (*entity.RoomAmenity, error) {
+func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID int, amenityName string, quantity int) (*entity.RoomAmenity, error) {
 	// Validate inputs
 	if roomID <= 0 {
 		return nil, errors.New("invalid room ID")
 	}
-	if featureID <= 0 {
-		return nil, errors.New("invalid feature ID")
+	if amenityName == "" {
+		return nil, errors.New("amenity name cannot be empty")
 	}
 	if quantity <= 0 {
 		return nil, errors.New("quantity must be positive")
@@ -528,7 +513,7 @@ func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID, featureID, 
 	}
 
 	// Update the amenity
-	err = u.roomRepo.UpdateRoomAmenity(ctx, roomID, featureID, quantity)
+	err = u.roomRepo.UpdateRoomAmenity(ctx, roomID, amenityName, quantity)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +526,7 @@ func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID, featureID, 
 
 	// Find and return the updated amenity
 	for _, amenity := range amenities {
-		if amenity.FeatureID == featureID {
+		if amenity.Name == amenityName {
 			return amenity, nil
 		}
 	}
@@ -550,13 +535,13 @@ func (u *RoomUsecase) UpdateRoomAmenity(ctx context.Context, roomID, featureID, 
 }
 
 // RemoveRoomAmenity removes an amenity from a room
-func (u *RoomUsecase) RemoveRoomAmenity(ctx context.Context, roomID, featureID int) error {
+func (u *RoomUsecase) RemoveRoomAmenity(ctx context.Context, roomID int, amenityName string) error {
 	// Validate inputs
 	if roomID <= 0 {
 		return errors.New("invalid room ID")
 	}
-	if featureID <= 0 {
-		return errors.New("invalid feature ID")
+	if amenityName == "" {
+		return errors.New("amenity name cannot be empty")
 	}
 
 	// Check if room exists
@@ -565,12 +550,7 @@ func (u *RoomUsecase) RemoveRoomAmenity(ctx context.Context, roomID, featureID i
 		return err
 	}
 
-	return u.roomRepo.RemoveRoomAmenity(ctx, roomID, featureID)
-}
-
-// GetAvailableFeatures retrieves all available room features that can be added as amenities
-func (u *RoomUsecase) GetAvailableFeatures(ctx context.Context) ([]*entity.RoomFeature, error) {
-	return u.roomRepo.GetAvailableFeatures(ctx)
+	return u.roomRepo.RemoveRoomAmenity(ctx, roomID, amenityName)
 }
 
 // GetRoomsByStudentType retrieves rooms suitable for a specific student type
@@ -635,4 +615,144 @@ func (u *RoomUsecase) GetRoomStats(ctx context.Context) (*entity.RoomStats, erro
 	}
 
 	return stats, nil
+}
+
+// ============================================================================
+// ROOM IMAGE METHODS
+// ============================================================================
+
+// GetRoomImages retrieves all images for a room
+func (u *RoomUsecase) GetRoomImages(ctx context.Context, roomID int) ([]*entity.RoomImage, error) {
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+
+	// Verify room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, fmt.Errorf("room not found: %w", err)
+	}
+
+	images, err := u.roomRepo.GetRoomImages(ctx, roomID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room images: %w", err)
+	}
+
+	return images, nil
+}
+
+// GetRoomImage retrieves a single room image with binary data
+func (u *RoomUsecase) GetRoomImage(ctx context.Context, imageID int) (*entity.RoomImage, error) {
+	if imageID <= 0 {
+		return nil, errors.New("invalid image ID")
+	}
+
+	image, err := u.roomRepo.GetRoomImageByID(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room image: %w", err)
+	}
+
+	return image, nil
+}
+
+// AddRoomImage adds a new image to a room
+func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageData []byte, imageName, contentType string, isPrimary bool) (*entity.RoomImage, error) {
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+	if len(imageData) == 0 {
+		return nil, errors.New("image data is required")
+	}
+	if imageName == "" {
+		return nil, errors.New("image name is required")
+	}
+	if contentType == "" {
+		return nil, errors.New("content type is required")
+	}
+
+	// Validate content type
+	if contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/jpg" {
+		return nil, errors.New("only JPEG and PNG images are supported")
+	}
+
+	// Validate file size (max 5MB)
+	const maxFileSize = 5 * 1024 * 1024 // 5MB
+	if len(imageData) > maxFileSize {
+		return nil, errors.New("image file size must be less than 5MB")
+	}
+
+	// Verify room exists
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, fmt.Errorf("room not found: %w", err)
+	}
+
+	// Create image entity
+	image := &entity.RoomImage{
+		RoomID:      roomID,
+		ImageData:   imageData,
+		ImageName:   imageName,
+		ContentType: contentType,
+		FileSize:    len(imageData),
+		IsPrimary:   isPrimary,
+	}
+
+	// Add the image
+	err = u.roomRepo.AddRoomImage(ctx, image)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add room image: %w", err)
+	}
+
+	// Return the created image (without binary data for response)
+	createdImage := &entity.RoomImage{
+		ImageID:     image.ImageID,
+		RoomID:      image.RoomID,
+		ImageName:   image.ImageName,
+		ContentType: image.ContentType,
+		FileSize:    image.FileSize,
+		IsPrimary:   image.IsPrimary,
+		UploadedAt:  image.UploadedAt,
+	}
+
+	return createdImage, nil
+}
+
+// DeleteRoomImage deletes a room image
+func (u *RoomUsecase) DeleteRoomImage(ctx context.Context, imageID int) error {
+	if imageID <= 0 {
+		return errors.New("invalid image ID")
+	}
+
+	// Verify image exists
+	_, err := u.roomRepo.GetRoomImageByID(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("room image not found: %w", err)
+	}
+
+	err = u.roomRepo.DeleteRoomImage(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("failed to delete room image: %w", err)
+	}
+
+	return nil
+}
+
+// SetPrimaryRoomImage sets an image as the primary image for a room
+func (u *RoomUsecase) SetPrimaryRoomImage(ctx context.Context, imageID int) error {
+	if imageID <= 0 {
+		return errors.New("invalid image ID")
+	}
+
+	// Verify image exists
+	_, err := u.roomRepo.GetRoomImageByID(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("room image not found: %w", err)
+	}
+
+	err = u.roomRepo.SetPrimaryRoomImage(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("failed to set primary room image: %w", err)
+	}
+
+	return nil
 }

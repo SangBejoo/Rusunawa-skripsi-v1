@@ -61,11 +61,16 @@ func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room,
 		}
 		return nil, err
 	}
-
 	// Get room amenities
 	amenities, err := r.GetRoomAmenities(ctx, room.ID)
 	if err == nil {
 		room.Amenities = amenities
+	}
+
+	// Get room images (without binary data for listing)
+	images, err := r.GetRoomImages(ctx, room.ID)
+	if err == nil {
+		room.Images = images
 	}
 
 	return room, nil
@@ -214,6 +219,16 @@ func (r *RoomRepository) GetRoomsByGender(ctx context.Context, gender string, pa
 	return r.GetRooms(ctx, classification, "", page, limit)
 }
 
+// Helper function to check if any image is marked as primary
+func hasPrimaryImage(images []*entity.RoomImage) bool {
+	for _, img := range images {
+		if img.IsPrimary {
+			return true
+		}
+	}
+	return false
+}
+
 // CreateRoom creates a new room
 func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) error {
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -261,17 +276,53 @@ func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) erro
 
 	if err != nil {
 		return err
-	}
-
-	// If amenities are provided, add them
+	} // If amenities are provided, add them
 	if len(room.Amenities) > 0 {
 		for _, amenity := range room.Amenities {
 			amenity.RoomID = room.ID
 			_, err := tx.ExecContext(ctx, `
-				INSERT INTO room_amenities (room_id, feature_id, quantity)
-				VALUES ($1, $2, $3)
-				ON CONFLICT (room_id, feature_id) DO UPDATE SET quantity = $3
-			`, amenity.RoomID, amenity.FeatureID, amenity.Quantity)
+				INSERT INTO room_amenities (room_id, name, description, quantity)
+				VALUES ($1, $2, $3, $4)
+			`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	// If images are provided, add them
+	if len(room.Images) > 0 {
+		for i, image := range room.Images {
+			image.RoomID = room.ID
+
+			// Only the first image or explicitly marked image can be primary
+			if i == 0 && !hasPrimaryImage(room.Images) {
+				image.IsPrimary = true
+			}
+
+			// If this is set as primary, unset other primary images
+			if image.IsPrimary {
+				_, err = tx.ExecContext(ctx, `
+					UPDATE room_images SET is_primary = false WHERE room_id = $1
+				`, room.ID)
+				if err != nil {
+					return err
+				}
+			}
+
+			// Insert the image
+			err = tx.QueryRowContext(ctx, `
+				INSERT INTO room_images (room_id, image_data, image_name, content_type, file_size, is_primary)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				RETURNING image_id, uploaded_at
+			`,
+				image.RoomID,
+				image.ImageData,
+				image.ImageName,
+				image.ContentType,
+				len(image.ImageData),
+				image.IsPrimary,
+			).Scan(&image.ImageID, &image.UploadedAt)
 
 			if err != nil {
 				return err
@@ -345,8 +396,7 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 	}
 
 	// If amenities are provided, update them
-	if len(room.Amenities) > 0 {
-		// First delete existing amenities
+	if len(room.Amenities) > 0 { // First delete existing amenities
 		_, err = tx.ExecContext(ctx, `DELETE FROM room_amenities WHERE room_id = $1`, room.ID)
 		if err != nil {
 			return err
@@ -356,10 +406,9 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 		for _, amenity := range room.Amenities {
 			amenity.RoomID = room.ID
 			_, err := tx.ExecContext(ctx, `
-				INSERT INTO room_amenities (room_id, feature_id, quantity)
-				VALUES ($1, $2, $3)
-			`, amenity.RoomID, amenity.FeatureID, amenity.Quantity)
-
+				INSERT INTO room_amenities (room_id, name, description, quantity)
+				VALUES ($1, $2, $3, $4)
+			`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
 			if err != nil {
 				return err
 			}
@@ -406,11 +455,10 @@ func (r *RoomRepository) DeleteRoom(ctx context.Context, id int) error {
 // GetRoomAmenities gets all amenities for a room
 func (r *RoomRepository) GetRoomAmenities(ctx context.Context, roomID int) ([]*entity.RoomAmenity, error) {
 	query := `
-		SELECT ra.room_id, ra.feature_id, ra.quantity, 
-			   rf.feature_id, rf.name, rf.description
-		FROM room_amenities ra
-		JOIN room_features rf ON ra.feature_id = rf.feature_id
-		WHERE ra.room_id = $1
+		SELECT room_id, name, description, quantity, added_at
+		FROM room_amenities 
+		WHERE room_id = $1
+		ORDER BY added_at
 	`
 
 	rows, err := r.db.QueryContext(ctx, query, roomID)
@@ -421,23 +469,19 @@ func (r *RoomRepository) GetRoomAmenities(ctx context.Context, roomID int) ([]*e
 
 	var amenities []*entity.RoomAmenity
 	for rows.Next() {
-		amenity := &entity.RoomAmenity{
-			Feature: &entity.RoomFeature{},
-		}
+		amenity := &entity.RoomAmenity{}
 
 		err := rows.Scan(
 			&amenity.RoomID,
-			&amenity.FeatureID,
+			&amenity.Name,
+			&amenity.Description,
 			&amenity.Quantity,
-			&amenity.Feature.ID,
-			&amenity.Feature.Name,
-			&amenity.Feature.Description,
+			&amenity.AddedAt,
 		)
 
 		if err != nil {
 			return nil, err
 		}
-
 		amenities = append(amenities, amenity)
 	}
 
@@ -461,33 +505,21 @@ func (r *RoomRepository) AddRoomAmenity(ctx context.Context, amenity *entity.Roo
 		return errors.New("room not found")
 	}
 
-	// Verify the feature exists
-	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM room_features WHERE feature_id = $1`, amenity.FeatureID).Scan(&count)
-	if err != nil {
-		return err
-	}
-
-	if count == 0 {
-		return errors.New("feature not found")
-	}
-
-	// Insert or update the amenity
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO room_amenities (room_id, feature_id, quantity)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (room_id, feature_id) DO UPDATE SET quantity = $3
-	`, amenity.RoomID, amenity.FeatureID, amenity.Quantity)
+		INSERT INTO room_amenities (room_id, name, description, quantity)
+		VALUES ($1, $2, $3, $4)
+	`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
 
 	return err
 }
 
 // UpdateRoomAmenity updates a room amenity quantity
-func (r *RoomRepository) UpdateRoomAmenity(ctx context.Context, roomID, featureID, quantity int) error {
+func (r *RoomRepository) UpdateRoomAmenity(ctx context.Context, roomID int, amenityName string, quantity int) error {
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE room_amenities 
 		SET quantity = $3
-		WHERE room_id = $1 AND feature_id = $2
-	`, roomID, featureID, quantity)
+		WHERE room_id = $1 AND name = $2
+	`, roomID, amenityName, quantity)
 
 	if err != nil {
 		return err
@@ -506,11 +538,11 @@ func (r *RoomRepository) UpdateRoomAmenity(ctx context.Context, roomID, featureI
 }
 
 // RemoveRoomAmenity removes an amenity from a room
-func (r *RoomRepository) RemoveRoomAmenity(ctx context.Context, roomID, featureID int) error {
+func (r *RoomRepository) RemoveRoomAmenity(ctx context.Context, roomID int, amenityName string) error {
 	result, err := r.db.ExecContext(ctx, `
 		DELETE FROM room_amenities 
-		WHERE room_id = $1 AND feature_id = $2
-	`, roomID, featureID)
+		WHERE room_id = $1 AND name = $2
+	`, roomID, amenityName)
 
 	if err != nil {
 		return err
@@ -524,40 +556,194 @@ func (r *RoomRepository) RemoveRoomAmenity(ctx context.Context, roomID, featureI
 	if rowsAffected == 0 {
 		return errors.New("amenity not found for this room")
 	}
-
 	return nil
 }
 
-// GetAvailableFeatures gets all available room features
-func (r *RoomRepository) GetAvailableFeatures(ctx context.Context) ([]*entity.RoomFeature, error) {
-	query := `SELECT feature_id, name, description FROM room_features ORDER BY name`
+// ============================================================================
+// ROOM IMAGE METHODS
+// ============================================================================
 
-	rows, err := r.db.QueryContext(ctx, query)
+// GetRoomImages gets all images for a room (without binary data for listing)
+func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*entity.RoomImage, error) {
+	query := `
+		SELECT image_id, room_id, image_name, content_type, file_size, is_primary, uploaded_at
+		FROM room_images 
+		WHERE room_id = $1 
+		ORDER BY is_primary DESC, uploaded_at ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, roomID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var features []*entity.RoomFeature
+	var images []*entity.RoomImage
 	for rows.Next() {
-		feature := &entity.RoomFeature{}
+		image := &entity.RoomImage{}
 		err := rows.Scan(
-			&feature.ID,
-			&feature.Name,
-			&feature.Description,
+			&image.ImageID,
+			&image.RoomID,
+			&image.ImageName,
+			&image.ContentType,
+			&image.FileSize,
+			&image.IsPrimary,
+			&image.UploadedAt,
 		)
 		if err != nil {
 			return nil, err
 		}
-		features = append(features, feature)
+		images = append(images, image)
 	}
 
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 
-	return features, nil
+	return images, nil
 }
+
+// GetRoomImageByID gets a single room image with binary data
+func (r *RoomRepository) GetRoomImageByID(ctx context.Context, imageID int) (*entity.RoomImage, error) {
+	query := `
+		SELECT image_id, room_id, image_data, image_name, content_type, file_size, is_primary, uploaded_at
+		FROM room_images 
+		WHERE image_id = $1
+	`
+
+	image := &entity.RoomImage{}
+	err := r.db.QueryRowContext(ctx, query, imageID).Scan(
+		&image.ImageID,
+		&image.RoomID,
+		&image.ImageData,
+		&image.ImageName,
+		&image.ContentType,
+		&image.FileSize,
+		&image.IsPrimary,
+		&image.UploadedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("room image not found")
+		}
+		return nil, err
+	}
+
+	return image, nil
+}
+
+// AddRoomImage adds a new image to a room
+func (r *RoomRepository) AddRoomImage(ctx context.Context, image *entity.RoomImage) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// If this is set as primary, unset other primary images for this room
+	if image.IsPrimary {
+		_, err = tx.ExecContext(ctx, `
+			UPDATE room_images SET is_primary = false WHERE room_id = $1
+		`, image.RoomID)
+		if err != nil {
+			return err
+		}
+	}
+
+	// Insert the new image
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO room_images (room_id, image_data, image_name, content_type, file_size, is_primary)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING image_id, uploaded_at
+	`,
+		image.RoomID,
+		image.ImageData,
+		image.ImageName,
+		image.ContentType,
+		image.FileSize,
+		image.IsPrimary,
+	).Scan(&image.ImageID, &image.UploadedAt)
+
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// DeleteRoomImage deletes a room image
+func (r *RoomRepository) DeleteRoomImage(ctx context.Context, imageID int) error {
+	result, err := r.db.ExecContext(ctx, `
+		DELETE FROM room_images WHERE image_id = $1
+	`, imageID)
+
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("room image not found")
+	}
+
+	return nil
+}
+
+// SetPrimaryRoomImage sets an image as the primary image for a room
+func (r *RoomRepository) SetPrimaryRoomImage(ctx context.Context, imageID int) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Get the room ID for this image
+	var roomID int
+	err = tx.QueryRowContext(ctx, `
+		SELECT room_id FROM room_images WHERE image_id = $1
+	`, imageID).Scan(&roomID)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("room image not found")
+		}
+		return err
+	}
+
+	// Unset all primary images for this room
+	_, err = tx.ExecContext(ctx, `
+		UPDATE room_images SET is_primary = false WHERE room_id = $1
+	`, roomID)
+	if err != nil {
+		return err
+	}
+
+	// Set the specified image as primary
+	result, err := tx.ExecContext(ctx, `
+		UPDATE room_images SET is_primary = true WHERE image_id = $1
+	`, imageID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("room image not found")
+	}
+
+	return tx.Commit()
+}
+
+// ============================================================================
 
 // GetRoomRates gets rates for specific classifications and rental types
 func (r *RoomRepository) GetRoomRates(ctx context.Context, classificationID, rentalTypeID int) ([]*entity.RoomRate, error) {

@@ -205,25 +205,38 @@ http:
     
     - selector: base.RoomService.UpdateRoomAvailability
       put: /v1/rooms/{room_id}/availability
-      body: "*"
-
-    # Room amenity endpoints
+      body: "*"    # Room amenity endpoints
     - selector: base.RoomService.GetRoomAmenities
       get: /v1/rooms/{room_id}/amenities
-    
     - selector: base.RoomService.AddRoomAmenities
       post: /v1/rooms/{room_id}/amenities
       body: "*"
     
     - selector: base.RoomService.UpdateRoomAmenity
-      put: /v1/rooms/{room_id}/amenities/{feature_id}
+      put: /v1/rooms/{room_id}/amenities/{amenity_name}
       body: "*"
     
     - selector: base.RoomService.RemoveRoomAmenity
-      delete: /v1/rooms/{room_id}/amenities/{feature_id}
+      delete: /v1/rooms/{room_id}/amenities/{amenity_name}
     
-  
-    # Booking management endpoints
+    # Room image management endpoints
+    - selector: base.RoomService.GetRoomImages
+      get: /v1/rooms/{room_id}/images
+    
+    - selector: base.RoomService.GetRoomImage
+      get: /v1/room-images/{image_id}
+    
+    - selector: base.RoomService.AddRoomImage
+      post: /v1/rooms/{room_id}/images
+      body: "*"
+    
+    - selector: base.RoomService.DeleteRoomImage
+      delete: /v1/room-images/{image_id}
+    
+    - selector: base.RoomService.SetPrimaryRoomImage
+      put: /v1/room-images/{image_id}/set-primary
+      body: "*"
+  # Booking management endpoints
     - selector: base.BookingService.CreateBooking
       post: /v1/bookings
       body: "*"

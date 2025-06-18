@@ -174,18 +174,29 @@ CREATE TABLE rooms (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE room_features (
-    feature_id SERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL,
-    description TEXT
+-- Room images storage (for preview functionality)
+CREATE TABLE room_images (
+    image_id SERIAL PRIMARY KEY,
+    room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
+    image_data BYTEA NOT NULL, -- Store image binary data directly
+    image_name TEXT NOT NULL,
+    content_type TEXT NOT NULL, -- image/jpeg, image/png, etc.
+    file_size INTEGER NOT NULL CHECK (file_size > 0),
+    is_primary BOOLEAN DEFAULT FALSE, -- Mark primary display image
+    uploaded_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(room_id, is_primary) DEFERRABLE INITIALLY DEFERRED -- Only one primary image per room
 );
 
+-- Simplified amenities table - no more room_features dependency
 CREATE TABLE room_amenities (
+    amenity_id SERIAL PRIMARY KEY,
     room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
-    feature_id INTEGER NOT NULL REFERENCES room_features(feature_id) ON DELETE CASCADE,
-    quantity INTEGER DEFAULT 1,
+    name TEXT NOT NULL, -- e.g., "AC", "WiFi", "Kasur Single", "Meja Belajar"
+    description TEXT, -- Optional description
+    quantity INTEGER DEFAULT 1 CHECK (quantity > 0),
+    added_at TIMESTAMPTZ DEFAULT NOW(),
     
-    PRIMARY KEY (room_id, feature_id)
+    UNIQUE(room_id, name) -- Prevent duplicate amenities per room
 );
 
 -- ============================================================================
@@ -484,6 +495,15 @@ CREATE INDEX idx_callback_logs_successful ON midtrans_callback_logs(is_successfu
 -- Image config indexes
 CREATE INDEX idx_image_config_key ON image_config(config_key);
 
+-- Room amenities indexes (simplified)
+CREATE INDEX idx_room_amenities_room_id ON room_amenities(room_id);
+CREATE INDEX idx_room_amenities_name ON room_amenities(name);
+
+-- Room images indexes
+CREATE INDEX idx_room_images_room_id ON room_images(room_id);
+CREATE INDEX idx_room_images_primary ON room_images(is_primary) WHERE is_primary = TRUE;
+CREATE INDEX idx_room_images_content_type ON room_images(content_type);
+
 -- ============================================================================
 -- ESSENTIAL TRIGGERS (Simplified and functional)
 -- ============================================================================
@@ -696,22 +716,9 @@ INSERT INTO room_rates (classification_id, rental_type_id, rate) VALUES
     ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'bulanan'), 500000),
     ((SELECT classification_id FROM room_classifications WHERE name = 'VIP'), 
-     (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 150000),
-    ((SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'), 
+     (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 150000),    ((SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'), 
      (SELECT rental_type_id FROM rental_types WHERE name = 'harian'), 500000)
 ON CONFLICT (classification_id, rental_type_id) DO NOTHING;
-
--- Insert room features
-INSERT INTO room_features (name, description) VALUES
-    ('AC', 'Air Conditioning'),
-    ('private_bathroom', 'Private attached bathroom'),
-    ('shared_bathroom', 'Shared bathroom'),
-    ('single_bed', 'Single bed'),
-    ('double_bed', 'Double bed'),
-    ('desk', 'Study desk'),
-    ('wifi', 'Wi-Fi access'),
-    ('wardrobe', 'Clothes wardrobe')
-ON CONFLICT (name) DO NOTHING;
 
 -- Insert default campus location
 INSERT INTO campus_locations (name, latitude, longitude, is_default)

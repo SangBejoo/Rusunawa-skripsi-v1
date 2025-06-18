@@ -132,13 +132,16 @@ const roomService = {
       throw new Error(error.message || 'Failed to add room amenity');
     }
   },
-
   /**
    * Update room amenity
    */
-  updateRoomAmenity: async (roomId, featureId, amenityData) => {
+  updateRoomAmenity: async (roomId, amenityName, amenityData) => {
     try {
-      const response = await api.put(`/rooms/${roomId}/amenities/${featureId}`, amenityData);
+      const response = await api.put(`/rooms/${roomId}/amenities`, {
+        room_id: roomId,
+        amenity_name: amenityName,
+        quantity: amenityData.quantity
+      });
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to update room amenity');
@@ -148,9 +151,14 @@ const roomService = {
   /**
    * Remove room amenity
    */
-  removeRoomAmenity: async (roomId, featureId) => {
+  removeRoomAmenity: async (roomId, amenityName) => {
     try {
-      const response = await api.delete(`/rooms/${roomId}/amenities/${featureId}`);
+      const response = await api.delete(`/rooms/${roomId}/amenities`, {
+        data: {
+          room_id: roomId,
+          amenity_name: amenityName
+        }
+      });
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to remove room amenity');
@@ -263,7 +271,6 @@ const roomService = {
       throw new Error(error.message || 'Failed to update room status');
     }
   },
-
   /**
    * Remove occupant from room
    */
@@ -273,6 +280,219 @@ const roomService = {
       return response.data;
     } catch (error) {
       throw new Error(error.message || 'Failed to remove occupant');
+    }
+  },
+
+  // ============================================================================
+  // ROOM IMAGE METHODS
+  // ============================================================================
+
+  /**
+   * Get all images for a room
+   */
+  getRoomImages: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/images`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room images');
+    }
+  },
+
+  /**
+   * Get single room image with binary data
+   */
+  getRoomImage: async (imageId) => {
+    try {
+      const response = await api.get(`/room-images/${imageId}`, {
+        responseType: 'blob' // For binary image data
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room image');
+    }
+  },
+
+  /**
+   * Get room image URL for display
+   */
+  getRoomImageUrl: (imageId) => {
+    return `${api.defaults.baseURL}/room-images/${imageId}`;
+  },
+
+  /**
+   * Add image to room
+   */
+  addRoomImage: async (roomId, imageData) => {
+    try {
+      const response = await api.post(`/rooms/${roomId}/images`, {
+        image: imageData
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to upload room image');
+    }
+  },
+
+  /**
+   * Delete room image
+   */
+  deleteRoomImage: async (imageId) => {
+    try {
+      const response = await api.delete(`/room-images/${imageId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to delete room image');
+    }
+  },
+
+  /**
+   * Set primary room image
+   */
+  setPrimaryRoomImage: async (imageId) => {
+    try {
+      const response = await api.put(`/room-images/${imageId}/set-primary`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to set primary room image');
+    }
+  },
+  // ============================================================================
+  // ROOM IMAGE METHODS
+  // ============================================================================
+
+  /**
+   * Upload room image
+   */
+  uploadRoomImage: async (roomId, imageFile, description = '', isPrimary = false) => {
+    try {
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('description', description);
+      formData.append('isPrimary', isPrimary.toString());
+
+      const response = await api.post(`/rooms/${roomId}/images`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to upload room image');
+    }
+  },
+
+  /**
+   * Get room images
+   */
+  getRoomImages: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/images`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room images');
+    }
+  },
+
+  /**
+   * Update room image
+   */
+  updateRoomImage: async (roomId, imageId, updates) => {
+    try {
+      const response = await api.put(`/rooms/${roomId}/images/${imageId}`, updates);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update room image');
+    }
+  },
+
+  /**
+   * Delete room image
+   */
+  deleteRoomImage: async (roomId, imageId) => {
+    try {
+      const response = await api.delete(`/rooms/${roomId}/images/${imageId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to delete room image');
+    }
+  },
+
+  /**
+   * Get image as base64 data URL
+   */
+  getImageDataUrl: (imageBytes) => {
+    if (!imageBytes) return null;
+    // Convert bytes array to base64
+    const base64 = btoa(String.fromCharCode.apply(null, new Uint8Array(imageBytes)));
+    return `data:image/jpeg;base64,${base64}`;
+  },
+
+  // ============================================================================
+  // ROOM AMENITY METHODS
+  // ============================================================================
+
+  /**
+   * Get room amenities
+   */
+  getRoomAmenities: async (roomId) => {
+    try {
+      const response = await api.get(`/rooms/${roomId}/amenities`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch room amenities');
+    }
+  },
+
+  /**
+   * Add amenities to room
+   */
+  addRoomAmenities: async (roomId, amenities) => {
+    try {
+      const response = await api.post(`/rooms/${roomId}/amenities`, {
+        amenities
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to add room amenities');
+    }
+  },
+
+  /**
+   * Update room amenity
+   */
+  updateRoomAmenity: async (roomId, featureId, quantity) => {
+    try {
+      const response = await api.put(`/rooms/${roomId}/amenities/${featureId}`, {
+        quantity
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to update room amenity');
+    }
+  },
+
+  /**
+   * Remove room amenity
+   */
+  removeRoomAmenity: async (roomId, featureId) => {
+    try {
+      const response = await api.delete(`/rooms/${roomId}/amenities/${featureId}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to remove room amenity');
+    }
+  },
+
+  /**
+   * Get available features for amenities
+   */
+  getAvailableFeatures: async () => {
+    try {
+      const response = await api.get('/room-features');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch available features');
     }
   }
 };

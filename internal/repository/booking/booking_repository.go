@@ -222,10 +222,9 @@ func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity
 // LoadRoomAmenities loads the amenities of the room
 func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.Room) error {
 	amenitiesQuery := `
-		SELECT ra.room_id, ra.feature_id, COALESCE(ra.quantity, 1), 
-		       rf.name, COALESCE(rf.description, '')
+		SELECT ra.room_id, ra.name, COALESCE(ra.description, ''), 
+		       COALESCE(ra.quantity, 1), ra.added_at
 		FROM room_amenities ra
-		JOIN room_features rf ON ra.feature_id = rf.feature_id
 		WHERE ra.room_id = $1
 	`
 	amenitiesRows, err := r.db.QueryContext(ctx, amenitiesQuery, room.ID)
@@ -239,19 +238,16 @@ func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.
 
 		for amenitiesRows.Next() {
 			amenity := &entity.RoomAmenity{}
-			feature := &entity.RoomFeature{}
 			err := amenitiesRows.Scan(
 				&amenity.RoomID,
-				&amenity.FeatureID,
+				&amenity.Name,
+				&amenity.Description,
 				&amenity.Quantity,
-				&feature.Name,
-				&feature.Description,
+				&amenity.AddedAt,
 			)
 			if err != nil {
 				return fmt.Errorf("error scanning room amenity: %w", err)
 			}
-			feature.ID = amenity.FeatureID
-			amenity.Feature = feature
 			amenities = append(amenities, amenity)
 		}
 	}
@@ -650,11 +646,9 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 
 			// Fetch amenities for the room
 			amenitiesQuery := `
-				SELECT ra.room_id, ra.feature_id, COALESCE(ra.quantity, 1),
-				       rf.name, COALESCE(rf.description, '')
-				FROM room_amenities ra
-				JOIN room_features rf ON ra.feature_id = rf.feature_id
-				WHERE ra.room_id = $1
+				SELECT room_id, name, COALESCE(description, ''), COALESCE(quantity, 1)
+				FROM room_amenities
+				WHERE room_id = $1
 			`
 			amenitiesRows, err := r.db.QueryContext(ctx, amenitiesQuery, room.ID)
 			if err == nil {
@@ -663,17 +657,13 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 				var amenities []*entity.RoomAmenity
 				for amenitiesRows.Next() {
 					amenity := &entity.RoomAmenity{}
-					feature := &entity.RoomFeature{}
 					err := amenitiesRows.Scan(
 						&amenity.RoomID,
-						&amenity.FeatureID,
+						&amenity.Name,
+						&amenity.Description,
 						&amenity.Quantity,
-						&feature.Name,
-						&feature.Description,
 					)
 					if err == nil {
-						feature.ID = amenity.FeatureID
-						amenity.Feature = feature
 						amenities = append(amenities, amenity)
 					}
 				}
@@ -897,11 +887,9 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 
 			// Fetch amenities for the room
 			amenitiesQuery := `
-				SELECT ra.room_id, ra.feature_id, COALESCE(ra.quantity, 1),
-				       rf.name, COALESCE(rf.description, '')
-				FROM room_amenities ra
-				JOIN room_features rf ON ra.feature_id = rf.feature_id
-				WHERE ra.room_id = $1
+				SELECT room_id, name, COALESCE(description, ''), COALESCE(quantity, 1)
+				FROM room_amenities
+				WHERE room_id = $1
 			`
 			amenitiesRows, err := r.db.QueryContext(ctx, amenitiesQuery, room.ID)
 			if err == nil {
@@ -910,17 +898,13 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 				var amenities []*entity.RoomAmenity
 				for amenitiesRows.Next() {
 					amenity := &entity.RoomAmenity{}
-					feature := &entity.RoomFeature{}
 					err := amenitiesRows.Scan(
 						&amenity.RoomID,
-						&amenity.FeatureID,
+						&amenity.Name,
+						&amenity.Description,
 						&amenity.Quantity,
-						&feature.Name,
-						&feature.Description,
 					)
 					if err == nil {
-						feature.ID = amenity.FeatureID
-						amenity.Feature = feature
 						amenities = append(amenities, amenity)
 					}
 				}
@@ -1341,7 +1325,7 @@ func (r *BookingRepository) GetBookingPaymentStatus(ctx context.Context, booking
 		PendingAmount:   pendingAmount,
 		PaymentStatus:   paymentStatus,
 		LastPaymentDate: lastPaymentTimePtr,
-		Payments:        []entity.Payment{}, // Initialize empty, will be populated by usecase if needed
+		Payments:        []entity.Payment{},  // Initialize empty, will be populated by usecase if needed
 		Invoices:        []*entity.Invoice{}, // Initialize empty, will be populated by usecase if needed
 	}
 
