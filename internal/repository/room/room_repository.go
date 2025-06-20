@@ -273,17 +273,18 @@ func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) erro
 		room.Capacity,
 		room.Description,
 	).Scan(&room.ID, &room.CreatedAt, &room.UpdatedAt)
-
 	if err != nil {
 		return err
-	} // If amenities are provided, add them
+	}
+
+	// If amenities are provided, add them
 	if len(room.Amenities) > 0 {
 		for _, amenity := range room.Amenities {
 			amenity.RoomID = room.ID
 			_, err := tx.ExecContext(ctx, `
-				INSERT INTO room_amenities (room_id, name, description, quantity)
-				VALUES ($1, $2, $3, $4)
-			`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
+				INSERT INTO room_amenities (room_id, name, custom_feature_name, description, quantity)
+				VALUES ($1, $2, $3, $4, $5)
+			`, amenity.RoomID, amenity.Name, amenity.CustomFeatureName, amenity.Description, amenity.Quantity)
 			if err != nil {
 				return err
 			}
@@ -394,9 +395,9 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 	if rowsAffected == 0 {
 		return errors.New("room not found")
 	}
-
 	// If amenities are provided, update them
-	if len(room.Amenities) > 0 { // First delete existing amenities
+	if len(room.Amenities) > 0 {
+		// First delete existing amenities
 		_, err = tx.ExecContext(ctx, `DELETE FROM room_amenities WHERE room_id = $1`, room.ID)
 		if err != nil {
 			return err
@@ -406,9 +407,9 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 		for _, amenity := range room.Amenities {
 			amenity.RoomID = room.ID
 			_, err := tx.ExecContext(ctx, `
-				INSERT INTO room_amenities (room_id, name, description, quantity)
-				VALUES ($1, $2, $3, $4)
-			`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
+				INSERT INTO room_amenities (room_id, name, custom_feature_name, description, quantity)
+				VALUES ($1, $2, $3, $4, $5)
+			`, amenity.RoomID, amenity.Name, amenity.CustomFeatureName, amenity.Description, amenity.Quantity)
 			if err != nil {
 				return err
 			}
@@ -455,7 +456,7 @@ func (r *RoomRepository) DeleteRoom(ctx context.Context, id int) error {
 // GetRoomAmenities gets all amenities for a room
 func (r *RoomRepository) GetRoomAmenities(ctx context.Context, roomID int) ([]*entity.RoomAmenity, error) {
 	query := `
-		SELECT room_id, name, description, quantity, added_at
+		SELECT room_id, name, custom_feature_name, description, quantity, added_at
 		FROM room_amenities 
 		WHERE room_id = $1
 		ORDER BY added_at
@@ -474,6 +475,7 @@ func (r *RoomRepository) GetRoomAmenities(ctx context.Context, roomID int) ([]*e
 		err := rows.Scan(
 			&amenity.RoomID,
 			&amenity.Name,
+			&amenity.CustomFeatureName,
 			&amenity.Description,
 			&amenity.Quantity,
 			&amenity.AddedAt,
@@ -504,11 +506,10 @@ func (r *RoomRepository) AddRoomAmenity(ctx context.Context, amenity *entity.Roo
 	if count == 0 {
 		return errors.New("room not found")
 	}
-
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO room_amenities (room_id, name, description, quantity)
-		VALUES ($1, $2, $3, $4)
-	`, amenity.RoomID, amenity.Name, amenity.Description, amenity.Quantity)
+		INSERT INTO room_amenities (room_id, name, custom_feature_name, description, quantity)
+		VALUES ($1, $2, $3, $4, $5)
+	`, amenity.RoomID, amenity.Name, amenity.CustomFeatureName, amenity.Description, amenity.Quantity)
 
 	return err
 }
@@ -563,10 +564,10 @@ func (r *RoomRepository) RemoveRoomAmenity(ctx context.Context, roomID int, amen
 // ROOM IMAGE METHODS
 // ============================================================================
 
-// GetRoomImages gets all images for a room (without binary data for listing)
+// GetRoomImages gets all images for a room (WITH binary data for preview)
 func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*entity.RoomImage, error) {
 	query := `
-		SELECT image_id, room_id, image_name, content_type, file_size, is_primary, uploaded_at
+		SELECT image_id, room_id, image_data, image_name, content_type, file_size, is_primary, uploaded_at
 		FROM room_images 
 		WHERE room_id = $1 
 		ORDER BY is_primary DESC, uploaded_at ASC
@@ -584,6 +585,7 @@ func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*enti
 		err := rows.Scan(
 			&image.ImageID,
 			&image.RoomID,
+			&image.ImageData, // Now includes binary data
 			&image.ImageName,
 			&image.ContentType,
 			&image.FileSize,

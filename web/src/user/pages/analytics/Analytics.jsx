@@ -46,7 +46,7 @@ import {  FiTrendingUp,
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import analyticsService from '../../services/analyticsService';
-import { MetricCard, RevenueBreakdown, AnalyticsSummary, AIAnalytics } from '../../components/analytics';
+import { MetricCard, RevenueBreakdown, AnalyticsSummary, AIAnalytics, StreamingAnalytics } from '../../components/analytics';
 
 const Analytics = () => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -438,11 +438,11 @@ const Analytics = () => {
 
           {/* Tabs for Additional Analytics */}
           <Card bg={cardBg}>
-            <CardBody>              <Tabs variant="enclosed" colorScheme="blue">
-                <TabList>
+            <CardBody>              <Tabs variant="enclosed" colorScheme="blue">                <TabList>
                   <Tab>Monthly Overview</Tab>
                   <Tab>Daily Details</Tab>
                   <Tab>System Health</Tab>
+                  <Tab>🌊 Streaming AI</Tab>
                 </TabList>
                 
                 <TabPanels>
@@ -625,8 +625,14 @@ const Analytics = () => {
                             </Text>
                           </VStack>
                         </Alert>
-                      )}
-                    </VStack>
+                      )}                    </VStack>
+                  </TabPanel>
+                  
+                  {/* Streaming AI Analytics */}
+                  <TabPanel>
+                    <Box p={0}>
+                      <StreamingAnalytics />
+                    </Box>
                   </TabPanel>
                 </TabPanels>
               </Tabs>

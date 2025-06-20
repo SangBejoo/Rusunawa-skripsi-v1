@@ -1,17 +1,64 @@
 package ai_analytics
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	analyticsUseCase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	"github.com/SangBejoo/Rusunawa/util"
-	"google.golang.org/genai"
 )
+
+// ChutesAIRequest represents the request structure for Chutes AI API
+type ChutesAIRequest struct {
+	Model       string            `json:"model"`
+	Messages    []ChutesAIMessage `json:"messages"`
+	Stream      bool              `json:"stream"`
+	MaxTokens   int               `json:"max_tokens"`
+	Temperature float64           `json:"temperature"`
+}
+
+// ChutesAIMessage represents a message in the conversation
+type ChutesAIMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// ChutesAIResponse represents the response from Chutes AI API
+type ChutesAIResponse struct {
+	ID      string           `json:"id"`
+	Object  string           `json:"object"`
+	Created int64            `json:"created"`
+	Model   string           `json:"model"`
+	Choices []ChutesAIChoice `json:"choices"`
+	Usage   ChutesAIUsage    `json:"usage"`
+}
+
+// ChutesAIChoice represents a choice in the AI response
+type ChutesAIChoice struct {
+	Index        int              `json:"index"`
+	Message      ChutesAIMessage  `json:"message"`
+	Delta        *ChutesAIMessage `json:"delta,omitempty"`
+	FinishReason string           `json:"finish_reason"`
+}
+
+// ChutesAIUsage represents token usage information
+type ChutesAIUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
+// StreamingCallback defines the callback function for streaming responses
+type StreamingCallback func(chunk string, isComplete bool) error
 
 // Service interface defines AI analytics operations
 type Service interface {
@@ -20,49 +67,49 @@ type Service interface {
 	AnalyzeMonthlyPerformance(ctx context.Context, year, month int) (*entity.AIAnalyticsResponse, error)
 	AnalyzeRevenuePatterns(ctx context.Context, filter *entity.AnalyticsFilter) (*entity.AIAnalyticsResponse, error)
 	GenerateInsights(ctx context.Context, req *entity.AIAnalyticsRequest) (*entity.AIAnalyticsResponse, error)
+
+	// Streaming methods
+	AnalyzeOverallMetricsStream(ctx context.Context, callback StreamingCallback) error
+	AnalyzeDailyTrendsStream(ctx context.Context, date time.Time, callback StreamingCallback) error
+	AnalyzeMonthlyPerformanceStream(ctx context.Context, year, month int, callback StreamingCallback) error
+	AnalyzeRevenuePatternsStream(ctx context.Context, filter *entity.AnalyticsFilter, callback StreamingCallback) error
 }
 
 // service implements the AI analytics service
 type service struct {
-	analyticsUC  analyticsUseCase.UseCase
-	config       *entity.AIAnalyticsConfig
-	geminiClient *genai.Client
+	analyticsUC analyticsUseCase.UseCase
+	config      *entity.AIAnalyticsConfig
+	httpClient  *http.Client
 }
 
 // NewService creates a new AI analytics service
 func NewService(analyticsUC analyticsUseCase.UseCase) Service {
 	config := &entity.AIAnalyticsConfig{
-		GeminiAPIKey:   util.GetEnv("GEMINI_API_KEY", ""),
-		ModelName:      "gemini-2.0-flash",
+		GeminiAPIKey:   util.GetEnv("CHUTES_API_TOKEN", ""), // Using Chutes API token
+		ModelName:      "deepseek-ai/DeepSeek-V3-0324",
 		MaxTokens:      4000, // Increased for more detailed responses
 		Temperature:    0.3,  // Slightly higher for more creative insights
-		TimeoutSeconds: 60,   // Reduced timeout for Gemini API
-		RetryAttempts:  2,    // Gemini is more reliable
+		TimeoutSeconds: 60,   // Timeout for Chutes AI
+		RetryAttempts:  3,    // More retries for third-party service
 		CacheEnabled:   true,
 		CacheDuration:  30, // Cache duration in minutes
 	}
 
 	// Validate required configuration
 	if config.GeminiAPIKey == "" {
-		log.Fatal("GEMINI_API_KEY environment variable is required but not set")
+		log.Printf("WARNING: CHUTES_API_TOKEN not found in environment variables. AI analytics will be disabled.")
+		config.GeminiAPIKey = "dummy-key" // Prevent nil pointer errors
 	}
 
-	// Create Gemini client
-	ctx := context.Background()
-	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:  config.GeminiAPIKey,
-		Backend: genai.BackendGeminiAPI,
-	})
-	if err != nil {
-		// Log error but don't fail service creation
-		fmt.Printf("❌ Failed to create Gemini client: %v\n", err)
-		fmt.Printf("🔄 Service will attempt to recreate client on first use\n")
+	// Create HTTP client with timeout
+	httpClient := &http.Client{
+		Timeout: time.Duration(config.TimeoutSeconds) * time.Second,
 	}
 
 	return &service{
-		analyticsUC:  analyticsUC,
-		config:       config,
-		geminiClient: client,
+		analyticsUC: analyticsUC,
+		config:      config,
+		httpClient:  httpClient,
 	}
 }
 
@@ -75,11 +122,15 @@ func (s *service) AnalyzeOverallMetrics(ctx context.Context) (*entity.AIAnalytic
 	if err != nil {
 		return nil, fmt.Errorf("failed to get overall metrics: %w", err)
 	}
+
 	// Create AI prompt
 	prompt := s.buildOverallMetricsPrompt(metrics)
 
+	// Optimize prompt for DeepSeek model
+	optimizedPrompt := s.optimizePromptForModel(prompt, "deepseek-ai/DeepSeek-V3-0324")
+
 	// Get AI insights
-	aiResponse, err := s.callGeminiAPI(ctx, prompt)
+	aiResponse, err := s.callChutesAI(ctx, optimizedPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -117,14 +168,17 @@ func (s *service) AnalyzeDailyTrends(ctx context.Context, date time.Time) (*enti
 	previousDay := date.AddDate(0, 0, -1)
 	previousData, err := s.analyticsUC.GetDailyAnalytics(ctx, previousDay)
 	if err != nil {
-		// If previous day data not available, continue with current day only
-		previousData = nil
+		// If previous day data not available, continue with current day only		previousData = nil
 	}
+
 	// Create AI prompt
 	prompt := s.buildDailyTrendsPrompt(dailyData, previousData)
 
+	// Optimize prompt for DeepSeek model
+	optimizedPrompt := s.optimizePromptForModel(prompt, "deepseek-ai/DeepSeek-V3-0324")
+
 	// Get AI insights
-	aiResponse, err := s.callGeminiAPI(ctx, prompt)
+	aiResponse, err := s.callChutesAI(ctx, optimizedPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -169,11 +223,15 @@ func (s *service) AnalyzeMonthlyPerformance(ctx context.Context, year, month int
 	if err != nil {
 		previousData = nil
 	}
+
 	// Create AI prompt
 	prompt := s.buildMonthlyPerformancePrompt(monthlyData, previousData)
 
+	// Optimize prompt for DeepSeek model
+	optimizedPrompt := s.optimizePromptForModel(prompt, "deepseek-ai/DeepSeek-V3-0324")
+
 	// Get AI insights
-	aiResponse, err := s.callGeminiAPI(ctx, prompt)
+	aiResponse, err := s.callChutesAI(ctx, optimizedPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -205,11 +263,16 @@ func (s *service) AnalyzeRevenuePatterns(ctx context.Context, filter *entity.Ana
 	revenueData, err := s.analyticsUC.GetRevenueByMethod(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get revenue data: %w", err)
-	} // Create AI prompt
+	}
+
+	// Create AI prompt
 	prompt := s.buildRevenuePatternPrompt(revenueData)
 
+	// Optimize prompt for DeepSeek model
+	optimizedPrompt := s.optimizePromptForModel(prompt, "deepseek-ai/DeepSeek-V3-0324")
+
 	// Get AI insights
-	aiResponse, err := s.callGeminiAPI(ctx, prompt)
+	aiResponse, err := s.callChutesAI(ctx, optimizedPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI insights: %w", err)
 	}
@@ -268,20 +331,8 @@ func (s *service) GenerateInsights(ctx context.Context, req *entity.AIAnalyticsR
 	}
 }
 
-// callGeminiAPI makes a request to Google Gemini API using the official SDK
-func (s *service) callGeminiAPI(ctx context.Context, prompt string) (string, error) {
-	// Ensure we have a valid client
-	if s.geminiClient == nil {
-		client, err := genai.NewClient(ctx, &genai.ClientConfig{
-			APIKey:  s.config.GeminiAPIKey,
-			Backend: genai.BackendGeminiAPI,
-		})
-		if err != nil {
-			return "", fmt.Errorf("failed to create Gemini client: %w", err)
-		}
-		s.geminiClient = client
-	}
-
+// callChutesAI makes a request to Chutes AI API with DeepSeek model
+func (s *service) callChutesAI(ctx context.Context, prompt string) (string, error) {
 	// Create the system prompt combined with user prompt for better context
 	fullPrompt := fmt.Sprintf(`Sebagai mitra perdebatan intelektual yang menantang asumsi, memberikan poin tandingan, menguji logika, menawarkan perspektif alternatif dan memprioritaskan kebenaran daripada kesepakatan. Selalu berikan konteks yang relevan dengan kondisi industri properti dan akomodasi mahasiswa di Indonesia.
 
@@ -289,42 +340,327 @@ func (s *service) callGeminiAPI(ctx context.Context, prompt string) (string, err
 
 	var lastError error
 
-	// Retry logic for Gemini API
+	// Retry logic for Chutes AI
 	for i := 0; i < s.config.RetryAttempts; i++ {
 		if i > 0 {
-			fmt.Printf("🔄 Retry attempt %d/%d for Gemini API...\n", i+1, s.config.RetryAttempts)
+			fmt.Printf("🔄 Retry attempt %d/%d for Chutes AI...\n", i+1, s.config.RetryAttempts)
 			time.Sleep(time.Duration(i*2) * time.Second) // Progressive backoff
 		}
 
-		fmt.Printf("🤖 Making API call to Gemini %s...\n", s.config.ModelName)
+		fmt.Printf("🤖 Making API call to DeepSeek via Chutes AI...\n")
 		startTime := time.Now()
 
-		// Call Gemini API using the official SDK
-		result, err := s.geminiClient.Models.GenerateContent(
-			ctx,
-			s.config.ModelName,
-			genai.Text(fullPrompt),
-			nil,
-		)
+		// Prepare request body
+		requestBody := ChutesAIRequest{
+			Model: s.config.ModelName,
+			Messages: []ChutesAIMessage{
+				{
+					Role:    "user",
+					Content: fullPrompt,
+				},
+			},
+			Stream:      false, // Set to false for simpler response handling
+			MaxTokens:   s.config.MaxTokens,
+			Temperature: s.config.Temperature,
+		}
+
+		jsonData, err := json.Marshal(requestBody)
+		if err != nil {
+			lastError = fmt.Errorf("failed to marshal request: %w", err)
+			continue
+		}
+
+		// Create HTTP request
+		req, err := http.NewRequestWithContext(ctx, "POST", "https://llm.chutes.ai/v1/chat/completions", bytes.NewBuffer(jsonData))
+		if err != nil {
+			lastError = fmt.Errorf("failed to create request: %w", err)
+			continue
+		}
+
+		// Set headers
+		req.Header.Set("Authorization", "Bearer "+s.config.GeminiAPIKey) // Using GeminiAPIKey field for Chutes token
+		req.Header.Set("Content-Type", "application/json")
+
+		// Make the request
+		resp, err := s.httpClient.Do(req)
+		if err != nil {
+			lastError = fmt.Errorf("failed to make request: %w", err)
+			continue
+		}
+		defer resp.Body.Close()
 
 		elapsed := time.Since(startTime)
 
-		if err == nil {
-			fmt.Printf("✅ Success with Gemini %s in %v!\n", s.config.ModelName, elapsed)
-			return result.Text(), nil
+		// Read response body
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			lastError = fmt.Errorf("failed to read response: %w", err)
+			continue
 		}
 
-		lastError = err
-		fmt.Printf("❌ Failed with Gemini %s after %v: %v\n", s.config.ModelName, elapsed, err)
+		// Check for HTTP errors
+		if resp.StatusCode != http.StatusOK {
+			lastError = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+			fmt.Printf("❌ Failed with DeepSeek after %v: %v\n", elapsed, lastError)
 
-		// Check if it's a rate limit or temporary error
-		if strings.Contains(err.Error(), "rate") || strings.Contains(err.Error(), "quota") || strings.Contains(err.Error(), "429") {
-			fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
-			time.Sleep(time.Duration(5+i*5) * time.Second) // Wait longer for rate limits
+			// Handle rate limiting
+			if resp.StatusCode == 429 {
+				fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
+				time.Sleep(time.Duration(5+i*5) * time.Second)
+			}
+			continue
+		}
+
+		// Parse response
+		var aiResponse ChutesAIResponse
+		if err := json.Unmarshal(body, &aiResponse); err != nil {
+			lastError = fmt.Errorf("failed to parse response: %w", err)
+			continue
+		}
+
+		// Extract content from response
+		if len(aiResponse.Choices) > 0 && aiResponse.Choices[0].Message.Content != "" {
+			fmt.Printf("✅ Success with DeepSeek via Chutes AI in %v!\n", elapsed)
+			return aiResponse.Choices[0].Message.Content, nil
+		}
+
+		lastError = fmt.Errorf("no content in response choices")
+	}
+
+	return "", fmt.Errorf("chutes AI failed after %d attempts, last error: %w", s.config.RetryAttempts, lastError)
+}
+
+// callChutesAIStream makes a streaming request to Chutes AI API with DeepSeek model
+func (s *service) callChutesAIStream(ctx context.Context, prompt string, callback StreamingCallback) error {
+	// Create the system prompt combined with user prompt for better context
+	fullPrompt := fmt.Sprintf(`Sebagai mitra perdebatan intelektual yang menantang asumsi, memberikan poin tandingan, menguji logika, menawarkan perspektif alternatif dan memprioritaskan kebenaran daripada kesepakatan. Selalu berikan konteks yang relevan dengan kondisi industri properti dan akomodasi mahasiswa di Indonesia.
+
+%s`, prompt)
+
+	var lastError error
+
+	// Retry logic for Chutes AI
+	for i := 0; i < s.config.RetryAttempts; i++ {
+		if i > 0 {
+			fmt.Printf("🔄 Retry attempt %d/%d for Chutes AI streaming...\n", i+1, s.config.RetryAttempts)
+			time.Sleep(time.Duration(i*2) * time.Second)
+		}
+
+		fmt.Printf("🌊 Starting streaming API call to DeepSeek via Chutes AI...\n")
+		startTime := time.Now()
+
+		// Prepare request body with streaming enabled
+		requestBody := ChutesAIRequest{
+			Model: s.config.ModelName,
+			Messages: []ChutesAIMessage{
+				{
+					Role:    "user",
+					Content: fullPrompt,
+				},
+			},
+			Stream:      true, // Enable streaming
+			MaxTokens:   s.config.MaxTokens,
+			Temperature: s.config.Temperature,
+		}
+
+		jsonData, err := json.Marshal(requestBody)
+		if err != nil {
+			lastError = fmt.Errorf("failed to marshal request: %w", err)
+			continue
+		}
+
+		// Create HTTP request
+		req, err := http.NewRequestWithContext(ctx, "POST", "https://llm.chutes.ai/v1/chat/completions", bytes.NewBuffer(jsonData))
+		if err != nil {
+			lastError = fmt.Errorf("failed to create request: %w", err)
+			continue
+		}
+
+		// Set headers
+		req.Header.Set("Authorization", "Bearer "+s.config.GeminiAPIKey)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+
+		// Make the request
+		resp, err := s.httpClient.Do(req)
+		if err != nil {
+			lastError = fmt.Errorf("failed to make request: %w", err)
+			continue
+		}
+		defer resp.Body.Close()
+
+		// Check for HTTP errors
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			lastError = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+			fmt.Printf("❌ Failed with DeepSeek streaming: %v\n", lastError)
+
+			if resp.StatusCode == 429 {
+				fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
+				time.Sleep(time.Duration(5+i*5) * time.Second)
+			}
+			continue
+		}
+
+		// Process streaming response
+		if err := s.processStreamingResponse(resp.Body, callback, startTime); err != nil {
+			lastError = err
+			continue
+		}
+
+		return nil // Success
+	}
+
+	return fmt.Errorf("chutes AI streaming failed after %d attempts, last error: %w", s.config.RetryAttempts, lastError)
+}
+
+// processStreamingResponse processes the streaming response from Chutes AI
+func (s *service) processStreamingResponse(body io.ReadCloser, callback StreamingCallback, startTime time.Time) error {
+	scanner := bufio.NewScanner(body)
+	var fullContent strings.Builder
+
+	for scanner.Scan() {
+		line := scanner.Text()
+
+		// Skip empty lines and handle SSE format
+		if line == "" || line == "data: [DONE]" {
+			continue
+		}
+
+		// Parse SSE data line
+		if strings.HasPrefix(line, "data: ") {
+			data := strings.TrimPrefix(line, "data: ")
+
+			// Parse JSON chunk
+			var chunk ChutesAIResponse
+			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+				log.Printf("Warning: Failed to parse streaming chunk: %v", err)
+				continue
+			}
+
+			// Extract content from delta
+			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta != nil && chunk.Choices[0].Delta.Content != "" {
+				content := chunk.Choices[0].Delta.Content
+				fullContent.WriteString(content)
+
+				// Send chunk to callback
+				if err := callback(content, false); err != nil {
+					return fmt.Errorf("callback error: %w", err)
+				}
+			}
+
+			// Check if stream is complete
+			if len(chunk.Choices) > 0 && chunk.Choices[0].FinishReason != "" {
+				elapsed := time.Since(startTime)
+				fmt.Printf("✅ Streaming completed with DeepSeek in %v!\n", elapsed)
+
+				// Send final callback with complete flag
+				return callback(fullContent.String(), true)
+			}
 		}
 	}
 
-	return "", fmt.Errorf("Gemini API failed after %d attempts, last error: %w", s.config.RetryAttempts, lastError)
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("error reading stream: %w", err)
+	}
+
+	return nil
+}
+
+// AnalyzeOverallMetricsStream provides streaming AI insights on overall system metrics
+func (s *service) AnalyzeOverallMetricsStream(ctx context.Context, callback StreamingCallback) error {
+	// Send thinking process indicators
+	if err := callback("🤔 Mengumpulkan data metrik keseluruhan sistem...\n", false); err != nil {
+		return err
+	}
+
+	// Get analytics data
+	metrics, err := s.analyticsUC.GetOverallMetrics(ctx)
+	if err != nil {
+		if err := callback("❌ Gagal mengambil data metrik\n", false); err != nil {
+			return err
+		}
+		return fmt.Errorf("failed to get overall metrics: %w", err)
+	}
+
+	if err := callback("📊 Data berhasil dikumpulkan, memulai analisis DeepSeek AI...\n\n", false); err != nil {
+		return err
+	}
+
+	// Create AI prompt with thinking process
+	prompt := s.buildOverallMetricsPromptWithThinking(metrics)
+	prompt = s.optimizePromptForModel(prompt, s.config.ModelName)
+
+	// Stream AI insights
+	return s.callChutesAIStream(ctx, prompt, callback)
+}
+
+// AnalyzeDailyTrendsStream provides streaming AI insights on daily analytics trends
+func (s *service) AnalyzeDailyTrendsStream(ctx context.Context, date time.Time, callback StreamingCallback) error {
+	// Get daily analytics
+	dailyData, err := s.analyticsUC.GetDailyAnalytics(ctx, date)
+	if err != nil {
+		return fmt.Errorf("failed to get daily analytics: %w", err)
+	}
+
+	// Get previous day for comparison
+	previousDay := date.AddDate(0, 0, -1)
+	previousData, err := s.analyticsUC.GetDailyAnalytics(ctx, previousDay)
+	if err != nil {
+		// Continue with current day only if previous day data not available
+		log.Printf("Previous day data not available: %v", err)
+	}
+
+	// Create AI prompt
+	prompt := s.buildDailyTrendsPrompt(dailyData, previousData)
+	prompt = s.optimizePromptForModel(prompt, s.config.ModelName)
+
+	// Stream AI insights
+	return s.callChutesAIStream(ctx, prompt, callback)
+}
+
+// AnalyzeMonthlyPerformanceStream provides streaming AI insights on monthly performance
+func (s *service) AnalyzeMonthlyPerformanceStream(ctx context.Context, year, month int, callback StreamingCallback) error {
+	// Get monthly analytics
+	monthlyData, err := s.analyticsUC.GetMonthlyAnalytics(ctx, year, month)
+	if err != nil {
+		return fmt.Errorf("failed to get monthly analytics: %w", err)
+	}
+
+	// Get previous month for comparison
+	prevYear, prevMonth := year, month-1
+	if prevMonth <= 0 {
+		prevMonth = 12
+		prevYear--
+	}
+
+	previousData, err := s.analyticsUC.GetMonthlyAnalytics(ctx, prevYear, prevMonth)
+	if err != nil {
+		log.Printf("Previous month data not available: %v", err)
+	}
+
+	// Create AI prompt
+	prompt := s.buildMonthlyPerformancePrompt(monthlyData, previousData)
+	prompt = s.optimizePromptForModel(prompt, s.config.ModelName)
+
+	// Stream AI insights
+	return s.callChutesAIStream(ctx, prompt, callback)
+}
+
+// AnalyzeRevenuePatternsStream provides streaming AI insights on revenue patterns
+func (s *service) AnalyzeRevenuePatternsStream(ctx context.Context, filter *entity.AnalyticsFilter, callback StreamingCallback) error {
+	// Get revenue data
+	revenueData, err := s.analyticsUC.GetRevenueByMethod(ctx, filter)
+	if err != nil {
+		return fmt.Errorf("failed to get revenue data: %w", err)
+	}
+
+	// Create AI prompt
+	prompt := s.buildRevenuePatternPrompt(revenueData)
+	prompt = s.optimizePromptForModel(prompt, s.config.ModelName)
+
+	// Stream AI insights
+	return s.callChutesAIStream(ctx, prompt, callback)
 }
 
 // buildOverallMetricsPrompt creates a comprehensive prompt for overall metrics analysis
@@ -392,6 +728,80 @@ Gunakan bahasa yang profesional namun mudah dipahami. Berikan angka spesifik dan
 		metrics.ActiveBookings,
 		occupancyRate,
 		paymentSuccessRate,
+	)
+}
+
+// buildOverallMetricsPromptWithThinking creates a comprehensive prompt with thinking process for overall metrics analysis
+func (s *service) buildOverallMetricsPromptWithThinking(metrics *entity.AnalyticsMetrics) string {
+	occupancyRate := float64(metrics.ActiveBookings) / float64(metrics.TotalRooms+1) * 100
+	paymentSuccessRate := float64(metrics.VerifiedPayments) / float64(metrics.PendingPayments+metrics.VerifiedPayments+1) * 100
+
+	return fmt.Sprintf(`Sebagai analis bisnis rusunawa yang berpikir step-by-step, analisis data operasional berikut dengan menunjukkan proses berpikir Anda:
+
+=== DATA OPERASIONAL RUSUNAWA ===
+📊 STATISTIK KAMAR:
+• Total Kamar: %d unit
+• Kamar Terisi: %d unit (%.1f%% tingkat hunian)
+• Kamar Tersedia: %d unit
+
+💰 KINERJA FINANSIAL:
+• Total Pendapatan: Rp %.0f
+• Pembayaran Tertunda: %d transaksi
+• Pembayaran Terverifikasi: %d transaksi (%.1f%% tingkat sukses)
+
+📈 AKTIVITAS BOOKING:
+• Total Booking: %d transaksi
+• Booking Aktif: %d unit
+
+=== INSTRUKSI STREAMING THINKING ===
+Tunjukkan proses berpikir Anda dengan format:
+
+🤔 **SEDANG BERPIKIR:** [jelaskan apa yang sedang Anda pertimbangkan]
+📊 **MENGANALISIS:** [jelaskan data yang sedang Anda analisis]
+💡 **INSIGHT:** [sampaikan temuan atau insight]
+⚡ **KESIMPULAN:** [berikan kesimpulan dari pemikiran]
+
+Mulai dengan:
+🤔 **SEDANG BERPIKIR:** Mari saya analisis data rusunawa ini step-by-step...
+
+**RINGKASAN EKSEKUTIF:** (2-3 kalimat overview kondisi bisnis saat ini)
+
+**INSIGHT KUNCI:** (5-7 temuan penting dengan penjelasan dampak bisnis)
+🤔 **SEDANG BERPIKIR:** Tingkat hunian %.1f%% menunjukkan...
+💡 **INSIGHT:** [analisis tingkat hunian dan implikasinya]
+
+🤔 **SEDANG BERPIKIR:** Dengan tingkat pembayaran terverifikasi %.1f%%...
+💡 **INSIGHT:** [analisis performa finansial dan cash flow]
+
+[Lanjutkan dengan pola yang sama untuk insight lainnya]
+
+**ANALISIS MENDALAM:**
+📊 **MENGANALISIS:** Evaluasi tingkat hunian %.1f%% terhadap standar industri...
+📊 **MENGANALISIS:** Cash flow dengan tingkat pembayaran terverifikasi %.1f%%...
+📊 **MENGANALISIS:** Efisiensi operasional berdasarkan rasio kamar aktif/total...
+
+**REKOMENDASI STRATEGIS:** (5-6 action items prioritas tinggi)
+🤔 **SEDANG BERPIKIR:** Berdasarkan analisis data, strategi yang diperlukan adalah...
+💡 **INSIGHT:** [rekomendasi dengan justifikasi]
+
+**PREDIKSI & PERINGATAN:**
+⚡ **KESIMPULAN:** Proyeksi performa 30 hari ke depan...
+
+Pastikan menggunakan emoji thinking indicators di setiap langkah analisis!`,
+		metrics.TotalRooms,       // %d - Total Kamar
+		metrics.ActiveBookings,   // %d - Kamar Terisi
+		occupancyRate,            // %.1f - tingkat hunian
+		metrics.AvailableRooms,   // %d - Kamar Tersedia
+		metrics.TotalRevenue,     // %.0f - Total Pendapatan
+		metrics.PendingPayments,  // %d - Pembayaran Tertunda
+		metrics.VerifiedPayments, // %d - Pembayaran Terverifikasi
+		paymentSuccessRate,       // %.1f - tingkat sukses
+		metrics.TotalBookings,    // %d - Total Booking
+		metrics.ActiveBookings,   // %d - Booking Aktif
+		occupancyRate,            // %.1f - SEDANG BERPIKIR tingkat hunian
+		paymentSuccessRate,       // %.1f - SEDANG BERPIKIR pembayaran
+		occupancyRate,            // %.1f - MENGANALISIS tingkat hunian
+		paymentSuccessRate,       // %.1f - MENGANALISIS pembayaran
 	)
 }
 

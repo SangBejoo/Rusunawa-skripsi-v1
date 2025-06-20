@@ -5946,7 +5946,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "$ref": "#/definitions/baseRoomImage"
+            "$ref": "#/definitions/baseRoomImageWithData"
           }
         },
         "status": {
@@ -7402,6 +7402,14 @@
         "description": {
           "type": "string",
           "title": "Description of the amenity"
+        },
+        "customFeatureName": {
+          "type": "string",
+          "title": "Custom feature name (for custom amenities)"
+        },
+        "isCustom": {
+          "type": "boolean",
+          "title": "Whether this is a custom amenity"
         }
       }
     },
@@ -7414,11 +7422,28 @@
         },
         "name": {
           "type": "string",
-          "title": "Name of the amenity"
+          "title": "Name of the amenity (for predefined amenities)"
         },
         "description": {
           "type": "string",
           "title": "Description of the amenity"
+        },
+        "featureId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Feature ID for predefined amenities (optional)"
+        },
+        "customFeatureName": {
+          "type": "string",
+          "title": "Custom feature name (for custom amenities)"
+        },
+        "customDescription": {
+          "type": "string",
+          "title": "Custom description (for custom amenities)"
+        },
+        "isCustom": {
+          "type": "boolean",
+          "title": "Whether this is a custom amenity"
         }
       },
       "title": "Enhanced RoomAmenityInput for creating/updating amenities"
@@ -7564,6 +7589,42 @@
         }
       },
       "title": "Room image input for creating/updating"
+    },
+    "baseRoomImageWithData": {
+      "type": "object",
+      "properties": {
+        "imageId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "roomId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "imageData": {
+          "type": "string",
+          "format": "byte",
+          "title": "Binary image data for preview"
+        },
+        "imageName": {
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        },
+        "fileSize": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "title": "Room image with binary data for preview"
     },
     "baseRoomOccupant": {
       "type": "object",

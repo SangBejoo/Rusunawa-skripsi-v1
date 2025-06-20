@@ -768,9 +768,21 @@ message GetRoomImagesRequest {
     int32 room_id = 1;
 }
 
+// Room image with binary data for preview
+message RoomImageWithData {
+    int32 image_id = 1;
+    int32 room_id = 2;
+    bytes image_data = 3;       // Binary image data for preview
+    string image_name = 4;
+    string content_type = 5;
+    int32 file_size = 6;
+    bool is_primary = 7;
+    google.protobuf.Timestamp uploaded_at = 8;
+}
+
 // Get room images response
 message GetRoomImagesResponse {
-    repeated RoomImage images = 1;
+    repeated RoomImageWithData images = 1;
     MessageStatusResponse status = 2;
 }
 
@@ -1594,15 +1606,21 @@ message RoomRate {
 message RoomAmenity {
     int32 room_id = 1;
     int32 quantity = 2;
-    string name = 3;                // Name of the amenity
-    string description = 4;         // Description of the amenity  
+    string name = 3;                    // Name of the amenity
+    string description = 4;             // Description of the amenity  
+    string custom_feature_name = 5;     // Custom feature name (for custom amenities)
+    bool is_custom = 6;                 // Whether this is a custom amenity
 }
 
 // Enhanced RoomAmenityInput for creating/updating amenities
 message RoomAmenityInput {
     int32 quantity = 1;
-    string name = 2;        // Name of the amenity
-    string description = 3; // Description of the amenity
+    string name = 2;                    // Name of the amenity (for predefined amenities)
+    string description = 3;             // Description of the amenity
+    int32 feature_id = 4;              // Feature ID for predefined amenities (optional)
+    string custom_feature_name = 5;    // Custom feature name (for custom amenities)
+    string custom_description = 6;     // Custom description (for custom amenities)
+    bool is_custom = 7;                // Whether this is a custom amenity
 }
 
 // RoomAvailability message for room availability per date

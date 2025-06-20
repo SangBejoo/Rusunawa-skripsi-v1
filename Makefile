@@ -36,7 +36,7 @@ DB_PORT ?= 5432
 # Existing migrate-up command (DESTRUCTIVE - DEV ONLY)
 migrate-up:
 	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/script/OPTIMIZED_SCHEMA.sql
+	cd deployment && docker compose exec -T db psql -U $(DB_USER) -d $(DB_NAME) -f /docker-entrypoint-initdb.d/OPTIMIZED_SCHEMA.sql
 	
 # Safe production migration (NON-DESTRUCTIVE)
 migrate-production:

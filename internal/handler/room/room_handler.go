@@ -192,15 +192,34 @@ func (h *roomHandler) GetRoomRates(ctx context.Context, req *base.GetRoomRatesRe
 // CreateRoom creates a new room
 func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomRequest) (*base.CreateRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.CreateRoom", "handler")
-	defer span.End() // Convert amenities from proto to domain entities
+	defer span.End()
+
+	// Validate capacity (1-4 people per room)
+	if req.Capacity < 1 || req.Capacity > 4 {
+		return nil, status.Errorf(codes.InvalidArgument, "Room capacity must be between 1 and 4 people")
+	}
+
+	// Convert amenities from proto to domain entities
 	var amenities []*entity.RoomAmenity
 	if len(req.Amenities) > 0 {
 		amenities = make([]*entity.RoomAmenity, len(req.Amenities))
 		for i, a := range req.Amenities {
 			amenity := &entity.RoomAmenity{
-				Name:        a.Name,
-				Description: a.Description,
-				Quantity:    int(a.Quantity),
+				Quantity: int(a.Quantity),
+			} // Handle custom vs predefined amenities
+			if a.CustomFeatureName != "" {
+				// For custom amenities, use custom_feature_name and custom_description
+				amenity.CustomFeatureName = a.CustomFeatureName
+				amenity.Name = a.Name // Keep the original name for reference
+				if a.CustomDescription != "" {
+					amenity.Description = a.CustomDescription
+				} else {
+					amenity.Description = a.Description
+				}
+			} else {
+				// For predefined amenities, use name and description
+				amenity.Name = a.Name
+				amenity.Description = a.Description
 			}
 
 			amenities[i] = amenity
@@ -249,6 +268,12 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomRequest) (*base.UpdateRoomResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.UpdateRoom", "handler")
 	defer span.End()
+
+	// Validate capacity (1-4 people per room)
+	if req.Capacity < 1 || req.Capacity > 4 {
+		return nil, status.Errorf(codes.InvalidArgument, "Room capacity must be between 1 and 4 people")
+	}
+
 	// Convert amenities from proto to domain entities
 	var amenities []*entity.RoomAmenity
 	if len(req.Amenities) > 0 {
@@ -597,10 +622,10 @@ func (h *roomHandler) GetRoomImages(ctx context.Context, req *base.GetRoomImages
 		return nil, status.Errorf(codes.NotFound, "Failed to get room images: %v", err)
 	}
 
-	// Convert to proto
-	protoImages := make([]*base.RoomImage, len(images))
+	// Convert to proto with image data for preview
+	protoImages := make([]*base.RoomImageWithData, len(images))
 	for i, img := range images {
-		protoImages[i] = img.ToProto()
+		protoImages[i] = img.ToProtoWithDataForListing()
 	}
 
 	return &base.GetRoomImagesResponse{

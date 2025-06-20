@@ -60,11 +60,40 @@ func (ro *RoomOccupant) ToProto() *base.RoomOccupant {
 
 // RoomAmenity represents an amenity in a specific room - simplified structure
 type RoomAmenity struct {
-	RoomID      int       `db:"room_id"`
-	Name        string    `db:"name"`
-	Description string    `db:"description"`
-	Quantity    int       `db:"quantity"`
-	AddedAt     time.Time `db:"added_at"`
+	RoomID            int       `db:"room_id"`
+	Name              string    `db:"name"`
+	CustomFeatureName string    `db:"custom_feature_name"` // Support custom amenities
+	Description       string    `db:"description"`
+	Quantity          int       `db:"quantity"`
+	AddedAt           time.Time `db:"added_at"`
+}
+
+// ToProto converts a RoomAmenity entity to a RoomAmenity proto message
+func (ra *RoomAmenity) ToProto() *base.RoomAmenity {
+	if ra == nil {
+		return nil
+	}
+	return &base.RoomAmenity{
+		RoomId:            int32(ra.RoomID),
+		Name:              ra.Name,
+		CustomFeatureName: ra.CustomFeatureName,
+		Description:       ra.Description,
+		Quantity:          int32(ra.Quantity),
+		IsCustom:          ra.CustomFeatureName != "", // Mark as custom if custom_feature_name is set
+	}
+}
+
+// FromProtoInput populates a RoomAmenity entity from a RoomAmenityInput proto message
+func (ra *RoomAmenity) FromProtoInput(proto *base.RoomAmenityInput, roomID int) {
+	if proto == nil {
+		return
+	}
+	ra.RoomID = roomID
+	ra.Name = proto.Name
+	ra.CustomFeatureName = proto.CustomFeatureName
+	ra.Description = proto.Description
+	ra.Quantity = int(proto.Quantity)
+	ra.AddedAt = time.Now()
 }
 
 // RoomImage represents an image associated with a room
@@ -101,6 +130,23 @@ func (ri *RoomImage) ToProtoWithData() *base.GetRoomImageResponse {
 		return nil
 	}
 	return &base.GetRoomImageResponse{
+		ImageId:     int32(ri.ImageID),
+		RoomId:      int32(ri.RoomID),
+		ImageData:   ri.ImageData,
+		ImageName:   ri.ImageName,
+		ContentType: ri.ContentType,
+		FileSize:    int32(ri.FileSize),
+		IsPrimary:   ri.IsPrimary,
+		UploadedAt:  timestamppb.New(ri.UploadedAt),
+	}
+}
+
+// ToProtoWithDataForListing converts a RoomImage entity to a RoomImageWithData proto message (with binary data for listing)
+func (ri *RoomImage) ToProtoWithDataForListing() *base.RoomImageWithData {
+	if ri == nil {
+		return nil
+	}
+	return &base.RoomImageWithData{
 		ImageId:     int32(ri.ImageID),
 		RoomId:      int32(ri.RoomID),
 		ImageData:   ri.ImageData,

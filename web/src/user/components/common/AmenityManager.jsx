@@ -25,7 +25,9 @@ import {
   Divider,
   Tag,
   TagLabel,
-  TagCloseButton
+  TagCloseButton,
+  Switch,
+  Collapse
 } from '@chakra-ui/react';
 import {
   FiPlus,
@@ -33,7 +35,9 @@ import {
   FiEdit,
   FiSave,
   FiTrash2,
-  FiCheck
+  FiCheck,
+  FiStar,
+  FiHome
 } from 'react-icons/fi';
 
 const AmenityManager = ({
@@ -42,30 +46,32 @@ const AmenityManager = ({
   readOnly = false,
   showStandardOptions = true,
   standardAmenities = [
-    { name: 'Air Conditioning', description: 'Climate control system' },
-    { name: 'WiFi', description: 'Wireless internet access' },
-    { name: 'Private Bathroom', description: 'Individual bathroom facilities' },
-    { name: 'Desk', description: 'Study/work desk' },
-    { name: 'Wardrobe', description: 'Clothing storage' },
-    { name: 'Window', description: 'Natural lighting' },
-    { name: 'Balcony', description: 'Outdoor space' },
-    { name: 'Mini Fridge', description: 'Small refrigerator' },
-    { name: 'TV', description: 'Television' },
-    { name: 'Study Lamp', description: 'Reading light' }
+    { name: 'wifi', description: 'High-speed wireless internet access' },
+    { name: 'ac', description: 'Air conditioning for climate control' },
+    { name: 'private_bathroom', description: 'Individual bathroom facilities' },
+    { name: 'desk', description: 'Study/work desk with chair' },
+    { name: 'wardrobe', description: 'Built-in clothing storage' },
+    { name: 'window', description: 'Natural lighting and ventilation' },
+    { name: 'balcony', description: 'Private outdoor space' },
+    { name: 'mini_fridge', description: 'Small refrigerator for personal use' },
+    { name: 'tv', description: 'Television with cable connection' },
+    { name: 'study_lamp', description: 'Dedicated reading/study light' }
   ]
 }) => {
   const [newAmenity, setNewAmenity] = useState({
     name: '',
+    custom_feature_name: '',
     description: '',
-    quantity: 1
+    quantity: 1,
+    isCustom: false
   });
   const [editingAmenity, setEditingAmenity] = useState(null);
+  const [showCustomForm, setShowCustomForm] = useState(false);
   const toast = useToast();
-
   const addStandardAmenity = (standardAmenity) => {
     if (readOnly) return;
     
-    // Check if amenity already exists
+    // Check if amenity already exists (check by name for standard amenities)
     const exists = amenities.some(
       a => a.name.toLowerCase() === standardAmenity.name.toLowerCase()
     );
@@ -73,7 +79,7 @@ const AmenityManager = ({
     if (exists) {
       toast({
         title: 'Amenity exists',
-        description: `${standardAmenity.name} is already added`,
+        description: `${standardAmenity.description} is already added`,
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -93,7 +99,7 @@ const AmenityManager = ({
     
     toast({
       title: 'Amenity added',
-      description: `${standardAmenity.name} has been added`,
+      description: `${standardAmenity.description} has been added`,
       status: 'success',
       duration: 2000,
       isClosable: true,
@@ -103,10 +109,10 @@ const AmenityManager = ({
   const addCustomAmenity = () => {
     if (readOnly) return;
     
-    if (!newAmenity.name.trim()) {
+    if (!newAmenity.custom_feature_name.trim() || !newAmenity.description.trim()) {
       toast({
         title: 'Invalid input',
-        description: 'Amenity name is required',
+        description: 'Custom feature name and description are required',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -114,15 +120,45 @@ const AmenityManager = ({
       return;
     }
 
-    // Check if amenity already exists
+    // Check if custom amenity already exists (check by custom_feature_name)
     const exists = amenities.some(
-      a => a.name.toLowerCase() === newAmenity.name.toLowerCase()
+      a => a.custom_feature_name && 
+           a.custom_feature_name.toLowerCase() === newAmenity.custom_feature_name.toLowerCase()
     );
     
     if (exists) {
       toast({
-        title: 'Amenity exists',
-        description: `${newAmenity.name} is already added`,
+        title: 'Custom amenity exists',
+        description: `${newAmenity.custom_feature_name} is already added`,
+        status: 'warning',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }  const addCustomAmenity = () => {
+    if (readOnly) return;
+    
+    if (!newAmenity.custom_feature_name.trim() || !newAmenity.description.trim()) {
+      toast({
+        title: 'Invalid input',
+        description: 'Custom feature name and description are required',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    // Check if custom amenity already exists (check by custom_feature_name)
+    const exists = amenities.some(
+      a => a.custom_feature_name && 
+           a.custom_feature_name.toLowerCase() === newAmenity.custom_feature_name.toLowerCase()
+    );
+    
+    if (exists) {
+      toast({
+        title: 'Custom amenity exists',
+        description: `${newAmenity.custom_feature_name} is already added`,
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -131,6 +167,34 @@ const AmenityManager = ({
     }
 
     const newAmenityData = {
+      id: `custom_amenity_${Date.now()}`,
+      name: 'custom', // Backend expects 'custom' for custom amenities
+      custom_feature_name: newAmenity.custom_feature_name.trim(),
+      description: newAmenity.description.trim(),
+      quantity: newAmenity.quantity || 1,
+      isCustom: true
+    };
+
+    onAmenitiesChange([...amenities, newAmenityData]);
+    
+    // Reset form
+    setNewAmenity({
+      name: '',
+      custom_feature_name: '',
+      description: '',
+      quantity: 1,
+      isCustom: false
+    });
+    setShowCustomForm(false);
+    
+    toast({
+      title: 'Custom amenity added',
+      description: `${newAmenityData.custom_feature_name} has been added`,
+      status: 'success',
+      duration: 2000,
+      isClosable: true,
+    });
+  };    const newAmenityData = {
       id: `amenity_${Date.now()}`,
       name: newAmenity.name.trim(),
       description: newAmenity.description.trim(),
@@ -139,7 +203,14 @@ const AmenityManager = ({
     };
 
     onAmenitiesChange([...amenities, newAmenityData]);
-    setNewAmenity({ name: '', description: '', quantity: 1 });
+    setNewAmenity({ 
+      name: '', 
+      custom_feature_name: '', 
+      description: '', 
+      quantity: 1, 
+      isCustom: false 
+    });
+    setShowCustomForm(false);
     
     toast({
       title: 'Custom amenity added',
@@ -165,17 +236,30 @@ const AmenityManager = ({
     if (readOnly) return;
     setEditingAmenity({ ...amenity });
   };
-
   const saveEditAmenity = () => {
-    if (!editingAmenity.name.trim()) {
-      toast({
-        title: 'Invalid input',
-        description: 'Amenity name is required',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
+    // Validate based on amenity type
+    if (editingAmenity.isCustom || editingAmenity.custom_feature_name) {
+      if (!editingAmenity.custom_feature_name?.trim()) {
+        toast({
+          title: 'Invalid input',
+          description: 'Custom feature name is required',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+        return;
+      }
+    } else {
+      if (!editingAmenity.name?.trim()) {
+        toast({
+          title: 'Invalid input',
+          description: 'Amenity name is required',
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+        return;
+      }
     }
 
     const updatedAmenities = amenities.map(a =>
@@ -185,9 +269,10 @@ const AmenityManager = ({
     onAmenitiesChange(updatedAmenities);
     setEditingAmenity(null);
     
+    const displayName = editingAmenity.custom_feature_name || editingAmenity.name;
     toast({
       title: 'Amenity updated',
-      description: `${editingAmenity.name} has been updated`,
+      description: `${displayName} has been updated`,
       status: 'success',
       duration: 2000,
       isClosable: true,
@@ -224,22 +309,35 @@ const AmenityManager = ({
           <Heading size="sm" mb={4}>Current Amenities</Heading>
           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
             {amenities.map((amenity) => (
-              <Card key={amenity.id} variant="outline">
-                <CardBody p={4}>
+              <Card key={amenity.id} variant="outline">                <CardBody p={4}>
                   {editingAmenity?.id === amenity.id ? (
                     // Edit mode
                     <VStack spacing={3}>
-                      <FormControl>
-                        <FormLabel fontSize="sm">Name</FormLabel>
-                        <Input
-                          value={editingAmenity.name}
-                          onChange={(e) => setEditingAmenity(prev => ({
-                            ...prev,
-                            name: e.target.value
-                          }))}
-                          size="sm"
-                        />
-                      </FormControl>
+                      {editingAmenity.isCustom || editingAmenity.custom_feature_name ? (
+                        <FormControl>
+                          <FormLabel fontSize="sm">Custom Feature Name</FormLabel>
+                          <Input
+                            value={editingAmenity.custom_feature_name || ''}
+                            onChange={(e) => setEditingAmenity(prev => ({
+                              ...prev,
+                              custom_feature_name: e.target.value
+                            }))}
+                            size="sm"
+                          />
+                        </FormControl>
+                      ) : (
+                        <FormControl>
+                          <FormLabel fontSize="sm">Name</FormLabel>
+                          <Input
+                            value={editingAmenity.name}
+                            onChange={(e) => setEditingAmenity(prev => ({
+                              ...prev,
+                              name: e.target.value
+                            }))}
+                            size="sm"
+                          />
+                        </FormControl>
+                      )}
                       
                       <FormControl>
                         <FormLabel fontSize="sm">Description</FormLabel>
@@ -298,24 +396,38 @@ const AmenityManager = ({
                   ) : (
                     // Display mode
                     <VStack align="stretch" spacing={3}>
-                      <Flex justify="space-between" align="start">
-                        <VStack align="start" spacing={1} flex={1}>
-                          <HStack>
+                      <Flex justify="space-between" align="start">                        <VStack align="start" spacing={1} flex={1}>                          <HStack>
                             <Text fontWeight="semibold" fontSize="sm">
-                              {amenity.name}
+                              {amenity.custom_feature_name || amenity.name}
                             </Text>
                             <Badge colorScheme="blue" size="sm">
                               x{amenity.quantity}
                             </Badge>
-                            {amenity.isCustom && (
-                              <Badge colorScheme="green" size="sm">
-                                Custom
-                              </Badge>
+                            {(amenity.isCustom || amenity.custom_feature_name) && (
+                              <HStack spacing={1}>
+                                <FiStar size="12px" color="purple" />
+                                <Badge colorScheme="purple" size="sm">
+                                  Custom
+                                </Badge>
+                              </HStack>
+                            )}
+                            {!amenity.isCustom && !amenity.custom_feature_name && (
+                              <HStack spacing={1}>
+                                <FiHome size="12px" color="green" />
+                                <Badge colorScheme="green" size="sm">
+                                  Standard
+                                </Badge>
+                              </HStack>
                             )}
                           </HStack>
                           {amenity.description && (
                             <Text fontSize="xs" color="gray.600">
                               {amenity.description}
+                            </Text>
+                          )}
+                          {amenity.custom_feature_name && amenity.name !== amenity.custom_feature_name && (
+                            <Text fontSize="xs" color="purple.500" fontStyle="italic">
+                              Type: {amenity.name}
                             </Text>
                           )}
                         </VStack>
@@ -387,75 +499,118 @@ const AmenityManager = ({
             </Box>
           )}
 
-          <Divider />
-
-          {/* Add Custom Amenity */}
+          <Divider />          {/* Add Custom Amenity */}
           <Box w="full">
-            <Heading size="sm" mb={4}>Add Custom Amenity</Heading>
-            <Card bg="gray.50">
-              <CardBody>
-                <VStack spacing={4}>
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} w="full">
-                    <FormControl>
-                      <FormLabel fontSize="sm">Name *</FormLabel>
-                      <Input
-                        placeholder="e.g., Mini Fridge, Study Lamp"
-                        value={newAmenity.name}
+            <HStack justify="space-between" mb={4}>
+              <Heading size="sm">Add Custom Amenity</Heading>
+              <Button
+                size="sm"
+                variant="outline"
+                leftIcon={<FiStar />}
+                onClick={() => setShowCustomForm(!showCustomForm)}
+              >
+                {showCustomForm ? 'Hide Form' : 'Create Custom'}
+              </Button>
+            </HStack>
+            
+            <Collapse in={showCustomForm}>
+              <Card bg="gradient.50" borderColor="purple.200">
+                <CardBody>
+                  <VStack spacing={4}>
+                    <HStack w="full" align="center">
+                      <FiStar color="purple" />
+                      <Text fontSize="sm" color="purple.600" fontWeight="medium">
+                        Create a unique amenity with custom features
+                      </Text>
+                    </HStack>
+                    
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} w="full">
+                      <FormControl isRequired>
+                        <FormLabel fontSize="sm">Custom Feature Name *</FormLabel>
+                        <Input
+                          placeholder="e.g., Smart Mirror, Voice Assistant, Mini Bar"
+                          value={newAmenity.custom_feature_name}
+                          onChange={(e) => setNewAmenity(prev => ({
+                            ...prev,
+                            custom_feature_name: e.target.value
+                          }))}
+                          bg="white"
+                          borderColor="purple.200"
+                          _focus={{ borderColor: 'purple.400', boxShadow: '0 0 0 1px purple.400' }}
+                        />
+                      </FormControl>
+                      
+                      <FormControl>
+                        <FormLabel fontSize="sm">Quantity</FormLabel>
+                        <NumberInput
+                          value={newAmenity.quantity}
+                          onChange={(value) => setNewAmenity(prev => ({
+                            ...prev,
+                            quantity: parseInt(value) || 1
+                          }))}
+                          min={1}
+                          max={20}
+                        >
+                          <NumberInputField 
+                            bg="white" 
+                            borderColor="purple.200"
+                            _focus={{ borderColor: 'purple.400', boxShadow: '0 0 0 1px purple.400' }}
+                          />
+                          <NumberInputStepper>
+                            <NumberIncrementStepper />
+                            <NumberDecrementStepper />
+                          </NumberInputStepper>
+                        </NumberInput>
+                      </FormControl>
+                    </SimpleGrid>
+                    
+                    <FormControl isRequired>
+                      <FormLabel fontSize="sm">Description *</FormLabel>
+                      <Textarea
+                        placeholder="Describe the custom feature and its benefits"
+                        value={newAmenity.description}
                         onChange={(e) => setNewAmenity(prev => ({
                           ...prev,
-                          name: e.target.value
+                          description: e.target.value
                         }))}
                         bg="white"
+                        borderColor="purple.200"
+                        _focus={{ borderColor: 'purple.400', boxShadow: '0 0 0 1px purple.400' }}
+                        rows={3}
                       />
                     </FormControl>
                     
-                    <FormControl>
-                      <FormLabel fontSize="sm">Quantity</FormLabel>
-                      <NumberInput
-                        value={newAmenity.quantity}
-                        onChange={(value) => setNewAmenity(prev => ({
-                          ...prev,
-                          quantity: parseInt(value) || 1
-                        }))}
-                        min={1}
-                        max={20}
+                    <HStack w="full">
+                      <Button
+                        leftIcon={<FiStar />}
+                        colorScheme="purple"
+                        onClick={addCustomAmenity}
+                        isDisabled={!newAmenity.custom_feature_name.trim() || !newAmenity.description.trim()}
+                        size="sm"
                       >
-                        <NumberInputField bg="white" />
-                        <NumberInputStepper>
-                          <NumberIncrementStepper />
-                          <NumberDecrementStepper />
-                        </NumberInputStepper>
-                      </NumberInput>
-                    </FormControl>
-                  </SimpleGrid>
-                  
-                  <FormControl>
-                    <FormLabel fontSize="sm">Description</FormLabel>
-                    <Textarea
-                      placeholder="Optional description of the amenity"
-                      value={newAmenity.description}
-                      onChange={(e) => setNewAmenity(prev => ({
-                        ...prev,
-                        description: e.target.value
-                      }))}
-                      bg="white"
-                      rows={2}
-                    />
-                  </FormControl>
-                  
-                  <Button
-                    leftIcon={<FiPlus />}
-                    colorScheme="blue"
-                    onClick={addCustomAmenity}
-                    isDisabled={!newAmenity.name.trim()}
-                    size="sm"
-                    alignSelf="flex-start"
-                  >
-                    Add Amenity
-                  </Button>
-                </VStack>
-              </CardBody>
-            </Card>
+                        Add Custom Amenity
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setNewAmenity({
+                            name: '',
+                            custom_feature_name: '',
+                            description: '',
+                            quantity: 1,
+                            isCustom: false
+                          });
+                          setShowCustomForm(false);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </HStack>
+                  </VStack>
+                </CardBody>
+              </Card>
+            </Collapse>
           </Box>
         </>
       )}

@@ -10,10 +10,14 @@ import (
 	"github.com/SangBejoo/Rusunawa/init/infra"
 	internalConfig "github.com/SangBejoo/Rusunawa/internal/config"
 	paymentHandler "github.com/SangBejoo/Rusunawa/internal/handler/payment"
+	websocketHandler "github.com/SangBejoo/Rusunawa/internal/handler/websocket"
+	analyticsRepo "github.com/SangBejoo/Rusunawa/internal/repository/analytics"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomRepo "github.com/SangBejoo/Rusunawa/internal/repository/room"
+	aiAnalyticsService "github.com/SangBejoo/Rusunawa/internal/service/ai_analytics"
+	analyticsUseCase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	paymentUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
@@ -168,11 +172,31 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 			</html>
 		`)
 	})
-
 	// Add a simple test endpoint to debug routing
 	httpMux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status": "ok", "message": "Test endpoint working"}`))
 	})
+}
+
+// RegisterWebSocketRoutes registers WebSocket endpoints for streaming analytics
+func RegisterWebSocketRoutes(httpMux *http.ServeMux, cfg config.Main, repo infra.Repository) {
+	// Initialize analytics repository
+	analyticsRepo := analyticsRepo.NewRepository(repo.DB)
+
+	// Initialize analytics usecase
+	analyticsUc := analyticsUseCase.NewUseCase(analyticsRepo)
+
+	// Initialize AI analytics service
+	aiService := aiAnalyticsService.NewService(analyticsUc)
+
+	// Create WebSocket handler
+	wsHandler := websocketHandler.NewAnalyticsWebSocketHandler(aiService)
+
+	// Register WebSocket endpoints that actually exist
+	httpMux.HandleFunc("/ws/analytics/overall-metrics", wsHandler.HandleOverallMetricsStream)
+	httpMux.HandleFunc("/ws/analytics/daily-trends", wsHandler.HandleDailyTrendsStream)
+	httpMux.HandleFunc("/ws/analytics/monthly-performance", wsHandler.HandleMonthlyPerformanceStream)
+	httpMux.HandleFunc("/ws/analytics/revenue-patterns", wsHandler.HandleRevenuePatternsStream)
 }

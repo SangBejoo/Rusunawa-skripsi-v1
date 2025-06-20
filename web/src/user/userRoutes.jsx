@@ -24,6 +24,7 @@ import Settings from './pages/settings/Settings';
 
 // System Test (Development only)
 import SystemTest from './pages/system/SystemTest';
+import RoomImageDemo from './pages/demo/RoomImageDemo';
 
 const UserRoutes = () => {
   return (
@@ -41,9 +42,17 @@ const UserRoutes = () => {
             </ProtectedRoute>
           }
         />
+          <Route
+          path="/admin/analytics"
+          element={
+            <ProtectedRoute>
+              <Analytics />
+            </ProtectedRoute>
+          }
+        />
         
         <Route
-          path="/admin/analytics"
+          path="/admin/analytics/streaming"
           element={
             <ProtectedRoute>
               <Analytics />
@@ -205,14 +214,22 @@ const UserRoutes = () => {
               <Settings />
             </ProtectedRoute>
           }
-        />
-
-        {/* System Test - Development Only */}
+        />        {/* System Test - Development Only */}
         <Route
           path="/admin/system-test"
           element={
             <ProtectedRoute>
               <SystemTest />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Room Image Demo - Development Only */}
+        <Route
+          path="/admin/room-image-demo"
+          element={
+            <ProtectedRoute>
+              <RoomImageDemo />
             </ProtectedRoute>
           }
         />

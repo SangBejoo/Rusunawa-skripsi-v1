@@ -1,5 +1,5 @@
-services:
-  db:
+services:  
+ db:
     image: postgres:13
     environment:
       POSTGRES_USER: postgres
@@ -9,14 +9,13 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../migration/db/script:/docker-entrypoint-initdb.d/script
-      - ../migration/db/seed:/docker-entrypoint-initdb.d/seed
+      - ../migration/db/script:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d rusunawa"]
       interval: 10s
       timeout: 5s
       retries: 5
-  app:
+ app:
     build:
       context: ..
       dockerfile: deployment/Dockerfile

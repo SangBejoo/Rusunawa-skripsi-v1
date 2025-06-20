@@ -39,9 +39,11 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 
 	// Register the gRPC gateway routes
 	httpMux.Handle("/", mux)
-
 	// Register custom Midtrans callback endpoint
 	dependency.RegisterMidtransCallbackRoute(httpMux, cfg, repo)
+
+	// Register WebSocket routes for streaming analytics
+	dependency.RegisterWebSocketRoutes(httpMux, cfg, repo)
 
 	// Apply CORS middleware
 	corsHandler := CorsMiddleware(httpMux)

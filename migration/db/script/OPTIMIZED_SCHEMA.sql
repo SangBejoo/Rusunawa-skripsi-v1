@@ -132,6 +132,9 @@ CREATE TABLE tenant_documents (
     notes TEXT,
     approved_by INTEGER REFERENCES users(user_id),
     approved_at TIMESTAMPTZ,
+    reviewed_by_user_id INTEGER REFERENCES users(user_id),
+    reviewed_by_role user_role,
+    review_notes TEXT,
     uploaded_at TIMESTAMPTZ DEFAULT NOW(),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -168,7 +171,7 @@ CREATE TABLE rooms (
     rental_type_id INTEGER NOT NULL REFERENCES rental_types(rental_type_id),
     rate_id INTEGER REFERENCES room_rates(rate_id),
     rate NUMERIC(12,2) NOT NULL CHECK (rate > 0), -- Current active rate
-    capacity INTEGER DEFAULT 4, -- NULL for meeting rooms
+    capacity INTEGER DEFAULT 4 CHECK (capacity >= 1 AND capacity <= 4), -- NULL for meeting rooms
     description TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -192,12 +195,14 @@ CREATE TABLE room_amenities (
     amenity_id SERIAL PRIMARY KEY,
     room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
     name TEXT NOT NULL, -- e.g., "AC", "WiFi", "Kasur Single", "Meja Belajar"
+    custom_feature_name TEXT, -- Support for custom amenities
     description TEXT, -- Optional description
     quantity INTEGER DEFAULT 1 CHECK (quantity > 0),
-    added_at TIMESTAMPTZ DEFAULT NOW(),
-    
-    UNIQUE(room_id, name) -- Prevent duplicate amenities per room
+    added_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Note: Removed unique constraint to allow multiple rooms to have the same amenities
+-- Multiple rooms can have the same amenity types (wifi, ac, etc.)
 
 -- ============================================================================
 -- BOOKING SYSTEM (Streamlined)
@@ -211,6 +216,10 @@ CREATE TABLE bookings (
     total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount > 0),
     status booking_status DEFAULT 'pending',
     payment_status payment_status DEFAULT 'pending',
+    approved_by_user_id INTEGER REFERENCES users(user_id),
+    approved_by_role user_role,
+    approval_notes TEXT,
+    approved_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
     
@@ -260,7 +269,8 @@ CREATE TABLE payments (
     booking_id INTEGER NOT NULL REFERENCES bookings(booking_id),
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),
     invoice_id INTEGER REFERENCES invoices(invoice_id),
-    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),    status payment_status DEFAULT 'pending',
+    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+    status payment_status DEFAULT 'pending',
     payment_method payment_method NOT NULL,
     payment_channel VARCHAR(50) DEFAULT 'unknown',
     transaction_id VARCHAR(100) UNIQUE,
@@ -268,6 +278,9 @@ CREATE TABLE payments (
     payment_date TIMESTAMPTZ,
     verified_at TIMESTAMPTZ,
     verified_by INTEGER REFERENCES users(user_id),
+    verified_by_user_id INTEGER REFERENCES users(user_id),
+    verified_by_role user_role,
+    verification_notes TEXT,
     notes TEXT,
       -- Midtrans integration fields
     midtrans_token TEXT,
@@ -568,6 +581,9 @@ BEGIN
     ELSIF NEW.capacity IS NULL THEN
         -- Non-meeting rooms should have default capacity of 4
         NEW.capacity := 4;
+    ELSIF NEW.capacity < 1 OR NEW.capacity > 4 THEN
+        -- Enforce capacity limit between 1 and 4 for regular rooms
+        RAISE EXCEPTION 'Room capacity must be between 1 and 4 people, got: %', NEW.capacity;
     END IF;
     
     RETURN NEW;

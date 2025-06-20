@@ -55,6 +55,7 @@ import AdminLayout from '../../components/layout/AdminLayout';
 import roomService from '../../services/roomService';
 import ModernRoomDetailModal from '../../components/modals/ModernRoomDetailModal';
 import ModernRoomCreateModal from '../../components/modals/ModernRoomCreateModal';
+import RoomImageAPITest from '../../components/debug/RoomImageAPITest';
 
 const RoomManagement = () => {
   const [rooms, setRooms] = useState([]);
@@ -135,6 +136,11 @@ const RoomManagement = () => {
   const handleViewRoom = (room) => {
     setSelectedRoom(room);
     onDetailOpen();
+  };
+
+  const handleDetailClose = () => {
+    setSelectedRoom(null);
+    onDetailClose();
   };
 
   const handleDeleteRoom = async (roomId) => {
@@ -458,11 +464,10 @@ const RoomManagement = () => {
               </Box>
             )}
           </CardBody>
-        </Card>        {/* Modals */}
-        <ModernRoomDetailModal
+        </Card>        {/* Modals */}        <ModernRoomDetailModal
           isOpen={isDetailOpen}
-          onClose={onDetailClose}
-          room={selectedRoom}
+          onClose={handleDetailClose}
+          roomId={selectedRoom?.room_id || selectedRoom?.roomId}
           onRoomUpdated={fetchRooms}
         />
 
