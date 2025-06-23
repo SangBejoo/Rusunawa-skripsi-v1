@@ -137,7 +137,8 @@ func (c *MidtransConfig) Validate() bool {
 	}
 
 	// The environment and key prefixes must match
-	if c.Environment == "sandbox" {
+	switch c.Environment {
+case "sandbox":
 		// In sandbox mode, keys must have SB- prefix
 		if !strings.HasPrefix(c.ServerKey, "SB-Mid-server-") {
 			log.Println("ERROR: Invalid Midtrans sandbox ServerKey format. Keys should start with 'SB-Mid-server-'")
@@ -147,7 +148,7 @@ func (c *MidtransConfig) Validate() bool {
 			log.Println("ERROR: Invalid Midtrans sandbox ClientKey format. Keys should start with 'SB-Mid-client-'")
 			isValid = false
 		}
-	} else if c.Environment == "production" {
+	case "production":
 		// In production mode, keys must NOT have SB- prefix
 		if strings.HasPrefix(c.ServerKey, "SB-") {
 			log.Println("ERROR: Using sandbox keys with production environment. Remove 'SB-' prefix for production")
@@ -165,7 +166,7 @@ func (c *MidtransConfig) Validate() bool {
 			log.Println("ERROR: Invalid Midtrans production ClientKey format. Keys should start with 'Mid-client-'")
 			isValid = false
 		}
-	} else {
+	default:
 		log.Printf("ERROR: Invalid environment '%s'. Must be either 'sandbox' or 'production'", c.Environment)
 		isValid = false
 	}

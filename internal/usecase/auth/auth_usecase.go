@@ -5,8 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"strconv"
-
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	authRepo "github.com/SangBejoo/Rusunawa/internal/repository/auth"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
@@ -170,17 +168,13 @@ func (u *AuthUsecase) ResetPassword(ctx context.Context, data *entity.ResetPassw
 
 // VerifyToken verifies a token and returns the associated user
 func (u *AuthUsecase) VerifyToken(ctx context.Context, tokenString string) (*entity.User, error) {
-	// Verify JWT token
-	claims, err := u.jwtManager.VerifyToken(tokenString)
+	// Verify JWT token using VerifyUserToken for admin/user tokens
+	claims, err := u.jwtManager.VerifyUserToken(tokenString)
 	if err != nil {
 		return nil, err
 	}
-	// Get user from database
-	userID, err := strconv.Atoi(claims.UserID)
-	if err != nil {
-		return nil, errors.New("invalid user ID in token")
-	}
-	user, err := u.userRepo.GetByID(ctx, userID)
+	// Get user from database using UserID as int
+	user, err := u.userRepo.GetByID(ctx, claims.UserID)
 	if err != nil {
 		return nil, err
 	}

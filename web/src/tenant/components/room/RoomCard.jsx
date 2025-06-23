@@ -14,7 +14,8 @@ import {
   Icon,
   AspectRatio,
   Tooltip,
-  Progress
+  Progress,
+  Spinner
 } from '@chakra-ui/react';
 import { FaBed, FaUsers, FaWifi, FaThermometerHalf, FaRegClock } from 'react-icons/fa';
 import { MdLocationOn, MdPerson, MdTimer, MdHome, MdHotel } from 'react-icons/md';
@@ -33,10 +34,11 @@ const RoomCard = ({ room }) => {
   // Hooks must be called at the top level
   const cardBg = useColorModeValue('white', 'gray.700');
   const cardBorder = useColorModeValue('gray.200', 'gray.600');
-  const textColor = useColorModeValue('gray.600', 'gray.400');
-  
+  const textColor = useColorModeValue('gray.600', 'gray.400');  
   const [occupancyStatus, setOccupancyStatus] = useState('available');
   const [isLoading, setIsLoading] = useState(false);
+  const [primaryImage, setPrimaryImage] = useState(null);
+  const [imageLoading, setImageLoading] = useState(true);
   
   // Ensure room ID is properly accessed with fallback
   const roomId = room?.room_id || room?.roomId || room?.id;
@@ -71,16 +73,38 @@ const RoomCard = ({ room }) => {
         occupancy_percentage: 0,
         status: 'available'
       });
-    } finally {
-      setIsLoading(false);
+    } finally {      setIsLoading(false);
     }
   };
-  
-  useEffect(() => {
+
+  const fetchPrimaryImage = async () => {
+    try {
+      setImageLoading(true);
+      
+      if (!roomId || roomId === 'undefined') {
+        console.warn('Missing or invalid room ID for image fetch:', room);
+        return;
+      }
+
+      const image = await roomService.getPrimaryRoomImage(roomId);
+      if (image) {
+        console.log(`✅ [RoomCard] Got primary image for room ${roomId}:`, image.imageName);
+        setPrimaryImage(image);
+      } else {
+        console.log(`ℹ️ [RoomCard] No primary image found for room ${roomId}`);
+      }
+    } catch (error) {
+      console.error(`❌ [RoomCard] Error fetching primary image for room ${roomId}:`, error);
+    } finally {
+      setImageLoading(false);
+    }
+  };
+    useEffect(() => {
     // Only fetch if room has a valid ID
     if ((room?.room_id || room?.roomId) && 
         (room.room_id !== 'undefined' || room.roomId !== 'undefined')) {
       fetchOccupancyStatus();
+      fetchPrimaryImage(); // Fetch primary image
     }
   }, [room]);
   
@@ -123,10 +147,9 @@ const RoomCard = ({ room }) => {
         {badgeInfo.text}
       </Badge>
     );
-  };
-  
-  // Fallback image URL
-  const imageUrl = room.imageUrl || getDefaultRoomImage(room);
+  };  
+  // Image URL priority: database primary image > room.imageUrl > default image
+  const imageUrl = primaryImage?.imageUrl || room.imageUrl || getDefaultRoomImage(room);
   
   return (
     <Box
@@ -140,13 +163,43 @@ const RoomCard = ({ room }) => {
       _hover={{ boxShadow: 'lg', transform: 'translateY(-5px)' }}
     >
       {/* Room Image */}
-      <AspectRatio ratio={16 / 9}>
-        <Image 
-          src={imageUrl} 
-          alt={name} 
-          objectFit="cover"
-          fallbackSrc={defaultImages.default}
-        />
+      <AspectRatio ratio={16 / 9} position="relative">
+        <Box>
+          <Image 
+            src={imageUrl} 
+            alt={name} 
+            objectFit="cover"
+            fallbackSrc={defaultImages.default}
+          />
+          {/* Loading overlay for image */}
+          {imageLoading && (
+            <Flex
+              position="absolute"
+              top={0}
+              left={0}
+              right={0}
+              bottom={0}
+              bg="blackAlpha.300"
+              align="center"
+              justify="center"
+            >
+              <Spinner size="sm" color="white" />
+            </Flex>
+          )}
+          {/* Primary image badge */}
+          {primaryImage && (
+            <Badge
+              position="absolute"
+              top={2}
+              left={2}
+              colorScheme="blue"
+              variant="solid"
+              fontSize="xs"
+            >
+              Photo
+            </Badge>
+          )}
+        </Box>
       </AspectRatio>
       
       <Box p={5} display="flex" flexDirection="column">
@@ -234,14 +287,26 @@ const RoomCard = ({ room }) => {
               </Box>
             </Tooltip>
           )}
-          
-          {/* Amenities with proper keys */}
+            {/* Amenities with proper keys */}
           <HStack>
-            {amenities.map((amenity, index) => (
-              <Badge key={`${roomId}-amenity-${index}`} colorScheme="blue" variant="subtle">
-                {amenity.feature?.name || amenity}
-              </Badge>
-            ))}
+            {amenities.map((amenity, index) => {
+              // Ensure we render a string, not an object
+              let displayText;
+              if (typeof amenity === 'object') {
+                displayText = amenity.feature?.name || 
+                             amenity.name || 
+                             amenity.customFeatureName || 
+                             'Unknown Feature';
+              } else {
+                displayText = String(amenity);
+              }
+              
+              return (
+                <Badge key={`${roomId}-amenity-${index}`} colorScheme="blue" variant="subtle">
+                  {displayText}
+                </Badge>
+              );
+            })}
           </HStack>
           
           {/* Critical fix: Ensure room ID is passed correctly in the URL */}

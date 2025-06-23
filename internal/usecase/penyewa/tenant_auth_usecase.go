@@ -119,10 +119,14 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 	if data.TenantType != "mahasiswa" && data.TenantType != "non_mahasiswa" {
 		return nil, errors.New("invalid tenant type: must be 'mahasiswa' or 'non_mahasiswa'")
 	}
-
 	// Validate NIM for student tenants
 	if data.TenantType == "mahasiswa" && data.NIM == "" {
 		return nil, errors.New("student ID (NIM) is required for student tenants")
+	}
+
+	// Validate jurusan for student tenants
+	if data.TenantType == "mahasiswa" && data.Jurusan == "" {
+		return nil, errors.New("jurusan (major/department) is required for student tenants")
 	}
 
 	// Validate gender
@@ -143,7 +147,6 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 	} else {
 		typeID = 2 // non_mahasiswa
 	}
-
 	// Create tenant object with IsVerified set to false
 	tenant := &entity.Tenant{
 		Email:         data.Email,
@@ -157,6 +160,8 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 		HomeLatitude:  data.HomeLatitude,
 		HomeLongitude: data.HomeLongitude,
 		NIM:           data.NIM,
+		IsAfirmasi:    data.IsAfirmasi,
+		Jurusan:       data.Jurusan,
 		IsVerified:    false, // Set to false until email is verified
 	}
 

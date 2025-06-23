@@ -11,7 +11,7 @@ import {
 } from '@chakra-ui/react';
 import roomService from '../../services/roomService';
 
-const RoomImageAPITest = () => {
+function RoomImageAPITest() {
   const [testResult, setTestResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const toast = useToast();
@@ -97,8 +97,7 @@ const RoomImageAPITest = () => {
           </>
         )}
       </VStack>
-    </Box>
-  );
-};
+    </Box>  );
+}
 
 export default RoomImageAPITest;

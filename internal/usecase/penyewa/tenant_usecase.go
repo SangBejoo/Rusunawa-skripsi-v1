@@ -231,6 +231,13 @@ func (u *TenantUsecase) GetTenantsWithDetails(ctx context.Context, page, limit i
 
 // populateTenantDetails fetches and populates all related data for a tenant
 func (u *TenantUsecase) populateTenantDetails(ctx context.Context, tenant *entity.Tenant) error {
+	// Get current room assignment
+	currentRoom, err := u.tenantRepo.GetCurrentRoomAssignment(ctx, tenant.ID)
+	if err != nil {
+		fmt.Printf("Warning: failed to fetch current room assignment for tenant %d: %v\n", tenant.ID, err)
+	}
+	tenant.CurrentRoomAssignment = currentRoom
+
 	// Get tenant bookings
 	bookings, _, err := u.bookingRepo.GetByTenantID(ctx, fmt.Sprintf("%d", tenant.ID), "", 1, 50)
 	if err != nil {

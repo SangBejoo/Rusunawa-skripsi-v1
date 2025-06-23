@@ -51,7 +51,6 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 	if req.Gender == "" {
 		return nil, status.Error(codes.InvalidArgument, "gender is required")
 	}
-
 	// Determine tenant type from TypeId if not explicitly provided
 	tenantType := ""
 	switch req.TypeId {
@@ -63,6 +62,15 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 		return nil, status.Error(codes.InvalidArgument, "invalid tenant type ID")
 	}
 
+	// Additional validation for mahasiswa
+	if tenantType == "mahasiswa" {
+		if req.Nim == "" {
+			return nil, status.Error(codes.InvalidArgument, "NIM is required for mahasiswa")
+		}
+		if req.Jurusan == "" {
+			return nil, status.Error(codes.InvalidArgument, "jurusan is required for mahasiswa")
+		}
+	}
 	regData := &entity.TenantRegistrationData{
 		Email:         req.Email,
 		Password:      req.Password,
@@ -74,6 +82,8 @@ func (h *tenantAuthHandler) TenantRegister(ctx context.Context, req *base.Tenant
 		HomeLatitude:  req.HomeLatitude,
 		HomeLongitude: req.HomeLongitude,
 		NIM:           req.Nim,
+		IsAfirmasi:    req.IsAfirmasi,
+		Jurusan:       req.Jurusan,
 	}
 
 	tenant, err := h.tenantAuthUsecase.TenantRegister(ctx, regData)

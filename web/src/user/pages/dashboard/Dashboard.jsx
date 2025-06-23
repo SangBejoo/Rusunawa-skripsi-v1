@@ -235,36 +235,84 @@ const Dashboard = () => {
             colorScheme="purple"
             isLoading={loading}
           />
-        </Grid>        {/* Analytics Charts */}
-        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
-          {/* Gender Distribution Chart */}
-          <ChartCard title="Distribusi Gender Penyewa" isLoading={loading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={Object.entries(dashboardData?.genderDistribution || {}).map(([key, value]) => ({
-                    name: key,
-                    value,
-                    percentage: ((value / (dashboardData?.totalTenants || 1)) * 100).toFixed(1)
-                  }))}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percentage }) => `${name}: ${percentage}%`}
-                  outerRadius={60}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {Object.entries(dashboardData?.genderDistribution || {}).map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value, name) => [value, name]} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
+        </Grid>
 
+        {/* Student Demographics */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
+          <StatCard
+            title="Total Mahasiswa"
+            value={dashboardData?.tenants?.filter(t => 
+              t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+            ).length || '0'}
+            icon={FiUsers}
+            colorScheme="blue"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Mahasiswa Afirmasi"
+            value={dashboardData?.tenants?.filter(t => 
+              (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && t.isAfirmasi
+            ).length || '0'}
+            icon={FiTrendingUp}
+            colorScheme="orange"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Mahasiswa Regular"
+            value={dashboardData?.tenants?.filter(t => 
+              (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && !t.isAfirmasi
+            ).length || '0'}
+            icon={FiUsers}
+            colorScheme="teal"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Total Jurusan"
+            value={new Set(
+              dashboardData?.tenants?.filter(t => 
+                (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && t.jurusan
+              ).map(t => t.jurusan) || []
+            ).size || '0'}
+            icon={FiFileText}
+            colorScheme="purple"
+            isLoading={loading}
+          />
+        </Grid>
+
+        {/* Advanced Analytics */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
+          <StatCard
+            title="Tingkat Hunian"
+            value={`${(((dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0)) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)}%`}
+            icon={FiBuilding}
+            colorScheme="green"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Avg. Jarak ke Kampus"
+            value={`${(dashboardData?.tenants?.reduce((sum, t) => sum + (t.distanceToCampus || 0), 0) / Math.max(1, dashboardData?.tenants?.length || 1)).toFixed(1)} km`}
+            icon={FiMapPin}
+            colorScheme="orange"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Dokumen Terverifikasi"
+            value={`${(dashboardData?.approvedDocuments || 0)} / ${(dashboardData?.totalDocuments || 0)}`}
+            icon={FiFileText}
+            colorScheme="blue"
+            isLoading={loading}
+          />
+          <StatCard
+            title="Booking Success Rate"
+            value={`${(((dashboardData?.completedBookings || 0) / Math.max(1, dashboardData?.totalBookings || 1)) * 100).toFixed(1)}%`}
+            icon={FiTrendingUp}
+            colorScheme="purple"
+            isLoading={loading}
+          />
+        </Grid>
+
+        {/* Analytics Charts */}
+        <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
           {/* Tenant Type Distribution */}
           <ChartCard title="Tipe Penyewa" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
@@ -317,34 +365,99 @@ const Dashboard = () => {
                 </Pie>
                 <Tooltip formatter={(value, name) => [value, name]} />
                 <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
-          {/* Distance Distribution Chart */}
-          <ChartCard title="Distribusi Jarak ke Kampus" isLoading={loading}>
+              </PieChart>            </ResponsiveContainer>
+          </ChartCard>          {/* Enhanced: Mahasiswa by Program & Afirmasi Status */}
+          <ChartCard title="Mahasiswa by Program & Afirmasi" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={Object.entries(dashboardData?.distanceRanges || {}).map(([key, value]) => ({
-                  range: key,
-                  jumlah: value
-                }))}
+                data={(() => {
+                  const mahasiswaByJurusan = {};
+                  dashboardData?.tenants?.filter(t => 
+                    t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+                  ).forEach(student => {
+                    const jurusan = student.jurusan || 'Unknown';
+                    if (!mahasiswaByJurusan[jurusan]) {
+                      mahasiswaByJurusan[jurusan] = { afirmasi: 0, regular: 0 };
+                    }
+                    if (student.isAfirmasi) {
+                      mahasiswaByJurusan[jurusan].afirmasi++;
+                    } else {
+                      mahasiswaByJurusan[jurusan].regular++;
+                    }
+                  });
+                  
+                  return Object.entries(mahasiswaByJurusan)
+                    .map(([jurusan, counts]) => ({
+                      jurusan: jurusan.length > 15 ? jurusan.substring(0, 15) + '...' : jurusan,
+                      afirmasi: counts.afirmasi,
+                      regular: counts.regular,
+                      total: counts.afirmasi + counts.regular
+                    }))
+                    .sort((a, b) => b.total - a.total)
+                    .slice(0, 6); // Top 6 programs
+                })()}
                 margin={{ top: 5, right: 15, left: 5, bottom: 40 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis 
-                  dataKey="range" 
+                  dataKey="jurusan" 
                   angle={-45}
                   textAnchor="end"
                   height={60}
                   fontSize={9}
                 />
                 <YAxis fontSize={10} />
-                <Tooltip />
-                <Bar dataKey="jumlah" fill="#3182CE" />
+                <Tooltip 
+                  formatter={(value, name) => [value, name === 'afirmasi' ? 'Afirmasi' : 'Regular']}
+                  labelFormatter={(label) => `Program: ${label}`}
+                />
+                <Legend />
+                <Bar dataKey="afirmasi" stackId="a" fill="#F56500" name="Afirmasi" />
+                <Bar dataKey="regular" stackId="a" fill="#3182CE" name="Regular" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
+
+          {/* Top Jurusan Distribution */}
+          <ChartCard title="Distribusi Jurusan (Top 5)" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={Object.entries(
+                  dashboardData?.tenants?.filter(t => 
+                    (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && t.jurusan
+                  ).reduce((acc, tenant) => {
+                    const jurusan = tenant.jurusan;
+                    acc[jurusan] = (acc[jurusan] || 0) + 1;
+                    return acc;
+                  }, {}) || {}
+                )
+                .sort(([,a], [,b]) => b - a)
+                .slice(0, 5)
+                .map(([jurusan, count]) => ({
+                  jurusan: jurusan.length > 15 ? `${jurusan.substring(0, 15)}...` : jurusan,
+                  fullJurusan: jurusan,
+                  mahasiswa: count
+                }))}
+                margin={{ top: 5, right: 15, left: 5, bottom: 60 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="jurusan" 
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                  fontSize={8}
+                />
+                <YAxis fontSize={10} />
+                <Tooltip 
+                  formatter={(value, name) => [value, 'Mahasiswa']}
+                  labelFormatter={(label, payload) => 
+                    payload && payload[0] ? payload[0].payload.fullJurusan : label
+                  }
+                />
+                <Bar dataKey="mahasiswa" fill="#38A169" />
+              </BarChart>
+            </ResponsiveContainer>          </ChartCard>
 
           {/* Booking Status Distribution */}
           <ChartCard title="Status Booking" isLoading={loading}>
@@ -412,25 +525,76 @@ const Dashboard = () => {
                 <Tooltip formatter={(value, name) => [value, name]} />
                 <Legend />
               </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
+            </ResponsiveContainer>          </ChartCard>
 
-          {/* Revenue by Payment Method */}
-          <ChartCard title="Pendapatan per Metode Pembayaran" isLoading={loading}>
+          {/* NEW: Room Occupancy Rate Trend */}
+          <ChartCard title="Tingkat Hunian Ruangan" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={Object.entries(dashboardData?.revenueByPaymentMethod || {}).map(([key, value]) => ({
-                  method: key === 'manual' ? 'Manual' : key === 'midtrans' ? 'Midtrans' : key,
-                  revenue: value,
-                  formatted: `Rp ${value.toLocaleString('id-ID')}`
-                }))}
+                data={[
+                  {
+                    category: 'Terisi',
+                    jumlah: (dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0),
+                    percentage: (((dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0)) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)
+                  },
+                  {
+                    category: 'Kosong',
+                    jumlah: dashboardData?.availableRooms || 0,
+                    percentage: ((dashboardData?.availableRooms || 0) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)
+                  }
+                ]}
                 margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="method" fontSize={10} />
+                <XAxis dataKey="category" fontSize={10} />
+                <YAxis fontSize={10} />
+                <Tooltip 
+                  formatter={(value, name, props) => [
+                    `${value} ruangan (${props.payload.percentage}%)`, 
+                    'Jumlah'
+                  ]}
+                />
+                <Bar dataKey="jumlah" fill="#38A169" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          {/* NEW: Revenue by Tenant Type */}
+          <ChartCard title="Pendapatan per Tipe Penyewa" isLoading={loading}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={[
+                  {
+                    type: 'Mahasiswa',
+                    revenue: (dashboardData?.tenants?.filter(t => 
+                      t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+                    ).length || 0) * 800000, // Assuming average monthly rent
+                    tenants: dashboardData?.tenants?.filter(t => 
+                      t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+                    ).length || 0
+                  },
+                  {
+                    type: 'Non-Mahasiswa',
+                    revenue: (dashboardData?.tenants?.filter(t => 
+                      t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
+                    ).length || 0) * 1000000, // Higher rate for non-students
+                    tenants: dashboardData?.tenants?.filter(t => 
+                      t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
+                    ).length || 0
+                  }
+                ]}
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="type" fontSize={10} />
                 <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} fontSize={10} />
-                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
-                <Bar dataKey="revenue" fill="#48BB78" />
+                <Tooltip 
+                  formatter={(value, name, props) => [
+                    `Rp ${value.toLocaleString('id-ID')} (${props.payload.tenants} penyewa)`,
+                    'Estimasi Pendapatan Bulanan'
+                  ]}
+                />
+                <Bar dataKey="revenue" fill="#805AD5" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>

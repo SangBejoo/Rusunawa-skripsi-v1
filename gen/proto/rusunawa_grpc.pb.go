@@ -139,6 +139,7 @@ const (
 	Auth_ForgotPassword_FullMethodName = "/base.Auth/ForgotPassword"
 	Auth_ResetPassword_FullMethodName  = "/base.Auth/ResetPassword"
 	Auth_VerifyToken_FullMethodName    = "/base.Auth/VerifyToken"
+	Auth_Logout_FullMethodName         = "/base.Auth/Logout"
 )
 
 // AuthClient is the client API for Auth service.
@@ -154,6 +155,7 @@ type AuthClient interface {
 	ForgotPassword(ctx context.Context, in *ForgotPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	ResetPassword(ctx context.Context, in *ResetPasswordRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	VerifyToken(ctx context.Context, in *VerifyTokenRequest, opts ...grpc.CallOption) (*VerifyTokenResponse, error)
+	Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 }
 
 type authClient struct {
@@ -214,6 +216,16 @@ func (c *authClient) VerifyToken(ctx context.Context, in *VerifyTokenRequest, op
 	return out, nil
 }
 
+func (c *authClient) Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, Auth_Logout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuthServer is the server API for Auth service.
 // All implementations must embed UnimplementedAuthServer
 // for forward compatibility.
@@ -227,6 +239,7 @@ type AuthServer interface {
 	ForgotPassword(context.Context, *ForgotPasswordRequest) (*MessageStatusResponse, error)
 	ResetPassword(context.Context, *ResetPasswordRequest) (*MessageStatusResponse, error)
 	VerifyToken(context.Context, *VerifyTokenRequest) (*VerifyTokenResponse, error)
+	Logout(context.Context, *LogoutRequest) (*MessageStatusResponse, error)
 	mustEmbedUnimplementedAuthServer()
 }
 
@@ -251,6 +264,9 @@ func (UnimplementedAuthServer) ResetPassword(context.Context, *ResetPasswordRequ
 }
 func (UnimplementedAuthServer) VerifyToken(context.Context, *VerifyTokenRequest) (*VerifyTokenResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyToken not implemented")
+}
+func (UnimplementedAuthServer) Logout(context.Context, *LogoutRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Logout not implemented")
 }
 func (UnimplementedAuthServer) mustEmbedUnimplementedAuthServer() {}
 func (UnimplementedAuthServer) testEmbeddedByValue()              {}
@@ -363,6 +379,24 @@ func _Auth_VerifyToken_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Auth_Logout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServer).Logout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Auth_Logout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServer).Logout(ctx, req.(*LogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Auth_ServiceDesc is the grpc.ServiceDesc for Auth service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -389,6 +423,10 @@ var Auth_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyToken",
 			Handler:    _Auth_VerifyToken_Handler,
+		},
+		{
+			MethodName: "Logout",
+			Handler:    _Auth_Logout_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -3380,11 +3418,23 @@ var BookingService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	IssueService_ReportIssue_FullMethodName       = "/base.IssueService/ReportIssue"
-	IssueService_GetIssue_FullMethodName          = "/base.IssueService/GetIssue"
-	IssueService_GetIssues_FullMethodName         = "/base.IssueService/GetIssues"
-	IssueService_UpdateIssueStatus_FullMethodName = "/base.IssueService/UpdateIssueStatus"
-	IssueService_GetIssueImage_FullMethodName     = "/base.IssueService/GetIssueImage"
+	IssueService_ReportIssue_FullMethodName                  = "/base.IssueService/ReportIssue"
+	IssueService_GetIssue_FullMethodName                     = "/base.IssueService/GetIssue"
+	IssueService_GetIssues_FullMethodName                    = "/base.IssueService/GetIssues"
+	IssueService_UpdateIssueStatus_FullMethodName            = "/base.IssueService/UpdateIssueStatus"
+	IssueService_UploadIssueAttachment_FullMethodName        = "/base.IssueService/UploadIssueAttachment"
+	IssueService_GetIssueAttachments_FullMethodName          = "/base.IssueService/GetIssueAttachments"
+	IssueService_GetIssueAttachment_FullMethodName           = "/base.IssueService/GetIssueAttachment"
+	IssueService_DeleteIssueAttachment_FullMethodName        = "/base.IssueService/DeleteIssueAttachment"
+	IssueService_AddIssueComment_FullMethodName              = "/base.IssueService/AddIssueComment"
+	IssueService_GetIssueComments_FullMethodName             = "/base.IssueService/GetIssueComments"
+	IssueService_GetIssueStatusHistory_FullMethodName        = "/base.IssueService/GetIssueStatusHistory"
+	IssueService_AssignIssue_FullMethodName                  = "/base.IssueService/AssignIssue"
+	IssueService_UpdateIssuePriority_FullMethodName          = "/base.IssueService/UpdateIssuePriority"
+	IssueService_VerifyIssueCompletion_FullMethodName        = "/base.IssueService/VerifyIssueCompletion"
+	IssueService_GetIssueAnalytics_FullMethodName            = "/base.IssueService/GetIssueAnalytics"
+	IssueService_GetIssuePerformanceDashboard_FullMethodName = "/base.IssueService/GetIssuePerformanceDashboard"
+	IssueService_GetIssueImage_FullMethodName                = "/base.IssueService/GetIssueImage"
 )
 
 // IssueServiceClient is the client API for IssueService service.
@@ -3392,14 +3442,32 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // ===================================================================
-// Issue Reporting Service
+// Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
 type IssueServiceClient interface {
+	// Core issue management
 	ReportIssue(ctx context.Context, in *ReportIssueRequest, opts ...grpc.CallOption) (*ReportIssueResponse, error)
 	GetIssue(ctx context.Context, in *GetIssueRequest, opts ...grpc.CallOption) (*GetIssueResponse, error)
 	GetIssues(ctx context.Context, in *GetIssuesRequest, opts ...grpc.CallOption) (*GetIssuesResponse, error)
 	UpdateIssueStatus(ctx context.Context, in *UpdateIssueStatusRequest, opts ...grpc.CallOption) (*UpdateIssueStatusResponse, error)
-	GetIssueImage(ctx context.Context, in *GetIssueImageRequest, opts ...grpc.CallOption) (*IssueImageResponse, error)
+	// Enhanced multi-image support
+	UploadIssueAttachment(ctx context.Context, in *UploadIssueAttachmentRequest, opts ...grpc.CallOption) (*UploadIssueAttachmentResponse, error)
+	GetIssueAttachments(ctx context.Context, in *GetIssueAttachmentsRequest, opts ...grpc.CallOption) (*GetIssueAttachmentsResponse, error)
+	GetIssueAttachment(ctx context.Context, in *GetIssueAttachmentRequest, opts ...grpc.CallOption) (*IssueAttachmentResponse, error)
+	DeleteIssueAttachment(ctx context.Context, in *DeleteIssueAttachmentRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	// Progress tracking and communication
+	AddIssueComment(ctx context.Context, in *AddIssueCommentRequest, opts ...grpc.CallOption) (*AddIssueCommentResponse, error)
+	GetIssueComments(ctx context.Context, in *GetIssueCommentsRequest, opts ...grpc.CallOption) (*GetIssueCommentsResponse, error)
+	GetIssueStatusHistory(ctx context.Context, in *GetIssueStatusHistoryRequest, opts ...grpc.CallOption) (*GetIssueStatusHistoryResponse, error)
+	// Assignment and management
+	AssignIssue(ctx context.Context, in *AssignIssueRequest, opts ...grpc.CallOption) (*AssignIssueResponse, error)
+	UpdateIssuePriority(ctx context.Context, in *UpdateIssuePriorityRequest, opts ...grpc.CallOption) (*UpdateIssuePriorityResponse, error)
+	VerifyIssueCompletion(ctx context.Context, in *VerifyIssueCompletionRequest, opts ...grpc.CallOption) (*VerifyIssueCompletionResponse, error)
+	// Analytics and reporting
+	GetIssueAnalytics(ctx context.Context, in *GetIssueAnalyticsRequest, opts ...grpc.CallOption) (*GetIssueAnalyticsResponse, error)
+	GetIssuePerformanceDashboard(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*IssuePerformanceDashboardResponse, error)
+	// Legacy support (DEPRECATED - use GetIssueAttachment instead)
+	GetIssueImage(ctx context.Context, in *GetIssueImageRequest, opts ...grpc.CallOption) (*IssueAttachmentResponse, error)
 }
 
 type issueServiceClient struct {
@@ -3450,9 +3518,129 @@ func (c *issueServiceClient) UpdateIssueStatus(ctx context.Context, in *UpdateIs
 	return out, nil
 }
 
-func (c *issueServiceClient) GetIssueImage(ctx context.Context, in *GetIssueImageRequest, opts ...grpc.CallOption) (*IssueImageResponse, error) {
+func (c *issueServiceClient) UploadIssueAttachment(ctx context.Context, in *UploadIssueAttachmentRequest, opts ...grpc.CallOption) (*UploadIssueAttachmentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(IssueImageResponse)
+	out := new(UploadIssueAttachmentResponse)
+	err := c.cc.Invoke(ctx, IssueService_UploadIssueAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueAttachments(ctx context.Context, in *GetIssueAttachmentsRequest, opts ...grpc.CallOption) (*GetIssueAttachmentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIssueAttachmentsResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssueAttachments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueAttachment(ctx context.Context, in *GetIssueAttachmentRequest, opts ...grpc.CallOption) (*IssueAttachmentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueAttachmentResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssueAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) DeleteIssueAttachment(ctx context.Context, in *DeleteIssueAttachmentRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, IssueService_DeleteIssueAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) AddIssueComment(ctx context.Context, in *AddIssueCommentRequest, opts ...grpc.CallOption) (*AddIssueCommentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddIssueCommentResponse)
+	err := c.cc.Invoke(ctx, IssueService_AddIssueComment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueComments(ctx context.Context, in *GetIssueCommentsRequest, opts ...grpc.CallOption) (*GetIssueCommentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIssueCommentsResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssueComments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueStatusHistory(ctx context.Context, in *GetIssueStatusHistoryRequest, opts ...grpc.CallOption) (*GetIssueStatusHistoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIssueStatusHistoryResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssueStatusHistory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) AssignIssue(ctx context.Context, in *AssignIssueRequest, opts ...grpc.CallOption) (*AssignIssueResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AssignIssueResponse)
+	err := c.cc.Invoke(ctx, IssueService_AssignIssue_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) UpdateIssuePriority(ctx context.Context, in *UpdateIssuePriorityRequest, opts ...grpc.CallOption) (*UpdateIssuePriorityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateIssuePriorityResponse)
+	err := c.cc.Invoke(ctx, IssueService_UpdateIssuePriority_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) VerifyIssueCompletion(ctx context.Context, in *VerifyIssueCompletionRequest, opts ...grpc.CallOption) (*VerifyIssueCompletionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifyIssueCompletionResponse)
+	err := c.cc.Invoke(ctx, IssueService_VerifyIssueCompletion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueAnalytics(ctx context.Context, in *GetIssueAnalyticsRequest, opts ...grpc.CallOption) (*GetIssueAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIssueAnalyticsResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssueAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssuePerformanceDashboard(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*IssuePerformanceDashboardResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssuePerformanceDashboardResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssuePerformanceDashboard_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssueImage(ctx context.Context, in *GetIssueImageRequest, opts ...grpc.CallOption) (*IssueAttachmentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueAttachmentResponse)
 	err := c.cc.Invoke(ctx, IssueService_GetIssueImage_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3465,14 +3653,32 @@ func (c *issueServiceClient) GetIssueImage(ctx context.Context, in *GetIssueImag
 // for forward compatibility.
 //
 // ===================================================================
-// Issue Reporting Service
+// Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
 type IssueServiceServer interface {
+	// Core issue management
 	ReportIssue(context.Context, *ReportIssueRequest) (*ReportIssueResponse, error)
 	GetIssue(context.Context, *GetIssueRequest) (*GetIssueResponse, error)
 	GetIssues(context.Context, *GetIssuesRequest) (*GetIssuesResponse, error)
 	UpdateIssueStatus(context.Context, *UpdateIssueStatusRequest) (*UpdateIssueStatusResponse, error)
-	GetIssueImage(context.Context, *GetIssueImageRequest) (*IssueImageResponse, error)
+	// Enhanced multi-image support
+	UploadIssueAttachment(context.Context, *UploadIssueAttachmentRequest) (*UploadIssueAttachmentResponse, error)
+	GetIssueAttachments(context.Context, *GetIssueAttachmentsRequest) (*GetIssueAttachmentsResponse, error)
+	GetIssueAttachment(context.Context, *GetIssueAttachmentRequest) (*IssueAttachmentResponse, error)
+	DeleteIssueAttachment(context.Context, *DeleteIssueAttachmentRequest) (*MessageStatusResponse, error)
+	// Progress tracking and communication
+	AddIssueComment(context.Context, *AddIssueCommentRequest) (*AddIssueCommentResponse, error)
+	GetIssueComments(context.Context, *GetIssueCommentsRequest) (*GetIssueCommentsResponse, error)
+	GetIssueStatusHistory(context.Context, *GetIssueStatusHistoryRequest) (*GetIssueStatusHistoryResponse, error)
+	// Assignment and management
+	AssignIssue(context.Context, *AssignIssueRequest) (*AssignIssueResponse, error)
+	UpdateIssuePriority(context.Context, *UpdateIssuePriorityRequest) (*UpdateIssuePriorityResponse, error)
+	VerifyIssueCompletion(context.Context, *VerifyIssueCompletionRequest) (*VerifyIssueCompletionResponse, error)
+	// Analytics and reporting
+	GetIssueAnalytics(context.Context, *GetIssueAnalyticsRequest) (*GetIssueAnalyticsResponse, error)
+	GetIssuePerformanceDashboard(context.Context, *emptypb.Empty) (*IssuePerformanceDashboardResponse, error)
+	// Legacy support (DEPRECATED - use GetIssueAttachment instead)
+	GetIssueImage(context.Context, *GetIssueImageRequest) (*IssueAttachmentResponse, error)
 	mustEmbedUnimplementedIssueServiceServer()
 }
 
@@ -3495,7 +3701,43 @@ func (UnimplementedIssueServiceServer) GetIssues(context.Context, *GetIssuesRequ
 func (UnimplementedIssueServiceServer) UpdateIssueStatus(context.Context, *UpdateIssueStatusRequest) (*UpdateIssueStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateIssueStatus not implemented")
 }
-func (UnimplementedIssueServiceServer) GetIssueImage(context.Context, *GetIssueImageRequest) (*IssueImageResponse, error) {
+func (UnimplementedIssueServiceServer) UploadIssueAttachment(context.Context, *UploadIssueAttachmentRequest) (*UploadIssueAttachmentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UploadIssueAttachment not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueAttachments(context.Context, *GetIssueAttachmentsRequest) (*GetIssueAttachmentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssueAttachments not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueAttachment(context.Context, *GetIssueAttachmentRequest) (*IssueAttachmentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssueAttachment not implemented")
+}
+func (UnimplementedIssueServiceServer) DeleteIssueAttachment(context.Context, *DeleteIssueAttachmentRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteIssueAttachment not implemented")
+}
+func (UnimplementedIssueServiceServer) AddIssueComment(context.Context, *AddIssueCommentRequest) (*AddIssueCommentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddIssueComment not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueComments(context.Context, *GetIssueCommentsRequest) (*GetIssueCommentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssueComments not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueStatusHistory(context.Context, *GetIssueStatusHistoryRequest) (*GetIssueStatusHistoryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssueStatusHistory not implemented")
+}
+func (UnimplementedIssueServiceServer) AssignIssue(context.Context, *AssignIssueRequest) (*AssignIssueResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AssignIssue not implemented")
+}
+func (UnimplementedIssueServiceServer) UpdateIssuePriority(context.Context, *UpdateIssuePriorityRequest) (*UpdateIssuePriorityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateIssuePriority not implemented")
+}
+func (UnimplementedIssueServiceServer) VerifyIssueCompletion(context.Context, *VerifyIssueCompletionRequest) (*VerifyIssueCompletionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyIssueCompletion not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueAnalytics(context.Context, *GetIssueAnalyticsRequest) (*GetIssueAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssueAnalytics not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssuePerformanceDashboard(context.Context, *emptypb.Empty) (*IssuePerformanceDashboardResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssuePerformanceDashboard not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssueImage(context.Context, *GetIssueImageRequest) (*IssueAttachmentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetIssueImage not implemented")
 }
 func (UnimplementedIssueServiceServer) mustEmbedUnimplementedIssueServiceServer() {}
@@ -3591,6 +3833,222 @@ func _IssueService_UpdateIssueStatus_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IssueService_UploadIssueAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadIssueAttachmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).UploadIssueAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_UploadIssueAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).UploadIssueAttachment(ctx, req.(*UploadIssueAttachmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssueAttachments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssueAttachmentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssueAttachments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssueAttachments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssueAttachments(ctx, req.(*GetIssueAttachmentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssueAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssueAttachmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssueAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssueAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssueAttachment(ctx, req.(*GetIssueAttachmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_DeleteIssueAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteIssueAttachmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).DeleteIssueAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_DeleteIssueAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).DeleteIssueAttachment(ctx, req.(*DeleteIssueAttachmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_AddIssueComment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddIssueCommentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).AddIssueComment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_AddIssueComment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).AddIssueComment(ctx, req.(*AddIssueCommentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssueComments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssueCommentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssueComments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssueComments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssueComments(ctx, req.(*GetIssueCommentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssueStatusHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssueStatusHistoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssueStatusHistory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssueStatusHistory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssueStatusHistory(ctx, req.(*GetIssueStatusHistoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_AssignIssue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AssignIssueRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).AssignIssue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_AssignIssue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).AssignIssue(ctx, req.(*AssignIssueRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_UpdateIssuePriority_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateIssuePriorityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).UpdateIssuePriority(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_UpdateIssuePriority_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).UpdateIssuePriority(ctx, req.(*UpdateIssuePriorityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_VerifyIssueCompletion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyIssueCompletionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).VerifyIssueCompletion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_VerifyIssueCompletion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).VerifyIssueCompletion(ctx, req.(*VerifyIssueCompletionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssueAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssueAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssueAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssueAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssueAnalytics(ctx, req.(*GetIssueAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssuePerformanceDashboard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssuePerformanceDashboard(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssuePerformanceDashboard_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssuePerformanceDashboard(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IssueService_GetIssueImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetIssueImageRequest)
 	if err := dec(in); err != nil {
@@ -3631,6 +4089,54 @@ var IssueService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateIssueStatus",
 			Handler:    _IssueService_UpdateIssueStatus_Handler,
+		},
+		{
+			MethodName: "UploadIssueAttachment",
+			Handler:    _IssueService_UploadIssueAttachment_Handler,
+		},
+		{
+			MethodName: "GetIssueAttachments",
+			Handler:    _IssueService_GetIssueAttachments_Handler,
+		},
+		{
+			MethodName: "GetIssueAttachment",
+			Handler:    _IssueService_GetIssueAttachment_Handler,
+		},
+		{
+			MethodName: "DeleteIssueAttachment",
+			Handler:    _IssueService_DeleteIssueAttachment_Handler,
+		},
+		{
+			MethodName: "AddIssueComment",
+			Handler:    _IssueService_AddIssueComment_Handler,
+		},
+		{
+			MethodName: "GetIssueComments",
+			Handler:    _IssueService_GetIssueComments_Handler,
+		},
+		{
+			MethodName: "GetIssueStatusHistory",
+			Handler:    _IssueService_GetIssueStatusHistory_Handler,
+		},
+		{
+			MethodName: "AssignIssue",
+			Handler:    _IssueService_AssignIssue_Handler,
+		},
+		{
+			MethodName: "UpdateIssuePriority",
+			Handler:    _IssueService_UpdateIssuePriority_Handler,
+		},
+		{
+			MethodName: "VerifyIssueCompletion",
+			Handler:    _IssueService_VerifyIssueCompletion_Handler,
+		},
+		{
+			MethodName: "GetIssueAnalytics",
+			Handler:    _IssueService_GetIssueAnalytics_Handler,
+		},
+		{
+			MethodName: "GetIssuePerformanceDashboard",
+			Handler:    _IssueService_GetIssuePerformanceDashboard_Handler,
 		},
 		{
 			MethodName: "GetIssueImage",

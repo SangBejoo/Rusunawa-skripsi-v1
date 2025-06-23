@@ -42,6 +42,11 @@ type Issue struct {
 	Reporter *User    `db:"-"`
 	Booking  *Booking `db:"-"`
 	Tenant   *Tenant  `db:"-"`
+
+	// --- Added for handler compatibility ---
+	Priority  string     `db:"priority"`
+	Category  string     `db:"category"`
+	UpdatedAt *time.Time `db:"updated_at"`
 }
 
 // ToProto converts an Issue entity to an Issue proto message

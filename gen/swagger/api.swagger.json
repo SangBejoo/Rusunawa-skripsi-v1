@@ -480,6 +480,38 @@
         ]
       }
     },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "Auth_Logout",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseLogoutRequest"
+            }
+          }
+        ],
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/v1/auth/register": {
       "post": {
         "operationId": "Auth_Register",
@@ -1733,6 +1765,416 @@
         ]
       }
     },
+    "/v1/issue-attachments/{attachmentId}": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "size",
+            "description": "Optional: desired max size for thumbnail (used in gateway routing)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      },
+      "delete": {
+        "operationId": "IssueService_DeleteIssueAttachment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "description": "Note: deleted_by will be determined from the JWT token\n Note: deletion_reason can be added as an optional query parameter if needed",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issue-attachments/{attachmentId}/thumbnail": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachment4",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "size",
+            "description": "Optional: desired max size for thumbnail (used in gateway routing)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issue-attachments/{attachmentId}/thumbnail/{size}": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachment5",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "size",
+            "description": "Optional: desired max size for thumbnail (used in gateway routing)",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issue-attachments/{attachmentId}/{format}": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachment2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "size",
+            "description": "Optional: desired max size for thumbnail (used in gateway routing)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issue-attachments/{attachmentId}/{format}/{encoding}": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachment3",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "format",
+            "description": "Optional: \"jpeg\", \"webp\", \"png\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "encoding",
+            "description": "Optional: \"binary\", \"base64\"",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "maxWidth",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "maxHeight",
+            "description": "Optional: resize if larger than this",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "size",
+            "description": "Optional: desired max size for thumbnail (used in gateway routing)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
     "/v1/issues": {
       "get": {
         "operationId": "IssueService_GetIssues",
@@ -1753,9 +2195,47 @@
         "parameters": [
           {
             "name": "status",
+            "description": "Filter by status",
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "priority",
+            "description": "Filter by priority",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "category",
+            "description": "Filter by category",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "assignedTo",
+            "description": "Filter by assigned user",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "tenantId",
+            "description": "Filter by tenant",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "includeResolved",
+            "description": "Include resolved/closed issues",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           },
           {
             "name": "page",
@@ -1770,6 +2250,20 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "sortBy",
+            "description": "\"reported_at\", \"priority\", \"updated_at\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "sortOrder",
+            "description": "\"asc\", \"desc\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -1777,6 +2271,7 @@
         ]
       },
       "post": {
+        "summary": "Core issue management",
         "operationId": "IssueService_ReportIssue",
         "responses": {
           "200": {
@@ -1807,6 +2302,164 @@
         ]
       }
     },
+    "/v1/issues/analytics": {
+      "get": {
+        "summary": "Analytics and reporting",
+        "operationId": "IssueService_GetIssueAnalytics",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueAnalyticsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "dateFrom",
+            "description": "ISO date string",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "dateTo",
+            "description": "ISO date string",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "category",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "assignedTo",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/analytics/{dateFrom}/{dateTo}": {
+      "get": {
+        "summary": "Analytics and reporting",
+        "operationId": "IssueService_GetIssueAnalytics2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueAnalyticsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "dateFrom",
+            "description": "ISO date string",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "dateTo",
+            "description": "ISO date string",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "category",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "assignedTo",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/performance-dashboard": {
+      "get": {
+        "operationId": "IssueService_GetIssuePerformanceDashboard",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseIssuePerformanceDashboardResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
     "/v1/issues/{issueId}": {
       "get": {
         "operationId": "IssueService_GetIssue",
@@ -1831,6 +2484,346 @@
             "required": true,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "includeAttachments",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "includeComments",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "includeHistory",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/assign": {
+      "put": {
+        "summary": "Assignment and management",
+        "operationId": "IssueService_AssignIssue",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseAssignIssueResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/IssueServiceAssignIssueBody"
+            }
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/attachments": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueAttachmentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "attachmentType",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "includeThumbnails",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      },
+      "post": {
+        "summary": "Enhanced multi-image support",
+        "operationId": "IssueService_UploadIssueAttachment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUploadIssueAttachmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/IssueServiceUploadIssueAttachmentBody"
+            }
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/attachments/{attachmentType}": {
+      "get": {
+        "operationId": "IssueService_GetIssueAttachments2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueAttachmentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "attachmentType",
+            "description": "Optional filter",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "includeThumbnails",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/comments": {
+      "get": {
+        "operationId": "IssueService_GetIssueComments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueCommentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "includePrivate",
+            "description": "Include non-public comments (admin only)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "commentType",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      },
+      "post": {
+        "summary": "Progress tracking and communication",
+        "operationId": "IssueService_AddIssueComment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseAddIssueCommentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/IssueServiceAddIssueCommentBody"
+            }
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/comments/{commentType}": {
+      "get": {
+        "operationId": "IssueService_GetIssueComments2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueCommentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "commentType",
+            "description": "Optional filter",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "includePrivate",
+            "description": "Include non-public comments (admin only)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
           }
         ],
         "tags": [
@@ -1840,13 +2833,13 @@
     },
     "/v1/issues/{issueId}/image": {
       "get": {
-        "summary": "New RPC",
+        "summary": "Legacy support (DEPRECATED - use GetIssueAttachment instead)",
         "operationId": "IssueService_GetIssueImage",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseIssueImageResponse"
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
             }
           },
           "default": {
@@ -1893,6 +2886,20 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "primaryOnly",
+            "description": "Return only the primary/featured image (default: true for legacy compatibility)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -1902,13 +2909,13 @@
     },
     "/v1/issues/{issueId}/image/{format}": {
       "get": {
-        "summary": "New RPC",
+        "summary": "Legacy support (DEPRECATED - use GetIssueAttachment instead)",
         "operationId": "IssueService_GetIssueImage2",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseIssueImageResponse"
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
             }
           },
           "default": {
@@ -1955,6 +2962,20 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "primaryOnly",
+            "description": "Return only the primary/featured image (default: true for legacy compatibility)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -1964,13 +2985,13 @@
     },
     "/v1/issues/{issueId}/image/{format}/{encoding}": {
       "get": {
-        "summary": "New RPC",
+        "summary": "Legacy support (DEPRECATED - use GetIssueAttachment instead)",
         "operationId": "IssueService_GetIssueImage3",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
-              "$ref": "#/definitions/baseIssueImageResponse"
+              "$ref": "#/definitions/baseIssueAttachmentResponse"
             }
           },
           "default": {
@@ -2017,6 +3038,59 @@
             "required": false,
             "type": "integer",
             "format": "int32"
+          },
+          {
+            "name": "thumbnail",
+            "description": "Return thumbnail instead of full image",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "primaryOnly",
+            "description": "Return only the primary/featured image (default: true for legacy compatibility)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/priority": {
+      "put": {
+        "operationId": "IssueService_UpdateIssuePriority",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUpdateIssuePriorityResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/IssueServiceUpdateIssuePriorityBody"
+            }
           }
         ],
         "tags": [
@@ -2055,6 +3129,90 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/IssueServiceUpdateIssueStatusBody"
+            }
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/status-history": {
+      "get": {
+        "operationId": "IssueService_GetIssueStatusHistory",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssueStatusHistoryResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
+    "/v1/issues/{issueId}/verify-completion": {
+      "post": {
+        "operationId": "IssueService_VerifyIssueCompletion",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseVerifyIssueCompletionResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/IssueServiceVerifyIssueCompletionBody"
             }
           }
         ],
@@ -4595,15 +5753,158 @@
         }
       }
     },
+    "IssueServiceAddIssueCommentBody": {
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "parentCommentId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional for threaded replies"
+        },
+        "content": {
+          "type": "string"
+        },
+        "commentType": {
+          "type": "string",
+          "title": "\"general\", \"status_update\", \"question\", \"solution\", \"progress_note\", \"quality_check\", \"tenant_feedback\""
+        },
+        "isPublic": {
+          "type": "boolean",
+          "title": "False for internal admin comments"
+        }
+      },
+      "title": "Comments and communication"
+    },
+    "IssueServiceAssignIssueBody": {
+      "type": "object",
+      "properties": {
+        "assignedTo": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "assignedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "assignmentNotes": {
+          "type": "string"
+        }
+      },
+      "title": "Assignment and management"
+    },
+    "IssueServiceUpdateIssuePriorityBody": {
+      "type": "object",
+      "properties": {
+        "priority": {
+          "type": "string",
+          "title": "\"low\", \"medium\", \"high\", \"critical\""
+        },
+        "updatedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
     "IssueServiceUpdateIssueStatusBody": {
       "type": "object",
       "properties": {
         "status": {
-          "type": "string"
+          "type": "string",
+          "title": "\"open\", \"in_progress\", \"resolved\", \"closed\""
+        },
+        "notes": {
+          "type": "string",
+          "title": "Update notes"
+        },
+        "updatedBy": {
+          "type": "integer",
+          "format": "int32"
         },
         "resolvedAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Optional explicit resolution time"
+        },
+        "progressPercentage": {
+          "type": "integer",
+          "format": "int32",
+          "description": "0-100",
+          "title": "Progress tracking"
+        },
+        "updatedEstimatedHours": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Updated estimation"
+        },
+        "progressAttachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueAttachmentUpload"
+          },
+          "title": "Optional attachments for progress updates"
+        }
+      }
+    },
+    "IssueServiceUploadIssueAttachmentBody": {
+      "type": "object",
+      "properties": {
+        "uploadedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "format": "byte"
+        },
+        "attachmentType": {
+          "type": "string",
+          "title": "\"evidence\", \"before\", \"after\", \"progress\", \"reference\", \"documentation\", \"other\""
+        },
+        "contextDescription": {
+          "type": "string",
+          "title": "Optional description"
+        },
+        "isPrimary": {
+          "type": "boolean",
+          "title": "Mark as primary/featured image"
+        }
+      },
+      "title": "Multi-image attachment support"
+    },
+    "IssueServiceVerifyIssueCompletionBody": {
+      "type": "object",
+      "properties": {
+        "verifiedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "completionApproved": {
+          "type": "boolean"
+        },
+        "verificationNotes": {
+          "type": "string"
+        },
+        "tenantSatisfactionRating": {
+          "type": "integer",
+          "format": "int32",
+          "title": "1-5 scale"
+        },
+        "tenantFeedback": {
+          "type": "string"
         }
       }
     },
@@ -4838,6 +6139,14 @@
         },
         "gender": {
           "type": "string"
+        },
+        "isAfirmasi": {
+          "type": "boolean",
+          "title": "Afirmasi status for mahasiswa only"
+        },
+        "jurusan": {
+          "type": "string",
+          "title": "Major/Department for mahasiswa only"
         }
       }
     },
@@ -4922,6 +6231,17 @@
         }
       }
     },
+    "baseAddIssueCommentResponse": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/definitions/baseIssueComment"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseAddRoomAmenitiesResponse": {
       "type": "object",
       "properties": {
@@ -4950,6 +6270,17 @@
       "properties": {
         "approval": {
           "$ref": "#/definitions/baseBookingApproval"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseAssignIssueResponse": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "#/definitions/baseEnhancedIssue"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5531,6 +6862,140 @@
       "default": "DOCUMENT_TYPE_UNSPECIFIED",
       "title": "===================================================================\nEnumerations\n==================================================================="
     },
+    "baseEnhancedIssue": {
+      "type": "object",
+      "properties": {
+        "issueId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "bookingId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Can be null"
+        },
+        "tenantId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Can be null for admin-reported issues"
+        },
+        "reportedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "description": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "title": "\"open\", \"in_progress\", \"resolved\", \"closed\""
+        },
+        "reportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "priority": {
+          "type": "string",
+          "description": "\"low\", \"medium\", \"high\", \"critical\"",
+          "title": "Enhanced fields"
+        },
+        "category": {
+          "type": "string"
+        },
+        "estimatedResolutionHours": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "actualResolutionHours": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "lastUpdatedBy": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Tracking fields"
+        },
+        "lastUpdateNotes": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "assignedTo": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Assignment fields"
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completionVerifiedBy": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Quality control"
+        },
+        "completionVerifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "tenantSatisfactionRating": {
+          "type": "integer",
+          "format": "int32",
+          "title": "1-5 scale"
+        },
+        "tenantFeedback": {
+          "type": "string"
+        },
+        "reporter": {
+          "$ref": "#/definitions/baseUser",
+          "title": "Related entities"
+        },
+        "assignedUser": {
+          "$ref": "#/definitions/baseUser"
+        },
+        "verifier": {
+          "$ref": "#/definitions/baseUser"
+        },
+        "tenant": {
+          "$ref": "#/definitions/baseTenant"
+        },
+        "booking": {
+          "$ref": "#/definitions/baseBooking"
+        },
+        "attachmentCount": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Summary counts"
+        },
+        "commentCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "statusChangeCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "imageFileUrl": {
+          "type": "string",
+          "description": "DEPRECATED",
+          "title": "Deprecated fields (for backward compatibility)"
+        },
+        "imageFileType": {
+          "type": "string",
+          "title": "DEPRECATED"
+        },
+        "hasImageAttachment": {
+          "type": "boolean",
+          "title": "DEPRECATED"
+        }
+      }
+    },
     "baseForgotPasswordRequest": {
       "type": "object",
       "properties": {
@@ -5776,11 +7241,96 @@
         }
       }
     },
+    "baseGetIssueAnalyticsResponse": {
+      "type": "object",
+      "properties": {
+        "analytics": {
+          "$ref": "#/definitions/baseIssueAnalytics"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetIssueAttachmentsResponse": {
+      "type": "object",
+      "properties": {
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueAttachment"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetIssueCommentsResponse": {
+      "type": "object",
+      "properties": {
+        "comments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueComment"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseGetIssueResponse": {
       "type": "object",
       "properties": {
         "issue": {
-          "$ref": "#/definitions/baseIssue"
+          "$ref": "#/definitions/baseEnhancedIssue"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueAttachment"
+          }
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueComment"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueStatusHistory"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetIssueStatusHistoryResponse": {
+      "type": "object",
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueStatusHistory"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -5794,7 +7344,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "$ref": "#/definitions/baseIssue"
+            "$ref": "#/definitions/baseEnhancedIssue"
           }
         },
         "totalCount": {
@@ -6373,76 +7923,403 @@
         }
       }
     },
-    "baseIssue": {
+    "baseIssueAnalytics": {
       "type": "object",
       "properties": {
+        "totalIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "openIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "inProgressIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "resolvedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "closedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "avgResolutionHours": {
+          "type": "number",
+          "format": "double",
+          "title": "Resolution metrics"
+        },
+        "medianResolutionHours": {
+          "type": "number",
+          "format": "double"
+        },
+        "avgSatisfaction": {
+          "type": "number",
+          "format": "double",
+          "title": "Quality metrics"
+        },
+        "satisfactionPercentage": {
+          "type": "number",
+          "format": "double"
+        },
+        "avgEstimationErrorHours": {
+          "type": "number",
+          "format": "double",
+          "title": "Efficiency metrics"
+        },
+        "issuesThisWeek": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Activity metrics"
+        },
+        "resolvedThisWeek": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "criticalIssues": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Priority breakdown"
+        },
+        "highPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "mediumPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "lowPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "categoryStats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueCategoryStats"
+          },
+          "title": "Category breakdown"
+        }
+      }
+    },
+    "baseIssueAttachment": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "integer",
+          "format": "int32"
+        },
         "issueId": {
           "type": "integer",
           "format": "int32"
         },
-        "tenantId": {
+        "uploadedBy": {
           "type": "integer",
           "format": "int32"
         },
-        "reportedBy": {
+        "fileName": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "fileSizeBytes": {
           "type": "integer",
           "format": "int32"
         },
-        "description": {
+        "mimeType": {
           "type": "string"
         },
-        "status": {
+        "imageWidth": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Image metadata"
+        },
+        "imageHeight": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "hasThumbnail": {
+          "type": "boolean"
+        },
+        "thumbnailPath": {
           "type": "string"
         },
-        "reportedAt": {
+        "attachmentType": {
           "type": "string",
-          "format": "date-time"
+          "description": "\"evidence\", \"before\", \"after\", \"progress\", \"reference\", \"documentation\", \"other\"",
+          "title": "Context and categorization"
         },
-        "resolvedAt": {
+        "statusWhenUploaded": {
+          "type": "string"
+        },
+        "contextDescription": {
+          "type": "string"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "uploadedAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Metadata"
         },
-        "reporter": {
+        "uploader": {
           "$ref": "#/definitions/baseUser"
-        },
-        "imageFileUrl": {
-          "type": "string",
-          "title": "URL/path if stored externally"
-        },
-        "imageFileType": {
-          "type": "string",
-          "title": "Mime type of the image"
-        },
-        "imageThumbnailUrl": {
-          "type": "string",
-          "title": "URL/path for thumbnail"
-        },
-        "hasImageAttachment": {
-          "type": "boolean",
-          "title": "Flag if an image is attached"
         }
       }
     },
-    "baseIssueImageResponse": {
+    "baseIssueAttachmentResponse": {
       "type": "object",
       "properties": {
-        "imageContent": {
+        "content": {
           "type": "string",
           "format": "byte"
         },
         "fileType": {
           "type": "string"
         },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        },
         "contentEncoding": {
           "type": "string",
-          "description": "\"binary\" or \"base64\"",
-          "title": "Add new fields"
+          "title": "\"binary\" or \"base64\""
         },
         "metadata": {
           "$ref": "#/definitions/baseImageMetadata"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseIssueAttachmentUpload": {
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "fileType": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "format": "byte"
+        },
+        "attachmentType": {
+          "type": "string",
+          "title": "\"evidence\", \"before\", \"after\", \"progress\", \"reference\", \"documentation\", \"other\""
+        },
+        "contextDescription": {
+          "type": "string"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        }
+      }
+    },
+    "baseIssueCategoryStats": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "avgResolutionHours": {
+          "type": "number",
+          "format": "double"
+        },
+        "satisfactionRating": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "baseIssueComment": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "issueId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "authorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "parentCommentId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "For threaded replies"
+        },
+        "content": {
+          "type": "string"
+        },
+        "commentType": {
+          "type": "string",
+          "title": "\"general\", \"status_update\", \"question\", \"solution\", \"progress_note\", \"quality_check\", \"tenant_feedback\""
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "editedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "editedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "author": {
+          "$ref": "#/definitions/baseUser",
+          "title": "Related entities"
+        },
+        "editor": {
+          "$ref": "#/definitions/baseUser"
+        }
+      }
+    },
+    "baseIssuePerformanceDashboard": {
+      "type": "object",
+      "properties": {
+        "totalIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "openIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "inProgressIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "resolvedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "closedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "avgResolutionHours": {
+          "type": "number",
+          "format": "double"
+        },
+        "medianResolutionHours": {
+          "type": "number",
+          "format": "double"
+        },
+        "avgSatisfaction": {
+          "type": "number",
+          "format": "double"
+        },
+        "satisfactionPercentage": {
+          "type": "number",
+          "format": "double"
+        },
+        "avgEstimationErrorHours": {
+          "type": "number",
+          "format": "double"
+        },
+        "issuesThisWeek": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "resolvedThisWeek": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "lastUpdated": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "baseIssuePerformanceDashboardResponse": {
+      "type": "object",
+      "properties": {
+        "dashboard": {
+          "$ref": "#/definitions/baseIssuePerformanceDashboard"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseIssueStatusHistory": {
+      "type": "object",
+      "properties": {
+        "historyId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "issueId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "changedBy": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "oldStatus": {
+          "type": "string"
+        },
+        "newStatus": {
+          "type": "string"
+        },
+        "changeReason": {
+          "type": "string"
+        },
+        "changeNotes": {
+          "type": "string"
+        },
+        "estimatedHoursAtChange": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "progressPercentage": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "workQualityNotes": {
+          "type": "string"
+        },
+        "requiresFollowup": {
+          "type": "boolean"
+        },
+        "followupDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "changedByUser": {
+          "$ref": "#/definitions/baseUser",
+          "title": "Related entities"
         }
       }
     },
@@ -6471,6 +8348,10 @@
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
+    },
+    "baseLogoutRequest": {
+      "type": "object",
+      "title": "Empty for now - token will be extracted from cookie"
     },
     "baseMarkNotificationAsReadResponse": {
       "type": "object",
@@ -7155,6 +9036,11 @@
           "type": "integer",
           "format": "int32"
         },
+        "bookingId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional - can be null for general issues"
+        },
         "reportedByUserId": {
           "type": "integer",
           "format": "int32"
@@ -7162,27 +9048,35 @@
         "description": {
           "type": "string"
         },
-        "fileName": {
+        "priority": {
           "type": "string",
-          "title": "Added for image upload"
+          "title": "\"low\", \"medium\", \"high\", \"critical\""
         },
-        "fileType": {
+        "category": {
           "type": "string",
-          "title": "Added for image upload"
+          "title": "Optional categorization"
         },
-        "content": {
-          "type": "string",
-          "format": "byte",
-          "title": "Added for image upload"
+        "estimatedResolutionHours": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional estimation"
+        },
+        "initialAttachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseIssueAttachmentUpload"
+          },
+          "title": "Initial attachments (can be empty)"
         }
       },
-      "title": "Issue Service Messages"
+      "title": "Core issue management"
     },
     "baseReportIssueResponse": {
       "type": "object",
       "properties": {
         "issue": {
-          "$ref": "#/definitions/baseIssue"
+          "$ref": "#/definitions/baseEnhancedIssue"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -7754,6 +9648,14 @@
         },
         "tenantType": {
           "$ref": "#/definitions/baseTenantType"
+        },
+        "isAfirmasi": {
+          "type": "boolean",
+          "title": "Afirmasi status for mahasiswa only"
+        },
+        "jurusan": {
+          "type": "string",
+          "title": "Major/Department for mahasiswa only, e.g., \"Teknik Informatika\""
         }
       }
     },
@@ -7832,6 +9734,14 @@
         },
         "nim": {
           "type": "string"
+        },
+        "isAfirmasi": {
+          "type": "boolean",
+          "title": "Afirmasi status for mahasiswa"
+        },
+        "jurusan": {
+          "type": "string",
+          "title": "Major/Department for mahasiswa"
         },
         "homeLatitude": {
           "type": "number",
@@ -8106,6 +10016,14 @@
         "typeId": {
           "type": "integer",
           "format": "int32"
+        },
+        "isAfirmasi": {
+          "type": "boolean",
+          "title": "Afirmasi status for mahasiswa only"
+        },
+        "jurusan": {
+          "type": "string",
+          "title": "Major/Department for mahasiswa only"
         }
       }
     },
@@ -8289,11 +10207,22 @@
         }
       }
     },
+    "baseUpdateIssuePriorityResponse": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "#/definitions/baseEnhancedIssue"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseUpdateIssueStatusResponse": {
       "type": "object",
       "properties": {
         "issue": {
-          "$ref": "#/definitions/baseIssue"
+          "$ref": "#/definitions/baseEnhancedIssue"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -8366,6 +10295,17 @@
         }
       }
     },
+    "baseUploadIssueAttachmentResponse": {
+      "type": "object",
+      "properties": {
+        "attachment": {
+          "$ref": "#/definitions/baseIssueAttachment"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseUser": {
       "type": "object",
       "properties": {
@@ -8430,6 +10370,17 @@
       "properties": {
         "token": {
           "type": "string"
+        }
+      }
+    },
+    "baseVerifyIssueCompletionResponse": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "#/definitions/baseEnhancedIssue"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },

@@ -32,6 +32,8 @@ services:
       - DB_PORT=5432
       - GRPC_PORT=50051
       - REST_PORT=8001
+      - JWT_SECRET=default-super-secret-key
+      - JWT_DURATION_HOURS=24
       # Multi-tenant optimized gRPC configuration
       - GRPC_MAX_MESSAGE_SIZE=10485760        # 10MB for 30+ concurrent tenants
       - GRPC_MAX_CONCURRENT_USERS=50          # Support up to 50 concurrent tenants

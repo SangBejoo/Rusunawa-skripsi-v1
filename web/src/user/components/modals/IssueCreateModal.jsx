@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   ModalOverlay,
@@ -14,6 +14,7 @@ import {
   FormLabel,
   Input,
   Textarea,
+  Select,
   Text,
   useToast,
   Alert,
@@ -37,18 +38,32 @@ import {
   FiAlertCircle
 } from 'react-icons/fi';
 import issueService from '../../services/issueService';
+import { useAuth } from '../../context/authContext';
 
-const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
-  const [formData, setFormData] = useState({
+const IssueCreateModal = ({ isOpen, onClose, onIssueCreated }) => {
+  const { user } = useAuth();  const [formData, setFormData] = useState({
     tenantId: '',
-    reportedByUserId: currentUser?.userId || '',
+    bookingId: '', // Optional - for booking-specific issues
+    reportedByUserId: user?.id || '',
     description: '',
+    priority: 'medium', // Default priority
+    category: 'general', // Default category
+    estimatedResolutionHours: 24 // Default estimation
   });
   const [file, setFile] = useState(null);
   const [filePreview, setFilePreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
-  const toast = useToast();
+  const toast = useToast();  // Update reportedByUserId when user context loads
+  useEffect(() => {
+    if (user && (user.id || user.userId)) {
+      const userId = user.id || user.userId;
+      setFormData(prev => ({ 
+        ...prev, 
+        reportedByUserId: userId.toString() 
+      }));
+    }
+  }, [user]);
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -72,9 +87,7 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
     if (!formData.description.trim()) newErrors.description = 'Description is required';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async () => {
+  };  const handleSubmit = async () => {
     if (!validateForm()) return;
     setLoading(true);
     try {
@@ -91,7 +104,7 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
       }
       const payload = {
         tenantId: Number(formData.tenantId),
-        reportedByUserId: Number(formData.reportedByUserId),
+        reportedByUserId: Number(formData.reportedByUserId || user?.id || user?.userId),
         description: formData.description,
         fileName,
         fileType,
@@ -106,11 +119,17 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleClose = () => {
+  };  const handleClose = () => {
     if (filePreview) URL.revokeObjectURL(filePreview);
-    setFormData({ tenantId: '', reportedByUserId: currentUser?.userId || '', description: '' });
+    setFormData({ 
+      tenantId: '', 
+      bookingId: '',
+      reportedByUserId: user?.id || '', 
+      description: '',
+      priority: 'medium',
+      category: 'general',
+      estimatedResolutionHours: 24
+    });
     setFile(null);
     setFilePreview(null);
     setErrors({});
@@ -147,24 +166,20 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
                       {errors.tenantId}
                     </Text>
                   )}
-                </FormControl>
-
-                <FormControl isInvalid={errors.reportedByUserId}>
-                  <FormLabel>Reporter User ID</FormLabel>
+                </FormControl>                <FormControl isInvalid={errors.reportedByUserId}>
+                  <FormLabel>Reporter</FormLabel>
                   <Input
-                    placeholder="Enter your user ID"
-                    value={formData.reportedByUserId}
-                    onChange={(e) => handleInputChange('reportedByUserId', e.target.value)}
+                    placeholder={user ? `${user.name || user.fullName} (ID: ${user.id || user.userId})` : "Loading user..."}
+                    value={user ? `${user.name || user.fullName} (ID: ${user.id || user.userId})` : "Loading..."}
                     isReadOnly
+                    bg="gray.50"
                   />
                   {errors.reportedByUserId && (
                     <Text color="red.500" fontSize="sm" mt={1}>
                       {errors.reportedByUserId}
                     </Text>
                   )}
-                </FormControl>
-
-                <FormControl isInvalid={errors.description}>
+                </FormControl>                <FormControl isInvalid={errors.description}>
                   <FormLabel>Detailed Description</FormLabel>
                   <Textarea
                     placeholder="Provide detailed information about the issue..."
@@ -177,6 +192,53 @@ const IssueCreateModal = ({ isOpen, onClose, onIssueCreated, currentUser }) => {
                       {errors.description}
                     </Text>
                   )}
+                </FormControl>
+
+                {/* Priority and Category */}
+                <SimpleGrid columns={2} spacing={4}>
+                  <FormControl>
+                    <FormLabel>Priority</FormLabel>
+                    <Select 
+                      value={formData.priority}
+                      onChange={(e) => handleInputChange('priority', e.target.value)}
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </Select>
+                  </FormControl>
+
+                  <FormControl>
+                    <FormLabel>Category</FormLabel>
+                    <Select 
+                      value={formData.category}
+                      onChange={(e) => handleInputChange('category', e.target.value)}
+                    >
+                      <option value="general">General</option>
+                      <option value="maintenance">Maintenance</option>
+                      <option value="electrical">Electrical</option>
+                      <option value="plumbing">Plumbing</option>
+                      <option value="hvac">HVAC</option>
+                      <option value="internet">Internet/WiFi</option>
+                      <option value="room">Room Issues</option>
+                      <option value="facilities">Facilities</option>
+                    </Select>
+                  </FormControl>
+                </SimpleGrid>
+
+                {/* Optional Booking ID */}
+                <FormControl>
+                  <FormLabel>Booking ID (Optional)</FormLabel>
+                  <Input
+                    placeholder="Enter booking ID if this issue is related to a specific booking"
+                    value={formData.bookingId}
+                    onChange={(e) => handleInputChange('bookingId', e.target.value)}
+                    type="number"
+                  />
+                  <Text fontSize="xs" color="gray.500" mt={1}>
+                    Leave empty for general issues not related to a specific booking
+                  </Text>
                 </FormControl>
               </VStack>
             </Box>

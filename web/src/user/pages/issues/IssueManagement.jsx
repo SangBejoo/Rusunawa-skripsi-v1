@@ -41,8 +41,7 @@ import {
   SimpleGrid,
   Tooltip
 } from '@chakra-ui/react';
-import {
-  FiSearch,
+import {  FiSearch,
   FiFilter,
   FiEye,
   FiMessageSquare,
@@ -58,32 +57,39 @@ import {
   FiDroplet,
   FiWifi,
   FiThermometer,
-  FiPlus,  FiRefreshCw,
+  FiPlus,  
+  FiRefreshCw,
   FiCheck,
-  FiX
+  FiX,
+  FiImage
 } from 'react-icons/fi';
 import { MdAssignment as FiAssignmentIn } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import issueService from '../../services/issueService';
 import IssueDetailModal from '../../components/modals/IssueDetailModal';
 import IssueCreateModal from '../../components/modals/IssueCreateModal';
+import SimpleIssueStatusModal from '../../components/modals/SimpleIssueStatusModal';
 
-const IssueManagement = () => {  const [issues, setIssues] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+const IssueManagement = () => {
+  const [issues, setIssues] = useState([]);
+  const [loading, setLoading] = useState(true);  const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [selectedIssue, setSelectedIssue] = useState(null);
-  
-  const [stats, setStats] = useState({
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [sortBy, setSortBy] = useState('reportedAt');
+  const [sortOrder, setSortOrder] = useState('desc');
+  const [selectedIssue, setSelectedIssue] = useState(null);  const [stats, setStats] = useState({
     total: 0,
     open: 0,
     in_progress: 0,
     resolved: 0,
     closed: 0,
     high_priority: 0,
-    overdue: 0
+    urgent_priority: 0,
+    low_priority: 0,
+    medium_priority: 0,
+    overdue: 0,
+    with_attachments: 0
   });
-
   const { 
     isOpen: isDetailOpen, 
     onOpen: onDetailOpen, 
@@ -94,6 +100,12 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
     isOpen: isCreateOpen, 
     onOpen: onCreateOpen, 
     onClose: onCreateClose 
+  } = useDisclosure();
+
+  const { 
+    isOpen: isStatusUpdateOpen, 
+    onOpen: onStatusUpdateOpen, 
+    onClose: onStatusUpdateClose 
   } = useDisclosure();
 
   const toast = useToast();
@@ -111,9 +123,7 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
       // Compute stats from the actual issue list
       const currentDate = new Date();
       const stats = issuesList.reduce((acc, issue) => {
-        acc.total++;
-        
-        // Count by status
+        acc.total++;        // Count by status
         const status = (issue.status || '').toLowerCase();
         switch (status) {
           case 'open':
@@ -130,27 +140,46 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
             break;
           default:
             break;
+        }// Count high priority (now using actual priority data from API)
+        const priority = (issue.priority || '').toLowerCase();
+        switch (priority) {
+          case 'high':
+            acc.high_priority++;
+            break;
+          case 'urgent':
+            acc.urgent_priority++;
+            break;
+          case 'low':
+            acc.low_priority++;
+            break;
+          case 'medium':
+            acc.medium_priority++;
+            break;
+          default:
+            break;
         }
         
-        // Count high priority (if you have priority field in future)
-        if (issue.priority === 'high' || issue.priority === 'urgent') {
-          acc.high_priority++;
+        // Count issues with attachments
+        if ((issue.attachmentCount || issue.attachment_count || issue.totalAttachments || 0) > 0 || issue.hasImageAttachment) {
+          acc.with_attachments++;
         }
         
         // Count overdue issues (if you have due_date field in future)
         if (issue.due_date && new Date(issue.due_date) < currentDate && status !== 'resolved' && status !== 'closed') {
           acc.overdue++;
         }
-        
-        return acc;
-      }, { 
+          return acc;      }, { 
         total: 0, 
         open: 0, 
         in_progress: 0, 
         resolved: 0, 
         closed: 0, 
-        high_priority: 0, 
-        overdue: 0 
+        high_priority: 0,
+        urgent_priority: 0,
+        low_priority: 0,
+        medium_priority: 0,
+        overdue: 0,
+        with_attachments: 0
       });
       
       setStats(stats);
@@ -169,14 +198,17 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
   const handleViewIssue = (issue) => {
     setSelectedIssue(issue);
     onDetailOpen();
+  };  const handleUpdateStatus = (issue) => {
+    setSelectedIssue(issue);
+    onStatusUpdateOpen();
   };
 
-  const handleUpdateStatus = async (issueId, status) => {
+  const handleUpdatePriority = async (issueId, priority) => {
     try {
-      await issueService.updateIssueStatus(issueId, { status });
+      await issueService.updateIssue(issueId, { priority });
       toast({
         title: 'Success',
-        description: 'Issue status updated successfully',
+        description: `Issue priority updated to ${priority}`,
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -185,23 +217,49 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to update issue status',
+        description: 'Failed to update issue priority',
         status: 'error',
         duration: 3000,
         isClosable: true,
       });
     }
-  };  const filteredIssues = issues.filter(issue => {
-    const matchesSearch = issue.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.reporter_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.room_number?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = !statusFilter || issue.status === statusFilter;
-    
-    return matchesSearch && matchesStatus;
-  });
-
-  const getStatusColor = (status) => {
+  };const filteredIssues = issues
+    .filter(issue => {
+      const matchesSearch = issue.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           issue.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           issue.reporter_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           issue.room_number?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesStatus = !statusFilter || issue.status === statusFilter;
+      const matchesPriority = !priorityFilter || issue.priority === priorityFilter;
+      
+      return matchesSearch && matchesStatus && matchesPriority;
+    })
+    .sort((a, b) => {
+      const getValue = (item) => {
+        switch (sortBy) {
+          case 'priority':
+            const priorityOrder = { urgent: 4, high: 3, medium: 2, low: 1 };
+            return priorityOrder[item.priority?.toLowerCase()] || 0;
+          case 'reportedAt':
+            return new Date(item.reportedAt).getTime();
+          case 'status':
+            return item.status;
+          case 'issueId':
+            return item.issueId;
+          default:
+            return item[sortBy] || '';
+        }
+      };
+      
+      const aVal = getValue(a);
+      const bVal = getValue(b);
+      
+      if (sortOrder === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });  const getStatusColor = (status) => {
     switch (status) {
       case 'open': return 'orange';
       case 'in_progress': return 'blue';
@@ -211,14 +269,23 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
       default: return 'gray';
     }
   };
-
   const getPriorityColor = (priority) => {
-    switch (priority) {
+    switch (priority?.toLowerCase()) {
       case 'low': return 'green';
-      case 'medium': return 'orange';
-      case 'high': return 'red';
+      case 'medium': return 'yellow';
+      case 'high': return 'orange';
       case 'urgent': return 'red';
       default: return 'gray';
+    }
+  };
+
+  const getPriorityIcon = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'low': return FiCheckCircle;
+      case 'medium': return FiClock;
+      case 'high': return FiAlertCircle;
+      case 'urgent': return FiZap;
+      default: return FiClock;
     }
   };
 
@@ -261,10 +328,9 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
             color: 'blue.500',
             bgColor: 'blue.50',
             icon: FiTool
-          };
-        case 'resolved':
+          };        case 'resolved':
           return {
-            text: 'Completed',
+            text: 'Resolved',
             color: 'green.500',
             bgColor: 'green.50',
             icon: FiCheckCircle
@@ -384,9 +450,7 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                 </StatHelpText>
               </Stat>
             </CardBody>
-          </Card>
-
-          <Card>
+          </Card>          <Card>
             <CardBody>
               <Stat>
                 <StatLabel>In Progress</StatLabel>
@@ -418,11 +482,40 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
             <CardBody>
               <Stat>
                 <StatLabel>High Priority</StatLabel>
-                <StatNumber color="red.500">{stats.high_priority}</StatNumber>
+                <StatNumber color="orange.500">{stats.high_priority}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiAlertCircle />
-                    <Text>Urgent items</Text>
+                    <Text>Needs attention</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Urgent Priority</StatLabel>
+                <StatNumber color="red.500">{stats.urgent_priority}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiZap />
+                    <Text>Critical items</Text>
+                  </HStack>
+                </StatHelpText>              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>With Attachments</StatLabel>
+                <StatNumber color="blue.500">{stats.with_attachments}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiImage />
+                    <Text>Have images/files</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -438,8 +531,7 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                   <HStack>
                     <FiX />
                     <Text>Past due date</Text>
-                  </HStack>
-                </StatHelpText>
+                  </HStack>                </StatHelpText>
               </Stat>
             </CardBody>
           </Card>
@@ -460,7 +552,9 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                 </InputGroup>
-              </GridItem>              <GridItem>
+              </GridItem>
+
+              <GridItem>
                 <Select
                   placeholder="Filter by status"
                   value={statusFilter}
@@ -470,7 +564,54 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                   <option value="in_progress">In Progress</option>
                   <option value="resolved">Resolved</option>
                   <option value="closed">Closed</option>
-                  <option value="on_hold">On Hold</option>                </Select>
+                  <option value="on_hold">On Hold</option>
+                </Select>
+              </GridItem>              <GridItem>
+                <Select
+                  placeholder="Filter by priority"
+                  value={priorityFilter}
+                  onChange={(e) => setPriorityFilter(e.target.value)}
+                >
+                  <option value="low">Low Priority</option>
+                  <option value="medium">Medium Priority</option>
+                  <option value="high">High Priority</option>
+                  <option value="urgent">Urgent Priority</option>
+                </Select>
+              </GridItem>              <GridItem>
+                <Select
+                  placeholder="Sort by..."
+                  value={`${sortBy}-${sortOrder}`}
+                  onChange={(e) => {
+                    const [field, order] = e.target.value.split('-');
+                    setSortBy(field);
+                    setSortOrder(order);
+                  }}
+                >
+                  <option value="reportedAt-desc">Newest First</option>
+                  <option value="reportedAt-asc">Oldest First</option>
+                  <option value="priority-desc">Priority (High to Low)</option>
+                  <option value="priority-asc">Priority (Low to High)</option>
+                  <option value="status-asc">Status (A-Z)</option>
+                  <option value="issueId-desc">ID (High to Low)</option>
+                  <option value="issueId-asc">ID (Low to High)</option>
+                </Select>
+              </GridItem>
+
+              <GridItem>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('');
+                    setPriorityFilter('');
+                    setSortBy('reportedAt');
+                    setSortOrder('desc');
+                  }}
+                  size="md"
+                  width="100%"
+                >
+                  Clear All Filters
+                </Button>
               </GridItem>
             </Grid>
           </CardBody>
@@ -489,12 +630,15 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
               </Center>
             ) : (
               <Box overflowX="auto">
-                <Table variant="simple">
-                  <Thead bg="gray.50">                    <Tr>
+                <Table variant="simple">                  <Thead bg="gray.50">
+                    <Tr>
                       <Th>Issue</Th>
                       <Th>Reporter</Th>
                       <Th>Room</Th>
-                      <Th>Status</Th>                      <Th>Assignment Status</Th>
+                      <Th>Priority</Th>
+                      <Th>Status</Th>
+                      <Th>Attachments</Th>
+                      <Th>Assignment Status</Th>
                       <Th>Due Date</Th>
                       <Th>Actions</Th>
                     </Tr>
@@ -503,46 +647,112 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                     {filteredIssues.map((issue) => {
                       const CategoryIcon = getCategoryIcon(issue.category);
                       return (
-                        <Tr key={issue.issueId} _hover={{ bg: 'gray.50' }}>
-                          <Td>
+                        <Tr key={issue.issueId} _hover={{ bg: 'gray.50' }}>                          <Td>
                             <VStack align="start" spacing={1}>
                               <Text fontWeight="medium" fontSize="sm">
-                                {issue.title}
+                                {issue.title || `Issue #${issue.issueId}`}
                               </Text>
                               <Text fontSize="xs" color="gray.500" noOfLines={2}>
                                 {issue.description}
                               </Text>
+                              <HStack spacing={2}>
+                                <Text fontSize="xs" color="gray.400">
+                                  #ID: {issue.issueId}
+                                </Text>
+                                {issue.category && (
+                                  <Badge variant="outline" colorScheme={getCategoryColor(issue.category)} fontSize="xs">
+                                    {issue.category}
+                                  </Badge>
+                                )}
+                              </HStack>
                               <Text fontSize="xs" color="gray.400">
-                                #ID: {issue.issueId}
+                                Reported: {new Date(issue.reportedAt).toLocaleDateString()} {new Date(issue.reportedAt).toLocaleTimeString()}
                               </Text>
                             </VStack>
-                          </Td>
-                          <Td>
+                          </Td>                          <Td>
                             <HStack>
                               <Avatar 
                                 size="sm" 
-                                name={issue.reporter_name}
+                                name={issue.reporter_name || `User ${issue.reportedBy}`}
                                 src={issue.reporter_photo}
                               />
                               <VStack align="start" spacing={0}>
                                 <Text fontSize="sm" fontWeight="medium">
-                                  {issue.reporter_name}
+                                  {issue.reporter_name || `User ID: ${issue.reportedBy}`}
                                 </Text>
                                 <Text fontSize="xs" color="gray.500">
-                                  {issue.reporter_type}
+                                  {issue.reporter_type || 'Resident'}
+                                </Text>
+                                <Text fontSize="xs" color="gray.400">
+                                  Tenant ID: {issue.tenantId}
                                 </Text>
                               </VStack>
                             </HStack>
-                          </Td>                          <Td>
+                          </Td><Td>
                             <HStack>
                               <FiHome />
                               <Text fontSize="sm">{issue.room_number || 'Common Area'}</Text>
                             </HStack>
                           </Td>
+
+                          <Td>
+                            {issue.priority ? (
+                              <HStack spacing={2}>
+                                {(() => {
+                                  const PriorityIcon = getPriorityIcon(issue.priority);
+                                  return <PriorityIcon size={14} color={`var(--chakra-colors-${getPriorityColor(issue.priority)}-500)`} />;
+                                })()}
+                                <Badge 
+                                  colorScheme={getPriorityColor(issue.priority)}
+                                  variant="solid"
+                                  fontSize="xs"
+                                >
+                                  {issue.priority.toUpperCase()}
+                                </Badge>
+                              </HStack>
+                            ) : (
+                              <Badge variant="outline" colorScheme="gray" fontSize="xs">
+                                NO PRIORITY
+                              </Badge>
+                            )}
+                          </Td>
+
                           <Td>
                             <Badge colorScheme={getStatusColor(issue.status)}>
                               {issue.status}
                             </Badge>
+                          </Td>                          <Td>
+                            <VStack align="start" spacing={1}>
+                              <HStack>
+                                <FiImage />
+                                <Badge variant="outline" colorScheme="blue">
+                                  {(issue.attachmentCount || issue.attachment_count || issue.totalAttachments || 0)}
+                                </Badge>
+                                {(issue.attachmentCount || issue.attachment_count || issue.totalAttachments) > 0 && (
+                                  <Tooltip label="Issue has attachments">
+                                    <Badge colorScheme="green" size="sm">✓</Badge>
+                                  </Tooltip>
+                                )}
+                              </HStack>
+                              {issue.hasImageAttachment && (
+                                <Badge colorScheme="purple" variant="outline" fontSize="xs">
+                                  IMAGE ATTACHED
+                                </Badge>
+                              )}
+                              {issue.imageFileUrl && (
+                                <Text fontSize="xs" color="blue.500">
+                                  📷 Primary Image
+                                </Text>
+                              )}
+                              {(issue.commentCount || 0) > 0 && (
+                                <HStack>
+                                  <FiMessageSquare size={12} />
+                                  <Text fontSize="xs" color="gray.500">
+                                    {issue.commentCount} comments
+                                  </Text>
+                                </HStack>
+                              )}
+                            </VStack>
                           </Td>
                           <Td>
                             <AssigneeCell issue={issue} />
@@ -583,7 +793,7 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                                 </MenuItem>                                {issue.status === 'open' && (
                                   <MenuItem 
                                     icon={<FiAssignmentIn />}
-                                    onClick={() => handleUpdateStatus(issue.issueId || issue.issue_id || issue.id, 'in_progress')}
+                                    onClick={() => handleUpdateStatus(issue)}
                                   >
                                     Start Working
                                   </MenuItem>
@@ -592,17 +802,36 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
                                   <MenuItem 
                                     icon={<FiCheck />}
                                     color="green.500"
-                                    onClick={() => handleUpdateStatus(issue.issueId || issue.issue_id || issue.id, 'resolved')}
+                                    onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    Mark Resolved
+                                    Update Status
                                   </MenuItem>
-                                )}
-                                <MenuItem 
+                                )}<MenuItem 
                                   icon={<FiMessageSquare />}
                                   onClick={() => handleViewIssue(issue)}
                                 >
                                   Add Comment
                                 </MenuItem>
+                                  {/* Priority-specific suggestions */}
+                                {issue.priority === 'urgent' && issue.status !== 'resolved' && (
+                                  <MenuItem 
+                                    icon={<FiZap />}
+                                    color="red.500"
+                                    onClick={() => handleUpdateStatus(issue)}
+                                  >
+                                    🚨 Handle Urgent Issue
+                                  </MenuItem>
+                                )}
+                                
+                                {issue.priority === 'high' && issue.status !== 'resolved' && (
+                                  <MenuItem 
+                                    icon={<FiAlertCircle />}
+                                    color="orange.500"
+                                    onClick={() => handleUpdateStatus(issue)}
+                                  >
+                                    ⚡ Prioritize This Issue
+                                  </MenuItem>
+                                )}
                               </MenuList>
                             </Menu>
                           </Td>
@@ -622,12 +851,17 @@ const IssueManagement = () => {  const [issues, setIssues] = useState([]);
           onClose={onDetailClose}
           issue={selectedIssue}
           onIssueUpdated={onIssueUpdated}
-        />
-
-        <IssueCreateModal
+        />        <IssueCreateModal
           isOpen={isCreateOpen}
           onClose={onCreateClose}
           onIssueCreated={onIssueCreated}
+        />
+
+        <SimpleIssueStatusModal
+          isOpen={isStatusUpdateOpen}
+          onClose={onStatusUpdateClose}
+          issue={selectedIssue}
+          onIssueUpdated={fetchIssues}
         />
       </Box>
     </AdminLayout>

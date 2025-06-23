@@ -1,7 +1,0 @@
-{
-  "name": "Conference Room A",
-  "classification": "ruang_rapat",
-  "rental_type": "harian",
-  "capacity": 4,
-  "description": "Meeting room with projector and whiteboard"
-}

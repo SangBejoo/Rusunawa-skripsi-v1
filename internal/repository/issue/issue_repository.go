@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -98,7 +97,6 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	if resolvedAtNull.Valid {
 		issue.ResolvedAt = &resolvedAtNull.Time
 	}
-
 	// Handle image fields
 	if imageFileURLNull.Valid {
 		issue.ImageFileURL = imageFileURLNull.String
@@ -274,14 +272,14 @@ func (r *IssueRepository) UpdateStatus(ctx context.Context, id int, status strin
 
 		query = `
 			UPDATE issues 
-			SET status = $1, resolved_at = $2
+			SET status = $1, resolved_at = $2, updated_at = NOW()
 			WHERE issue_id = $3
 		`
 		args = []interface{}{status, resolvedAt, id}
 	} else {
 		query = `
 			UPDATE issues 
-			SET status = $1, resolved_at = NULL
+			SET status = $1, resolved_at = NULL, updated_at = NOW()
 			WHERE issue_id = $2
 		`
 		args = []interface{}{status, id}
@@ -348,21 +346,15 @@ func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, image
 	if err != nil {
 		return err
 	}
-
 	// Store the actual binary content in issue_images table
 	imageQuery := `
-		INSERT INTO issue_images (issue_id, content, file_type, image_width, image_height, base64_thumbnail)
+		INSERT INTO issue_images (issue_id, image_content, mime_type, image_width, image_height, image_filename)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (issue_id) DO UPDATE
-		SET content = $2, file_type = $3, image_width = $4, image_height = $5, base64_thumbnail = $6
+		SET image_content = $2, mime_type = $3, image_width = $4, image_height = $5, image_filename = $6
 	`
-
-	// Convert thumbnail to base64 if provided
-	var base64Thumbnail *string
-	if thumbnail != nil && len(thumbnail) > 0 {
-		thumbnailB64 := base64.StdEncoding.EncodeToString(thumbnail)
-		base64Thumbnail = &thumbnailB64
-	}
+	// Convert filename from issue ID
+	filename := fmt.Sprintf("issue_%d_image", issueID)
 
 	_, err = r.db.ExecContext(
 		ctx,
@@ -372,7 +364,7 @@ func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, image
 		fileType,
 		width,
 		height,
-		base64Thumbnail,
+		filename,
 	)
 
 	return err
@@ -395,10 +387,9 @@ func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) ([
 		}
 		return nil, "", err
 	}
-
 	// Get the actual image content from issue_images table
 	imageQuery := `
-		SELECT content, file_type
+		SELECT image_content, mime_type
 		FROM issue_images
 		WHERE issue_id = $1
 	`
@@ -498,4 +489,455 @@ func (r *IssueRepository) getTenantByID(ctx context.Context, id int) (*entity.Te
 	}
 
 	return tenant, nil
+}
+
+// Enhanced Issue Attachment Methods for Multi-Image Flow
+
+// CreateIssueAttachment creates a new issue attachment with enhanced metadata
+func (r *IssueRepository) CreateIssueAttachment(ctx context.Context, attachment *entity.IssueAttachment) error {
+	query := `
+		INSERT INTO issue_attachments (
+			issue_id, attachment_type, filename, file_type, file_size_bytes, 
+			content, thumbnail, status_when_uploaded, is_primary,
+			uploaded_by, metadata, uploaded_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING attachment_id
+	`
+
+	return r.db.QueryRowContext(
+		ctx, query,
+		attachment.IssueID,
+		attachment.AttachmentType,
+		attachment.Filename,
+		attachment.FileType,
+		attachment.FileSize,
+		attachment.Content, // Store binary content directly in database
+		attachment.Thumbnail,
+		"open",               // Default status when uploaded for now - could get from issue
+		attachment.IsPrimary, // Use the value from the entity
+		attachment.UploadedBy,
+		attachment.Metadata,
+		time.Now(),
+	).Scan(&attachment.AttachmentID)
+}
+
+// GetIssueAttachments retrieves all attachments for an issue with optional type filtering
+func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, attachmentType string) ([]*entity.IssueAttachment, error) {
+	var query string
+	var args []interface{}
+
+	if attachmentType == "" {
+		query = `
+			SELECT attachment_id, issue_id, attachment_type, filename, file_type,
+				   file_size_bytes, uploaded_by, uploaded_at, content, thumbnail,
+				   status_when_uploaded, is_primary, metadata
+			FROM issue_attachments 
+			WHERE issue_id = $1
+			ORDER BY uploaded_at ASC
+		`
+		args = []interface{}{issueID}
+	} else {
+		query = `
+			SELECT attachment_id, issue_id, attachment_type, filename, file_type,
+				   file_size_bytes, uploaded_by, uploaded_at, content, thumbnail,
+				   status_when_uploaded, is_primary, metadata
+			FROM issue_attachments 
+			WHERE issue_id = $1 AND attachment_type = $2
+			ORDER BY uploaded_at ASC
+		`
+		args = []interface{}{issueID, attachmentType}
+	}
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var attachments []*entity.IssueAttachment
+	for rows.Next() {
+		attachment := &entity.IssueAttachment{}
+		var metadataStr sql.NullString
+		var thumbnailData sql.NullString
+		var statusWhenUploaded sql.NullString
+		var isPrimary sql.NullBool
+
+		err := rows.Scan(
+			&attachment.AttachmentID,
+			&attachment.IssueID,
+			&attachment.AttachmentType,
+			&attachment.Filename,
+			&attachment.FileType,
+			&attachment.FileSize,
+			&attachment.UploadedBy,
+			&attachment.UploadedAt,
+			&attachment.Content, // Binary content from database
+			&thumbnailData,
+			&statusWhenUploaded,
+			&isPrimary,
+			&metadataStr,
+		)
+		if err != nil {
+			return nil, err
+		}
+		// Set metadata directly as string
+		if metadataStr.Valid {
+			attachment.Metadata = metadataStr.String
+		}
+
+		// Set IsPrimary field
+		if isPrimary.Valid {
+			attachment.IsPrimary = isPrimary.Bool
+		}
+
+		// Set storage path to indicate database storage
+		attachment.StoragePath = fmt.Sprintf("database://%d", attachment.IssueID)
+
+		attachments = append(attachments, attachment)
+	}
+
+	return attachments, nil
+}
+
+// GetIssueAttachment retrieves a specific attachment by ID
+func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID int) (*entity.IssueAttachment, error) {
+	query := `
+		SELECT attachment_id, issue_id, attachment_type, filename, file_type, 
+			   file_size_bytes, uploaded_by, uploaded_at, content,
+			   thumbnail, is_primary, status_when_uploaded, metadata
+		FROM issue_attachments 
+		WHERE attachment_id = $1
+	`
+	attachment := &entity.IssueAttachment{}
+	var metadataStr sql.NullString
+	var thumbnail sql.NullString
+	var statusWhenUploaded sql.NullString
+
+	err := r.db.QueryRowContext(ctx, query, attachmentID).Scan(
+		&attachment.AttachmentID,
+		&attachment.IssueID,
+		&attachment.AttachmentType,
+		&attachment.Filename,
+		&attachment.FileType,
+		&attachment.FileSize,
+		&attachment.UploadedBy,
+		&attachment.UploadedAt,
+		&attachment.Content,
+		&thumbnail,
+		&attachment.IsPrimary,
+		&statusWhenUploaded,
+		&metadataStr,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	// Handle nullable fields
+	if metadataStr.Valid {
+		attachment.Metadata = metadataStr.String
+	}
+	if thumbnail.Valid {
+		// Convert thumbnail data if needed
+		// attachment.Thumbnail = []byte(thumbnail.String)
+	}
+
+	return attachment, nil
+}
+
+// DeleteIssueAttachment soft deletes an issue attachment
+func (r *IssueRepository) DeleteIssueAttachment(ctx context.Context, attachmentID int) error {
+	query := `
+		UPDATE issue_attachments 
+		SET deleted_at = NOW() 
+		WHERE attachment_id = $1 AND deleted_at IS NULL
+	`
+
+	result, err := r.db.ExecContext(ctx, query, attachmentID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("attachment not found or already deleted")
+	}
+
+	return nil
+}
+
+// Enhanced Status History Methods
+
+// CreateIssueStatusHistory records status changes
+func (r *IssueRepository) CreateIssueStatusHistory(ctx context.Context, history *entity.IssueStatusHistory) error {
+	query := `
+		INSERT INTO issue_status_history (
+			issue_id, old_status, new_status, changed_by, 
+			change_reason, metadata, changed_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING history_id
+	`
+	// Enhanced entity uses simplified metadata as string, not map
+	metadataStr := ""
+
+	return r.db.QueryRowContext(
+		ctx, query,
+		history.IssueID,
+		history.OldStatus,
+		history.NewStatus,
+		history.ChangedBy,
+		history.Reason,
+		metadataStr,
+		time.Now(),
+	).Scan(&history.HistoryID)
+}
+
+// GetIssueStatusHistory retrieves status history for an issue
+func (r *IssueRepository) GetIssueStatusHistory(ctx context.Context, issueID int) ([]*entity.IssueStatusHistory, error) {
+	query := `
+		SELECT h.history_id, h.issue_id, h.old_status, h.new_status,
+			   h.changed_by, h.change_reason, h.metadata, h.changed_at,
+			   u.name as changer_name
+		FROM issue_status_history h
+		LEFT JOIN users u ON h.changed_by = u.user_id
+		WHERE h.issue_id = $1
+		ORDER BY h.changed_at ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var histories []*entity.IssueStatusHistory
+	for rows.Next() {
+		history := &entity.IssueStatusHistory{}
+		var metadataJSON []byte
+		var changerName sql.NullString
+
+		err := rows.Scan(
+			&history.HistoryID,
+			&history.IssueID,
+			&history.OldStatus,
+			&history.NewStatus,
+			&history.ChangedBy,
+			&history.Reason,
+			&metadataJSON,
+			&history.ChangedAt,
+			&changerName,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		// Skip metadata handling for now - enhanced entity uses string metadata
+		// if len(metadataJSON) > 0 {
+		//     history.Metadata = string(metadataJSON)
+		// }
+
+		// For now, we don't have ChangerName in enhanced entity
+		// if changerName.Valid {
+		//     // Could store in Notes field if needed
+		// }
+
+		histories = append(histories, history)
+	}
+
+	return histories, nil
+}
+
+// Enhanced Comment Methods
+
+// CreateIssueComment creates a new comment
+func (r *IssueRepository) CreateIssueComment(ctx context.Context, comment *entity.IssueComment) error {
+	query := `
+		INSERT INTO issue_comments (
+			issue_id, user_id, content, comment_type, is_internal, 
+			metadata, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING comment_id
+	`
+	// Enhanced entity uses simplified structure
+	return r.db.QueryRowContext(
+		ctx, query,
+		comment.IssueID,
+		comment.UserID,
+		comment.Comment, // Field is called Comment, not Content
+		"standard",      // Default comment type since enhanced entity doesn't have CommentType
+		comment.IsInternal,
+		"", // Empty metadata string
+		time.Now(),
+	).Scan(&comment.CommentID)
+}
+
+// GetIssueComments retrieves comments for an issue
+func (r *IssueRepository) GetIssueComments(ctx context.Context, issueID int, commentType string) ([]*entity.IssueComment, error) {
+	var query string
+	var args []interface{}
+
+	if commentType == "" {
+		query = `
+			SELECT c.comment_id, c.issue_id, c.user_id, c.content, c.comment_type,
+				   c.is_internal, c.metadata, c.created_at, c.updated_at,
+				   u.name as user_name, u.email as user_email
+			FROM issue_comments c
+			LEFT JOIN users u ON c.user_id = u.user_id
+			WHERE c.issue_id = $1 AND c.deleted_at IS NULL
+			ORDER BY c.created_at ASC
+		`
+		args = []interface{}{issueID}
+	} else {
+		query = `
+			SELECT c.comment_id, c.issue_id, c.user_id, c.content, c.comment_type,
+				   c.is_internal, c.metadata, c.created_at, c.updated_at,
+				   u.name as user_name, u.email as user_email
+			FROM issue_comments c
+			LEFT JOIN users u ON c.user_id = u.user_id
+			WHERE c.issue_id = $1 AND c.comment_type = $2 AND c.deleted_at IS NULL
+			ORDER BY c.created_at ASC
+		`
+		args = []interface{}{issueID, commentType}
+	}
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var comments []*entity.IssueComment
+	for rows.Next() {
+		comment := &entity.IssueComment{}
+		var metadataJSON []byte
+		var commentType string // temporary variable for unused field
+		var userName, userEmail sql.NullString
+
+		err := rows.Scan(
+			&comment.CommentID,
+			&comment.IssueID,
+			&comment.UserID,
+			&comment.Comment, // Correct field name
+			&commentType,     // Skip this field
+			&comment.IsInternal,
+			&metadataJSON,
+			&comment.CreatedAt,
+			&comment.UpdatedAt,
+			&userName, &userEmail,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		// Skip metadata handling - enhanced entity doesn't have Metadata field
+		// if len(metadataJSON) > 0 {
+		//     // Could store in a custom field if needed
+		// }
+
+		// Set user info if available
+		if userName.Valid && userEmail.Valid {
+			comment.User = &entity.User{
+				Name:  userName.String,
+				Email: userEmail.String,
+			}
+		}
+
+		comments = append(comments, comment)
+	}
+
+	return comments, nil
+}
+
+// Enhanced Issue Update Methods
+
+// UpdateIssueWithTracking updates issue with enhanced tracking
+func (r *IssueRepository) UpdateIssueWithTracking(ctx context.Context, issue *entity.Issue, userID int, reason string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Get current issue for comparison
+	currentIssue, err := r.GetByID(ctx, issue.IssueID)
+	if err != nil {
+		return err
+	}
+
+	// Update the issue
+	updateQuery := `
+		UPDATE issues 
+		SET status = $2, resolved_at = $3, updated_at = NOW()
+		WHERE issue_id = $1
+	`
+
+	_, err = tx.ExecContext(ctx, updateQuery, issue.IssueID, issue.Status, issue.ResolvedAt)
+	if err != nil {
+		return err
+	}
+	// Record status history if status changed
+	if currentIssue.Status != issue.Status {
+		// Ensure userID is valid (fallback to 1 if somehow invalid)
+		if userID <= 0 {
+			userID = 1 // Fallback to admin user
+		}
+
+		historyQuery := `
+			INSERT INTO issue_status_history (
+				issue_id, old_status, new_status, changed_by, 
+				change_reason, changed_at
+			) VALUES ($1, $2, $3, $4, $5, NOW())
+		`
+
+		_, err = tx.ExecContext(ctx, historyQuery,
+			issue.IssueID, currentIssue.Status, issue.Status, userID, reason)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+// Enhanced Analytics Methods
+
+// GetIssueAnalytics retrieves comprehensive issue analytics
+func (r *IssueRepository) GetIssueAnalytics(ctx context.Context, startDate, endDate time.Time) (*entity.IssueAnalytics, error) {
+	analytics := &entity.IssueAnalytics{
+		ByCategory:   make(map[string]int),
+		ByPriority:   make(map[string]int),
+		RecentTrends: []entity.IssueTrend{},
+	}
+
+	// Get basic counts
+	countsQuery := `
+		SELECT 
+			COUNT(*) as total_issues,
+			COUNT(CASE WHEN status = 'open' THEN 1 END) as open_issues,
+			COUNT(CASE WHEN status = 'resolved' THEN 1 END) as resolved_issues,
+			COUNT(CASE WHEN status = 'closed' THEN 1 END) as closed_issues,
+			AVG(EXTRACT(EPOCH FROM (resolved_at - reported_at))) as avg_resolution_time
+		FROM issues 
+		WHERE reported_at BETWEEN $1 AND $2
+	`
+	var avgResolutionSeconds sql.NullFloat64
+	err := r.db.QueryRowContext(ctx, countsQuery, startDate, endDate).Scan(
+		&analytics.TotalIssues,
+		&analytics.OpenIssues,
+		&analytics.ResolvedIssues,
+		&analytics.ClosedIssues,
+		&avgResolutionSeconds,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if avgResolutionSeconds.Valid {
+		analytics.AvgResolutionTime = avgResolutionSeconds.Float64 / 3600 // Convert seconds to hours
+	}
+
+	return analytics, nil
 }

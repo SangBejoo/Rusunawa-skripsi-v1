@@ -41,6 +41,7 @@ service Auth {
     rpc ForgotPassword(ForgotPasswordRequest) returns (MessageStatusResponse){};
     rpc ResetPassword(ResetPasswordRequest) returns (MessageStatusResponse){};
     rpc VerifyToken(VerifyTokenRequest) returns (VerifyTokenResponse){};
+    rpc Logout(LogoutRequest) returns (MessageStatusResponse){};
 }
 
 // Auth Service Messages
@@ -86,6 +87,10 @@ message VerifyTokenResponse {
     MessageStatusResponse status = 3;
 }
 
+message LogoutRequest {
+    // Empty for now - token will be extracted from cookie
+}
+
 // ===================================================================
 // Tenant Authentication Service
 // ===================================================================
@@ -122,6 +127,8 @@ message TenantRegisterRequest {
     double home_longitude = 10;
     string nim = 11;  
     int32 type_id = 12;
+    bool is_afirmasi = 13; // Afirmasi status for mahasiswa only
+    string jurusan = 14; // Major/Department for mahasiswa only
 }
 
 message TenantRegisterResponse {
@@ -264,9 +271,10 @@ message UpdateTenantRequest {
     string email = 3;
     string password = 4;
     string phone = 5;
-    string address = 6;
-    int32 type_id = 7;
+    string address = 6;    int32 type_id = 7;
     string gender = 8;
+    bool is_afirmasi = 9; // Afirmasi status for mahasiswa only
+    string jurusan = 10; // Major/Department for mahasiswa only
 }
 
 message UpdateTenantResponse {
@@ -919,79 +927,458 @@ message GetBookingPaymentStatusResponse {
 }
 
 // ===================================================================
-// Issue Reporting Service
+// Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
 service IssueService {
+    // Core issue management
     rpc ReportIssue(ReportIssueRequest) returns (ReportIssueResponse){};
     rpc GetIssue(GetIssueRequest) returns (GetIssueResponse){};
     rpc GetIssues(GetIssuesRequest) returns (GetIssuesResponse){};
     rpc UpdateIssueStatus(UpdateIssueStatusRequest) returns (UpdateIssueStatusResponse){};
-    rpc GetIssueImage(GetIssueImageRequest) returns (IssueImageResponse); // New RPC
+    
+    // Enhanced multi-image support
+    rpc UploadIssueAttachment(UploadIssueAttachmentRequest) returns (UploadIssueAttachmentResponse){};
+    rpc GetIssueAttachments(GetIssueAttachmentsRequest) returns (GetIssueAttachmentsResponse){};
+    rpc GetIssueAttachment(GetIssueAttachmentRequest) returns (IssueAttachmentResponse){};
+    rpc DeleteIssueAttachment(DeleteIssueAttachmentRequest) returns (MessageStatusResponse){};
+    
+    // Progress tracking and communication
+    rpc AddIssueComment(AddIssueCommentRequest) returns (AddIssueCommentResponse){};
+    rpc GetIssueComments(GetIssueCommentsRequest) returns (GetIssueCommentsResponse){};
+    rpc GetIssueStatusHistory(GetIssueStatusHistoryRequest) returns (GetIssueStatusHistoryResponse){};
+    
+    // Assignment and management
+    rpc AssignIssue(AssignIssueRequest) returns (AssignIssueResponse){};
+    rpc UpdateIssuePriority(UpdateIssuePriorityRequest) returns (UpdateIssuePriorityResponse){};
+    rpc VerifyIssueCompletion(VerifyIssueCompletionRequest) returns (VerifyIssueCompletionResponse){};
+      // Analytics and reporting
+    rpc GetIssueAnalytics(GetIssueAnalyticsRequest) returns (GetIssueAnalyticsResponse){};
+    rpc GetIssuePerformanceDashboard(google.protobuf.Empty) returns (IssuePerformanceDashboardResponse){};
+    
+    // Legacy support (DEPRECATED - use GetIssueAttachment instead)
+    rpc GetIssueImage(GetIssueImageRequest) returns (IssueAttachmentResponse){};
 }
 
-// Issue Service Messages
+// ===================================================================
+// Enhanced Issue Service Messages
+// ===================================================================
+
+// Core issue management
 message ReportIssueRequest {
     int32 tenant_id = 1;
-    int32 reported_by_user_id = 2; 
-    string description = 3;
-    string file_name = 4; // Added for image upload
-    string file_type = 5; // Added for image upload
-    bytes content = 6;   // Added for image upload
+    int32 booking_id = 2; // Optional - can be null for general issues
+    int32 reported_by_user_id = 3;
+    string description = 4;
+    string priority = 5; // "low", "medium", "high", "critical"
+    string category = 6; // Optional categorization
+    int32 estimated_resolution_hours = 7; // Optional estimation
+    
+    // Initial attachments (can be empty)
+    repeated IssueAttachmentUpload initial_attachments = 8;
 }
 
 message ReportIssueResponse {
-    Issue issue = 1;
+    EnhancedIssue issue = 1;
     MessageStatusResponse status = 2;
 }
 
 message GetIssueRequest {
     int32 issue_id = 1;
+    bool include_attachments = 2;
+    bool include_comments = 3;
+    bool include_history = 4;
 }
 
 message GetIssueResponse {
-    Issue issue = 1;
-    MessageStatusResponse status = 2;
+    EnhancedIssue issue = 1;
+    repeated IssueAttachment attachments = 2;
+    repeated IssueComment comments = 3;
+    repeated IssueStatusHistory history = 4;
+    MessageStatusResponse status = 5;
 }
 
 message GetIssuesRequest {
-    string status = 1;
-    int32 page = 2;
-    int32 limit = 3;
+    string status = 1; // Filter by status
+    string priority = 2; // Filter by priority
+    string category = 3; // Filter by category
+    int32 assigned_to = 4; // Filter by assigned user
+    int32 tenant_id = 5; // Filter by tenant
+    bool include_resolved = 6; // Include resolved/closed issues
+    int32 page = 7;
+    int32 limit = 8;
+    string sort_by = 9; // "reported_at", "priority", "updated_at"
+    string sort_order = 10; // "asc", "desc"
 }
 
 message GetIssuesResponse {
-    repeated Issue issues = 1;
+    repeated EnhancedIssue issues = 1;
     int32 total_count = 2;
     MessageStatusResponse status = 3;
 }
 
 message UpdateIssueStatusRequest {
     int32 issue_id = 1;
-    string status = 2;
-    google.protobuf.Timestamp resolved_at = 3;
+    string status = 2; // "open", "in_progress", "resolved", "closed"
+    string notes = 3; // Update notes
+    int32 updated_by = 4;
+    google.protobuf.Timestamp resolved_at = 5; // Optional explicit resolution time
+    
+    // Progress tracking
+    int32 progress_percentage = 6; // 0-100
+    int32 updated_estimated_hours = 7; // Updated estimation
+    
+    // Optional attachments for progress updates
+    repeated IssueAttachmentUpload progress_attachments = 8;
 }
 
 message UpdateIssueStatusResponse {
-    Issue issue = 1;
+    EnhancedIssue issue = 1;
     MessageStatusResponse status = 2;
 }
 
-// New messages for GetIssueImage
-message GetIssueImageRequest {
+// Multi-image attachment support
+message UploadIssueAttachmentRequest {
     int32 issue_id = 1;
-    string format = 2;       // Optional: "jpeg", "webp", "png"
-    string encoding = 3;     // Optional: "binary", "base64"
-    int32 max_width = 4;     // Optional: resize if larger than this
-    int32 max_height = 5;    // Optional: resize if larger than this
+    int32 uploaded_by = 2;
+    string file_name = 3;
+    string file_type = 4;
+    bytes content = 5;
+    string attachment_type = 6; // "evidence", "before", "after", "progress", "reference", "documentation", "other"
+    string context_description = 7; // Optional description
+    bool is_primary = 8; // Mark as primary/featured image
 }
 
-message IssueImageResponse {
-    bytes image_content = 1;
+message UploadIssueAttachmentResponse {
+    IssueAttachment attachment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetIssueAttachmentsRequest {
+    int32 issue_id = 1;
+    string attachment_type = 2; // Optional filter
+    bool include_thumbnails = 3;
+}
+
+message GetIssueAttachmentsResponse {
+    repeated IssueAttachment attachments = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetIssueAttachmentRequest {
+    int32 attachment_id = 1;
+    string format = 2; // Optional: "jpeg", "webp", "png"
+    string encoding = 3; // Optional: "binary", "base64"
+    int32 max_width = 4; // Optional: resize if larger than this
+    int32 max_height = 5; // Optional: resize if larger than this
+    bool thumbnail = 6; // Return thumbnail instead of full image
+    int32 size = 7; // Optional: desired max size for thumbnail (used in gateway routing)
+}
+
+message IssueAttachmentResponse {
+    bytes content = 1;
     string file_type = 2;
+    string content_encoding = 3; // "binary" or "base64"
+    ImageMetadata metadata = 4;
+    MessageStatusResponse status = 5;
+}
+
+message DeleteIssueAttachmentRequest {
+    int32 attachment_id = 1;
+    // Note: deleted_by will be determined from the JWT token
+    // Note: deletion_reason can be added as an optional query parameter if needed
+}
+
+// Legacy issue image request (DEPRECATED - use GetIssueAttachmentRequest instead)
+message GetIssueImageRequest {
+    int32 issue_id = 1;
+    string format = 2; // Optional: "jpeg", "webp", "png"
+    string encoding = 3; // Optional: "binary", "base64"
+    int32 max_width = 4; // Optional: resize if larger than this
+    int32 max_height = 5; // Optional: resize if larger than this
+    bool thumbnail = 6; // Return thumbnail instead of full image
+    bool primary_only = 7; // Return only the primary/featured image (default: true for legacy compatibility)
+}
+
+// Comments and communication
+message AddIssueCommentRequest {
+    int32 issue_id = 1;
+    int32 author_id = 2;
+    int32 parent_comment_id = 3; // Optional for threaded replies
+    string content = 4;
+    string comment_type = 5; // "general", "status_update", "question", "solution", "progress_note", "quality_check", "tenant_feedback"
+    bool is_public = 6; // False for internal admin comments
+}
+
+message AddIssueCommentResponse {
+    IssueComment comment = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetIssueCommentsRequest {
+    int32 issue_id = 1;
+    bool include_private = 2; // Include non-public comments (admin only)
+    string comment_type = 3; // Optional filter
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+message GetIssueCommentsResponse {
+    repeated IssueComment comments = 1;
+    int32 total_count = 2;
     MessageStatusResponse status = 3;
-    // Add new fields
-    string content_encoding = 4;    // "binary" or "base64"
-    ImageMetadata metadata = 5;
+}
+
+message GetIssueStatusHistoryRequest {
+    int32 issue_id = 1;
+    int32 page = 2;
+    int32 limit = 3;
+}
+
+message GetIssueStatusHistoryResponse {
+    repeated IssueStatusHistory history = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+// Assignment and management
+message AssignIssueRequest {
+    int32 issue_id = 1;
+    int32 assigned_to = 2;
+    int32 assigned_by = 3;
+    string assignment_notes = 4;
+}
+
+message AssignIssueResponse {
+    EnhancedIssue issue = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateIssuePriorityRequest {
+    int32 issue_id = 1;
+    string priority = 2; // "low", "medium", "high", "critical"
+    int32 updated_by = 3;
+    string reason = 4;
+}
+
+message UpdateIssuePriorityResponse {
+    EnhancedIssue issue = 1;
+    MessageStatusResponse status = 2;
+}
+
+message VerifyIssueCompletionRequest {
+    int32 issue_id = 1;
+    int32 verified_by = 2;
+    bool completion_approved = 3;
+    string verification_notes = 4;
+    int32 tenant_satisfaction_rating = 5; // 1-5 scale
+    string tenant_feedback = 6;
+}
+
+message VerifyIssueCompletionResponse {
+    EnhancedIssue issue = 1;
+    MessageStatusResponse status = 2;
+}
+
+// Analytics and reporting
+message GetIssueAnalyticsRequest {
+    string date_from = 1; // ISO date string
+    string date_to = 2; // ISO date string
+    string status = 3; // Optional filter
+    string priority = 4; // Optional filter
+    string category = 5; // Optional filter
+    int32 assigned_to = 6; // Optional filter
+}
+
+message GetIssueAnalyticsResponse {
+    IssueAnalytics analytics = 1;
+    MessageStatusResponse status = 2;
+}
+
+message IssuePerformanceDashboardResponse {
+    IssuePerformanceDashboard dashboard = 1;
+    MessageStatusResponse status = 2;
+}
+
+// ===================================================================
+// Enhanced Issue Data Structures
+// ===================================================================
+
+message EnhancedIssue {
+    int32 issue_id = 1;
+    int32 booking_id = 2; // Can be null
+    int32 tenant_id = 3; // Can be null for admin-reported issues
+    int32 reported_by = 4;
+    string description = 5;
+    string status = 6; // "open", "in_progress", "resolved", "closed"
+    google.protobuf.Timestamp reported_at = 7;
+    google.protobuf.Timestamp resolved_at = 8;
+    
+    // Enhanced fields
+    string priority = 9; // "low", "medium", "high", "critical"
+    string category = 10;
+    int32 estimated_resolution_hours = 11;
+    int32 actual_resolution_hours = 12;
+    
+    // Tracking fields
+    int32 last_updated_by = 13;
+    string last_update_notes = 14;
+    google.protobuf.Timestamp updated_at = 15;
+    
+    // Assignment fields
+    int32 assigned_to = 16;
+    google.protobuf.Timestamp assigned_at = 17;
+    
+    // Quality control
+    int32 completion_verified_by = 18;
+    google.protobuf.Timestamp completion_verified_at = 19;
+    int32 tenant_satisfaction_rating = 20; // 1-5 scale
+    string tenant_feedback = 21;
+    
+    // Related entities
+    User reporter = 22;
+    User assigned_user = 23;
+    User verifier = 24;
+    Tenant tenant = 25;
+    Booking booking = 26;
+    
+    // Summary counts
+    int32 attachment_count = 27;
+    int32 comment_count = 28;
+    int32 status_change_count = 29;
+    
+    // Deprecated fields (for backward compatibility)
+    string image_file_url = 30; // DEPRECATED
+    string image_file_type = 31; // DEPRECATED
+    bool has_image_attachment = 32; // DEPRECATED
+}
+
+message IssueAttachment {
+    int32 attachment_id = 1;
+    int32 issue_id = 2;
+    int32 uploaded_by = 3;
+    string file_name = 4;
+    string file_path = 5;
+    string file_type = 6;
+    int32 file_size_bytes = 7;
+    string mime_type = 8;
+    
+    // Image metadata
+    int32 image_width = 9;
+    int32 image_height = 10;
+    bool has_thumbnail = 11;
+    string thumbnail_path = 12;
+    
+    // Context and categorization
+    string attachment_type = 13; // "evidence", "before", "after", "progress", "reference", "documentation", "other"
+    string status_when_uploaded = 14;
+    string context_description = 15;
+    bool is_primary = 16;
+    
+    // Metadata
+    google.protobuf.Timestamp uploaded_at = 17;
+    User uploader = 18;
+}
+
+message IssueComment {
+    int32 comment_id = 1;
+    int32 issue_id = 2;
+    int32 author_id = 3;
+    int32 parent_comment_id = 4; // For threaded replies
+    string content = 5;
+    string comment_type = 6; // "general", "status_update", "question", "solution", "progress_note", "quality_check", "tenant_feedback"
+    bool is_public = 7;
+    bool is_pinned = 8;
+    google.protobuf.Timestamp created_at = 9;
+    google.protobuf.Timestamp updated_at = 10;
+    int32 edited_by = 11;
+    google.protobuf.Timestamp edited_at = 12;
+    
+    // Related entities
+    User author = 13;
+    User editor = 14;
+}
+
+message IssueStatusHistory {
+    int32 history_id = 1;
+    int32 issue_id = 2;
+    int32 changed_by = 3;
+    string old_status = 4;
+    string new_status = 5;
+    string change_reason = 6;
+    string change_notes = 7;
+    int32 estimated_hours_at_change = 8;
+    int32 progress_percentage = 9;
+    string work_quality_notes = 10;
+    bool requires_followup = 11;
+    google.protobuf.Timestamp followup_date = 12;
+    google.protobuf.Timestamp changed_at = 13;
+    
+    // Related entities
+    User changed_by_user = 14;
+}
+
+message IssueAttachmentUpload {
+    string file_name = 1;
+    string file_type = 2;
+    bytes content = 3;
+    string attachment_type = 4; // "evidence", "before", "after", "progress", "reference", "documentation", "other"
+    string context_description = 5;
+    bool is_primary = 6;
+}
+
+message IssueAnalytics {
+    int32 total_issues = 1;
+    int32 open_issues = 2;
+    int32 in_progress_issues = 3;
+    int32 resolved_issues = 4;
+    int32 closed_issues = 5;
+    
+    // Resolution metrics
+    double avg_resolution_hours = 6;
+    double median_resolution_hours = 7;
+    
+    // Quality metrics
+    double avg_satisfaction = 8;
+    double satisfaction_percentage = 9;
+    
+    // Efficiency metrics
+    double avg_estimation_error_hours = 10;
+    
+    // Activity metrics
+    int32 issues_this_week = 11;
+    int32 resolved_this_week = 12;
+    
+    // Priority breakdown
+    int32 critical_issues = 13;
+    int32 high_priority_issues = 14;
+    int32 medium_priority_issues = 15;
+    int32 low_priority_issues = 16;
+    
+    // Category breakdown
+    repeated IssueCategoryStats category_stats = 17;
+}
+
+message IssueCategoryStats {
+    string category = 1;
+    int32 count = 2;
+    double avg_resolution_hours = 3;
+    double satisfaction_rating = 4;
+}
+
+message IssuePerformanceDashboard {
+    int32 total_issues = 1;
+    int32 open_issues = 2;
+    int32 in_progress_issues = 3;
+    int32 resolved_issues = 4;
+    int32 closed_issues = 5;
+    double avg_resolution_hours = 6;
+    double median_resolution_hours = 7;
+    double avg_satisfaction = 8;
+    double satisfaction_percentage = 9;
+    double avg_estimation_error_hours = 10;
+    int32 issues_this_week = 11;
+    int32 resolved_this_week = 12;
+    google.protobuf.Timestamp last_updated = 13;
 }
 
 // ===================================================================
@@ -1335,9 +1722,10 @@ message Tenant {
     double home_longitude = 9;
     double distance_to_campus = 10;
     google.protobuf.Timestamp created_at = 11;
-    google.protobuf.Timestamp updated_at = 12;
-    User user = 13;
+    google.protobuf.Timestamp updated_at = 12;    User user = 13;
     TenantType tenant_type = 14;
+    bool is_afirmasi = 15; // Afirmasi status for mahasiswa only
+    string jurusan = 16; // Major/Department for mahasiswa only, e.g., "Teknik Informatika"
 }
 
 message Document {
@@ -1400,6 +1788,7 @@ message Booking {
     Invoice invoice = 15;
 }
 
+// DEPRECATED: Use EnhancedIssue instead for new implementations
 message Issue {
     int32 issue_id = 1;
     int32 tenant_id = 2;
@@ -1409,10 +1798,18 @@ message Issue {
     google.protobuf.Timestamp reported_at = 6;
     google.protobuf.Timestamp resolved_at = 7;
     User reporter = 8;
-    string image_file_url = 9;      // URL/path if stored externally
-    string image_file_type = 10;    // Mime type of the image
-    string image_thumbnail_url = 11;// URL/path for thumbnail
-    bool has_image_attachment = 12; // Flag if an image is attached
+    
+    // DEPRECATED: Use issue_attachments instead
+    string image_file_url = 9;      
+    string image_file_type = 10;    
+    string image_thumbnail_url = 11;
+    bool has_image_attachment = 12; 
+    
+    // Basic enhanced fields for backward compatibility
+    string priority = 13; // "low", "medium", "high", "critical"
+    string category = 14;
+    int32 assigned_to = 15;
+    int32 attachment_count = 16; // Summary count
 }
 
 message Notification {
@@ -1437,32 +1834,32 @@ message TenantDetailResponse {
     int32 type_id = 3;
     string gender = 4;
     string phone = 5;
-    string address = 6;
-    string nim = 7;
-    double home_latitude = 8;
-    double home_longitude = 9;
-    double distance_to_campus = 10;
-    google.protobuf.Timestamp created_at = 11;
-    google.protobuf.Timestamp updated_at = 12;
-    User user = 13;
-    TenantType tenant_type = 14;
-    bool is_verified = 15;
-    
+    string address = 6;    string nim = 7;
+    bool is_afirmasi = 8; // Afirmasi status for mahasiswa
+    string jurusan = 9; // Major/Department for mahasiswa
+    double home_latitude = 10;
+    double home_longitude = 11;
+    double distance_to_campus = 12;
+    google.protobuf.Timestamp created_at = 13;
+    google.protobuf.Timestamp updated_at = 14;
+    User user = 15;
+    TenantType tenant_type = 16;
+    bool is_verified = 17;    
     // Current room assignment details
-    RoomAssignment current_room_assignment = 16;
+    RoomAssignment current_room_assignment = 18;
     
     // Document information with status
-    repeated TenantDocumentSummary documents = 17;
+    repeated TenantDocumentSummary documents = 19;
     
     // Booking history and current bookings
-    repeated TenantBookingSummary bookings = 18;
+    repeated TenantBookingSummary bookings = 20;
     
     // Payment history and outstanding invoices
-    repeated TenantPaymentSummary payments = 19;
-    repeated TenantInvoiceSummary invoices = 20;
+    repeated TenantPaymentSummary payments = 21;
+    repeated TenantInvoiceSummary invoices = 22;
     
     // Additional tenant statistics
-    TenantStatistics statistics = 21;
+    TenantStatistics statistics = 23;
 }
 
 // Room assignment details for tenant

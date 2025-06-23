@@ -306,13 +306,28 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 	if !approved {
 		newStatus = string(entity.BookingStatusRejected)
 	}
-
 	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, newStatus); err != nil {
 		return nil, fmt.Errorf("failed to update booking status: %w", err)
 	}
-
-	// If booking is approved, generate invoice
+	// If booking is approved, check if it's already paid and assign room if needed
 	if approved {
+		// Check if booking is already paid
+		_, totalAmount, paidAmount, _, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
+		if err != nil {
+			log.Printf("Warning: Failed to check payment status for booking %d: %v", bookingID, err)
+		} else if paidAmount >= totalAmount && totalAmount > 0 {
+			// Booking is approved and already paid, assign room
+			err := u.assignTenantToRoom(ctx, booking.TenantID, bookingID)
+			if err != nil {
+				log.Printf("Warning: Failed to assign tenant %d to room for booking %d: %v",
+					booking.TenantID, bookingID, err)
+			} else {
+				log.Printf("Successfully assigned tenant %d to room for booking %d",
+					booking.TenantID, bookingID)
+			}
+		}
+
+		// Generate invoice
 		invoice, _, err := u.GenerateBookingInvoice(ctx, bookingID, true)
 		if err != nil {
 			// Log error but don't fail the approval process
@@ -499,4 +514,43 @@ func (u *BookingUsecase) GetCurrentAndUpcomingBookingsByTenant(ctx context.Conte
 	}
 
 	return bookings, nil
+}
+
+// assignTenantToRoom assigns a tenant to a room based on their approved and paid booking
+func (u *BookingUsecase) assignTenantToRoom(ctx context.Context, tenantID int, bookingID int) error {
+	// Get the booking details to find the room
+	booking, err := u.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("failed to get booking details: %w", err)
+	}
+
+	// Verify booking is approved
+	if booking.Status != entity.BookingStatusApproved {
+		return fmt.Errorf("booking %d is not approved (status: %s)", bookingID, booking.Status)
+	}
+
+	// Check payment status
+	_, totalAmount, paidAmount, _, err := u.bookingRepo.GetBookingPaymentStatus(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("failed to check payment status: %w", err)
+	}
+
+	if paidAmount < totalAmount {
+		return fmt.Errorf("booking %d is not fully paid (paid: %.2f, total: %.2f)", bookingID, paidAmount, totalAmount)
+	}
+
+	// Log the room assignment action
+	log.Printf("Assigning tenant %d to room %d for booking %d (check-in: %s, check-out: %s)\n",
+		tenantID, booking.RoomID, bookingID,
+		booking.CheckIn.Format("2006-01-02"),
+		booking.CheckOut.Format("2006-01-02"))
+
+	// Note: The actual room assignment is already handled by the booking being approved and paid.
+	// The room occupancy will be calculated dynamically by the getRoomOccupants query
+	// which looks for approved bookings with paid status.
+
+	// The currentRoomAssignment for tenants is also calculated dynamically
+	// by the GetCurrentRoomAssignment method in the tenant repository.
+
+	return nil
 }

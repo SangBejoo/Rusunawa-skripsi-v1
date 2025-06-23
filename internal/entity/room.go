@@ -300,18 +300,10 @@ func (r *Room) ToProto() *base.Room {
 		Capacity:    int32(r.Capacity),
 		Description: r.Description,
 		CreatedAt:   timestamppb.New(r.CreatedAt),
-		UpdatedAt:   timestamppb.New(r.UpdatedAt)}
-	// Add amenities if available
+		UpdatedAt:   timestamppb.New(r.UpdatedAt)} // Add amenities if available
 	if r.Amenities != nil {
 		for _, amenity := range r.Amenities {
-			protoAmenity := &base.RoomAmenity{
-				RoomId:      int32(amenity.RoomID),
-				Name:        amenity.Name,
-				Description: amenity.Description,
-				Quantity:    int32(amenity.Quantity),
-			}
-
-			protoRoom.Amenities = append(protoRoom.Amenities, protoAmenity)
+			protoRoom.Amenities = append(protoRoom.Amenities, amenity.ToProto())
 		}
 	}
 	// Convert occupant entities to proto using RoomOccupant's ToProto method

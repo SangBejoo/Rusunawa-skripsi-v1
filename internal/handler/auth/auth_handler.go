@@ -142,3 +142,18 @@ func (h *authHandler) VerifyToken(ctx context.Context, req *base.VerifyTokenRequ
 		},
 	}, nil
 }
+
+// Logout handles user logout (clears authentication)
+func (h *authHandler) Logout(ctx context.Context, req *base.LogoutRequest) (*base.MessageStatusResponse, error) {
+	span, _ := apm.StartSpan(ctx, "handler.Logout", "handler")
+	defer span.End()
+
+	// For JWT-based logout, we don't need to do anything server-side
+	// The client will remove the token/cookie
+	// In a production environment, you might want to implement token blacklisting
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Logout successful",
+	}, nil
+}

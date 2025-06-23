@@ -3,45 +3,143 @@ package issue
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
+	"io"
+	"mime/multipart"
 	"time"
 
-	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	proto "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"go.elastic.co/apm/v2"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	issueUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/issue"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// ReportIssue handles the creation of a new issue
-func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueRequest) (*base.ReportIssueResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.ReportIssue", "handler")
-	defer span.End()
-	// Validate request
-	if req.TenantId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "Tenant ID is required")
+// BytesFileHeader implements FileHeaderInterface for byte arrays
+type BytesFileHeader struct {
+	filename    string
+	contentType string
+	content     []byte
+}
+
+func (b *BytesFileHeader) Open() (multipart.File, error) {
+	return &bytesFile{content: b.content}, nil
+}
+
+func (b *BytesFileHeader) Filename() string {
+	return b.filename
+}
+
+func (b *BytesFileHeader) Size() int64 {
+	return int64(len(b.content))
+}
+
+func (b *BytesFileHeader) ContentType() string {
+	return b.contentType
+}
+
+// bytesFile implements multipart.File interface
+type bytesFile struct {
+	content []byte
+	pos     int64
+}
+
+func (f *bytesFile) Read(p []byte) (n int, err error) {
+	if f.pos >= int64(len(f.content)) {
+		return 0, io.EOF
 	}
-	if req.ReportedByUserId == 0 {
-		return nil, status.Error(codes.InvalidArgument, "reporter ID is required")
+	n = copy(p, f.content[f.pos:])
+	f.pos += int64(n)
+	return n, nil
+}
+
+func (f *bytesFile) ReadAt(p []byte, off int64) (n int, err error) {
+	if off >= int64(len(f.content)) {
+		return 0, io.EOF
 	}
-	if req.Description == "" {
-		return nil, status.Error(codes.InvalidArgument, "description is required")
+	n = copy(p, f.content[off:])
+	if n < len(p) {
+		err = io.EOF
+	}
+	return n, err
+}
+
+func (f *bytesFile) Seek(offset int64, whence int) (int64, error) {
+	var newPos int64
+	switch whence {
+	case 0:
+		newPos = offset
+	case 1:
+		newPos = f.pos + offset
+	case 2:
+		newPos = int64(len(f.content)) + offset
+	}
+	if newPos < 0 {
+		newPos = 0
+	}
+	if newPos > int64(len(f.content)) {
+		newPos = int64(len(f.content))
+	}
+	f.pos = newPos
+	return f.pos, nil
+}
+
+func (f *bytesFile) Close() error {
+	return nil
+}
+
+// IssueHandler handles issue-related gRPC requests
+type IssueHandler struct {
+	proto.UnimplementedIssueServiceServer
+	issueUsecase *issueUsecase.IssueUsecase
+}
+
+// NewIssueHandler creates a new issue handler
+func NewIssueHandler(issueUsecase *issueUsecase.IssueUsecase) *IssueHandler {
+	return &IssueHandler{
+		issueUsecase: issueUsecase,
+	}
+}
+
+// ReportIssue handles issue reporting with optional initial attachments
+func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRequest) (*proto.ReportIssueResponse, error) { // Validate required fields
+	if req.ReportedByUserId <= 0 {
+		return &proto.ReportIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Reporter user ID is required",
+			},
+		}, nil
 	}
 
+	if req.Description == "" {
+		return &proto.ReportIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Description is required",
+			},
+		}, nil
+	}
+
+	// Create the issue first
 	var issue *entity.Issue
 	var err error
-	// Create the issue with or without image depending on content availability
-	if len(req.Content) > 0 {
-		// Content is already decoded bytes from gRPC-Gateway JSON conversion
+
+	// Check if we have initial attachments
+	if len(req.InitialAttachments) > 0 {
+		// Create issue with first attachment
+		firstAttachment := req.InitialAttachments[0]
 		issue, err = h.issueUsecase.ReportIssueWithImageContent(
 			ctx,
 			int(req.TenantId),
 			int(req.ReportedByUserId),
 			req.Description,
-			req.Content, // Use the bytes directly
-			req.FileName,
-			req.FileType,
+			firstAttachment.Content,
+			firstAttachment.FileName,
+			firstAttachment.FileType,
 		)
 	} else {
+		// Create issue without attachment
 		issue, err = h.issueUsecase.ReportIssue(
 			ctx,
 			int(req.TenantId),
@@ -51,161 +149,807 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *base.ReportIssueReq
 	}
 
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to report issue: %v", err)
+		return &proto.ReportIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to create issue: %v", err),
+			},
+		}, nil
 	}
 
-	return &base.ReportIssueResponse{
-		Issue: issue.ToProto(),
-		Status: &base.MessageStatusResponse{
+	// Upload additional attachments if any
+	if len(req.InitialAttachments) > 1 {
+		for i := 1; i < len(req.InitialAttachments); i++ {
+			attachment := req.InitialAttachments[i]
+			_, err := h.issueUsecase.UploadIssueAttachment(
+				ctx,
+				issue.IssueID,
+				&BytesFileHeader{
+					filename:    attachment.FileName,
+					contentType: attachment.FileType,
+					content:     attachment.Content,
+				},
+				attachment.AttachmentType,
+				int(req.ReportedByUserId),
+			)
+			if err != nil {
+				// Log error but don't fail the whole operation
+				// TODO: Add proper logging
+			}
+		}
+	}
+
+	// Convert to proto response
+	enhancedIssue := h.convertToEnhancedIssue(issue)
+
+	return &proto.ReportIssueResponse{
+		Issue: enhancedIssue,
+		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue reported successfully",
 		},
 	}, nil
 }
 
-// GetIssue retrieves an issue by ID
-func (h *IssueHandler) GetIssue(ctx context.Context, req *base.GetIssueRequest) (*base.GetIssueResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetIssue", "handler")
-	defer span.End()
-
-	// Validate request
+// GetIssue retrieves a single issue with optional related data
+func (h *IssueHandler) GetIssue(ctx context.Context, req *proto.GetIssueRequest) (*proto.GetIssueResponse, error) {
 	if req.IssueId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "issue ID is required")
+		return &proto.GetIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
 	}
 
 	// Get the issue
 	issue, err := h.issueUsecase.GetIssue(ctx, int(req.IssueId))
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get issue: %v", err)
+		return &proto.GetIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get issue: %v", err),
+			},
+		}, nil
 	}
 
-	return &base.GetIssueResponse{
-		Issue: issue.ToProto(),
-		Status: &base.MessageStatusResponse{
+	response := &proto.GetIssueResponse{
+		Issue: h.convertToEnhancedIssue(issue),
+		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue retrieved successfully",
 		},
-	}, nil
+	}
+
+	// Get attachments if requested
+	if req.IncludeAttachments {
+		attachments, err := h.issueUsecase.GetIssueAttachments(ctx, int(req.IssueId), "")
+		if err == nil {
+			for _, attachment := range attachments {
+				response.Attachments = append(response.Attachments, h.convertToProtoAttachment(attachment))
+			}
+		}
+	}
+
+	// Get comments if requested
+	if req.IncludeComments {
+		comments, err := h.issueUsecase.GetIssueComments(ctx, int(req.IssueId), "")
+		if err == nil {
+			for _, comment := range comments {
+				response.Comments = append(response.Comments, h.convertToProtoComment(comment))
+			}
+		}
+	}
+
+	// Get status history if requested
+	if req.IncludeHistory {
+		history, err := h.issueUsecase.GetIssueStatusHistory(ctx, int(req.IssueId))
+		if err == nil {
+			for _, historyItem := range history {
+				response.History = append(response.History, h.convertToProtoStatusHistory(historyItem))
+			}
+		}
+	}
+
+	return response, nil
 }
 
-// GetIssues retrieves issues with pagination and filters
-func (h *IssueHandler) GetIssues(ctx context.Context, req *base.GetIssuesRequest) (*base.GetIssuesResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetIssues", "handler")
-	defer span.End()
+// GetIssues retrieves a list of issues with filtering
+func (h *IssueHandler) GetIssues(ctx context.Context, req *proto.GetIssuesRequest) (*proto.GetIssuesResponse, error) {
+	// Set default pagination
+	page := int(req.Page)
+	if page <= 0 {
+		page = 1
+	}
+	limit := int(req.Limit)
+	if limit <= 0 {
+		limit = 10
+	}
 
-	// Get issues
-	issues, total, err := h.issueUsecase.GetIssues(
-		ctx,
-		req.Status,
-		int(req.Page),
-		int(req.Limit),
-	)
-
+	// Get issues with basic filtering
+	issues, totalCount, err := h.issueUsecase.GetIssues(ctx, req.Status, page, limit)
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get issues: %v", err)
+		return &proto.GetIssuesResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get issues: %v", err),
+			},
+		}, nil
 	}
 
 	// Convert to proto
-	issueList := make([]*base.Issue, len(issues))
-	for i, issue := range issues {
-		issueList[i] = issue.ToProto()
+	var protoIssues []*proto.EnhancedIssue
+	for _, issue := range issues {
+		protoIssues = append(protoIssues, h.convertToEnhancedIssue(issue))
 	}
 
-	return &base.GetIssuesResponse{
-		Issues:     issueList,
-		TotalCount: int32(total),
-		Status: &base.MessageStatusResponse{
+	return &proto.GetIssuesResponse{
+		Issues:     protoIssues,
+		TotalCount: int32(totalCount),
+		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issues retrieved successfully",
 		},
 	}, nil
 }
 
-// UpdateIssueStatus updates the status of an issue
-func (h *IssueHandler) UpdateIssueStatus(ctx context.Context, req *base.UpdateIssueStatusRequest) (*base.UpdateIssueStatusResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.UpdateIssueStatus", "handler")
-	defer span.End()
-
-	// Validate request
+// UpdateIssueStatus updates issue status with optional progress tracking
+func (h *IssueHandler) UpdateIssueStatus(ctx context.Context, req *proto.UpdateIssueStatusRequest) (*proto.UpdateIssueStatusResponse, error) {
 	if req.IssueId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "issue ID is required")
+		return &proto.UpdateIssueStatusResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
 	}
+
 	if req.Status == "" {
-		return nil, status.Error(codes.InvalidArgument, "status is required")
+		return &proto.UpdateIssueStatusResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Status is required",
+			},
+		}, nil
 	}
 
-	// Parse resolved_at if provided
-	var resolvedAt *time.Time
-	if req.ResolvedAt != nil {
-		t := req.ResolvedAt.AsTime()
-		resolvedAt = &t
+	if req.UpdatedBy <= 0 {
+		return &proto.UpdateIssueStatusResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Updated by user ID is required",
+			},
+		}, nil
 	}
-
-	// Update the issue status
-	issue, err := h.issueUsecase.UpdateIssueStatus(
+	// Update issue status with tracking
+	err := h.issueUsecase.UpdateIssueStatusWithTracking(
 		ctx,
 		int(req.IssueId),
 		req.Status,
-		resolvedAt,
+		int(req.UpdatedBy),
+		req.Notes,
 	)
-
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to update issue status: %v", err)
+		return &proto.UpdateIssueStatusResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to update issue status: %v", err),
+			},
+		}, nil
 	}
 
-	return &base.UpdateIssueStatusResponse{
-		Issue: issue.ToProto(),
-		Status: &base.MessageStatusResponse{
+	// Upload progress attachments if any based on status
+	if len(req.ProgressAttachments) > 0 {
+		for _, attachment := range req.ProgressAttachments {
+			if len(attachment.Content) > 0 {
+				// Create file header
+				fileHeader := &BytesFileHeader{
+					filename:    attachment.FileName,
+					contentType: attachment.FileType,
+					content:     attachment.Content,
+				}
+
+				// Determine attachment type based on status
+				attachmentType := "progress"
+				switch req.Status {
+				case "in_progress":
+					attachmentType = "progress" // Before repair photos, progress updates
+				case "resolved":
+					attachmentType = "completion" // After repair photos, quality checks
+				case "closed":
+					attachmentType = "feedback" // Final verification
+				}
+
+				// Upload attachment
+				_, err = h.issueUsecase.UploadIssueAttachment(
+					ctx,
+					int(req.IssueId),
+					fileHeader,
+					attachmentType,
+					int(req.UpdatedBy),
+				)
+				if err != nil {
+					// Log error but continue with other attachments
+					continue
+				}
+			}
+		}
+	}
+
+	// Get updated issue
+	issue, err := h.issueUsecase.GetIssue(ctx, int(req.IssueId))
+	if err != nil {
+		return &proto.UpdateIssueStatusResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get updated issue: %v", err),
+			},
+		}, nil
+	}
+
+	return &proto.UpdateIssueStatusResponse{
+		Issue: h.convertToEnhancedIssue(issue),
+		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue status updated successfully",
 		},
 	}, nil
 }
 
-// GetIssueImage retrieves an issue's image content
-func (h *IssueHandler) GetIssueImage(ctx context.Context, req *base.GetIssueImageRequest) (*base.IssueImageResponse, error) {
-	span, ctx := apm.StartSpan(ctx, "handler.GetIssueImage", "handler")
-	defer span.End()
+// UploadIssueAttachment handles enhanced attachment uploads for any status
+func (h *IssueHandler) UploadIssueAttachment(ctx context.Context, req *proto.UploadIssueAttachmentRequest) (*proto.UploadIssueAttachmentResponse, error) {
+	if req.IssueId <= 0 {
+		return &proto.UploadIssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
 
+	if req.UploadedBy <= 0 {
+		return &proto.UploadIssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Uploaded by user ID is required",
+			},
+		}, nil
+	}
+
+	if req.FileName == "" {
+		return &proto.UploadIssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "File name is required",
+			},
+		}, nil
+	}
+
+	if len(req.Content) == 0 {
+		return &proto.UploadIssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "File content is required",
+			},
+		}, nil
+	}
+
+	// Create file header
+	fileHeader := &BytesFileHeader{
+		filename:    req.FileName,
+		contentType: req.FileType,
+		content:     req.Content,
+	}
+
+	// Upload attachment
+	attachment, err := h.issueUsecase.UploadIssueAttachment(
+		ctx,
+		int(req.IssueId),
+		fileHeader,
+		req.AttachmentType,
+		int(req.UploadedBy),
+	)
+	if err != nil {
+		return &proto.UploadIssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to upload attachment: %v", err),
+			},
+		}, nil
+	}
+
+	return &proto.UploadIssueAttachmentResponse{
+		Attachment: h.convertToProtoAttachment(attachment),
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Attachment uploaded successfully",
+		},
+	}, nil
+}
+
+// GetIssueAttachments retrieves attachments for an issue, organized by type
+func (h *IssueHandler) GetIssueAttachments(ctx context.Context, req *proto.GetIssueAttachmentsRequest) (*proto.GetIssueAttachmentsResponse, error) {
+	if req.IssueId <= 0 {
+		return &proto.GetIssueAttachmentsResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	attachments, err := h.issueUsecase.GetIssueAttachments(ctx, int(req.IssueId), req.AttachmentType)
+	if err != nil {
+		return &proto.GetIssueAttachmentsResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get attachments: %v", err),
+			},
+		}, nil
+	}
+
+	var protoAttachments []*proto.IssueAttachment
+	for _, attachment := range attachments {
+		protoAttachments = append(protoAttachments, h.convertToProtoAttachment(attachment))
+	}
+
+	return &proto.GetIssueAttachmentsResponse{
+		Attachments: protoAttachments,
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Attachments retrieved successfully",
+		},
+	}, nil
+}
+
+// GetIssueAttachment retrieves a specific attachment with optional content
+func (h *IssueHandler) GetIssueAttachment(ctx context.Context, req *proto.GetIssueAttachmentRequest) (*proto.IssueAttachmentResponse, error) {
+	if req.AttachmentId <= 0 {
+		return &proto.IssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Attachment ID is required",
+			},
+		}, nil
+	}
+
+	// Get attachment with proper parameters
+	content, _, mimeType, err := h.issueUsecase.GetIssueAttachment(
+		ctx,
+		int(req.AttachmentId),
+		"",    // format
+		"",    // encoding
+		0,     // maxWidth
+		0,     // maxHeight
+		false, // thumbnail
+		0,     // size
+	)
+	if err != nil {
+		return &proto.IssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get attachment: %v", err),
+			},
+		}, nil
+	}
+	response := &proto.IssueAttachmentResponse{
+		Content:         content,
+		FileType:        mimeType,
+		ContentEncoding: "binary",
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Attachment retrieved successfully",
+		},
+	}
+
+	// Include content if requested
+	if len(content) > 0 {
+		response.Content = content
+	}
+
+	return response, nil
+}
+
+// DeleteIssueAttachment removes an attachment
+func (h *IssueHandler) DeleteIssueAttachment(ctx context.Context, req *proto.DeleteIssueAttachmentRequest) (*proto.MessageStatusResponse, error) {
+	if req.AttachmentId <= 0 {
+		return &proto.MessageStatusResponse{
+			Status:  "error",
+			Message: "Attachment ID is required",
+		}, nil
+	}
+
+	err := h.issueUsecase.DeleteIssueAttachment(ctx, int(req.AttachmentId))
+	if err != nil {
+		return &proto.MessageStatusResponse{
+			Status:  "error",
+			Message: fmt.Sprintf("Failed to delete attachment: %v", err),
+		}, nil
+	}
+
+	return &proto.MessageStatusResponse{
+		Status:  "success",
+		Message: "Attachment deleted successfully",
+	}, nil
+}
+
+// AddIssueComment adds a comment to an issue
+func (h *IssueHandler) AddIssueComment(ctx context.Context, req *proto.AddIssueCommentRequest) (*proto.AddIssueCommentResponse, error) {
+	if req.IssueId <= 0 {
+		return &proto.AddIssueCommentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	if req.AuthorId <= 0 {
+		return &proto.AddIssueCommentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Author ID is required",
+			},
+		}, nil
+	}
+
+	if req.Content == "" {
+		return &proto.AddIssueCommentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Comment content is required",
+			},
+		}, nil
+	}
+
+	comment, err := h.issueUsecase.AddIssueComment(
+		ctx,
+		int(req.IssueId),
+		int(req.AuthorId),
+		req.Content,
+		req.CommentType,
+		!req.IsPublic, // Convert IsPublic to IsInternal
+	)
+	if err != nil {
+		return &proto.AddIssueCommentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to add comment: %v", err),
+			},
+		}, nil
+	}
+
+	return &proto.AddIssueCommentResponse{
+		Comment: h.convertToProtoComment(comment),
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Comment added successfully",
+		},
+	}, nil
+}
+
+// GetIssueComments retrieves comments for an issue
+func (h *IssueHandler) GetIssueComments(ctx context.Context, req *proto.GetIssueCommentsRequest) (*proto.GetIssueCommentsResponse, error) {
+	if req.IssueId <= 0 {
+		return &proto.GetIssueCommentsResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	comments, err := h.issueUsecase.GetIssueComments(ctx, int(req.IssueId), req.CommentType)
+	if err != nil {
+		return &proto.GetIssueCommentsResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get comments: %v", err),
+			},
+		}, nil
+	}
+
+	var protoComments []*proto.IssueComment
+	for _, comment := range comments {
+		protoComments = append(protoComments, h.convertToProtoComment(comment))
+	}
+
+	return &proto.GetIssueCommentsResponse{
+		Comments: protoComments,
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Comments retrieved successfully",
+		},
+	}, nil
+}
+
+// GetIssueStatusHistory retrieves status change history
+func (h *IssueHandler) GetIssueStatusHistory(ctx context.Context, req *proto.GetIssueStatusHistoryRequest) (*proto.GetIssueStatusHistoryResponse, error) {
+	if req.IssueId <= 0 {
+		return &proto.GetIssueStatusHistoryResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	history, err := h.issueUsecase.GetIssueStatusHistory(ctx, int(req.IssueId))
+	if err != nil {
+		return &proto.GetIssueStatusHistoryResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get status history: %v", err),
+			},
+		}, nil
+	}
+
+	var protoHistory []*proto.IssueStatusHistory
+	for _, historyItem := range history {
+		protoHistory = append(protoHistory, h.convertToProtoStatusHistory(historyItem))
+	}
+
+	return &proto.GetIssueStatusHistoryResponse{
+		History: protoHistory,
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Status history retrieved successfully",
+		},
+	}, nil
+}
+
+// GetIssueAnalytics retrieves comprehensive issue analytics
+func (h *IssueHandler) GetIssueAnalytics(ctx context.Context, req *proto.GetIssueAnalyticsRequest) (*proto.GetIssueAnalyticsResponse, error) {
+	// Set default date range if not provided
+	startDate := time.Now().AddDate(0, -1, 0) // Last month
+	endDate := time.Now()
+
+	if req.DateFrom != "" {
+		if parsed, err := time.Parse("2006-01-02", req.DateFrom); err == nil {
+			startDate = parsed
+		}
+	}
+	if req.DateTo != "" {
+		if parsed, err := time.Parse("2006-01-02", req.DateTo); err == nil {
+			endDate = parsed
+		}
+	}
+
+	analytics, err := h.issueUsecase.GetIssueAnalytics(ctx, startDate, endDate)
+	if err != nil {
+		return &proto.GetIssueAnalyticsResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get analytics: %v", err),
+			},
+		}, nil
+	}
+
+	return &proto.GetIssueAnalyticsResponse{
+		Analytics: h.convertToProtoAnalytics(analytics),
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Analytics retrieved successfully",
+		},
+	}, nil
+}
+
+// AssignIssue assigns an issue to a user (placeholder for future implementation)
+func (h *IssueHandler) AssignIssue(ctx context.Context, req *proto.AssignIssueRequest) (*proto.AssignIssueResponse, error) {
+	return &proto.AssignIssueResponse{
+		Status: &proto.MessageStatusResponse{
+			Status:  "error",
+			Message: "Issue assignment functionality not yet implemented",
+		},
+	}, nil
+}
+
+// UpdateIssuePriority updates issue priority (placeholder for future implementation)
+func (h *IssueHandler) UpdateIssuePriority(ctx context.Context, req *proto.UpdateIssuePriorityRequest) (*proto.UpdateIssuePriorityResponse, error) {
+	return &proto.UpdateIssuePriorityResponse{
+		Status: &proto.MessageStatusResponse{
+			Status:  "error",
+			Message: "Issue priority update functionality not yet implemented",
+		},
+	}, nil
+}
+
+// VerifyIssueCompletion verifies issue completion with tenant feedback
+// 🎯 CLOSED: Tenant feedback images (optional), Satisfaction proof, Final verification
+func (h *IssueHandler) VerifyIssueCompletion(ctx context.Context, req *proto.VerifyIssueCompletionRequest) (*proto.VerifyIssueCompletionResponse, error) {
+	return &proto.VerifyIssueCompletionResponse{
+		Status: &proto.MessageStatusResponse{
+			Status:  "error",
+			Message: "Issue completion verification functionality not yet implemented",
+		},
+	}, nil
+}
+
+// GetIssueImage retrieves the image attached to an issue (LEGACY - use GetIssueAttachment instead)
+func (h *IssueHandler) GetIssueImage(ctx context.Context, req *proto.GetIssueImageRequest) (*proto.IssueAttachmentResponse, error) {
 	// Validate request
 	if req.IssueId <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "issue ID is required")
+		return &proto.IssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Invalid issue ID",
+			},
+		}, fmt.Errorf("invalid issue ID: %d", req.IssueId)
 	}
 
-	// Get the image content
+	// Get image content from usecase
 	imageContent, fileType, err := h.issueUsecase.GetIssueImage(ctx, int(req.IssueId))
 	if err != nil {
-		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get issue image: %v", err)
+		return &proto.IssueAttachmentResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to retrieve issue image: %s", err.Error()),
+			},
+		}, err
 	}
 
-	// Determine content encoding (default to binary)
+	// Determine content encoding based on request
 	contentEncoding := "binary"
+	responseContent := imageContent
+
 	if req.Encoding == "base64" {
-		// Convert to base64 if requested
-		encoded := base64.StdEncoding.EncodeToString(imageContent)
-		imageContent = []byte(encoded)
 		contentEncoding = "base64"
+		responseContent = []byte(base64.StdEncoding.EncodeToString(imageContent))
 	}
 
-	// Create metadata if available
-	metadata := &base.ImageMetadata{
-		Format:    fileType,
-		SizeBytes: int32(len(imageContent)),
+	// Create image metadata
+	metadata := &proto.ImageMetadata{
+		Format:       fileType,
+		SizeBytes:    int32(len(imageContent)),
+		HasThumbnail: false, // Legacy support - no thumbnails for now
 	}
 
-	return &base.IssueImageResponse{
-		ImageContent:    imageContent,
+	// Handle format conversion if requested
+	if req.Format != "" && req.Format != fileType {
+		// For now, we don't convert formats - just return the original
+		// In a production system, you might want to implement format conversion
+	}
+
+	return &proto.IssueAttachmentResponse{
+		Content:         responseContent,
 		FileType:        fileType,
 		ContentEncoding: contentEncoding,
 		Metadata:        metadata,
-		Status: &base.MessageStatusResponse{
+		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue image retrieved successfully",
 		},
 	}, nil
+}
+
+// GetIssuePerformanceDashboard retrieves performance dashboard data for issues
+func (h *IssueHandler) GetIssuePerformanceDashboard(ctx context.Context, req *emptypb.Empty) (*proto.IssuePerformanceDashboardResponse, error) {
+	// Get analytics data from the last 30 days
+	endDate := time.Now()
+	startDate := endDate.AddDate(0, 0, -30)
+
+	analytics, err := h.issueUsecase.GetIssueAnalytics(ctx, startDate, endDate)
+	if err != nil {
+		return &proto.IssuePerformanceDashboardResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to retrieve issue analytics: %s", err.Error()),
+			},
+		}, err
+	}
+
+	// Create performance dashboard with correct field names
+	performanceDashboard := &proto.IssuePerformanceDashboard{
+		TotalIssues:             int32(analytics.TotalIssues),
+		OpenIssues:              int32(analytics.OpenIssues),
+		InProgressIssues:        int32(analytics.InProgressIssues),
+		ResolvedIssues:          int32(analytics.ResolvedIssues),
+		ClosedIssues:            int32(analytics.ClosedIssues),
+		AvgResolutionHours:      analytics.AvgResolutionTime,
+		MedianResolutionHours:   analytics.AvgResolutionTime,         // Using same value for now
+		AvgSatisfaction:         4.0,                                 // Default placeholder
+		SatisfactionPercentage:  80.0,                                // Default placeholder
+		AvgEstimationErrorHours: 2.0,                                 // Default placeholder
+		IssuesThisWeek:          int32(analytics.OpenIssues / 4),     // Rough estimate
+		ResolvedThisWeek:        int32(analytics.ResolvedIssues / 4), // Rough estimate
+		LastUpdated:             timestamppb.New(endDate),
+	}
+
+	return &proto.IssuePerformanceDashboardResponse{
+		Dashboard: performanceDashboard,
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Issue performance dashboard retrieved successfully",
+		},
+	}, nil
+}
+
+// Helper methods for entity conversion
+func (h *IssueHandler) convertToEnhancedIssue(issue *entity.Issue) *proto.EnhancedIssue {
+	enhancedIssue := &proto.EnhancedIssue{IssueId: int32(issue.IssueID),
+		Description: issue.Description,
+		Status:      issue.Status,
+		ReportedAt:  timestamppb.New(issue.ReportedAt),
+		ReportedBy:  int32(issue.ReportedBy),
+	}
+
+	// Handle optional UpdatedAt
+	if issue.UpdatedAt != nil {
+		enhancedIssue.UpdatedAt = timestamppb.New(*issue.UpdatedAt)
+	}
+
+	// Handle optional tenant ID
+	if issue.TenantID != nil {
+		enhancedIssue.TenantId = int32(*issue.TenantID)
+	}
+
+	// Handle optional booking ID
+	if issue.BookingID != nil {
+		enhancedIssue.BookingId = int32(*issue.BookingID)
+	}
+
+	// Handle resolved timestamp
+	if issue.ResolvedAt != nil {
+		enhancedIssue.ResolvedAt = timestamppb.New(*issue.ResolvedAt)
+	}
+
+	// Set priority (default to medium if not set)
+	if issue.Priority != "" {
+		enhancedIssue.Priority = issue.Priority
+	} else {
+		enhancedIssue.Priority = "medium"
+	}
+
+	// Set category if available
+	if issue.Category != "" {
+		enhancedIssue.Category = issue.Category
+	}
+
+	// Legacy compatibility fields
+	enhancedIssue.ImageFileUrl = issue.ImageFileURL
+	enhancedIssue.ImageFileType = issue.ImageFileType
+	enhancedIssue.HasImageAttachment = issue.ImageFileURL != ""
+
+	return enhancedIssue
+}
+
+func (h *IssueHandler) convertToProtoAttachment(attachment *entity.IssueAttachment) *proto.IssueAttachment {
+	return &proto.IssueAttachment{
+		AttachmentId:       int32(attachment.AttachmentID),
+		IssueId:            int32(attachment.IssueID),
+		UploadedBy:         int32(attachment.UploadedBy),
+		FileName:           attachment.Filename,
+		FilePath:           attachment.StoragePath,
+		FileType:           attachment.FileType,
+		FileSizeBytes:      int32(attachment.FileSize),
+		MimeType:           attachment.FileType, // Use FileType as MimeType for now
+		AttachmentType:     attachment.AttachmentType,
+		IsPrimary:          attachment.IsPrimary, // Fix: Include the IsPrimary field
+		ContextDescription: attachment.Description,
+		UploadedAt:         timestamppb.New(attachment.UploadedAt),
+		ThumbnailPath:      attachment.ThumbnailPath,
+	}
+}
+
+func (h *IssueHandler) convertToProtoComment(comment *entity.IssueComment) *proto.IssueComment {
+	return comment.ToProto()
+}
+
+func (h *IssueHandler) convertToProtoStatusHistory(history *entity.IssueStatusHistory) *proto.IssueStatusHistory {
+	return history.ToProto()
+}
+
+func (h *IssueHandler) convertToProtoAnalytics(analytics *entity.IssueAnalytics) *proto.IssueAnalytics {
+	return &proto.IssueAnalytics{
+		TotalIssues:        int32(analytics.TotalIssues),
+		OpenIssues:         int32(analytics.OpenIssues),
+		InProgressIssues:   int32(analytics.InProgressIssues),
+		ResolvedIssues:     int32(analytics.ResolvedIssues),
+		ClosedIssues:       int32(analytics.ClosedIssues),
+		AvgResolutionHours: analytics.AvgResolutionTime,
+		// Map entity fields to proto fields
+		CriticalIssues:       int32(0), // Default for now
+		HighPriorityIssues:   int32(0), // Default for now
+		MediumPriorityIssues: int32(0), // Default for now		LowPriorityIssues:    int32(0), // Default for now
+	}
 }

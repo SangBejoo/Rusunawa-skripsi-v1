@@ -83,11 +83,16 @@ const dashboardService = {
       const totalRooms = rooms.length;
       const activeBookings = bookings.filter(booking => 
         booking.status === 'approved' || booking.status === 'confirmed'
-      ).length;      // Calculate available rooms (rooms without current occupants or with capacity)
-      const availableRooms = rooms.filter(room => {
-        const currentOccupants = room.occupants?.length || 0;
-        return currentOccupants < room.capacity;
-      }).length;      // Calculate revenue metrics
+      ).length;      // Calculate available rooms - improved logic
+      // If room has currentRoomAssignment in tenants, it's occupied
+      const occupiedRoomIds = new Set();
+      tenants.forEach(tenant => {
+        if (tenant.currentRoomAssignment) {
+          occupiedRoomIds.add(tenant.currentRoomAssignment.roomId);
+        }
+      });
+      
+      const availableRooms = rooms.filter(room => !occupiedRoomIds.has(room.roomId)).length;// Calculate revenue metrics
       const totalRevenue = payments.reduce((sum, payment) => {
         if (payment.status === 'verified' || payment.status === 'paid' || payment.status === 'completed') {
           return sum + (payment.amount || 0);
@@ -216,21 +221,36 @@ const dashboardService = {
           acc[doc.status] = (acc[doc.status] || 0) + 1;
         });
         return acc;
-      }, { pending: 0, approved: 0, rejected: 0 });
-
-      // Rental type distribution
+      }, { pending: 0, approved: 0, rejected: 0 });      // Rental type distribution
       const rentalTypeDistribution = rooms.reduce((acc, room) => {
         const rentalType = room.rentalType?.name || 'Unknown';
         acc[rentalType] = (acc[rentalType] || 0) + 1;
         return acc;
-      }, {});      return {
-        // Basic metrics
+      }, {});      // Booking statistics for success rate calculation
+      const totalBookings = bookings.length;
+      const completedBookings = bookings.filter(booking => 
+        booking.status === 'completed' || booking.status === 'finished' || booking.status === 'approved'
+      ).length;
+
+      // Document statistics (if documents exist in tenants)
+      const totalDocuments = tenants.reduce((sum, tenant) => {
+        return sum + (tenant.documents?.length || 0);
+      }, 0);
+      const approvedDocuments = tenants.reduce((sum, tenant) => {
+        return sum + (tenant.documents?.filter(doc => doc.status === 'approved').length || 0);
+      }, 0);
+
+      return {        // Basic metrics
         totalTenants,
         totalRooms,
         availableRooms,
         activeBookings,
         totalRevenue,
         monthlyRevenue,
+        totalBookings,
+        completedBookings,
+        totalDocuments,
+        approvedDocuments,
         
         // Chart data
         genderDistribution,

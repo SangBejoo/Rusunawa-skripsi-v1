@@ -648,9 +648,31 @@ const TenantManagement = () => {
                             </VStack>
                           </HStack>
                         </Td>                        <Td>
-                          <Badge colorScheme={getTypeColor(tenant.type || tenant.tenantType?.name)}>
-                            {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') ? 'Student' : 'Non-Student'}
-                          </Badge>
+                          <VStack align="flex-start" spacing={1}>
+                            <Badge colorScheme={getTypeColor(tenant.type || tenant.tenantType?.name)}>
+                              {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') ? 'Student' : 'Non-Student'}
+                            </Badge>
+                            
+                            {/* Show additional info for students */}
+                            {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') && (
+                              <>
+                                {tenant.jurusan && (
+                                  <Text fontSize="xs" color="blue.600" fontWeight="medium">
+                                    📚 {tenant.jurusan}
+                                  </Text>
+                                )}
+                                {tenant.isAfirmasi !== undefined && (
+                                  <Badge 
+                                    size="sm" 
+                                    colorScheme={tenant.isAfirmasi ? "orange" : "gray"}
+                                    variant="subtle"
+                                  >
+                                    {tenant.isAfirmasi ? "🎯 Afirmasi" : "Regular"}
+                                  </Badge>
+                                )}
+                              </>
+                            )}
+                          </VStack>
                         </Td>
                         <Td>                          <VStack align="flex-start" spacing={1}>
                             <HStack spacing={1}>

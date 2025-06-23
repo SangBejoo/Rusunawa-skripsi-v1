@@ -15,10 +15,16 @@ const api = axios.create({
 // Request interceptor to add auth token
 api.interceptors.request.use(
   (config) => {
+    // Only use admin token (no tenant token fallback)
     const token = localStorage.getItem('adminToken');
+    
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      console.log('� Using admin token for API request');
+    } else {
+      console.log('⚠️ No admin token found for API request');
     }
+    
     return config;
   },
   (error) => {

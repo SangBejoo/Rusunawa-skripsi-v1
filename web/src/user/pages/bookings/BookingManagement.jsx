@@ -76,6 +76,7 @@ import {
 } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import bookingService from '../../services/bookingService';
+import issueService from '../../services/issueService';
 import BookingDetailModal from '../../components/modals/BookingDetailModal';
 import { handleApiCall } from '../../utils/errorHandler';
 import { useAuth } from '../../context/authContext';
@@ -88,21 +89,20 @@ const BookingManagement = () => {
   const { user } = useAuth();
   const canApprove = canUserApproveBookings(user);
   const isAdmin = isRegularAdmin(user);
-
   // ===================================================================
   // STATE MANAGEMENT
   // ===================================================================
   const [bookings, setBookings] = useState([]);
+  const [issues, setIssues] = useState([]); // Add issues state
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [distanceFilter, setDistanceFilter] = useState('all'); // New distance filter
-  const [distanceRange, setDistanceRange] = useState([0, 50]); // Distance range in km
-  const [sortBy, setSortBy] = useState('createdAt'); // New sorting state
+  const [distanceRange, setDistanceRange] = useState([0, 500]); // Distance range in km (increased to 500km)
+  const [sortBy, setSortBy] = useState('priority'); // Default to priority sorting
   const [sortOrder, setSortOrder] = useState('desc'); // New sort order
-  const [selectedBooking, setSelectedBooking] = useState(null);
-  const [stats, setStats] = useState({
+  const [selectedBooking, setSelectedBooking] = useState(null);  const [stats, setStats] = useState({
     total: 0,
     pending: 0,
     approved: 0,
@@ -111,7 +111,10 @@ const BookingManagement = () => {
     averageDistance: 0, // New distance stat
     closeProximity: 0, // Tenants within 5km
     mediumProximity: 0, // Tenants 5-15km
-    farProximity: 0 // Tenants >15km
+    farProximity: 0, // Tenants >15km
+    afirmasiCount: 0, // Afirmasi students count
+    highPriorityCount: 0, // High priority bookings count
+    averagePriorityScore: 0 // Average priority score
   });
 
   const { 
@@ -121,6 +124,52 @@ const BookingManagement = () => {
   } = useDisclosure();
 
   const toast = useToast();
+
+  // ===================================================================
+  // PRIORITY CALCULATION LOGIC
+  // ===================================================================
+  const calculatePriorityScore = (booking) => {
+    if (!booking.tenant) return 0;
+    
+    let score = 0;
+    const tenant = booking.tenant;
+    const distance = tenant.distanceToCampus || 0;
+      // Base score from distance (0-100 points)
+    // Farther distance = higher priority
+    // Max distance assumed to be 500km for scoring (increased from 50km)
+    const distanceScore = Math.min((distance / 500) * 100, 100);
+    score += distanceScore;
+    
+    // Afirmasi bonus (50 points)
+    if (tenant.isAfirmasi) {
+      score += 50;
+    }
+    
+    // Student type bonus (10 points for mahasiswa)
+    if (tenant.tenantType?.name === 'mahasiswa') {
+      score += 10;
+    }
+    
+    // Pending status bonus (20 points for pending bookings - they need review)
+    if (booking.status === 'pending') {
+      score += 20;
+    }
+    
+    return Math.round(score);
+  };
+
+  const getPriorityLevel = (score) => {
+    if (score >= 120) return { level: 'Very High', color: 'red' };
+    if (score >= 80) return { level: 'High', color: 'orange' };
+    if (score >= 40) return { level: 'Medium', color: 'yellow' };
+    return { level: 'Low', color: 'green' };
+  };
+
+  const getPriorityLabel = (booking) => {
+    const score = calculatePriorityScore(booking);
+    const { level, color } = getPriorityLevel(score);
+    return { score, level, color };
+  };
 
   // ===================================================================
   // LIFECYCLE & DATA FETCHING
@@ -162,13 +211,11 @@ const BookingManagement = () => {
         approved: 0,
         rejected: 0,
         active: 0
-      };
-
-      // Use the bookings data passed in (or fall back to state if not provided)
+      };      // Use the bookings data passed in (or fall back to state if not provided)
       const bookingsToUse = bookingsData.length > 0 ? bookingsData : bookings;
       
-      // Calculate distance-based stats from bookings
-      const distanceStats = bookingsToUse.reduce((acc, booking) => {
+      // Calculate distance-based and priority stats from bookings
+      const enhancedStats = bookingsToUse.reduce((acc, booking) => {
         // Make sure distance is a number to avoid NaN issues
         const distance = booking.tenant?.distanceToCampus ? parseFloat(booking.tenant.distanceToCampus) : 0;
         
@@ -178,23 +225,40 @@ const BookingManagement = () => {
         else if (distance <= 15) acc.mediumProximity++;
         else acc.farProximity++;
         
+        // Priority calculations
+        const priorityScore = calculatePriorityScore(booking);
+        acc.totalPriorityScore += priorityScore;
+        
+        if (priorityScore >= 80) acc.highPriorityCount++;
+        if (booking.tenant?.isAfirmasi) acc.afirmasiCount++;
+        
         return acc;
-      }, { totalDistance: 0, closeProximity: 0, mediumProximity: 0, farProximity: 0 });
+      }, { 
+        totalDistance: 0, 
+        closeProximity: 0, 
+        mediumProximity: 0, 
+        farProximity: 0,
+        totalPriorityScore: 0,
+        highPriorityCount: 0,
+        afirmasiCount: 0
+      });
 
-      // Log the distance stats for debugging
-      console.log('Distance stats calculated:', distanceStats);
-      console.log('Total bookings with distance data:', bookingsToUse.length);
+      // Log the enhanced stats for debugging
+      console.log('Enhanced stats calculated:', enhancedStats);
+      console.log('Total bookings with data:', bookingsToUse.length);
 
       setStats({
         ...baseStats,
-        averageDistance: bookingsToUse.length > 0 ? (distanceStats.totalDistance / bookingsToUse.length) : 0,
-        closeProximity: distanceStats.closeProximity,
-        mediumProximity: distanceStats.mediumProximity,
-        farProximity: distanceStats.farProximity
+        averageDistance: bookingsToUse.length > 0 ? (enhancedStats.totalDistance / bookingsToUse.length) : 0,
+        closeProximity: enhancedStats.closeProximity,
+        mediumProximity: enhancedStats.mediumProximity,
+        farProximity: enhancedStats.farProximity,
+        afirmasiCount: enhancedStats.afirmasiCount,
+        highPriorityCount: enhancedStats.highPriorityCount,
+        averagePriorityScore: bookingsToUse.length > 0 ? (enhancedStats.totalPriorityScore / bookingsToUse.length) : 0
       });
     } catch (error) {
-      console.error('Failed to fetch booking stats:', error);
-      setStats({
+      console.error('Failed to fetch booking stats:', error);      setStats({
         total: 0,
         pending: 0,
         approved: 0,
@@ -203,7 +267,10 @@ const BookingManagement = () => {
         averageDistance: 0,
         closeProximity: 0,
         mediumProximity: 0,
-        farProximity: 0
+        farProximity: 0,
+        afirmasiCount: 0,
+        highPriorityCount: 0,
+        averagePriorityScore: 0
       });
     }
   };
@@ -428,8 +495,9 @@ const BookingManagement = () => {
     if (distance > 5) return 'medium';     // Medium distances are medium priority
     return 'low';                          // Close distances are low priority
   };
-
   const getDistanceLabel = (distance) => {
+    if (distance > 100) return 'Very Far (Highest Priority)';
+    if (distance > 50) return 'Extremely Far (Very High Priority)';
     if (distance > 15) return 'Far (High Priority)';
     if (distance > 5) return 'Medium (Medium Priority)';
     return 'Close (Low Priority)';
@@ -459,8 +527,11 @@ const BookingManagement = () => {
     })
     .sort((a, b) => {
       let aValue, bValue;
-      
-      switch (sortBy) {
+        switch (sortBy) {
+        case 'priority':
+          aValue = calculatePriorityScore(a);
+          bValue = calculatePriorityScore(b);
+          break;
         case 'distance':
           aValue = a.tenant?.distanceToCampus || 0;
           bValue = b.tenant?.distanceToCampus || 0;
@@ -655,9 +726,7 @@ const BookingManagement = () => {
                 </StatHelpText>
               </Stat>
             </CardBody>
-          </Card>
-
-          <Card>
+          </Card>          <Card>
             <CardBody>
               <Stat>
                 <StatLabel>Pending Review</StatLabel>
@@ -671,7 +740,102 @@ const BookingManagement = () => {
               </Stat>
             </CardBody>
           </Card>
-        </Grid>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Afirmasi Students</StatLabel>
+                <StatNumber color="purple.500">{stats.afirmasiCount}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiUsers />
+                    <Text>Higher priority</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>High Priority</StatLabel>
+                <StatNumber color="red.500">{stats.highPriorityCount}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiAlertCircle />
+                    <Text>Score ≥ 80 points</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <Stat>
+                <StatLabel>Avg Priority Score</StatLabel>
+                <StatNumber color="teal.500">{stats.averagePriorityScore.toFixed(1)}</StatNumber>
+                <StatHelpText>
+                  <HStack>
+                    <FiTrendingUp />
+                    <Text>Out of 180 points</Text>
+                  </HStack>
+                </StatHelpText>
+              </Stat>
+            </CardBody>
+          </Card>        </Grid>
+
+        {/* Priority System Explanation */}
+        <Card mb={6} bg="blue.50" borderColor="blue.200">
+          <CardBody>
+            <VStack align="start" spacing={3}>
+              <HStack>
+                <FiAlertCircle color="blue" />
+                <Text fontWeight="bold" color="blue.700">
+                  Priority Ranking System
+                </Text>
+              </HStack>
+              <Text fontSize="sm" color="blue.600">
+                Bookings are automatically ranked based on social equity and housing need:
+              </Text>
+              <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4} w="100%">
+                <VStack align="start" spacing={1}>
+                  <Text fontWeight="semibold" fontSize="sm" color="purple.700">
+                    📚 Afirmasi Students: +50 points
+                  </Text>
+                  <Text fontSize="xs" color="gray.600">
+                    Priority for underprivileged students
+                  </Text>
+                </VStack>
+                <VStack align="start" spacing={1}>
+                  <Text fontWeight="semibold" fontSize="sm" color="green.700">
+                    🏠 Distance from Campus: 0-100 points
+                  </Text>
+                  <Text fontSize="xs" color="gray.600">
+                    Farther students get higher priority
+                  </Text>
+                </VStack>
+                <VStack align="start" spacing={1}>
+                  <Text fontWeight="semibold" fontSize="sm" color="blue.700">
+                    🎓 Student Status: +10 points
+                  </Text>
+                  <Text fontSize="xs" color="gray.600">
+                    Students get preference over non-students
+                  </Text>
+                </VStack>
+                <VStack align="start" spacing={1}>
+                  <Text fontWeight="semibold" fontSize="sm" color="orange.700">
+                    ⏰ Pending Review: +20 points
+                  </Text>
+                  <Text fontSize="xs" color="gray.600">
+                    Applications awaiting approval
+                  </Text>
+                </VStack>
+              </Grid>
+            </VStack>
+          </CardBody>
+        </Card>
 
         {/* Enhanced Filters Section with Distance Controls */}
         <Card mb={6}>
@@ -719,12 +883,12 @@ const BookingManagement = () => {
                   </Select>
                 </GridItem>
 
-                <GridItem>
-                  <Select
+                <GridItem>                  <Select
                     placeholder="Sort by"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                   >
+                    <option value="priority">Priority Score (Recommended)</option>
                     <option value="createdAt">Application Date</option>
                     <option value="distance">Distance to Campus</option>
                     <option value="tenantName">Tenant Name</option>
@@ -753,7 +917,7 @@ const BookingManagement = () => {
                   value={distanceRange}
                   onChange={setDistanceRange}
                   min={0}
-                  max={50}
+                  max={500}
                   step={1}
                 >
                   <RangeSliderTrack>
@@ -798,11 +962,10 @@ const BookingManagement = () => {
                       <Th>Total Amount</Th>
                       <Th>Actions</Th>
                     </Tr>
-                  </Thead>
-                  <Tbody>
+                  </Thead>                  <Tbody>
                     {filteredBookings.map((booking) => {
                       const distance = booking.tenant?.distanceToCampus || 0;
-                      const priority = getDistancePriority(distance);
+                      const priorityData = getPriorityLabel(booking);
                       
                       return (
                         <Tr key={booking.bookingId} _hover={{ bg: 'gray.50' }}>
@@ -821,9 +984,16 @@ const BookingManagement = () => {
                                 <Text fontSize="xs" color="gray.500">
                                   {booking.tenant?.user?.email}
                                 </Text>
-                                <Text fontSize="xs" color="gray.500">
-                                  NIM: {booking.tenant?.nim}
-                                </Text>
+                                <HStack spacing={1}>
+                                  <Text fontSize="xs" color="gray.500">
+                                    NIM: {booking.tenant?.nim}
+                                  </Text>
+                                  {booking.tenant?.isAfirmasi && (
+                                    <Badge colorScheme="purple" size="xs">
+                                      Afirmasi
+                                    </Badge>
+                                  )}
+                                </HStack>
                               </VStack>
                             </HStack>
                           </Td>
@@ -872,19 +1042,32 @@ const BookingManagement = () => {
                             >
                               {booking.status}
                             </Badge>
-                          </Td>
-                          <Td>
-                            <Tooltip label={`Distance: ${distance.toFixed(1)}km - ${getDistanceLabel(distance)} Priority`}>
-                              <Tag 
-                                colorScheme={priority === 'high' ? 'green' : priority === 'medium' ? 'yellow' : 'red'}
+                          </Td>                          <Td>
+                            <VStack align="start" spacing={1}>
+                              <HStack>
+                                <Text fontWeight="bold" fontSize="lg" color={`${priorityData.color}.500`}>
+                                  {priorityData.score}
+                                </Text>
+                                <Text fontSize="xs" color="gray.500">pts</Text>
+                              </HStack>
+                              <Badge 
+                                colorScheme={priorityData.color}
                                 size="sm"
                               >
-                                <TagLeftIcon 
-                                  as={priority === 'high' ? FiTrendingUp : priority === 'medium' ? FiTarget : FiTrendingDown} 
-                                />
-                                <TagLabel>{priority.toUpperCase()}</TagLabel>
-                              </Tag>
-                            </Tooltip>
+                                {priorityData.level}
+                              </Badge>
+                              <HStack spacing={1} fontSize="xs">
+                                <Text color="gray.500">
+                                  {distance.toFixed(1)}km
+                                </Text>
+                                {booking.tenant?.isAfirmasi && (
+                                  <FiUsers color="purple" />
+                                )}
+                                {booking.status === 'pending' && (
+                                  <FiClock color="orange" />
+                                )}
+                              </HStack>
+                            </VStack>
                           </Td>
                           <Td>
                             <HStack>

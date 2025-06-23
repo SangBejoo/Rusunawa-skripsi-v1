@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -20,12 +21,18 @@ func (h *roomHandler) GetRoom(ctx context.Context, req *base.GetRoomRequest) (*b
 
 	// Convert proto int32 to int
 	roomID := int(req.RoomId)
-
 	// Get room with details including occupants
 	room, err := h.roomUsecase.GetRoom(ctx, roomID, true) // true to include occupants
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Room not found: %v", err)
+	}
+
+	// DEBUG: Check amenities before ToProto conversion
+	fmt.Printf("DEBUG GetRoom - Room %d has %d amenities\n", roomID, len(room.Amenities))
+	for i, amenity := range room.Amenities {
+		fmt.Printf("DEBUG GetRoom - Amenity %d: Name='%s', CustomFeatureName='%s'\n",
+			i, amenity.Name, amenity.CustomFeatureName)
 	}
 
 	return &base.GetRoomResponse{
@@ -273,16 +280,16 @@ func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomReques
 	if req.Capacity < 1 || req.Capacity > 4 {
 		return nil, status.Errorf(codes.InvalidArgument, "Room capacity must be between 1 and 4 people")
 	}
-
 	// Convert amenities from proto to domain entities
 	var amenities []*entity.RoomAmenity
 	if len(req.Amenities) > 0 {
 		amenities = make([]*entity.RoomAmenity, len(req.Amenities))
 		for i, a := range req.Amenities {
 			amenities[i] = &entity.RoomAmenity{
-				Name:        a.Name,
-				Description: a.Description,
-				Quantity:    int(a.Quantity),
+				Name:              a.Name,
+				CustomFeatureName: a.CustomFeatureName,
+				Description:       a.Description,
+				Quantity:          int(a.Quantity),
 			}
 		}
 	}
@@ -380,18 +387,10 @@ func (h *roomHandler) GetRoomAmenities(ctx context.Context, req *base.GetRoomAme
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Failed to get room amenities: %v", err)
 	}
-
 	// Properly convert entity amenities to proto amenities
 	var protoAmenities []*base.RoomAmenity
 	for _, amenity := range amenities {
-		protoAmenity := &base.RoomAmenity{
-			RoomId:      int32(amenity.RoomID),
-			Name:        amenity.Name,
-			Description: amenity.Description,
-			Quantity:    int32(amenity.Quantity),
-		}
-
-		protoAmenities = append(protoAmenities, protoAmenity)
+		protoAmenities = append(protoAmenities, amenity.ToProto())
 	}
 
 	return &base.GetRoomAmenitiesResponse{
@@ -407,13 +406,15 @@ func (h *roomHandler) GetRoomAmenities(ctx context.Context, req *base.GetRoomAme
 func (h *roomHandler) AddRoomAmenities(ctx context.Context, req *base.AddRoomAmenitiesRequest) (*base.AddRoomAmenitiesResponse, error) {
 	span, ctx := apm.StartSpan(ctx, "handler.AddRoomAmenities", "handler")
 	defer span.End()
+
 	var amenities []*entity.RoomAmenity
 	for _, a := range req.Amenities {
 		amenities = append(amenities, &entity.RoomAmenity{
-			RoomID:      int(req.RoomId),
-			Name:        a.Name,
-			Description: a.Description,
-			Quantity:    int(a.Quantity),
+			RoomID:            int(req.RoomId),
+			Name:              a.Name,
+			CustomFeatureName: a.CustomFeatureName,
+			Description:       a.Description,
+			Quantity:          int(a.Quantity),
 		})
 	}
 
@@ -449,15 +450,8 @@ func (h *roomHandler) UpdateRoomAmenity(ctx context.Context, req *base.UpdateRoo
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.InvalidArgument, "Failed to update room amenity: %v", err)
 	}
-
-	protoAmenity := &base.RoomAmenity{
-		RoomId:      int32(updatedAmenity.RoomID),
-		Name:        updatedAmenity.Name,
-		Description: updatedAmenity.Description,
-		Quantity:    int32(updatedAmenity.Quantity),
-	}
 	return &base.UpdateRoomAmenityResponse{
-		Amenity: protoAmenity,
+		Amenity: updatedAmenity.ToProto(),
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Amenity updated successfully",

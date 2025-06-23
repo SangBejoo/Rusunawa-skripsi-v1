@@ -222,8 +222,8 @@ func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity
 // LoadRoomAmenities loads the amenities of the room
 func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.Room) error {
 	amenitiesQuery := `
-		SELECT ra.room_id, ra.name, COALESCE(ra.description, ''), 
-		       COALESCE(ra.quantity, 1), ra.added_at
+		SELECT ra.room_id, ra.name, COALESCE(ra.custom_feature_name, ''), 
+		       COALESCE(ra.description, ''), COALESCE(ra.quantity, 1), ra.added_at
 		FROM room_amenities ra
 		WHERE ra.room_id = $1
 	`
@@ -235,12 +235,12 @@ func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.
 	var amenities []*entity.RoomAmenity
 	if amenitiesRows != nil {
 		defer amenitiesRows.Close()
-
 		for amenitiesRows.Next() {
 			amenity := &entity.RoomAmenity{}
 			err := amenitiesRows.Scan(
 				&amenity.RoomID,
 				&amenity.Name,
+				&amenity.CustomFeatureName,
 				&amenity.Description,
 				&amenity.Quantity,
 				&amenity.AddedAt,

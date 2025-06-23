@@ -71,11 +71,11 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 	// Now create the tenant record linked to the user
 	var tenantID int
 	err = tx.QueryRowContext(
-		ctx,
-		`INSERT INTO tenants (
+		ctx, `INSERT INTO tenants (
 		 user_id, type_id, gender, phone, address, nim, 
-		 home_latitude, home_longitude, created_at, updated_at
-		 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		 home_latitude, home_longitude, is_afirmasi, jurusan,
+		 created_at, updated_at
+		 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		 RETURNING tenant_id`,
 		userID,
 		typeID,
@@ -85,6 +85,8 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 		tenant.NIM,
 		tenant.HomeLatitude,
 		tenant.HomeLongitude,
+		tenant.IsAfirmasi,
+		tenant.Jurusan,
 		tenant.CreatedAt,
 		tenant.UpdatedAt,
 	).Scan(&tenantID)
@@ -144,7 +146,8 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
         SELECT 
             t.tenant_id, t.user_id, t.type_id, t.gender, t.phone, 
             t.address, t.nim, t.home_latitude, t.home_longitude, 
-            t.distance_to_campus, t.created_at, t.updated_at,
+            t.distance_to_campus, t.is_afirmasi, t.jurusan,
+            t.created_at, t.updated_at,
             u.full_name, u.email, u.password_hash, u.role_id, 
             u.created_at as user_created_at, u.updated_at as user_updated_at,
             tt.name as tenant_type,
@@ -156,12 +159,12 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
         INNER JOIN roles r ON u.role_id = r.role_id
         WHERE t.tenant_id = $1
     `
-
 	tenant := &entity.Tenant{}
 	var roleID int
 	var roleName string
 	// Handle potential NULL values for nullable fields
 	var nim sql.NullString
+	var jurusan sql.NullString
 	var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
@@ -175,6 +178,8 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 		&homeLatitude,
 		&homeLongitude,
 		&distanceToCampus,
+		&tenant.IsAfirmasi,
+		&jurusan,
 		&tenant.CreatedAt,
 		&tenant.UpdatedAt,
 		&tenant.Name,
@@ -187,7 +192,6 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 		&roleName,
 		&tenant.IsVerified, // Scan is_verified
 	)
-
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("tenant not found with id %d", id)
@@ -198,6 +202,9 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 	// Assign values from nullable types
 	if nim.Valid {
 		tenant.NIM = nim.String
+	}
+	if jurusan.Valid {
+		tenant.Jurusan = jurusan.String
 	}
 	if homeLatitude.Valid {
 		tenant.HomeLatitude = homeLatitude.Float64
@@ -222,7 +229,8 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
         SELECT 
             t.tenant_id, t.user_id, t.type_id, t.gender, t.phone, 
             t.address, t.nim, t.home_latitude, t.home_longitude, 
-            t.distance_to_campus, t.created_at, t.updated_at,
+            t.distance_to_campus, t.is_afirmasi, t.jurusan,
+            t.created_at, t.updated_at,
             u.full_name, u.email, u.password_hash, u.role_id, 
             u.created_at as user_created_at, u.updated_at as user_updated_at,
             tt.name as tenant_type,
@@ -234,12 +242,12 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
         INNER JOIN roles r ON u.role_id = r.role_id
         WHERE u.email = $1
     `
-
 	tenant := &entity.Tenant{}
 	var roleID int
 	var roleName string
 	// Handle potential NULL values for nullable fields
 	var nim sql.NullString
+	var jurusan sql.NullString
 	var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
 
 	err := r.db.QueryRowContext(ctx, query, email).Scan(
@@ -253,6 +261,8 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 		&homeLatitude,
 		&homeLongitude,
 		&distanceToCampus,
+		&tenant.IsAfirmasi,
+		&jurusan,
 		&tenant.CreatedAt,
 		&tenant.UpdatedAt,
 		&tenant.Name,
@@ -272,10 +282,12 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 		}
 		return nil, err
 	}
-
 	// Assign values from nullable types
 	if nim.Valid {
 		tenant.NIM = nim.String
+	}
+	if jurusan.Valid {
+		tenant.Jurusan = jurusan.String
 	}
 	if homeLatitude.Valid {
 		tenant.HomeLatitude = homeLatitude.Float64
@@ -335,7 +347,6 @@ func (r *TenantRepository) Update(ctx context.Context, tenant *entity.Tenant) er
 		tx.Rollback()
 		return err
 	}
-
 	// Update tenant information
 	_, err = tx.ExecContext(
 		ctx,
@@ -344,12 +355,16 @@ func (r *TenantRepository) Update(ctx context.Context, tenant *entity.Tenant) er
 			gender = $2,
 			phone = $3,
 			address = $4,
-			updated_at = $5
-		WHERE tenant_id = $6`,
+			is_afirmasi = $5,
+			jurusan = $6,
+			updated_at = $7
+		WHERE tenant_id = $8`,
 		typeID,
 		tenant.Gender,
 		tenant.Phone,
 		tenant.Address,
+		tenant.IsAfirmasi,
+		tenant.Jurusan,
 		tenant.UpdatedAt,
 		tenant.ID,
 	)
@@ -507,7 +522,6 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 	if countErr != nil {
 		return nil, 0, countErr
 	}
-
 	// Get tenants with pagination - include role information
 	query := `SELECT 
 				t.tenant_id, 
@@ -522,6 +536,8 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 				t.home_longitude,
 				t.distance_to_campus,
 				t.nim,
+				t.is_afirmasi,
+				t.jurusan,
 				u.password_hash,
 				t.created_at, 
 				t.updated_at,
@@ -543,7 +559,8 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 	for rows.Next() {
 		tenant := &entity.Tenant{}
 		var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
-		var nim sql.NullString // Use sql.NullString for NIM to handle NULL values
+		var nim sql.NullString     // Use sql.NullString for NIM to handle NULL values
+		var jurusan sql.NullString // Use sql.NullString for jurusan to handle NULL values
 		var roleID int
 		var roleName string
 
@@ -560,6 +577,8 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 			&homeLongitude,
 			&distanceToCampus,
 			&nim,
+			&tenant.IsAfirmasi,
+			&jurusan,
 			&tenant.Password,
 			&tenant.CreatedAt,
 			&tenant.UpdatedAt,
@@ -573,12 +592,17 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 		// Store role information
 		tenant.RoleID = roleID
 		tenant.RoleName = roleName
-
 		// Convert NullString to string
 		if nim.Valid {
 			tenant.NIM = nim.String
 		} else {
 			tenant.NIM = "" // Use an empty string when NULL
+		}
+
+		if jurusan.Valid {
+			tenant.Jurusan = jurusan.String
+		} else {
+			tenant.Jurusan = "" // Use an empty string when NULL
 		}
 
 		// Handle other nullable fields
@@ -605,4 +629,72 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 // GetDB returns the database connection
 func (r *TenantRepository) GetDB() *sql.DB {
 	return r.db
+}
+
+// GetCurrentRoomAssignment retrieves the current active room assignment for a tenant
+func (r *TenantRepository) GetCurrentRoomAssignment(ctx context.Context, tenantID int) (*entity.RoomAssignment, error) {
+	query := `
+		SELECT 
+			b.booking_id as assignment_id,
+			r.room_id,
+			b.booking_id,
+			r.name as room_name,
+			rc.name as classification,
+			rt.name as rental_type,
+			b.check_in as check_in_date,
+			b.check_out as check_out_date,
+			CASE 
+				WHEN b.check_in <= NOW() AND b.check_out >= NOW() THEN 'active'
+				WHEN b.check_in > NOW() THEN 'check_in_pending'
+				ELSE 'check_out_pending'
+			END as status,
+			r.rate as monthly_rate
+		FROM 
+			bookings b
+		JOIN 
+			rooms r ON b.room_id = r.room_id
+		JOIN 
+			room_classifications rc ON r.classification_id = rc.classification_id
+		JOIN 
+			rental_types rt ON r.rental_type_id = rt.rental_type_id
+		WHERE 
+			b.tenant_id = $1 
+			AND b.status = 'approved'
+			AND b.check_out >= CURRENT_DATE
+			AND EXISTS (
+				-- Check that booking is fully paid
+				SELECT 1 FROM invoices i 
+				WHERE i.booking_id = b.booking_id 
+				AND i.status = 'paid'
+			)
+		ORDER BY 
+			b.check_in DESC
+		LIMIT 1
+	`
+
+	var assignment entity.RoomAssignment
+	err := r.db.QueryRowContext(ctx, query, tenantID).Scan(
+		&assignment.AssignmentID,
+		&assignment.RoomID,
+		&assignment.BookingID,
+		&assignment.RoomName,
+		&assignment.Classification,
+		&assignment.RentalType,
+		&assignment.CheckInDate,
+		&assignment.CheckOutDate,
+		&assignment.Status,
+		&assignment.MonthlyRate,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil // No current room assignment
+		}
+		return nil, fmt.Errorf("error fetching current room assignment: %w", err)
+	}
+
+	// TODO: Fetch room amenities if needed
+	// assignment.Amenities, _ = r.getRoomAmenities(ctx, assignment.RoomID)
+
+	return &assignment, nil
 }

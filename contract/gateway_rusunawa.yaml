@@ -19,13 +19,16 @@ http:
     - selector: base.Auth.ForgotPassword
       post: /v1/auth/forgot-password
       body: "*"
-    
     - selector: base.Auth.ResetPassword
       post: /v1/auth/reset-password
       body: "*"
       
     - selector: base.Auth.VerifyToken
       post: /v1/auth/verify-token
+      body: "*"
+      
+    - selector: base.Auth.Logout
+      post: /v1/auth/logout
       body: "*"
       
     # UserService endpoints - CRUD operations
@@ -262,8 +265,8 @@ http:
     - selector: base.BookingService.GetBookingPaymentStatus
       get: /v1/bookings/{booking_id}/payment-status
   
-    
-    # Issue reporting endpoints
+      # Enhanced Issue Service endpoints - Multi-Image Support
+    # Core issue management
     - selector: base.IssueService.ReportIssue
       post: /v1/issues
       body: "*"
@@ -277,8 +280,63 @@ http:
     - selector: base.IssueService.UpdateIssueStatus
       put: /v1/issues/{issue_id}/status
       body: "*"
-      
-    # Issue image endpoint - MISSING in current gateway
+      # Enhanced multi-image attachment support
+    - selector: base.IssueService.UploadIssueAttachment
+      post: /v1/issues/{issue_id}/attachments
+      body: "*"
+    
+    - selector: base.IssueService.GetIssueAttachments
+      get: /v1/issues/{issue_id}/attachments
+      additional_bindings:
+        - get: /v1/issues/{issue_id}/attachments/{attachment_type}
+    
+    - selector: base.IssueService.GetIssueAttachment
+      get: /v1/issue-attachments/{attachment_id}
+      additional_bindings:
+        - get: /v1/issue-attachments/{attachment_id}/{format}
+        - get: /v1/issue-attachments/{attachment_id}/{format}/{encoding}
+        - get: /v1/issue-attachments/{attachment_id}/thumbnail
+        - get: /v1/issue-attachments/{attachment_id}/thumbnail/{size}
+    
+    - selector: base.IssueService.DeleteIssueAttachment
+      delete: /v1/issue-attachments/{attachment_id}
+    
+    # Progress tracking and communication
+    - selector: base.IssueService.AddIssueComment
+      post: /v1/issues/{issue_id}/comments
+      body: "*"
+    
+    - selector: base.IssueService.GetIssueComments
+      get: /v1/issues/{issue_id}/comments
+      additional_bindings:
+        - get: /v1/issues/{issue_id}/comments/{comment_type}
+    
+    - selector: base.IssueService.GetIssueStatusHistory
+      get: /v1/issues/{issue_id}/status-history
+    
+    # Assignment and management
+    - selector: base.IssueService.AssignIssue
+      put: /v1/issues/{issue_id}/assign
+      body: "*"
+    
+    - selector: base.IssueService.UpdateIssuePriority
+      put: /v1/issues/{issue_id}/priority
+      body: "*"
+    
+    - selector: base.IssueService.VerifyIssueCompletion
+      post: /v1/issues/{issue_id}/verify-completion
+      body: "*"
+    
+    # Analytics and reporting
+    - selector: base.IssueService.GetIssueAnalytics
+      get: /v1/issues/analytics
+      additional_bindings:
+        - get: /v1/issues/analytics/{date_from}/{date_to}
+    
+    - selector: base.IssueService.GetIssuePerformanceDashboard
+      get: /v1/issues/performance-dashboard
+    
+    # Legacy endpoint support (DEPRECATED)
     - selector: base.IssueService.GetIssueImage
       get: /v1/issues/{issue_id}/image
       additional_bindings:

@@ -14,6 +14,7 @@ import (
 	"github.com/SangBejoo/Rusunawa/init/config"
 	"github.com/SangBejoo/Rusunawa/init/infra"
 	"github.com/SangBejoo/Rusunawa/internal/dependency"
+	"github.com/SangBejoo/Rusunawa/internal/middleware"
 )
 
 func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repository) error {
@@ -41,12 +42,19 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 	httpMux.Handle("/", mux)
 	// Register custom Midtrans callback endpoint
 	dependency.RegisterMidtransCallbackRoute(httpMux, cfg, repo)
-
 	// Register WebSocket routes for streaming analytics
 	dependency.RegisterWebSocketRoutes(httpMux, cfg, repo)
 
-	// Apply CORS middleware
-	corsHandler := CorsMiddleware(httpMux)
+	// Create auth cookie middleware
+	cookieMiddleware := middleware.NewAuthCookieMiddleware(
+		"",       // domain - empty for localhost
+		false,    // secure - false for development (should be true for HTTPS in production)
+		24*60*60, // maxAge - 24 hours in seconds
+	)
+
+	// Apply middlewares in order: auth cookies -> CORS
+	authHandler := cookieMiddleware.Handler(httpMux)
+	corsHandler := CorsMiddleware(authHandler)
 
 	// Start the server with CORS enabled
 	address := fmt.Sprintf(":%d", cfg.RestServer.Port)

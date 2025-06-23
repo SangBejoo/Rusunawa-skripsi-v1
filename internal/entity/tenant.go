@@ -31,6 +31,8 @@ type Tenant struct {
 	HomeLongitude     float64   `db:"home_longitude" json:"home_longitude"`
 	DistanceToCampus  float64   `db:"distance_to_campus" json:"distance_to_campus"`
 	NIM               string    `db:"nim" json:"nim"`                 // Student ID number
+	IsAfirmasi        bool      `db:"is_afirmasi" json:"is_afirmasi"` // Whether student is afirmasi (only for mahasiswa)
+	Jurusan           string    `db:"jurusan" json:"jurusan"`         // Student's major/department (only for mahasiswa)
 	Password          string    `db:"password" json:"-"`              // Hashed password, not returned in API responses
 	IsVerified        bool      `db:"is_verified" json:"is_verified"` // Whether the email is verified
 	VerificationToken string    `db:"verification_token" json:"-"`    // Email verification token
@@ -46,6 +48,9 @@ type Tenant struct {
 
 	// RelatedData holds temporary related data for the tenant
 	RelatedData *TenantRelatedData `json:"related_data,omitempty"`
+
+	// CurrentRoomAssignment holds the tenant's current room assignment (populated separately)
+	CurrentRoomAssignment *RoomAssignment `json:"current_room_assignment,omitempty"`
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
@@ -109,18 +114,18 @@ func (t *Tenant) ToProto() *base.Tenant {
 			Name:   t.RoleName,
 		},
 	}
-
 	protoTenant := &base.Tenant{
-		TenantId:         tenantId,
-		UserId:           userId,
-		TypeId:           typeId,
-		Gender:           t.Gender,
-		Phone:            t.Phone,
-		Address:          t.Address,
-		HomeLatitude:     t.HomeLatitude,
-		HomeLongitude:    t.HomeLongitude,
+		TenantId:     tenantId,
+		UserId:       userId,
+		TypeId:       typeId,
+		Gender:       t.Gender,
+		Phone:        t.Phone,
+		Address:      t.Address,
+		HomeLatitude: t.HomeLatitude, HomeLongitude: t.HomeLongitude,
 		DistanceToCampus: t.DistanceToCampus,
 		Nim:              t.NIM,
+		IsAfirmasi:       t.IsAfirmasi,
+		Jurusan:          t.Jurusan,
 		CreatedAt:        timestamppb.New(createdAt),
 		UpdatedAt:        timestamppb.New(updatedAt),
 		// Populate nested objects
@@ -187,6 +192,8 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	t.HomeLongitude = proto.HomeLongitude
 	t.DistanceToCampus = proto.DistanceToCampus
 	t.NIM = proto.Nim
+	t.IsAfirmasi = proto.IsAfirmasi
+	t.Jurusan = proto.Jurusan
 
 	if proto.CreatedAt != nil {
 		t.CreatedAt = proto.CreatedAt.AsTime()
@@ -210,16 +217,16 @@ func (t *Tenant) ToDetailProto() *base.TenantDetailResponse {
 	if basicProto == nil {
 		return nil
 	}
-
 	// Create the detailed response with basic tenant information
 	detailResponse := &base.TenantDetailResponse{
-		TenantId:         basicProto.TenantId,
-		UserId:           basicProto.UserId,
-		TypeId:           basicProto.TypeId,
+		TenantId: basicProto.TenantId,
+		UserId:   basicProto.UserId, TypeId: basicProto.TypeId,
 		Gender:           basicProto.Gender,
 		Phone:            basicProto.Phone,
 		Address:          basicProto.Address,
 		Nim:              basicProto.Nim,
+		IsAfirmasi:       basicProto.IsAfirmasi,
+		Jurusan:          basicProto.Jurusan,
 		HomeLatitude:     basicProto.HomeLatitude,
 		HomeLongitude:    basicProto.HomeLongitude,
 		DistanceToCampus: basicProto.DistanceToCampus,
@@ -228,6 +235,9 @@ func (t *Tenant) ToDetailProto() *base.TenantDetailResponse {
 		User:             basicProto.User,
 		TenantType:       basicProto.TenantType,
 		IsVerified:       t.IsVerified,
+
+		// Current room assignment (if any)
+		CurrentRoomAssignment: nil, // Will be populated if available
 
 		// Initialize empty slices for related data
 		Documents: []*base.TenantDocumentSummary{},
@@ -250,6 +260,11 @@ func (t *Tenant) ToDetailProto() *base.TenantDetailResponse {
 			HasOverduePayments:    false,
 			AverageMonthlyPayment: 0,
 		},
+	}
+
+	// Add current room assignment if available
+	if t.CurrentRoomAssignment != nil {
+		detailResponse.CurrentRoomAssignment = t.CurrentRoomAssignment.ToProto()
 	}
 
 	// Populate related data if available
@@ -333,6 +348,8 @@ type TenantRegistrationData struct {
 	HomeLatitude  float64 // Added for location tracking
 	HomeLongitude float64 // Added for location tracking
 	NIM           string  // Added for student ID
+	IsAfirmasi    bool    // Afirmasi status for mahasiswa only
+	Jurusan       string  // Major/Department for mahasiswa only
 }
 
 // TenantResetPasswordData represents password reset data for a tenant
@@ -347,6 +364,52 @@ type TenantPasswordReset struct {
 	Token     string
 	ExpiresAt time.Time
 	Used      bool
+}
+
+// RoomAssignment represents a tenant's current room assignment
+type RoomAssignment struct {
+	AssignmentID   int            `db:"assignment_id" json:"assignment_id"`
+	RoomID         int            `db:"room_id" json:"room_id"`
+	BookingID      int            `db:"booking_id" json:"booking_id"`
+	RoomName       string         `db:"room_name" json:"room_name"`
+	Classification string         `db:"classification" json:"classification"`
+	RentalType     string         `db:"rental_type" json:"rental_type"`
+	CheckInDate    time.Time      `db:"check_in_date" json:"check_in_date"`
+	CheckOutDate   time.Time      `db:"check_out_date" json:"check_out_date"`
+	Status         string         `db:"status" json:"status"` // "active", "check_in_pending", "check_out_pending"
+	MonthlyRate    float64        `db:"monthly_rate" json:"monthly_rate"`
+	Amenities      []*RoomAmenity `json:"amenities,omitempty"`
+}
+
+// ToProto converts a RoomAssignment entity to a RoomAssignment proto message
+func (ra *RoomAssignment) ToProto() *base.RoomAssignment {
+	if ra == nil {
+		return nil
+	}
+	protoAmenities := make([]*base.RoomAmenity, 0, len(ra.Amenities))
+	for _, amenity := range ra.Amenities {
+		if amenity != nil {
+			protoAmenities = append(protoAmenities, amenity.ToProto())
+		}
+	}
+
+	return &base.RoomAssignment{
+		AssignmentId: int32(ra.AssignmentID),
+		RoomId:       int32(ra.RoomID),
+		BookingId:    int32(ra.BookingID),
+		RoomName:     ra.RoomName,
+		Classification: &base.RoomClassification{
+			Name: ra.Classification,
+		},
+		RentalType: &base.RentalType{
+			Name: ra.RentalType,
+		},
+		CheckInDate:  timestamppb.New(ra.CheckInDate),
+		CheckOutDate: timestamppb.New(ra.CheckOutDate),
+		Status:       ra.Status,
+		MonthlyRate:  ra.MonthlyRate,
+		Amenities:    protoAmenities,
+	}
 }
 
 // convertDocumentsToProto converts document entities to proto summaries

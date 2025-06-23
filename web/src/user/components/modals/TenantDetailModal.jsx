@@ -53,7 +53,9 @@ import {
   FiClock,
   FiAlertCircle,
   FiDownload,
-  FiEye
+  FiEye,
+  FiBook,
+  FiAward
 } from 'react-icons/fi';
 import tenantService from '../../services/tenantService';
 import documentService from '../../services/documentService';
@@ -499,14 +501,47 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                 <Icon as={FiUser} color="gray.500" />
                                 <Text fontSize="sm" color="gray.600" minW="80px">Gender:</Text>
                                 <Text>{tenantData?.gender || tenant?.gender || 'Not specified'}</Text>
-                              </HStack>
-                              <HStack>
+                              </HStack>                              <HStack>
                                 <Icon as={FiUser} color="gray.500" />
                                 <Text fontSize="sm" color="gray.600" minW="80px">Type:</Text>
                                 <Badge colorScheme={(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'blue' : 'purple'}>
                                   {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'Student' : 'Non-Student'}
                                 </Badge>
                               </HStack>
+                              
+                              {/* Show additional student information */}
+                              {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' && (
+                                <>
+                                  {(tenantData?.nim || tenant?.nim) && (
+                                    <HStack>
+                                      <Icon as={FiFileText} color="gray.500" />
+                                      <Text fontSize="sm" color="gray.600" minW="80px">NIM:</Text>
+                                      <Text fontWeight="medium" color="blue.600">{tenantData?.nim || tenant?.nim}</Text>
+                                    </HStack>
+                                  )}
+                                  
+                                  {(tenantData?.jurusan || tenant?.jurusan) && (
+                                    <HStack>
+                                      <Icon as={FiBook} color="gray.500" />
+                                      <Text fontSize="sm" color="gray.600" minW="80px">Jurusan:</Text>
+                                      <Text fontWeight="medium" color="blue.600">{tenantData?.jurusan || tenant?.jurusan}</Text>
+                                    </HStack>
+                                  )}
+                                  
+                                  {(tenantData?.isAfirmasi !== undefined || tenant?.isAfirmasi !== undefined) && (
+                                    <HStack>
+                                      <Icon as={FiAward} color="gray.500" />
+                                      <Text fontSize="sm" color="gray.600" minW="80px">Status:</Text>
+                                      <Badge 
+                                        colorScheme={(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "orange" : "gray"}
+                                        variant="solid"
+                                      >
+                                        {(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "🎯 Mahasiswa Afirmasi" : "Regular"}
+                                      </Badge>
+                                    </HStack>
+                                  )}
+                                </>
+                              )}
                             </VStack>
                           </CardBody>
                         </Card>

@@ -79,8 +79,9 @@ CREATE TABLE tenants (
     type_id INTEGER NOT NULL REFERENCES tenant_types(type_id),
     gender gender_type NOT NULL,
     phone TEXT,
-    address TEXT,
-    nim TEXT, -- Required for mahasiswa only
+    address TEXT,    nim TEXT, -- Required for mahasiswa only
+    is_afirmasi BOOLEAN DEFAULT FALSE, -- Afirmasi status for mahasiswa only
+    jurusan VARCHAR(255), -- Major/Department for mahasiswa only, e.g., "Teknik Informatika", "Teknik Sipil"
     home_latitude NUMERIC(10,7),
     home_longitude NUMERIC(10,7),
     distance_to_campus NUMERIC(10,2), -- Auto-calculated via trigger
@@ -94,6 +95,15 @@ CREATE TABLE tenants (
     CONSTRAINT check_student_nim CHECK (
         (type_id = 2) OR 
         (type_id = 1 AND nim IS NOT NULL)
+    ),    -- Only mahasiswa can have afirmasi status
+    CONSTRAINT check_afirmasi_mahasiswa CHECK (
+        (type_id != 1) OR 
+        (type_id = 1 AND is_afirmasi IS NOT NULL)
+    ),
+    -- Only mahasiswa can have jurusan
+    CONSTRAINT check_jurusan_mahasiswa CHECK (
+        (type_id != 1) OR 
+        (type_id = 1 AND jurusan IS NOT NULL)
     )
 );
 
@@ -393,6 +403,12 @@ CREATE TABLE notifications (
     read_at TIMESTAMPTZ
 );
 
+-- ============================================================================
+-- ISSUE MANAGEMENT SYSTEM (Enhanced with proper status tracking)
+-- ============================================================================
+-- Status history is handled by UpdateIssueWithTracking repository method
+-- instead of database triggers to ensure proper validation and column mapping
+
 CREATE TABLE issues (
     issue_id SERIAL PRIMARY KEY,
     booking_id INTEGER REFERENCES bookings(booking_id), -- Can be NULL for general issues
@@ -402,29 +418,32 @@ CREATE TABLE issues (
     status issue_status DEFAULT 'open',
     reported_at TIMESTAMPTZ DEFAULT NOW(),
     resolved_at TIMESTAMPTZ,
-    -- Image support fields
-    image_file_url TEXT,
-    image_file_type VARCHAR(50),
-    has_image_attachment BOOLEAN DEFAULT FALSE
-);
-
--- Issue images support
-CREATE TABLE issue_images (
-    image_id SERIAL PRIMARY KEY,
-    issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
-    content BYTEA,
-    compressed_content BYTEA,
-    file_type VARCHAR(50),
-    image_width INTEGER,
-    image_height INTEGER,
-    image_format VARCHAR(10),
-    image_size_bytes INTEGER,
-    base64_thumbnail TEXT,
-    uploaded_at TIMESTAMPTZ DEFAULT NOW(),
     
-    UNIQUE(issue_id) -- One image per issue
+    -- Enhanced issue management fields
+    priority VARCHAR(20) DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+    category VARCHAR(100),
+    estimated_resolution_hours INTEGER,
+    actual_resolution_hours INTEGER,
+    
+    -- Tracking fields
+    last_updated_by INTEGER REFERENCES users(user_id),
+    last_update_notes TEXT,
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    
+    -- Assignment fields  
+    assigned_to INTEGER REFERENCES users(user_id),
+    assigned_at TIMESTAMPTZ,    
+    -- Quality control
+    completion_verified_by INTEGER REFERENCES users(user_id),
+    completion_verified_at TIMESTAMPTZ,
+    tenant_satisfaction_rating INTEGER CHECK (tenant_satisfaction_rating >= 1 AND tenant_satisfaction_rating <= 5),
+    tenant_feedback TEXT,
+    
+    -- Deprecated single image fields (keeping for backward compatibility)
+    image_file_url TEXT, -- DEPRECATED: Use issue_attachments table instead
+    image_file_type VARCHAR(50), -- DEPRECATED: Use issue_attachments table instead
+    has_image_attachment BOOLEAN DEFAULT FALSE -- DEPRECATED: Use attachment_count view instead
 );
-
 -- Midtrans callback logging for debugging and auditing
 CREATE TABLE midtrans_callback_logs (
     log_id SERIAL PRIMARY KEY,
@@ -436,12 +455,79 @@ CREATE TABLE midtrans_callback_logs (
     request_time TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Image processing configuration
+-- Issue attachments table for storing images/files directly as bytes
+-- Enhanced multi-image attachment system for issues
+-- SMART PRIMARY ATTACHMENT LOGIC:
+-- - First attachment of each type automatically becomes primary (is_primary = true)
+-- - Multiple non-primary attachments of the same type are allowed
+-- - Constraint ensures only ONE primary attachment per (issue_id, attachment_type)
+-- - Supports status-based attachment flow: report -> progress -> completion -> feedback
+CREATE TABLE issue_attachments (
+    attachment_id SERIAL PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
+    filename VARCHAR(255) NOT NULL,
+    file_type VARCHAR(100) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    file_size_bytes INTEGER NOT NULL,
+    content BYTEA NOT NULL, -- Store image/file content directly as bytes for instant preview
+    thumbnail BYTEA, -- Optional thumbnail for large images
+    attachment_type VARCHAR(50) NOT NULL DEFAULT 'evidence', -- 'evidence', 'before', 'after', 'progress'
+    status_when_uploaded VARCHAR(50) NOT NULL, -- The issue status when this was uploaded
+    is_primary BOOLEAN DEFAULT FALSE, -- Primary/featured attachment per type (first attachment of each type becomes primary)
+    image_width INTEGER, -- For image files
+    image_height INTEGER, -- For image files
+    uploaded_at TIMESTAMPTZ DEFAULT NOW(),
+    uploaded_by INTEGER REFERENCES users(user_id),
+    metadata JSONB, -- Additional metadata like EXIF data, compression info, etc.
+    CONSTRAINT check_file_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 104857600), -- Max 100MB
+    CONSTRAINT check_attachment_type CHECK (attachment_type IN ('report', 'progress', 'completion', 'feedback', 'evidence', 'before', 'after', 'solution', 'document'))
+);
+
+-- Issue status history for tracking status changes
+CREATE TABLE issue_status_history (
+    history_id SERIAL PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
+    old_status VARCHAR(50),
+    new_status VARCHAR(50) NOT NULL,
+    changed_by INTEGER NOT NULL REFERENCES users(user_id),
+    changed_at TIMESTAMPTZ DEFAULT NOW(),
+    change_reason TEXT,
+    metadata JSONB
+);
+
+-- Issue comments for communication
+CREATE TABLE issue_comments (
+    comment_id SERIAL PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
+    commented_by INTEGER NOT NULL REFERENCES users(user_id),
+    comment_text TEXT NOT NULL,
+    is_internal BOOLEAN DEFAULT FALSE, -- Internal comments not visible to tenants
+    parent_comment_id INTEGER REFERENCES issue_comments(comment_id),
+    commented_at TIMESTAMPTZ DEFAULT NOW(),
+    metadata JSONB
+);
+
+-- Legacy issue_images table (deprecated but kept for backward compatibility)
+CREATE TABLE issue_images (
+    image_id SERIAL PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
+    image_filename VARCHAR(255) NOT NULL,
+    image_content BYTEA NOT NULL, -- Direct byte storage
+    image_width INTEGER,
+    image_height INTEGER,
+    upload_time TIMESTAMPTZ DEFAULT NOW(),
+    file_size INTEGER,
+    mime_type VARCHAR(100),
+    UNIQUE(issue_id) -- Ensure only one image per issue for legacy compatibility
+);
+
+-- Image configuration table for storing image processing settings
 CREATE TABLE image_config (
     config_id SERIAL PRIMARY KEY,
-    config_key VARCHAR(50) NOT NULL UNIQUE,
-    config_value VARCHAR(255) NOT NULL,
+    config_key VARCHAR(100) NOT NULL UNIQUE,
+    config_value TEXT NOT NULL,
     description TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -517,8 +603,20 @@ CREATE INDEX idx_room_images_room_id ON room_images(room_id);
 CREATE INDEX idx_room_images_primary ON room_images(is_primary) WHERE is_primary = TRUE;
 CREATE INDEX idx_room_images_content_type ON room_images(content_type);
 
+-- Additional indexes for direct byte storage and instant preview
+CREATE INDEX idx_issue_attachments_content_type ON issue_attachments(file_type, mime_type);
+CREATE INDEX idx_issue_attachments_size ON issue_attachments(file_size_bytes);
+CREATE INDEX idx_issue_attachments_filename ON issue_attachments(filename);
+CREATE INDEX idx_issue_attachments_status_context ON issue_attachments(status_when_uploaded, attachment_type);
+
+-- Index for efficient content retrieval (partial index for non-null content)
+CREATE INDEX idx_issue_attachments_content_exists ON issue_attachments(attachment_id) WHERE content IS NOT NULL;
+
+-- Index for image dimensions (useful for preview scaling)
+CREATE INDEX idx_issue_attachments_dimensions ON issue_attachments(image_width, image_height) WHERE image_width IS NOT NULL;
+
 -- ============================================================================
--- ESSENTIAL TRIGGERS (Simplified and functional)
+-- ESSENTIAL TRIGGERS (Simplified)
 -- ============================================================================
 
 -- Auto-update timestamps
@@ -829,6 +927,67 @@ GROUP BY
     i.invoice_id, i.invoice_number, i.booking_id, i.tenant_id, t.user_id, 
     u.full_name, b.room_id, r.name, i.total_amount, i.status, 
     i.issue_date, i.due_date, i.paid_date, i.created_at;
+
+-- ============================================================================
+-- ENHANCED VIEWS FOR ISSUE MANAGEMENT WITH DIRECT BYTE STORAGE
+-- ============================================================================
+
+-- Attachment count view for backward compatibility
+CREATE OR REPLACE VIEW issue_attachment_summary AS
+SELECT 
+    i.issue_id,
+    COUNT(ia.attachment_id) as attachment_count,
+    COUNT(ia.attachment_id) > 0 as has_image_attachment,
+    MAX(ia.uploaded_at) as last_attachment_date,
+    array_agg(DISTINCT ia.attachment_type) FILTER (WHERE ia.attachment_type IS NOT NULL) as attachment_types,
+    array_agg(DISTINCT ia.file_type) FILTER (WHERE ia.file_type IS NOT NULL) as file_types,
+    SUM(ia.file_size_bytes) as total_attachment_size,
+    COUNT(ia.attachment_id) FILTER (WHERE ia.is_primary = TRUE) as primary_attachments
+FROM issues i
+LEFT JOIN issue_attachments ia ON i.issue_id = ia.issue_id
+GROUP BY i.issue_id;
+
+-- Issue preview view with attachment info for instant preview
+CREATE OR REPLACE VIEW issue_preview AS
+SELECT 
+    i.issue_id,
+    i.booking_id,
+    i.tenant_id,
+    i.reported_by,
+    i.description,
+    i.status,
+    i.priority,
+    i.category,
+    i.reported_at,
+    i.resolved_at,
+    i.assigned_to,
+    
+    -- Attachment summary for instant access
+    COALESCE(ias.attachment_count, 0) as attachment_count,
+    COALESCE(ias.has_image_attachment, false) as has_image_attachment,
+    ias.attachment_types,
+    ias.file_types,
+    ias.total_attachment_size,
+    
+    -- Primary attachment for quick preview
+    pa.attachment_id as primary_attachment_id,
+    pa.filename as primary_filename,
+    pa.file_type as primary_file_type,
+    pa.mime_type as primary_mime_type,
+    pa.image_width as primary_image_width,
+    pa.image_height as primary_image_height,
+    
+    -- Reporter and assignee info
+    u_reporter.full_name as reporter_name,
+    u_reporter.email as reporter_email,
+    u_assigned.full_name as assigned_name,
+    u_assigned.email as assigned_email
+    
+FROM issues i
+LEFT JOIN issue_attachment_summary ias ON i.issue_id = ias.issue_id
+LEFT JOIN issue_attachments pa ON i.issue_id = pa.issue_id AND pa.is_primary = TRUE
+LEFT JOIN users u_reporter ON i.reported_by = u_reporter.user_id
+LEFT JOIN users u_assigned ON i.assigned_to = u_assigned.user_id;
 
 -- ============================================================================
 -- PERFORMANCE OPTIMIZATION FUNCTIONS
@@ -1166,6 +1325,195 @@ JOIN document_types dt ON d.doc_type_id = dt.doc_type_id
 WHERE d.status IN ('pending', 'approved', 'rejected');
 
 -- ============================================================================
+-- ENHANCED ISSUE ANALYTICS AND PERFORMANCE VIEWS
+-- ============================================================================
+
+-- Comprehensive issue metrics view
+CREATE VIEW issue_analytics AS
+SELECT 
+    i.issue_id,
+    i.priority,
+    i.category,
+    i.status,
+    i.reported_at,
+    i.resolved_at,
+    i.estimated_resolution_hours,
+    i.actual_resolution_hours,
+    i.tenant_satisfaction_rating,
+    
+    -- Performance metrics
+    CASE 
+        WHEN i.resolved_at IS NOT NULL THEN 
+            EXTRACT(EPOCH FROM (i.resolved_at - i.reported_at))/3600
+        ELSE 
+            EXTRACT(EPOCH FROM (NOW() - i.reported_at))/3600
+    END as actual_hours_elapsed,
+    
+    -- Progress indicators
+    CASE 
+        WHEN i.status = 'closed' THEN 100
+        WHEN i.status = 'resolved' THEN 90
+        WHEN i.status = 'in_progress' THEN 50
+        ELSE 10
+    END as status_progress_percentage,
+    
+    -- Attachment metrics
+    (SELECT COUNT(*) FROM issue_attachments WHERE issue_id = i.issue_id) as attachment_count,
+    (SELECT COUNT(*) FROM issue_attachments WHERE issue_id = i.issue_id AND attachment_type = 'before') as before_images_count,
+    (SELECT COUNT(*) FROM issue_attachments WHERE issue_id = i.issue_id AND attachment_type = 'after') as after_images_count,
+    (SELECT COUNT(*) FROM issue_attachments WHERE issue_id = i.issue_id AND attachment_type = 'progress') as progress_images_count,
+    
+    -- Communication metrics
+    (SELECT COUNT(*) FROM issue_comments WHERE issue_id = i.issue_id) as comment_count,
+    (SELECT COUNT(*) FROM issue_status_history WHERE issue_id = i.issue_id) as status_change_count,
+    
+    -- Team metrics
+    u_reporter.full_name as reporter_name,
+    u_assigned.full_name as assigned_to_name,
+    u_verifier.full_name as verifier_name,
+    
+    -- Quality metrics
+    CASE 
+        WHEN i.actual_resolution_hours IS NOT NULL AND i.estimated_resolution_hours IS NOT NULL THEN
+            ((i.estimated_resolution_hours::FLOAT - i.actual_resolution_hours::FLOAT) / i.estimated_resolution_hours::FLOAT) * 100
+        ELSE NULL
+    END as estimation_accuracy_percentage
+
+FROM issues i
+LEFT JOIN users u_reporter ON i.reported_by = u_reporter.user_id
+LEFT JOIN users u_assigned ON i.assigned_to = u_assigned.user_id
+LEFT JOIN users u_verifier ON i.completion_verified_by = u_verifier.user_id;
+
+-- Performance dashboard view
+CREATE VIEW issue_performance_dashboard AS
+SELECT 
+    COUNT(*) as total_issues,
+    COUNT(*) FILTER (WHERE status = 'open') as open_issues,
+    COUNT(*) FILTER (WHERE status = 'in_progress') as in_progress_issues,
+    COUNT(*) FILTER (WHERE status = 'resolved') as resolved_issues,
+    COUNT(*) FILTER (WHERE status = 'closed') as closed_issues,
+    
+    -- Resolution time metrics
+    AVG(actual_resolution_hours) FILTER (WHERE status IN ('resolved', 'closed')) as avg_resolution_hours,
+    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY actual_resolution_hours) FILTER (WHERE status IN ('resolved', 'closed')) as median_resolution_hours,
+    
+    -- Quality metrics
+    AVG(tenant_satisfaction_rating) FILTER (WHERE tenant_satisfaction_rating IS NOT NULL) as avg_satisfaction,
+    COUNT(*) FILTER (WHERE tenant_satisfaction_rating >= 4) * 100.0 / NULLIF(COUNT(*) FILTER (WHERE tenant_satisfaction_rating IS NOT NULL), 0) as satisfaction_percentage,
+    
+    -- Efficiency metrics
+    AVG(
+        CASE 
+            WHEN estimated_resolution_hours IS NOT NULL AND actual_resolution_hours IS NOT NULL THEN
+                ABS(estimated_resolution_hours - actual_resolution_hours)
+        END
+    ) as avg_estimation_error_hours,
+    
+    -- Recent activity
+    COUNT(*) FILTER (WHERE reported_at >= NOW() - INTERVAL '7 days') as issues_this_week,
+    COUNT(*) FILTER (WHERE resolved_at >= NOW() - INTERVAL '7 days') as resolved_this_week
+FROM issues;
+
+-- ============================================================================
+-- ENHANCED ISSUE MANAGEMENT INDEXES FOR PERFORMANCE
+-- ============================================================================
+
+-- Core performance indexes
+CREATE INDEX idx_issues_status_priority ON issues(status, priority);
+CREATE INDEX idx_issues_assigned_status ON issues(assigned_to, status) WHERE assigned_to IS NOT NULL;
+CREATE INDEX idx_issues_category_status ON issues(category, status) WHERE category IS NOT NULL;
+CREATE INDEX idx_issues_reported_at_desc ON issues(reported_at DESC);
+CREATE INDEX idx_issues_tenant_booking ON issues(tenant_id, booking_id);
+
+-- Attachment indexes
+CREATE INDEX idx_issue_attachments_issue_type ON issue_attachments(issue_id, attachment_type);
+CREATE INDEX idx_issue_attachments_upload_date ON issue_attachments(uploaded_at DESC);
+CREATE INDEX idx_issue_attachments_primary ON issue_attachments(issue_id, is_primary) WHERE is_primary = TRUE;
+
+-- Status history indexes
+CREATE INDEX idx_issue_status_history_issue_date ON issue_status_history(issue_id, changed_at DESC);
+CREATE INDEX idx_issue_status_history_changed_by ON issue_status_history(changed_by);
+
+-- Comments indexes
+CREATE INDEX idx_issue_comments_issue_date ON issue_comments(issue_id, commented_at DESC);
+CREATE INDEX idx_issue_comments_author ON issue_comments(commented_by);
+CREATE INDEX idx_issue_comments_parent ON issue_comments(parent_comment_id) WHERE parent_comment_id IS NOT NULL;
+
+-- ============================================================================
+-- ENHANCED ISSUE MANAGEMENT TRIGGERS
+-- ============================================================================
+
+-- Function to automatically create status history entries
+-- REMOVED: Automatic status history triggers (handled by UpdateIssueWithTracking method)
+-- The repository method UpdateIssueWithTracking now handles status history creation
+-- with proper validation and correct column mapping, so these triggers are not needed.
+
+-- CREATE OR REPLACE FUNCTION create_issue_status_history()
+-- RETURNS TRIGGER AS $$
+-- BEGIN
+--     -- Only create history if status actually changed
+--     IF OLD.status IS DISTINCT FROM NEW.status THEN
+--         INSERT INTO issue_status_history (
+--             issue_id,
+--             changed_by,
+--             old_status,
+--             new_status,
+--             change_reason
+--         ) VALUES (
+--             NEW.issue_id,
+--             NEW.last_updated_by,
+--             OLD.status,
+--             NEW.status,
+--             NEW.last_update_notes
+--         );
+--     END IF;
+--     
+--     -- Update timestamps
+--     NEW.updated_at = NOW();
+--     
+--     RETURN NEW;
+-- END;
+-- $$ LANGUAGE plpgsql;
+
+-- REMOVED: Automatic status history trigger (handled by repository method)
+-- CREATE TRIGGER trigger_issue_status_history
+--     BEFORE UPDATE ON issues
+--     FOR EACH ROW
+--     EXECUTE FUNCTION create_issue_status_history();
+
+-- Function to update issue resolution times
+CREATE OR REPLACE FUNCTION update_issue_resolution_time()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- When status changes to resolved or closed, set resolved_at if not set
+    IF NEW.status IN ('resolved', 'closed') AND OLD.status NOT IN ('resolved', 'closed') THEN
+        IF NEW.resolved_at IS NULL THEN
+            NEW.resolved_at = NOW();
+        END IF;
+        
+        -- Calculate actual resolution hours
+        NEW.actual_resolution_hours = EXTRACT(EPOCH FROM (NEW.resolved_at - NEW.reported_at))/3600;
+    END IF;
+    
+    -- When status changes back to open/in_progress, clear resolved_at
+    IF NEW.status IN ('open', 'in_progress') AND OLD.status IN ('resolved', 'closed') THEN
+        NEW.resolved_at = NULL;
+        NEW.actual_resolution_hours = NULL;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger for resolution time updates (SAFE - handles timing calculations)
+-- This trigger automatically manages resolved_at timestamps and calculates resolution hours
+-- It does NOT interfere with status history creation (handled by repository method)
+CREATE TRIGGER trigger_issue_resolution_time
+    BEFORE UPDATE ON issues
+    FOR EACH ROW
+    EXECUTE FUNCTION update_issue_resolution_time();
+
+-- ============================================================================
 -- SAMPLE DATA FOR ROLE TESTING
 -- ============================================================================
 
@@ -1183,6 +1531,130 @@ INSERT INTO users (full_name, email, password_hash, role_id) VALUES
     ('Wakil Direktorat', 'wakil@rusunawa.com', '$2a$10$hash', (SELECT role_id FROM roles WHERE name = 'wakil_direktorat')),
     ('Admin Manager', 'admin@rusunawa.com', '$2a$10$hash', (SELECT role_id FROM roles WHERE name = 'admin'))
 ON CONFLICT (email) DO NOTHING;
+
+-- ============================================================================
+-- FUNCTIONS FOR ISSUE ATTACHMENT BYTE STORAGE MANAGEMENT
+-- ============================================================================
+
+-- Function to get attachment content as base64 for API responses
+CREATE OR REPLACE FUNCTION get_attachment_content_base64(p_attachment_id INTEGER)
+RETURNS TEXT AS $$
+DECLARE
+    content_bytes BYTEA;
+    mime_type_val VARCHAR(100);
+BEGIN
+    SELECT content, mime_type INTO content_bytes, mime_type_val
+    FROM issue_attachments 
+    WHERE attachment_id = p_attachment_id;
+    
+    IF content_bytes IS NULL THEN
+        RETURN NULL;
+    END IF;
+    
+    -- Return as data URL for immediate use in web interfaces
+    RETURN 'data:' || COALESCE(mime_type_val, 'application/octet-stream') || ';base64,' || encode(content_bytes, 'base64');
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to validate image content and extract metadata
+CREATE OR REPLACE FUNCTION validate_and_extract_image_metadata(p_content BYTEA)
+RETURNS TABLE(
+    is_valid_image BOOLEAN,
+    detected_mime_type VARCHAR(100),
+    estimated_width INTEGER,
+    estimated_height INTEGER
+) AS $$
+BEGIN
+    -- Basic image format detection from byte headers
+    IF p_content IS NULL OR length(p_content) < 10 THEN
+        RETURN QUERY SELECT FALSE, NULL::VARCHAR(100), NULL::INTEGER, NULL::INTEGER;
+        RETURN;
+    END IF;
+    
+    -- JPEG detection
+    IF substring(p_content from 1 for 3) = '\xFF\xD8\xFF'::BYTEA THEN
+        RETURN QUERY SELECT TRUE, 'image/jpeg'::VARCHAR(100), NULL::INTEGER, NULL::INTEGER;
+        RETURN;
+    END IF;
+    
+    -- PNG detection
+    IF substring(p_content from 1 for 8) = '\x89PNG\r\n\x1a\n'::BYTEA THEN
+        RETURN QUERY SELECT TRUE, 'image/png'::VARCHAR(100), NULL::INTEGER, NULL::INTEGER;
+        RETURN;
+    END IF;
+    
+    -- GIF detection
+    IF substring(p_content from 1 for 6) = 'GIF87a'::BYTEA OR substring(p_content from 1 for 6) = 'GIF89a'::BYTEA THEN
+        RETURN QUERY SELECT TRUE, 'image/gif'::VARCHAR(100), NULL::INTEGER, NULL::INTEGER;
+        RETURN;
+    END IF;
+    
+    -- Not a recognized image format
+    RETURN QUERY SELECT FALSE, 'application/octet-stream'::VARCHAR(100), NULL::INTEGER, NULL::INTEGER;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to get issue attachment count efficiently
+CREATE OR REPLACE FUNCTION get_issue_attachment_count(p_issue_id INTEGER)
+RETURNS INTEGER AS $$
+BEGIN
+    RETURN (SELECT COUNT(*) FROM issue_attachments WHERE issue_id = p_issue_id);
+END;
+$$ LANGUAGE plpgsql;
+
+-- ============================================================================
+-- ADDITIONAL CONSTRAINTS FOR ISSUE ATTACHMENT BYTE STORAGE
+-- ============================================================================
+
+-- Add constraints after table creation to ensure data integrity
+DO $$ 
+BEGIN
+    -- Ensure content is not empty for valid attachments
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.check_constraints 
+        WHERE constraint_name = 'check_attachment_content_not_empty'
+    ) THEN
+        ALTER TABLE issue_attachments 
+        ADD CONSTRAINT check_attachment_content_not_empty 
+        CHECK (content IS NOT NULL AND length(content) > 0);
+    END IF;
+    
+    -- Ensure reasonable file sizes (between 1 byte and 5MB)
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.check_constraints 
+        WHERE constraint_name = 'check_attachment_size_limits'
+    ) THEN
+        ALTER TABLE issue_attachments 
+        ADD CONSTRAINT check_attachment_size_limits 
+        CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880);
+    END IF;
+    
+    -- Ensure filename has valid extension for images
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.check_constraints 
+        WHERE constraint_name = 'check_image_filename_extension'
+    ) THEN
+        ALTER TABLE issue_attachments 
+        ADD CONSTRAINT check_image_filename_extension 
+        CHECK (
+            (mime_type NOT LIKE 'image/%') OR 
+            (filename ~* '\.(jpg|jpeg|png|gif)$')
+        );
+    END IF;
+      -- Ensure only one primary attachment per issue+type combination
+    -- Drop old constraint if it exists (incorrect constraint)
+    IF EXISTS (
+        SELECT 1 FROM information_schema.table_constraints 
+        WHERE constraint_name = 'unique_primary_per_issue_type'
+    ) THEN
+        ALTER TABLE issue_attachments DROP CONSTRAINT unique_primary_per_issue_type;
+    END IF;    -- Create partial unique index for primary attachments only
+    -- This allows multiple non-primary attachments of the same type
+    -- but ensures only one primary attachment per (issue_id, attachment_type)
+    CREATE UNIQUE INDEX unique_primary_per_issue_type_partial 
+    ON issue_attachments (issue_id, attachment_type) 
+    WHERE is_primary = true;
+END $$;
 
 -- ============================================================================
 -- SCHEMA OPTIMIZATION COMPLETE

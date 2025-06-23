@@ -30,7 +30,7 @@ type AdminPaymentUseCase interface {
 	UpdateInvoiceStatus(ctx context.Context, invoiceID int, status entity.InvoiceStatus) error
 
 	// Audit and Logs
-	
+
 	GetAdminActions(ctx context.Context, adminID int, dateRange entity.DateRange, page, limit int) ([]entity.AdminActionLog, int, error)
 
 	// Reporting
@@ -258,17 +258,27 @@ func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentI
 			if err != nil {
 				return payment, nil, fmt.Errorf("failed to update invoice: %w", err)
 			}
-		}
-
-		// Update booking status if needed
+		} // Update booking status if needed
 		if payment.BookingID > 0 {
 			booking, err := uc.bookingRepo.GetByID(ctx, payment.BookingID)
 			if err == nil {
-				// Update booking payment status
+				oldPaymentStatus := booking.PaymentStatus // Update booking payment status
 				if totalVerified >= invoice.TotalAmount {
 					booking.PaymentStatus = "paid"
 					if booking.Status == "pending" {
 						booking.Status = "approved"
+					}
+
+					// ROOM ASSIGNMENT LOGIC: If booking is now fully paid and approved, assign room
+					if oldPaymentStatus != "paid" && booking.Status == "approved" {
+						err := uc.assignTenantToRoom(ctx, payment.TenantID, payment.BookingID)
+						if err != nil {
+							fmt.Printf("Warning: Failed to assign tenant %d to room for booking %d: %v\n",
+								payment.TenantID, payment.BookingID, err)
+						} else {
+							fmt.Printf("Successfully assigned tenant %d to room for booking %d\n",
+								payment.TenantID, payment.BookingID)
+						}
 					}
 				} else if totalVerified > 0 {
 					booking.PaymentStatus = "partially_paid"
@@ -623,8 +633,6 @@ func (uc *adminPaymentUseCase) UpdateInvoiceStatus(ctx context.Context, invoiceI
 	return nil
 }
 
-
-
 func (uc *adminPaymentUseCase) GetAdminActions(ctx context.Context, adminID int, dateRange entity.DateRange, page, limit int) ([]entity.AdminActionLog, int, error) {
 	return uc.auditLogger.GetActions(ctx, adminID, dateRange, page, limit)
 }
@@ -651,4 +659,37 @@ func (uc *adminPaymentUseCase) calculateAverageProcessingTime(_ context.Context,
 	// This would query payments with verified_at and created_at to calculate average
 	// For now, return 0 as placeholder
 	return 0, nil
+}
+
+// assignTenantToRoom assigns a tenant to a room based on their approved and paid booking
+func (uc *adminPaymentUseCase) assignTenantToRoom(ctx context.Context, tenantID int, bookingID int) error {
+	// Get the booking details to find the room
+	booking, err := uc.bookingRepo.GetByID(ctx, bookingID)
+	if err != nil {
+		return fmt.Errorf("failed to get booking details: %w", err)
+	}
+
+	// Verify booking is approved and paid
+	if booking.Status != "approved" {
+		return fmt.Errorf("booking %d is not approved (status: %s)", bookingID, booking.Status)
+	}
+
+	if booking.PaymentStatus != "paid" {
+		return fmt.Errorf("booking %d is not fully paid (payment status: %s)", bookingID, booking.PaymentStatus)
+	}
+
+	// Log the room assignment action
+	fmt.Printf("Assigning tenant %d to room %d for booking %d (check-in: %s, check-out: %s)\n",
+		tenantID, booking.RoomID, bookingID,
+		booking.CheckIn.Format("2006-01-02"),
+		booking.CheckOut.Format("2006-01-02"))
+
+	// Note: The actual room assignment is already handled by the booking being approved and paid.
+	// The room occupancy will be calculated dynamically by the getRoomOccupants query
+	// which looks for approved bookings with paid status.
+
+	// The currentRoomAssignment for tenants is also calculated dynamically
+	// by the GetCurrentRoomAssignment method in the tenant repository.
+
+	return nil
 }
