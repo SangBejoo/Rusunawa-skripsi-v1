@@ -310,14 +310,15 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 	var proof *entity.PaymentProof
 	if len(params.Content) > 0 {
 		imageContent := params.Content
-		if params.ContentEncoding == "base64" {
+		switch params.ContentEncoding {
+case "base64":
 			decodedContent, err := base64.StdEncoding.DecodeString(string(params.Content))
 			if err != nil {
 				fmt.Printf("[ERROR] Failed to decode base64 content for payment_id=%v, file_name=%v, err=%v\n", payment.ID, params.FileName, err)
 				return payment, nil, fmt.Errorf("failed to decode base64 content: %w", err)
 			}
 			imageContent = decodedContent
-		} else if params.ContentEncoding == "raw" {
+		case "raw":
 			// Content is already raw bytes, do nothing
 		}
 

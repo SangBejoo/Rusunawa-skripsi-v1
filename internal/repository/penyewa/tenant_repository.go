@@ -32,11 +32,12 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 
 	// Get tenant type ID
 	var typeID int
-	if tenant.TenantType == "mahasiswa" {
+	switch tenant.TenantType {
+case "mahasiswa":
 		typeID = 1
-	} else if tenant.TenantType == "non_mahasiswa" {
+	case "non_mahasiswa":
 		typeID = 2
-	} else {
+	default:
 		return errors.New("invalid tenant type")
 	}
 

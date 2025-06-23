@@ -107,16 +107,17 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID, roomID int
 	}
 
 	var totalAmount float64
-	if room.RentalType == "harian" {
+	switch room.RentalType {
+case "harian":
 		totalAmount = room.Rate * float64(daysCount)
-	} else if room.RentalType == "bulanan" {
+	case "bulanan":
 		// For monthly, ensure at least one month is charged if daysCount is > 0
 		monthsCount := (daysCount + 29) / 30   // Ceiling division for months
 		if monthsCount == 0 && daysCount > 0 { // Ensure at least one month for any part of a month
 			monthsCount = 1
 		}
 		totalAmount = room.Rate * float64(monthsCount)
-	} else {
+	default:
 		// Default to daily calculation if rental type is unknown or not set
 		totalAmount = room.Rate * float64(daysCount)
 	}
@@ -414,12 +415,13 @@ func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID 
 	}
 
 	for _, payment := range payments {
-		if payment.Status == entity.PaymentVerified {
+		switch payment.Status {
+case entity.PaymentVerified:
 			paidAmount += payment.Amount
 			if lastPaymentDate == nil || payment.PaymentDate.After(*lastPaymentDate) {
 				lastPaymentDate = payment.PaymentDate
 			}
-		} else if payment.Status == entity.PaymentPending {
+		case entity.PaymentPending:
 			pendingAmount += payment.Amount
 		}
 	}
