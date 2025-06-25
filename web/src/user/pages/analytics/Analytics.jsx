@@ -46,7 +46,8 @@ import {  FiTrendingUp,
 import { MdApartment as FiBuilding } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import analyticsService from '../../services/analyticsService';
-import { MetricCard, RevenueBreakdown, AnalyticsSummary, AIAnalytics, StreamingAnalytics } from '../../components/analytics';
+import { MetricCard, RevenueBreakdown, AnalyticsSummary } from '../../components/analytics';
+// import { AIAnalytics, StreamingAnalytics } from '../../components/analytics'; // Hidden for now
 
 const Analytics = () => {
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -431,10 +432,8 @@ const Analytics = () => {
               error={safeGet(dashboardData, 'errors.revenueError')}
               title="Revenue by Payment Method"
             />
-          </SimpleGrid>
-
-          {/* AI Analytics Section */}
-          <AIAnalytics />
+          </SimpleGrid>          {/* AI Analytics Section - Hidden for now */}
+          {/* <AIAnalytics /> */}
 
           {/* Tabs for Additional Analytics */}
           <Card bg={cardBg}>
@@ -442,7 +441,7 @@ const Analytics = () => {
                   <Tab>Monthly Overview</Tab>
                   <Tab>Daily Details</Tab>
                   <Tab>System Health</Tab>
-                  <Tab>🌊 Streaming AI</Tab>
+                  {/* <Tab>🌊 Streaming AI</Tab> Hidden for now */}
                 </TabList>
                 
                 <TabPanels>
@@ -628,12 +627,14 @@ const Analytics = () => {
                       )}                    </VStack>
                   </TabPanel>
                   
-                  {/* Streaming AI Analytics */}
+                  {/* Streaming AI Analytics - Hidden for now */}
+                  {/* 
                   <TabPanel>
                     <Box p={0}>
                       <StreamingAnalytics />
                     </Box>
                   </TabPanel>
+                  */}
                 </TabPanels>
               </Tabs>
             </CardBody>

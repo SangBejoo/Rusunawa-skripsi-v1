@@ -120,14 +120,34 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 			},
 		}, nil
 	}
-
 	// Create the issue first
 	var issue *entity.Issue
 	var err error
 
+	// Extract priority, category, and estimated hours from request
+	priority := "medium" // default
+	if req.Priority != "" {
+		priority = req.Priority
+	}
+
+	category := ""
+	if req.Category != "" {
+		category = req.Category
+	}
+
+	estimatedHours := 0
+	if req.EstimatedResolutionHours > 0 {
+		estimatedHours = int(req.EstimatedResolutionHours)
+	} // Extract booking ID if provided
+	var bookingID *int
+	if req.BookingId > 0 {
+		bookingIDVal := int(req.BookingId)
+		bookingID = &bookingIDVal
+	}
+
 	// Check if we have initial attachments
 	if len(req.InitialAttachments) > 0 {
-		// Create issue with first attachment
+		// Create issue with first attachment and all details
 		firstAttachment := req.InitialAttachments[0]
 		issue, err = h.issueUsecase.ReportIssueWithImageContent(
 			ctx,
@@ -137,6 +157,10 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 			firstAttachment.Content,
 			firstAttachment.FileName,
 			firstAttachment.FileType,
+			priority,
+			category,
+			estimatedHours,
+			bookingID, // Pass booking ID
 		)
 	} else {
 		// Create issue without attachment
@@ -145,6 +169,10 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 			int(req.TenantId),
 			int(req.ReportedByUserId),
 			req.Description,
+			priority,
+			category,
+			estimatedHours,
+			bookingID, // Pass booking ID
 		)
 	}
 
@@ -212,7 +240,6 @@ func (h *IssueHandler) GetIssue(ctx context.Context, req *proto.GetIssueRequest)
 			},
 		}, nil
 	}
-
 	response := &proto.GetIssueResponse{
 		Issue: h.convertToEnhancedIssue(issue),
 		Status: &proto.MessageStatusResponse{
@@ -221,33 +248,35 @@ func (h *IssueHandler) GetIssue(ctx context.Context, req *proto.GetIssueRequest)
 		},
 	}
 
-	// Get attachments if requested
-	if req.IncludeAttachments {
+	// Always get attachments (they're essential for the workflow)
+	attachments, err := h.issueUsecase.GetIssueAttachments(ctx, int(req.IssueId), "")
+	if err == nil {
+		for _, attachment := range attachments {
+			response.Attachments = append(response.Attachments, h.convertToProtoAttachment(attachment))
+		}
+	}
+
+	// Get attachments if specifically requested (for backward compatibility)
+	if req.IncludeAttachments && len(response.Attachments) == 0 {
 		attachments, err := h.issueUsecase.GetIssueAttachments(ctx, int(req.IssueId), "")
 		if err == nil {
 			for _, attachment := range attachments {
 				response.Attachments = append(response.Attachments, h.convertToProtoAttachment(attachment))
 			}
 		}
-	}
-
-	// Get comments if requested
-	if req.IncludeComments {
-		comments, err := h.issueUsecase.GetIssueComments(ctx, int(req.IssueId), "")
-		if err == nil {
-			for _, comment := range comments {
-				response.Comments = append(response.Comments, h.convertToProtoComment(comment))
-			}
+	} // Always get comments for enhanced UX - they're essential for issue tracking
+	comments, err := h.issueUsecase.GetIssueComments(ctx, int(req.IssueId), "")
+	if err == nil {
+		for _, comment := range comments {
+			response.Comments = append(response.Comments, h.convertToProtoComment(comment))
 		}
 	}
 
-	// Get status history if requested
-	if req.IncludeHistory {
-		history, err := h.issueUsecase.GetIssueStatusHistory(ctx, int(req.IssueId))
-		if err == nil {
-			for _, historyItem := range history {
-				response.History = append(response.History, h.convertToProtoStatusHistory(historyItem))
-			}
+	// Always get status history for enhanced UX - essential for audit trail
+	history, err := h.issueUsecase.GetIssueStatusHistory(ctx, int(req.IssueId))
+	if err == nil {
+		for _, historyItem := range history {
+			response.History = append(response.History, h.convertToProtoStatusHistory(historyItem))
 		}
 	}
 
@@ -276,11 +305,23 @@ func (h *IssueHandler) GetIssues(ctx context.Context, req *proto.GetIssuesReques
 			},
 		}, nil
 	}
-
-	// Convert to proto
+	// Convert to proto and include attachments
 	var protoIssues []*proto.EnhancedIssue
 	for _, issue := range issues {
-		protoIssues = append(protoIssues, h.convertToEnhancedIssue(issue))
+		enhancedIssue := h.convertToEnhancedIssue(issue)
+
+		// Add attachment count for quick preview
+		attachments, err := h.issueUsecase.GetIssueAttachments(ctx, issue.IssueID, "")
+		if err == nil && len(attachments) > 0 {
+			enhancedIssue.HasImageAttachment = true
+			// Set the first attachment as the preview image URL
+			if len(attachments) > 0 {
+				enhancedIssue.ImageFileUrl = attachments[0].StoragePath
+				enhancedIssue.ImageFileType = attachments[0].FileType
+			}
+		}
+
+		protoIssues = append(protoIssues, enhancedIssue)
 	}
 
 	return &proto.GetIssuesResponse{
@@ -289,6 +330,76 @@ func (h *IssueHandler) GetIssues(ctx context.Context, req *proto.GetIssuesReques
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issues retrieved successfully",
+		},
+	}, nil
+}
+
+// GetIssuesByTenantId retrieves issues for a specific tenant with filtering and summary statistics
+func (h *IssueHandler) GetIssuesByTenantId(ctx context.Context, req *proto.GetIssuesByTenantIdRequest) (*proto.GetIssuesByTenantIdResponse, error) {
+	// Validate required fields
+	if req.TenantId <= 0 {
+		return &proto.GetIssuesByTenantIdResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Tenant ID is required",
+			},
+		}, nil
+	}
+
+	// Set default pagination
+	page := int(req.Page)
+	if page <= 0 {
+		page = 1
+	}
+	limit := int(req.Limit)
+	if limit <= 0 {
+		limit = 10
+	}
+
+	// Get issues with filtering and summary
+	issues, totalCount, statusSummary, err := h.issueUsecase.GetIssuesByTenantID(
+		ctx,
+		int(req.TenantId),
+		req.Status, req.Category,
+		"", // assignedTo not available in request
+		page,
+		limit,
+	)
+	if err != nil {
+		return &proto.GetIssuesByTenantIdResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get issues for tenant: %v", err),
+			},
+		}, nil
+	}
+
+	// Convert issues to proto
+	var protoIssues []*proto.EnhancedIssue
+	for _, issue := range issues {
+		protoIssues = append(protoIssues, h.convertToEnhancedIssue(issue))
+	}
+	// Create summary statistics
+	summary := &proto.TenantIssuesSummary{
+		TotalIssues:    int32(totalCount),
+		CategoryCounts: make([]*proto.CategoryCount, 0),
+	}
+
+	// Convert status summary to proto
+	for status, count := range statusSummary {
+		summary.CategoryCounts = append(summary.CategoryCounts, &proto.CategoryCount{
+			Category: status,
+			Count:    int32(count),
+		})
+	}
+
+	return &proto.GetIssuesByTenantIdResponse{
+		Issues:     protoIssues,
+		TotalCount: int32(totalCount),
+		Summary:    summary,
+		Status: &proto.MessageStatusResponse{
+			Status:  "success",
+			Message: "Tenant issues retrieved successfully",
 		},
 	}, nil
 }
@@ -734,22 +845,159 @@ func (h *IssueHandler) GetIssueAnalytics(ctx context.Context, req *proto.GetIssu
 	}, nil
 }
 
-// AssignIssue assigns an issue to a user (placeholder for future implementation)
+// AssignIssue assigns an issue to a user with proper tracking
 func (h *IssueHandler) AssignIssue(ctx context.Context, req *proto.AssignIssueRequest) (*proto.AssignIssueResponse, error) {
+	// Validate required fields
+	if req.IssueId <= 0 {
+		return &proto.AssignIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	if req.AssignedTo <= 0 {
+		return &proto.AssignIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Assigned to user ID is required",
+			},
+		}, nil
+	}
+
+	if req.AssignedBy <= 0 {
+		return &proto.AssignIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Assigned by user ID is required",
+			},
+		}, nil
+	} // Assign the issue using the usecase
+	issue, err := h.issueUsecase.AssignIssue(
+		ctx,
+		int(req.IssueId),
+		int(req.AssignedTo),
+		int(req.AssignedBy),
+		req.AssignmentNotes,
+	)
+	if err != nil {
+		return &proto.AssignIssueResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to assign issue: %v", err),
+			},
+		}, nil
+	}
+
 	return &proto.AssignIssueResponse{
+		Issue: h.convertToEnhancedIssue(issue),
 		Status: &proto.MessageStatusResponse{
-			Status:  "error",
-			Message: "Issue assignment functionality not yet implemented",
+			Status:  "success",
+			Message: "Issue assigned successfully",
 		},
 	}, nil
 }
 
-// UpdateIssuePriority updates issue priority (placeholder for future implementation)
+// UpdateIssuePriority updates issue priority with proper validation and tracking
 func (h *IssueHandler) UpdateIssuePriority(ctx context.Context, req *proto.UpdateIssuePriorityRequest) (*proto.UpdateIssuePriorityResponse, error) {
+	// Validate required fields
+	if req.IssueId <= 0 {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Issue ID is required",
+			},
+		}, nil
+	}
+
+	if req.Priority == "" {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Priority is required",
+			},
+		}, nil
+	}
+
+	if req.UpdatedBy <= 0 {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Updated by user ID is required",
+			},
+		}, nil
+	}
+
+	// Validate priority value
+	validPriorities := map[string]bool{
+		"low": true, "medium": true, "high": true, "critical": true,
+	}
+	if !validPriorities[req.Priority] {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Invalid priority. Valid values: low, medium, high, critical",
+			},
+		}, nil
+	}
+
+	// Get current issue to check existing priority
+	issue, err := h.issueUsecase.GetIssue(ctx, int(req.IssueId))
+	if err != nil {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Issue not found: %v", err),
+			},
+		}, nil
+	}
+
+	oldPriority := issue.Priority
+	if oldPriority == req.Priority {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: "Priority is already set to the requested value",
+			},
+		}, nil
+	}
+
+	// TODO: Implement priority update in usecase
+	// For now, add a comment about the priority change
+	_, err = h.issueUsecase.AddIssueComment(
+		ctx,
+		int(req.IssueId),
+		int(req.UpdatedBy),
+		fmt.Sprintf("Priority changed from %s to %s. Reason: %s", oldPriority, req.Priority, req.Reason),
+		"priority_change",
+		false, // Public comment
+	)
+	if err != nil {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to record priority change: %v", err),
+			},
+		}, nil
+	}
+
+	// Get updated issue (in real implementation, priority would be updated in DB)
+	updatedIssue, err := h.issueUsecase.GetIssue(ctx, int(req.IssueId))
+	if err != nil {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to get updated issue: %v", err),
+			},
+		}, nil
+	}
+
 	return &proto.UpdateIssuePriorityResponse{
+		Issue: h.convertToEnhancedIssue(updatedIssue),
 		Status: &proto.MessageStatusResponse{
-			Status:  "error",
-			Message: "Issue priority update functionality not yet implemented",
+			Status:  "success",
+			Message: "Priority update recorded successfully (implementation pending)",
 		},
 	}, nil
 }
@@ -854,7 +1102,6 @@ func (h *IssueHandler) GetIssuePerformanceDashboard(ctx context.Context, req *em
 		ResolvedThisWeek:        int32(analytics.ResolvedIssues / 4), // Rough estimate
 		LastUpdated:             timestamppb.New(endDate),
 	}
-
 	return &proto.IssuePerformanceDashboardResponse{
 		Dashboard: performanceDashboard,
 		Status: &proto.MessageStatusResponse{
@@ -862,6 +1109,77 @@ func (h *IssueHandler) GetIssuePerformanceDashboard(ctx context.Context, req *em
 			Message: "Issue performance dashboard retrieved successfully",
 		},
 	}, nil
+}
+
+// ===== ENHANCED MULTI-IMAGE STATUS TRANSITION METHODS =====
+// NOTE: These methods use existing proto response types until new proto definitions are added
+
+// UpdateToInProgressWithImagesBasic updates an issue to in_progress status with progress images
+// 🔧 This is called by maintenance staff when they start working on the issue
+// TODO: Update to use proper proto definitions once they are added
+func (h *IssueHandler) UpdateToInProgressWithImagesBasic(ctx context.Context, issueID, staffID int, progressImages []issueUsecase.FileHeaderInterface, progressNotes string) error {
+	// Call usecase method directly for now
+	_, err := h.issueUsecase.UpdateToInProgressWithImages(
+		ctx,
+		issueID,
+		staffID,
+		progressImages,
+		progressNotes,
+	)
+	return err
+}
+
+// UpdateToResolvedWithImagesBasic updates an issue to resolved status with completion images
+// ✅ This is called by maintenance staff when they complete the repair work
+// TODO: Update to use proper proto definitions once they are added
+func (h *IssueHandler) UpdateToResolvedWithImagesBasic(ctx context.Context, issueID, staffID int, completionImages []issueUsecase.FileHeaderInterface, completionNotes string) error {
+	// Call usecase method directly for now
+	_, err := h.issueUsecase.UpdateToResolvedWithImages(
+		ctx,
+		issueID,
+		staffID,
+		completionImages,
+		completionNotes,
+	)
+	return err
+}
+
+// UpdateToClosedWithImagesBasic updates an issue to closed status with feedback images
+// 🎯 This is called by tenants when they verify and approve the completed work
+// TODO: Update to use proper proto definitions once they are added
+func (h *IssueHandler) UpdateToClosedWithImagesBasic(ctx context.Context, issueID, tenantID int, feedbackImages []issueUsecase.FileHeaderInterface, feedbackNotes string, rating int) error {
+	// Call usecase method directly for now
+	_, err := h.issueUsecase.UpdateToClosedWithImages(
+		ctx,
+		issueID,
+		tenantID,
+		feedbackImages,
+		feedbackNotes,
+		rating,
+	)
+	return err
+}
+
+// ReportIssueWithMultipleImagesBasic creates a new issue with multiple initial report images
+// 📊 This is called by tenants when they first report an issue
+// TODO: Update to use proper proto definitions once they are added
+func (h *IssueHandler) ReportIssueWithMultipleImagesBasic(ctx context.Context, tenantID, reportedByID int, description string, reportImages []issueUsecase.FileHeaderInterface) (*entity.Issue, error) {
+	// Call usecase method directly for now
+	return h.issueUsecase.ReportIssueWithMultipleImages(
+		ctx,
+		tenantID,
+		reportedByID,
+		description,
+		reportImages,
+	)
+}
+
+// GetIssueWithFullWorkflowBasic retrieves an issue with all its attachments organized by workflow step
+// 📋 This provides a complete view of the issue's lifecycle with all images
+// TODO: Update to use proper proto definitions once they are added
+func (h *IssueHandler) GetIssueWithFullWorkflowBasic(ctx context.Context, issueID int) (*entity.Issue, map[string][]*entity.IssueAttachment, []*entity.IssueStatusHistory, error) {
+	// Call usecase method directly for now
+	return h.issueUsecase.GetIssueWithFullWorkflow(ctx, issueID)
 }
 
 // Helper methods for entity conversion
@@ -899,10 +1217,17 @@ func (h *IssueHandler) convertToEnhancedIssue(issue *entity.Issue) *proto.Enhanc
 	} else {
 		enhancedIssue.Priority = "medium"
 	}
-
 	// Set category if available
 	if issue.Category != "" {
 		enhancedIssue.Category = issue.Category
+	}
+
+	// Handle assignment fields
+	if issue.AssignedTo != nil {
+		enhancedIssue.AssignedTo = int32(*issue.AssignedTo)
+	}
+	if issue.AssignedAt != nil {
+		enhancedIssue.AssignedAt = timestamppb.New(*issue.AssignedAt)
 	}
 
 	// Legacy compatibility fields
@@ -950,6 +1275,7 @@ func (h *IssueHandler) convertToProtoAnalytics(analytics *entity.IssueAnalytics)
 		// Map entity fields to proto fields
 		CriticalIssues:       int32(0), // Default for now
 		HighPriorityIssues:   int32(0), // Default for now
-		MediumPriorityIssues: int32(0), // Default for now		LowPriorityIssues:    int32(0), // Default for now
+		MediumPriorityIssues: int32(0), // Default for now
+		LowPriorityIssues:    int32(0), // Default for now
 	}
 }

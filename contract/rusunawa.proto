@@ -929,11 +929,11 @@ message GetBookingPaymentStatusResponse {
 // ===================================================================
 // Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
-service IssueService {
-    // Core issue management
+service IssueService {    // Core issue management
     rpc ReportIssue(ReportIssueRequest) returns (ReportIssueResponse){};
     rpc GetIssue(GetIssueRequest) returns (GetIssueResponse){};
     rpc GetIssues(GetIssuesRequest) returns (GetIssuesResponse){};
+    rpc GetIssuesByTenantId(GetIssuesByTenantIdRequest) returns (GetIssuesByTenantIdResponse){};
     rpc UpdateIssueStatus(UpdateIssueStatusRequest) returns (UpdateIssueStatusResponse){};
     
     // Enhanced multi-image support
@@ -1014,6 +1014,53 @@ message GetIssuesResponse {
     repeated EnhancedIssue issues = 1;
     int32 total_count = 2;
     MessageStatusResponse status = 3;
+}
+
+message GetIssuesByTenantIdRequest {
+    int32 tenant_id = 1; // Required tenant ID
+    string status = 2; // Filter by status (optional)
+    string priority = 3; // Filter by priority (optional)
+    string category = 4; // Filter by category (optional)
+    bool include_resolved = 5; // Include resolved/closed issues (default: true)
+    int32 page = 6; // Page number (default: 1)
+    int32 limit = 7; // Items per page (default: 10)
+    string sort_by = 8; // "reported_at", "priority", "updated_at" (default: "reported_at")
+    string sort_order = 9; // "asc", "desc" (default: "desc")
+    bool include_attachments = 10; // Include attachment metadata (default: false)
+    bool include_comments = 11; // Include comments count (default: false)
+}
+
+message GetIssuesByTenantIdResponse {
+    repeated EnhancedIssue issues = 1;
+    int32 total_count = 2;
+    int32 page = 3;
+    int32 limit = 4;
+    int32 total_pages = 5;
+    MessageStatusResponse status = 6;
+    // Optional summary statistics for the tenant
+    TenantIssuesSummary summary = 7;
+}
+
+// Summary statistics for tenant issues
+message TenantIssuesSummary {
+    int32 total_issues = 1;
+    int32 open_issues = 2;
+    int32 in_progress_issues = 3;
+    int32 resolved_issues = 4;
+    int32 closed_issues = 5;
+    int32 high_priority_issues = 6;
+    int32 medium_priority_issues = 7;
+    int32 low_priority_issues = 8;
+    repeated CategoryCount category_counts = 9;
+    double avg_resolution_time_hours = 10; // Average resolution time in hours
+    int32 issues_this_month = 11;
+    int32 issues_last_month = 12;
+}
+
+// Category count for tenant issues summary
+message CategoryCount {
+    string category = 1;
+    int32 count = 2;
 }
 
 message UpdateIssueStatusRequest {
@@ -1282,39 +1329,22 @@ message IssueAttachment {
 message IssueComment {
     int32 comment_id = 1;
     int32 issue_id = 2;
-    int32 author_id = 3;
-    int32 parent_comment_id = 4; // For threaded replies
-    string content = 5;
-    string comment_type = 6; // "general", "status_update", "question", "solution", "progress_note", "quality_check", "tenant_feedback"
-    bool is_public = 7;
-    bool is_pinned = 8;
-    google.protobuf.Timestamp created_at = 9;
-    google.protobuf.Timestamp updated_at = 10;
-    int32 edited_by = 11;
-    google.protobuf.Timestamp edited_at = 12;
-    
-    // Related entities
-    User author = 13;
-    User editor = 14;
+    int32 commented_by = 3;
+    string comment_text = 4;
+    bool is_internal = 5;
+    google.protobuf.Timestamp commented_at = 6;
 }
 
 message IssueStatusHistory {
-    int32 history_id = 1;
-    int32 issue_id = 2;
+    int32 history_id = 1;    int32 issue_id = 2;
     int32 changed_by = 3;
     string old_status = 4;
     string new_status = 5;
     string change_reason = 6;
-    string change_notes = 7;
-    int32 estimated_hours_at_change = 8;
-    int32 progress_percentage = 9;
-    string work_quality_notes = 10;
-    bool requires_followup = 11;
-    google.protobuf.Timestamp followup_date = 12;
-    google.protobuf.Timestamp changed_at = 13;
+    google.protobuf.Timestamp changed_at = 7;
     
     // Related entities
-    User changed_by_user = 14;
+    User changed_by_user = 8;
 }
 
 message IssueAttachmentUpload {

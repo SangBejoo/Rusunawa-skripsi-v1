@@ -3421,6 +3421,7 @@ const (
 	IssueService_ReportIssue_FullMethodName                  = "/base.IssueService/ReportIssue"
 	IssueService_GetIssue_FullMethodName                     = "/base.IssueService/GetIssue"
 	IssueService_GetIssues_FullMethodName                    = "/base.IssueService/GetIssues"
+	IssueService_GetIssuesByTenantId_FullMethodName          = "/base.IssueService/GetIssuesByTenantId"
 	IssueService_UpdateIssueStatus_FullMethodName            = "/base.IssueService/UpdateIssueStatus"
 	IssueService_UploadIssueAttachment_FullMethodName        = "/base.IssueService/UploadIssueAttachment"
 	IssueService_GetIssueAttachments_FullMethodName          = "/base.IssueService/GetIssueAttachments"
@@ -3445,10 +3446,10 @@ const (
 // Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
 type IssueServiceClient interface {
-	// Core issue management
 	ReportIssue(ctx context.Context, in *ReportIssueRequest, opts ...grpc.CallOption) (*ReportIssueResponse, error)
 	GetIssue(ctx context.Context, in *GetIssueRequest, opts ...grpc.CallOption) (*GetIssueResponse, error)
 	GetIssues(ctx context.Context, in *GetIssuesRequest, opts ...grpc.CallOption) (*GetIssuesResponse, error)
+	GetIssuesByTenantId(ctx context.Context, in *GetIssuesByTenantIdRequest, opts ...grpc.CallOption) (*GetIssuesByTenantIdResponse, error)
 	UpdateIssueStatus(ctx context.Context, in *UpdateIssueStatusRequest, opts ...grpc.CallOption) (*UpdateIssueStatusResponse, error)
 	// Enhanced multi-image support
 	UploadIssueAttachment(ctx context.Context, in *UploadIssueAttachmentRequest, opts ...grpc.CallOption) (*UploadIssueAttachmentResponse, error)
@@ -3502,6 +3503,16 @@ func (c *issueServiceClient) GetIssues(ctx context.Context, in *GetIssuesRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetIssuesResponse)
 	err := c.cc.Invoke(ctx, IssueService_GetIssues_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *issueServiceClient) GetIssuesByTenantId(ctx context.Context, in *GetIssuesByTenantIdRequest, opts ...grpc.CallOption) (*GetIssuesByTenantIdResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIssuesByTenantIdResponse)
+	err := c.cc.Invoke(ctx, IssueService_GetIssuesByTenantId_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3656,10 +3667,10 @@ func (c *issueServiceClient) GetIssueImage(ctx context.Context, in *GetIssueImag
 // Enhanced Issue Management Service (Multi-Image Support)
 // ===================================================================
 type IssueServiceServer interface {
-	// Core issue management
 	ReportIssue(context.Context, *ReportIssueRequest) (*ReportIssueResponse, error)
 	GetIssue(context.Context, *GetIssueRequest) (*GetIssueResponse, error)
 	GetIssues(context.Context, *GetIssuesRequest) (*GetIssuesResponse, error)
+	GetIssuesByTenantId(context.Context, *GetIssuesByTenantIdRequest) (*GetIssuesByTenantIdResponse, error)
 	UpdateIssueStatus(context.Context, *UpdateIssueStatusRequest) (*UpdateIssueStatusResponse, error)
 	// Enhanced multi-image support
 	UploadIssueAttachment(context.Context, *UploadIssueAttachmentRequest) (*UploadIssueAttachmentResponse, error)
@@ -3697,6 +3708,9 @@ func (UnimplementedIssueServiceServer) GetIssue(context.Context, *GetIssueReques
 }
 func (UnimplementedIssueServiceServer) GetIssues(context.Context, *GetIssuesRequest) (*GetIssuesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetIssues not implemented")
+}
+func (UnimplementedIssueServiceServer) GetIssuesByTenantId(context.Context, *GetIssuesByTenantIdRequest) (*GetIssuesByTenantIdResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetIssuesByTenantId not implemented")
 }
 func (UnimplementedIssueServiceServer) UpdateIssueStatus(context.Context, *UpdateIssueStatusRequest) (*UpdateIssueStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateIssueStatus not implemented")
@@ -3811,6 +3825,24 @@ func _IssueService_GetIssues_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IssueServiceServer).GetIssues(ctx, req.(*GetIssuesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IssueService_GetIssuesByTenantId_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIssuesByTenantIdRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IssueServiceServer).GetIssuesByTenantId(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IssueService_GetIssuesByTenantId_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IssueServiceServer).GetIssuesByTenantId(ctx, req.(*GetIssuesByTenantIdRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4085,6 +4117,10 @@ var IssueService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetIssues",
 			Handler:    _IssueService_GetIssues_Handler,
+		},
+		{
+			MethodName: "GetIssuesByTenantId",
+			Handler:    _IssueService_GetIssuesByTenantId_Handler,
 		},
 		{
 			MethodName: "UpdateIssueStatus",

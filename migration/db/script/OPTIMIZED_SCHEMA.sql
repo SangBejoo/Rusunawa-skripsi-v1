@@ -89,13 +89,11 @@ CREATE TABLE tenants (
     verification_token VARCHAR(255),
     token_expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    
-    -- Constraints
+    updated_at TIMESTAMPTZ DEFAULT NOW(),    -- Constraints
     CONSTRAINT check_student_nim CHECK (
         (type_id = 2) OR 
         (type_id = 1 AND nim IS NOT NULL)
-    ),    -- Only mahasiswa can have afirmasi status
+    ),-- Only mahasiswa can have afirmasi status
     CONSTRAINT check_afirmasi_mahasiswa CHECK (
         (type_id != 1) OR 
         (type_id = 1 AND is_afirmasi IS NOT NULL)
@@ -471,19 +469,25 @@ CREATE TABLE issue_attachments (
     file_size_bytes INTEGER NOT NULL,
     content BYTEA NOT NULL, -- Store image/file content directly as bytes for instant preview
     thumbnail BYTEA, -- Optional thumbnail for large images
-    attachment_type VARCHAR(50) NOT NULL DEFAULT 'evidence', -- 'evidence', 'before', 'after', 'progress'
+    attachment_type VARCHAR(50) NOT NULL DEFAULT 'report', -- Primary types: 'report', 'progress', 'completion', 'feedback'
     status_when_uploaded VARCHAR(50) NOT NULL, -- The issue status when this was uploaded
     is_primary BOOLEAN DEFAULT FALSE, -- Primary/featured attachment per type (first attachment of each type becomes primary)
+    is_deleted BOOLEAN DEFAULT FALSE, -- Soft delete flag - CRITICAL for attachment retrieval
     image_width INTEGER, -- For image files
     image_height INTEGER, -- For image files
     uploaded_at TIMESTAMPTZ DEFAULT NOW(),
     uploaded_by INTEGER REFERENCES users(user_id),
+    deleted_at TIMESTAMPTZ, -- When the attachment was soft deleted
+    deleted_by INTEGER REFERENCES users(user_id), -- Who deleted the attachment
+    context_description TEXT, -- Description of the attachment context
     metadata JSONB, -- Additional metadata like EXIF data, compression info, etc.
     CONSTRAINT check_file_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 104857600), -- Max 100MB
-    CONSTRAINT check_attachment_type CHECK (attachment_type IN ('report', 'progress', 'completion', 'feedback', 'evidence', 'before', 'after', 'solution', 'document'))
+    CONSTRAINT check_attachment_type CHECK (attachment_type IN ('report', 'progress', 'completion', 'feedback'))
 );
 
 -- Issue status history for tracking status changes
+-- 🚀 FUTURE-READY: Database table prepared, APIs stubbed in frontend
+-- Frontend gracefully degrades to fallback history if API not implemented
 CREATE TABLE issue_status_history (
     history_id SERIAL PRIMARY KEY,
     issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
@@ -496,6 +500,8 @@ CREATE TABLE issue_status_history (
 );
 
 -- Issue comments for communication
+-- 🚀 FUTURE-READY: Database table prepared, APIs stubbed in frontend
+-- Frontend gracefully handles missing comment functionality
 CREATE TABLE issue_comments (
     comment_id SERIAL PRIMARY KEY,
     issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
@@ -541,6 +547,8 @@ CREATE INDEX idx_users_role_id ON users(role_id);
 CREATE INDEX idx_tenants_user_id ON tenants(user_id);
 CREATE INDEX idx_tenants_type_id ON tenants(type_id);
 CREATE INDEX idx_tenants_verification ON tenants(is_verified, verification_token);
+-- NIM uniqueness for mahasiswa only (partial unique index ignores NULL values)
+CREATE UNIQUE INDEX idx_tenants_nim_unique ON tenants(nim) WHERE nim IS NOT NULL;
 
 -- Email verification indexes
 CREATE INDEX idx_email_verifications_tenant_id ON tenant_email_verifications(tenant_id);
@@ -604,13 +612,20 @@ CREATE INDEX idx_room_images_primary ON room_images(is_primary) WHERE is_primary
 CREATE INDEX idx_room_images_content_type ON room_images(content_type);
 
 -- Additional indexes for direct byte storage and instant preview
+CREATE INDEX idx_issue_attachments_issue_id ON issue_attachments(issue_id);
+CREATE INDEX idx_issue_attachments_type ON issue_attachments(attachment_type);
+CREATE INDEX idx_issue_attachments_primary ON issue_attachments(is_primary) WHERE is_primary = TRUE;
+CREATE INDEX idx_issue_attachments_not_deleted ON issue_attachments(is_deleted) WHERE is_deleted = FALSE; -- CRITICAL for retrieval
+CREATE INDEX idx_issue_attachments_active ON issue_attachments(issue_id, attachment_type) WHERE is_deleted = FALSE; -- Composite for active attachments
 CREATE INDEX idx_issue_attachments_content_type ON issue_attachments(file_type, mime_type);
 CREATE INDEX idx_issue_attachments_size ON issue_attachments(file_size_bytes);
 CREATE INDEX idx_issue_attachments_filename ON issue_attachments(filename);
 CREATE INDEX idx_issue_attachments_status_context ON issue_attachments(status_when_uploaded, attachment_type);
+CREATE INDEX idx_issue_attachments_uploaded_by ON issue_attachments(uploaded_by);
+CREATE INDEX idx_issue_attachments_uploaded_at ON issue_attachments(uploaded_at);
 
 -- Index for efficient content retrieval (partial index for non-null content)
-CREATE INDEX idx_issue_attachments_content_exists ON issue_attachments(attachment_id) WHERE content IS NOT NULL;
+CREATE INDEX idx_issue_attachments_content_exists ON issue_attachments(attachment_id) WHERE content IS NOT NULL AND is_deleted = FALSE;
 
 -- Index for image dimensions (useful for preview scaling)
 CREATE INDEX idx_issue_attachments_dimensions ON issue_attachments(image_width, image_height) WHERE image_width IS NOT NULL;
@@ -1428,7 +1443,7 @@ CREATE INDEX idx_issues_tenant_booking ON issues(tenant_id, booking_id);
 -- Attachment indexes
 CREATE INDEX idx_issue_attachments_issue_type ON issue_attachments(issue_id, attachment_type);
 CREATE INDEX idx_issue_attachments_upload_date ON issue_attachments(uploaded_at DESC);
-CREATE INDEX idx_issue_attachments_primary ON issue_attachments(issue_id, is_primary) WHERE is_primary = TRUE;
+CREATE INDEX idx_issue_attachments_composite_primary ON issue_attachments(issue_id, is_primary) WHERE is_primary = TRUE;
 
 -- Status history indexes
 CREATE INDEX idx_issue_status_history_issue_date ON issue_status_history(issue_id, changed_at DESC);

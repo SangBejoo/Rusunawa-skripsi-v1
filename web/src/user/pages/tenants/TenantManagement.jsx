@@ -715,14 +715,14 @@ const TenantManagement = () => {
                         <Td>
                           <VStack align="flex-start" spacing={1}>
                             <HStack spacing={1}>
-                              <Icon as={FiCreditCard} color="green.500" size={12} />
+                              <Icon as={FiCreditCard} color="green.500" boxSize={3} />
                               <Text fontSize="xs" color="green.600" fontWeight="medium">
                                 Paid: Rp {(tenant.financial_summary?.total_paid || 0).toLocaleString()}
                               </Text>
                             </HStack>
                             {tenant.financial_summary?.outstanding_balance > 0 && (
                               <HStack spacing={1}>
-                                <Icon as={FiCreditCard} color="red.500" size={12} />
+                                <Icon as={FiCreditCard} color="red.500" boxSize={3} />
                                 <Text fontSize="xs" color="red.600" fontWeight="medium">
                                   Due: Rp {tenant.financial_summary.outstanding_balance.toLocaleString()}
                                 </Text>

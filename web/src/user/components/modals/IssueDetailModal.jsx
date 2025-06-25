@@ -108,16 +108,37 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
     if (!issue || issueId === undefined || issueId === null) return;
     try {
       setLoading(true);
-      const response = await issueService.getIssueDetails(issueId);
+      // Use the direct API call to get complete issue details from /v1/issues/{issueId}
+      const response = await fetch(`http://localhost:8001/v1/issues/${issueId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          // Add authorization header if needed
+          // 'Authorization': `Bearer ${token}`
+        },
+      });
       
-      // Handle different response structures
-      const issueData = response.issue || response.data || response;
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      // The API returns the issue data in the 'issue' field
+      const issueData = data.issue;
       setIssueDetails(issueData);
       setStatus(issueData.status || issue.status);
       
-      // Fetch attachments
+      // Set attachments from the response
+      if (data.attachments) {
+        setAttachments(data.attachments);
+        setAttachmentCount(data.attachments.length);
+      }
+      
+      // Also fetch additional attachments using the service
       await fetchAttachments(issueId);
     } catch (error) {
+      console.error('Error fetching issue details:', error);
       toast({
         title: 'Error',
         description: 'Failed to fetch issue details',
@@ -417,13 +438,22 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       });
     }
   };
-
   const getStatusColor = (status) => {
     switch (status) {
       case 'open': return 'orange';
       case 'in_progress': return 'blue';
       case 'resolved': return 'green';
       case 'closed': return 'gray';
+      default: return 'gray';
+    }
+  };
+
+  const getPriorityColor = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'low': return 'green';
+      case 'medium': return 'yellow';
+      case 'high': return 'orange';
+      case 'urgent': return 'red';
       default: return 'gray';
     }
   };
@@ -565,12 +595,52 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                                 </Tooltip>
                               </Box>
                             </Box>
-                          )}
+                          )}                          <SimpleGrid columns={{ base: 2, md: 3 }} spacing={4}>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Issue ID</Text>
+                              <Text fontWeight="medium" fontSize="sm">#{issueId}</Text>
+                            </VStack>
 
-                          <Grid templateColumns="repeat(2, 1fr)" gap={3}>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Booking ID</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.bookingId ? `#${currentIssue.bookingId}` : 'N/A'}
+                              </Text>
+                            </VStack>
+                            
                             <VStack align="start" spacing={0}>
                               <Text fontSize="xs" color="gray.600">Tenant ID</Text>
-                              <Text fontWeight="medium" fontSize="sm">{tenantId}</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.tenantId ? `#${currentIssue.tenantId}` : 'N/A'}
+                              </Text>
+                            </VStack>
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Category</Text>
+                              <HStack>
+                                <CategoryIcon size={14} />
+                                <Text fontWeight="medium" fontSize="sm" textTransform="capitalize">
+                                  {currentIssue.category || 'N/A'}
+                                </Text>
+                              </HStack>
+                            </VStack>
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Priority</Text>
+                              <Badge 
+                                colorScheme={getPriorityColor(currentIssue.priority)} 
+                                size="sm"
+                                textTransform="uppercase"
+                              >
+                                {currentIssue.priority || 'N/A'}
+                              </Badge>
+                            </VStack>
+                            
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Status</Text>
+                              <Badge colorScheme={getStatusColor(statusValue)} size="sm" textTransform="uppercase">
+                                {statusValue}
+                              </Badge>
                             </VStack>
                             
                             <VStack align="start" spacing={0}>
@@ -579,12 +649,12 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                                 {reportedAt ? formatDateTime(reportedAt) : 'N/A'}
                               </Text>
                             </VStack>
-                            
+
                             <VStack align="start" spacing={0}>
-                              <Text fontSize="xs" color="gray.600">Status</Text>
-                              <Badge colorScheme={getStatusColor(statusValue)} size="sm">
-                                {statusValue}
-                              </Badge>
+                              <Text fontSize="xs" color="gray.600">Reported By</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.reportedBy ? `User #${currentIssue.reportedBy}` : 'Unknown'}
+                              </Text>
                             </VStack>
                             
                             {resolvedAt && (
@@ -595,7 +665,78 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                                 </Text>
                               </VStack>
                             )}
-                          </Grid>
+
+                            {currentIssue.assignedTo && currentIssue.assignedTo > 0 && (
+                              <VStack align="start" spacing={0}>
+                                <Text fontSize="xs" color="gray.600">Assigned To</Text>
+                                <Text fontWeight="medium" fontSize="sm">
+                                  User #{currentIssue.assignedTo}
+                                </Text>
+                              </VStack>
+                            )}
+
+                            {currentIssue.assignedAt && (
+                              <VStack align="start" spacing={0}>
+                                <Text fontSize="xs" color="gray.600">Assigned Date</Text>
+                                <Text fontWeight="medium" fontSize="sm">
+                                  {formatDateTime(currentIssue.assignedAt)}
+                                </Text>
+                              </VStack>
+                            )}
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Est. Resolution Hours</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.estimatedResolutionHours || 0} hours
+                              </Text>
+                            </VStack>
+
+                            {currentIssue.actualResolutionHours > 0 && (
+                              <VStack align="start" spacing={0}>
+                                <Text fontSize="xs" color="gray.600">Actual Resolution Hours</Text>
+                                <Text fontWeight="medium" fontSize="sm">
+                                  {currentIssue.actualResolutionHours} hours
+                                </Text>
+                              </VStack>
+                            )}
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Last Updated</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.updatedAt ? formatDateTime(currentIssue.updatedAt) : 'N/A'}
+                              </Text>
+                            </VStack>
+
+                            {currentIssue.lastUpdatedBy && currentIssue.lastUpdatedBy > 0 && (
+                              <VStack align="start" spacing={0}>
+                                <Text fontSize="xs" color="gray.600">Last Updated By</Text>
+                                <Text fontWeight="medium" fontSize="sm">
+                                  User #{currentIssue.lastUpdatedBy}
+                                </Text>
+                              </VStack>
+                            )}
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Attachments</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.attachmentCount || 0} file(s)
+                              </Text>
+                            </VStack>
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Comments</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.commentCount || 0} comment(s)
+                              </Text>
+                            </VStack>
+
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Status Changes</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.statusChangeCount || 0} change(s)
+                              </Text>
+                            </VStack>
+                          </SimpleGrid>
 
                           <Box>
                             <Text fontSize="xs" color="gray.600" mb={1}>Progress</Text>
@@ -607,31 +748,162 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                             />
                           </Box>
                         </VStack>
-                      </CardBody>
-                    </Card>
+                      </CardBody>                    </Card>
+
+                    {/* Additional Information */}
+                    {(currentIssue.lastUpdateNotes || 
+                      currentIssue.tenantSatisfactionRating > 0 || 
+                      currentIssue.tenantFeedback ||
+                      currentIssue.completionVerifiedBy > 0) && (
+                      <Card>
+                        <CardBody p={4}>
+                          <Heading size="sm" mb={3}>Additional Information</Heading>
+                          <VStack spacing={3} align="stretch">
+                            {currentIssue.lastUpdateNotes && (
+                              <Box>
+                                <Text fontSize="xs" color="gray.600" mb={1}>Last Update Notes</Text>
+                                <Text fontSize="sm" p={3} bg="gray.50" borderRadius="md">
+                                  {currentIssue.lastUpdateNotes}
+                                </Text>
+                              </Box>
+                            )}
+
+                            {currentIssue.tenantSatisfactionRating > 0 && (
+                              <Grid templateColumns="repeat(2, 1fr)" gap={3}>
+                                <VStack align="start" spacing={0}>
+                                  <Text fontSize="xs" color="gray.600">Satisfaction Rating</Text>
+                                  <HStack>
+                                    <Text fontWeight="medium" fontSize="sm">
+                                      {currentIssue.tenantSatisfactionRating}/5
+                                    </Text>
+                                    <Box>
+                                      {'★'.repeat(currentIssue.tenantSatisfactionRating)}
+                                      {'☆'.repeat(5 - currentIssue.tenantSatisfactionRating)}
+                                    </Box>
+                                  </HStack>
+                                </VStack>
+                              </Grid>
+                            )}
+
+                            {currentIssue.tenantFeedback && (
+                              <Box>
+                                <Text fontSize="xs" color="gray.600" mb={1}>Tenant Feedback</Text>
+                                <Text fontSize="sm" p={3} bg="green.50" borderRadius="md">
+                                  {currentIssue.tenantFeedback}
+                                </Text>
+                              </Box>
+                            )}
+
+                            {currentIssue.completionVerifiedBy > 0 && (
+                              <Grid templateColumns="repeat(2, 1fr)" gap={3}>
+                                <VStack align="start" spacing={0}>
+                                  <Text fontSize="xs" color="gray.600">Completion Verified By</Text>
+                                  <Text fontWeight="medium" fontSize="sm">
+                                    User #{currentIssue.completionVerifiedBy}
+                                  </Text>
+                                </VStack>
+                                {currentIssue.completionVerifiedAt && (
+                                  <VStack align="start" spacing={0}>
+                                    <Text fontSize="xs" color="gray.600">Verification Date</Text>
+                                    <Text fontWeight="medium" fontSize="sm">
+                                      {formatDateTime(currentIssue.completionVerifiedAt)}
+                                    </Text>
+                                  </VStack>
+                                )}
+                              </Grid>
+                            )}
+                          </VStack>
+                        </CardBody>
+                      </Card>
+                    )}
 
                     {/* Reporter Information */}
                     <Card>
                       <CardBody p={4}>
                         <Heading size="sm" mb={3}>Reporter Information</Heading>
-                        <Grid templateColumns="repeat(3, 1fr)" gap={3}>
+                        <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
+                          <VStack align="start" spacing={0}>
+                            <Text fontSize="xs" color="gray.600">Reporter ID</Text>
+                            <Text fontWeight="medium" fontSize="sm">
+                              {currentIssue.reportedBy ? `User #${currentIssue.reportedBy}` : 'Unknown'}
+                            </Text>
+                          </VStack>
+                          
                           <VStack align="start" spacing={0}>
                             <Text fontSize="xs" color="gray.600">Name</Text>
-                            <Text fontWeight="medium" fontSize="sm">{reporterName}</Text>
+                            <Text fontWeight="medium" fontSize="sm">
+                              {reporterName || 'Loading...'}
+                            </Text>
                           </VStack>
                           
                           <VStack align="start" spacing={0}>
                             <Text fontSize="xs" color="gray.600">Email</Text>
-                            <Text fontWeight="medium" fontSize="sm">{reporterEmail}</Text>
+                            <Text fontWeight="medium" fontSize="sm">
+                              {reporterEmail || 'Loading...'}
+                            </Text>
                           </VStack>
                           
                           <VStack align="start" spacing={0}>
                             <Text fontSize="xs" color="gray.600">Role</Text>
-                            <Text fontWeight="medium" fontSize="sm">{reporterRole}</Text>
+                            <Text fontWeight="medium" fontSize="sm">
+                              {reporterRole || 'Loading...'}
+                            </Text>
                           </VStack>
-                        </Grid>
+                        </SimpleGrid>
                       </CardBody>
                     </Card>
+
+                    {/* Booking Information */}
+                    {currentIssue.bookingId && currentIssue.bookingId > 0 && (
+                      <Card>
+                        <CardBody p={4}>
+                          <Heading size="sm" mb={3}>Related Booking Information</Heading>
+                          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Booking ID</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                #{currentIssue.bookingId}
+                              </Text>
+                            </VStack>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Room</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.booking?.roomNumber || 'N/A'}
+                              </Text>
+                            </VStack>
+                          </SimpleGrid>
+                        </CardBody>
+                      </Card>
+                    )}
+
+                    {/* Tenant Information */}
+                    {currentIssue.tenantId && currentIssue.tenantId > 0 && (
+                      <Card>
+                        <CardBody p={4}>
+                          <Heading size="sm" mb={3}>Tenant Information</Heading>
+                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Tenant ID</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                #{currentIssue.tenantId}
+                              </Text>
+                            </VStack>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Name</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.tenant?.fullName || 'Loading...'}
+                              </Text>
+                            </VStack>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="xs" color="gray.600">Room</Text>
+                              <Text fontWeight="medium" fontSize="sm">
+                                {currentIssue.tenant?.roomNumber || 'N/A'}
+                              </Text>
+                            </VStack>
+                          </SimpleGrid>
+                        </CardBody>
+                      </Card>
+                    )}
                   </VStack>
                 </TabPanel>                {/* Attachments Tab */}
                 <TabPanel px={0}>

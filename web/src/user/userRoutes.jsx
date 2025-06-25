@@ -23,7 +23,7 @@ import IssueManagement from './pages/issues/IssueManagement';
 import Settings from './pages/settings/Settings';
 
 // System Test (Development only)
-import SystemTest from './pages/system/SystemTest';
+// import SystemTest from './pages/system/SystemTest';
 import RoomImageDemo from './pages/demo/RoomImageDemo';
 
 const UserRoutes = () => {
@@ -41,8 +41,7 @@ const UserRoutes = () => {
               <Dashboard />
             </ProtectedRoute>
           }
-        />
-          <Route
+        />          <Route
           path="/admin/analytics"
           element={
             <ProtectedRoute>
@@ -51,6 +50,8 @@ const UserRoutes = () => {
           }
         />
         
+        {/* Streaming Analytics Route - Hidden for now */}
+        {/*
         <Route
           path="/admin/analytics/streaming"
           element={
@@ -59,6 +60,7 @@ const UserRoutes = () => {
             </ProtectedRoute>
           }
         />
+        */}
 
         {/* Tenant Management */}
         <Route
@@ -211,10 +213,12 @@ const UserRoutes = () => {
           path="/admin/settings"
           element={
             <ProtectedRoute>
-              <Settings />
-            </ProtectedRoute>
+              <Settings />            </ProtectedRoute>
           }
-        />        {/* System Test - Development Only */}
+        />
+
+        {/* System Test - Development Only - Commented out for now */}
+        {/*
         <Route
           path="/admin/system-test"
           element={
@@ -223,6 +227,7 @@ const UserRoutes = () => {
             </ProtectedRoute>
           }
         />
+        */}
 
         {/* Room Image Demo - Development Only */}
         <Route

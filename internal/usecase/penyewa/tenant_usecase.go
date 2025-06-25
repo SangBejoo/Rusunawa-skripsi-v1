@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
@@ -188,10 +189,51 @@ func (u *TenantUsecase) CreateTenant(ctx context.Context, data *entity.TenantReg
 		return nil, errors.New("NIM is required for student tenants")
 	}
 
-	// Proceed with tenant creation
-	// ...existing creation logic...
+	// Check for duplicate NIM if this is a mahasiswa
+	if data.TenantType == "mahasiswa" && data.NIM != "" {
+		exists, err := u.tenantRepo.CheckNIMExists(ctx, data.NIM)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check NIM uniqueness: %w", err)
+		}
+		if exists {
+			return nil, fmt.Errorf("NIM '%s' is already registered by another student", data.NIM)
+		}
+	}
 
-	return nil, errors.New("not implemented") // Add appropriate return values based on the function signature
+	// Hash password before storing
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(data.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	// Create tenant entity from registration data
+	tenant := &entity.Tenant{
+		Name:          data.Name,
+		Email:         data.Email,
+		Password:      string(hashedPassword),
+		TenantType:    data.TenantType,
+		Gender:        data.Gender,
+		Phone:         data.Phone,
+		Address:       data.Address,
+		NIM:           data.NIM,
+		IsAfirmasi:    data.IsAfirmasi,
+		Jurusan:       data.Jurusan,
+		HomeLatitude:  data.HomeLatitude,
+		HomeLongitude: data.HomeLongitude,
+	}
+	// Create the tenant in the repository
+	err = u.tenantRepo.Create(ctx, tenant)
+	if err != nil {
+		// Check if this is a NIM uniqueness constraint violation
+		if strings.Contains(err.Error(), "idx_tenants_nim_unique") || strings.Contains(err.Error(), "duplicate key") {
+			return nil, fmt.Errorf("NIM '%s' is already registered by another student", data.NIM)
+		}
+		return nil, fmt.Errorf("failed to create tenant: %w", err)
+	}
+	// Remove password from response for security
+	tenant.Password = ""
+
+	return tenant, nil
 }
 
 // GetTenantWithDetails retrieves a tenant by ID with comprehensive related data

@@ -42,6 +42,7 @@ import {
 import TenantLayout from '../../components/layout/TenantLayout';
 import roomService from '../../services/roomService';
 import tenantAuthService from '../../services/tenantAuthService';
+import { useTenantAuth } from '../../context/tenantAuthContext';
 import { getFormattedRoomPrice, getRoomCapacityText, isRoomAvailable, validateDateSelectionByRentalType, calculateRoomOccupancy } from '../../utils/roomUtils';
 import { formatCurrency } from '../../components/helpers/typeConverters';
 import { defaultImages } from '../../utils/imageUtils';
@@ -61,7 +62,7 @@ const getClassificationDisplay = (classification) => {
 };
 
 // Helper to check authentication
-const isAuthenticated = tenantAuthService.isAuthenticated();
+// const isAuthenticated = tenantAuthService.isAuthenticated(); // Moved inside component
 
 // Helper to calculate total price
 const calculateTotalPrice = (startDate, endDate, rate) => {
@@ -83,7 +84,11 @@ const calculateTotalPrice = (startDate, endDate, rate) => {
 const RoomDetail = () => {
   const { roomId } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();
+  const toast = useToast();  const { isAuthenticated } = useTenantAuth(); // Get auth state from context
+  
+  // Debug: Log the authentication state
+  console.log('RoomDetail - isAuthenticated:', isAuthenticated);
+  
   // State management
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);

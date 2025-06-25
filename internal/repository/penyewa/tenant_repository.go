@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -33,7 +34,7 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 	// Get tenant type ID
 	var typeID int
 	switch tenant.TenantType {
-case "mahasiswa":
+	case "mahasiswa":
 		typeID = 1
 	case "non_mahasiswa":
 		typeID = 2
@@ -473,8 +474,28 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID in
 	return nil
 }
 
-// UpdateTenantNIM updates the tenant's NIM/Student ID
+// UpdateTenantNIM updates the tenant's NIM/Student ID with uniqueness validation
 func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID int, nim string) error {
+	// Check if the new NIM already exists (excluding current tenant)
+	if nim != "" {
+		var count int
+		checkQuery := `
+			SELECT COUNT(*) 
+			FROM tenants t 
+			JOIN tenant_types tt ON t.type_id = tt.type_id 
+			WHERE t.nim = $1 AND tt.name = 'mahasiswa' AND t.tenant_id != $2
+		`
+
+		err := r.db.QueryRowContext(ctx, checkQuery, nim, tenantID).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("failed to check NIM uniqueness: %w", err)
+		}
+
+		if count > 0 {
+			return fmt.Errorf("NIM '%s' is already registered by another student", nim)
+		}
+	}
+
 	// Start a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -489,7 +510,10 @@ func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID int, ni
             updated_at = $2
         WHERE tenant_id = $3
     `, nim, time.Now(), tenantID)
-	if err != nil {
+	if err != nil { // Check if this is a NIM uniqueness constraint violation
+		if strings.Contains(err.Error(), "idx_tenants_nim_unique") || strings.Contains(err.Error(), "duplicate key") {
+			return fmt.Errorf("NIM '%s' is already registered by another student", nim)
+		}
 		return fmt.Errorf("error updating tenant NIM: %w", err)
 	}
 
@@ -698,4 +722,99 @@ func (r *TenantRepository) GetCurrentRoomAssignment(ctx context.Context, tenantI
 	// assignment.Amenities, _ = r.getRoomAmenities(ctx, assignment.RoomID)
 
 	return &assignment, nil
+}
+
+// CheckNIMExists checks if a NIM already exists for mahasiswa tenants
+func (r *TenantRepository) CheckNIMExists(ctx context.Context, nim string) (bool, error) {
+	if nim == "" {
+		return false, nil // Empty NIM is not considered a duplicate
+	}
+
+	var count int
+	query := `
+		SELECT COUNT(*) 
+		FROM tenants t 
+		JOIN tenant_types tt ON t.type_id = tt.type_id 
+		WHERE t.nim = $1 AND tt.name = 'mahasiswa'
+	`
+
+	err := r.db.QueryRowContext(ctx, query, nim).Scan(&count)
+	if err != nil {
+		return false, fmt.Errorf("failed to check NIM existence: %w", err)
+	}
+
+	return count > 0, nil
+}
+
+// GetTenantByNIM retrieves a mahasiswa tenant by NIM
+func (r *TenantRepository) GetTenantByNIM(ctx context.Context, nimValue string) (*entity.Tenant, error) {
+	if nimValue == "" {
+		return nil, errors.New("NIM cannot be empty")
+	}
+
+	query := `
+		SELECT t.tenant_id, t.user_id, u.full_name, u.email, 
+			   tt.name as tenant_type, t.gender, t.phone, t.address, 
+			   t.nim, t.is_afirmasi, t.jurusan, t.home_latitude, t.home_longitude, 
+			   t.distance_to_campus, t.is_verified, t.created_at, t.updated_at
+		FROM tenants t
+		JOIN users u ON t.user_id = u.user_id
+		JOIN tenant_types tt ON t.type_id = tt.type_id
+		WHERE t.nim = $1 AND tt.name = 'mahasiswa'
+	`
+
+	tenant := &entity.Tenant{}
+	var nim sql.NullString
+	var isAfirmasi sql.NullBool
+	var jurusan sql.NullString
+	var homeLatitude, homeLongitude, distanceToCampus sql.NullFloat64
+
+	err := r.db.QueryRowContext(ctx, query, nimValue).Scan(
+		&tenant.ID,
+		&tenant.UserID,
+		&tenant.Name,
+		&tenant.Email,
+		&tenant.TenantType,
+		&tenant.Gender,
+		&tenant.Phone,
+		&tenant.Address,
+		&nim,
+		&isAfirmasi,
+		&jurusan,
+		&homeLatitude,
+		&homeLongitude,
+		&distanceToCampus,
+		&tenant.IsVerified,
+		&tenant.CreatedAt,
+		&tenant.UpdatedAt,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, errors.New("tenant with this NIM not found")
+		}
+		return nil, err
+	}
+
+	// Handle nullable fields
+	if nim.Valid {
+		tenant.NIM = nim.String
+	}
+	if isAfirmasi.Valid {
+		tenant.IsAfirmasi = isAfirmasi.Bool
+	}
+	if jurusan.Valid {
+		tenant.Jurusan = jurusan.String
+	}
+	if homeLatitude.Valid {
+		tenant.HomeLatitude = homeLatitude.Float64
+	}
+	if homeLongitude.Valid {
+		tenant.HomeLongitude = homeLongitude.Float64
+	}
+	if distanceToCampus.Valid {
+		tenant.DistanceToCampus = distanceToCampus.Float64
+	}
+
+	return tenant, nil
 }

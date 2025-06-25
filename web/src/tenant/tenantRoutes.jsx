@@ -43,7 +43,7 @@ import CreateManualPayment from './pages/payments/CreateManualPayment';
 // Issues pages
 import IssuesPage from './pages/issues/IssuesPage';
 import ReportIssuePage from './pages/issues/ReportIssuePage';
-import IssueDetail from './pages/issues/IssueDetail';
+import IssueDetailPage from './pages/issues/IssueDetailPage';
 
 // Home page
 import TenantHome from './pages/home/TenantHome';
@@ -206,11 +206,9 @@ const TenantRoutes = () => {
         <ProtectedRoute>
           <ReportIssuePage />
         </ProtectedRoute>
-      } />
-
-      <Route path="/issues/:issueId" element={
+      } />      <Route path="/issues/:issueId" element={
         <ProtectedRoute>
-          <IssueDetail />
+          <IssueDetailPage />
         </ProtectedRoute>
       } />
 

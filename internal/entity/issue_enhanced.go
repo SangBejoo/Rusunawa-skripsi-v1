@@ -122,7 +122,6 @@ func (h *IssueStatusHistory) ToProto() *base.IssueStatusHistory {
 	if h == nil {
 		return nil
 	}
-
 	history := &base.IssueStatusHistory{
 		HistoryId:    int32(h.HistoryID),
 		IssueId:      int32(h.IssueID),
@@ -131,7 +130,6 @@ func (h *IssueStatusHistory) ToProto() *base.IssueStatusHistory {
 		ChangedBy:    int32(h.ChangedBy),
 		ChangedAt:    timestamppb.New(h.ChangedAt),
 		ChangeReason: h.Reason,
-		ChangeNotes:  h.Notes,
 	}
 
 	if h.ChangedByUser != nil {
@@ -147,20 +145,12 @@ func (c *IssueComment) ToProto() *base.IssueComment {
 	}
 
 	comment := &base.IssueComment{
-		CommentId: int32(c.CommentID),
-		IssueId:   int32(c.IssueID),
-		AuthorId:  int32(c.UserID),
-		Content:   c.Comment,
-		IsPublic:  !c.IsInternal, // Invert logic - IsInternal becomes !IsPublic
-		CreatedAt: timestamppb.New(c.CreatedAt),
-	}
-
-	if c.UpdatedAt != nil {
-		comment.UpdatedAt = timestamppb.New(*c.UpdatedAt)
-	}
-
-	if c.User != nil {
-		comment.Author = c.User.ToProto()
+		CommentId:   int32(c.CommentID),
+		IssueId:     int32(c.IssueID),
+		CommentedBy: int32(c.UserID),
+		CommentText: c.Comment,
+		IsInternal:  c.IsInternal,
+		CommentedAt: timestamppb.New(c.CreatedAt),
 	}
 
 	return comment
@@ -193,14 +183,12 @@ func (h *IssueStatusHistory) FromProto(proto *base.IssueStatusHistory) {
 	if proto == nil {
 		return
 	}
-
 	h.HistoryID = int(proto.HistoryId)
 	h.IssueID = int(proto.IssueId)
 	h.OldStatus = proto.OldStatus
 	h.NewStatus = proto.NewStatus
 	h.ChangedBy = int(proto.ChangedBy)
 	h.Reason = proto.ChangeReason
-	h.Notes = proto.ChangeNotes
 
 	if proto.ChangedAt != nil {
 		h.ChangedAt = proto.ChangedAt.AsTime()
@@ -214,17 +202,12 @@ func (c *IssueComment) FromProto(proto *base.IssueComment) {
 
 	c.CommentID = int(proto.CommentId)
 	c.IssueID = int(proto.IssueId)
-	c.UserID = int(proto.AuthorId)
-	c.Comment = proto.Content
-	c.IsInternal = !proto.IsPublic // Invert logic
+	c.UserID = int(proto.CommentedBy)
+	c.Comment = proto.CommentText
+	c.IsInternal = proto.IsInternal
 
-	if proto.CreatedAt != nil {
-		c.CreatedAt = proto.CreatedAt.AsTime()
-	}
-
-	if proto.UpdatedAt != nil {
-		updatedAt := proto.UpdatedAt.AsTime()
-		c.UpdatedAt = &updatedAt
+	if proto.CommentedAt != nil {
+		c.CreatedAt = proto.CommentedAt.AsTime()
 	}
 }
 

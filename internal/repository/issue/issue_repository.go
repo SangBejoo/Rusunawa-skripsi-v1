@@ -29,11 +29,13 @@ func (r *IssueRepository) Create(ctx context.Context, issue *entity.Issue) error
 	issue.Status = string(entity.IssueStatusOpen)
 
 	query := `
-		INSERT INTO issues (booking_id, tenant_id, reported_by, description, status, reported_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO issues (
+			booking_id, tenant_id, reported_by, description, status, reported_at,
+			priority, category, estimated_resolution_hours, has_image_attachment
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING issue_id
 	`
-
 	err := r.db.QueryRowContext(
 		ctx,
 		query,
@@ -43,6 +45,10 @@ func (r *IssueRepository) Create(ctx context.Context, issue *entity.Issue) error
 		issue.Description,
 		issue.Status,
 		issue.ReportedAt,
+		issue.Priority,
+		issue.Category,
+		issue.EstimatedResolutionHours,
+		issue.HasImageAttachment,
 	).Scan(&issue.IssueID)
 
 	return err
@@ -54,14 +60,24 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
 		       i.status, i.reported_at, i.resolved_at, i.image_file_url,
 		       i.image_file_type, 
-		       COALESCE(i.has_image_attachment, false) as has_image_attachment
+		       COALESCE(i.has_image_attachment, false) as has_image_attachment,
+		       COALESCE(i.priority, 'medium') as priority,
+		       COALESCE(i.category, '') as category,
+		       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+		       i.updated_at,
+		       i.assigned_to, i.assigned_at,
+		       i.last_updated_by, COALESCE(i.last_update_notes, '') as last_update_notes,
+		       i.completion_verified_by, i.completion_verified_at,
+		       i.tenant_satisfaction_rating, COALESCE(i.tenant_feedback, '') as tenant_feedback,
+		       i.actual_resolution_hours
 		FROM issues i
 		WHERE i.issue_id = $1
 	`
 	issue := &entity.Issue{}
-	var resolvedAtNull sql.NullTime
+	var resolvedAtNull, updatedAtNull, assignedAtNull, completionVerifiedAtNull sql.NullTime
 	var imageFileURLNull, imageFileTypeNull sql.NullString
-	var bookingIDNull, tenantIDNull sql.NullInt32
+	var bookingIDNull, tenantIDNull, assignedToNull, lastUpdatedByNull, completionVerifiedByNull sql.NullInt32
+	var tenantSatisfactionRatingNull, actualResolutionHoursNull sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&issue.IssueID,
@@ -75,6 +91,19 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		&imageFileURLNull,
 		&imageFileTypeNull,
 		&issue.HasImageAttachment,
+		&issue.Priority,
+		&issue.Category,
+		&issue.EstimatedResolutionHours,
+		&updatedAtNull,
+		&assignedToNull,
+		&assignedAtNull,
+		&lastUpdatedByNull,
+		&issue.LastUpdateNotes,
+		&completionVerifiedByNull,
+		&completionVerifiedAtNull,
+		&tenantSatisfactionRatingNull,
+		&issue.TenantFeedback,
+		&actualResolutionHoursNull,
 	)
 
 	if err != nil {
@@ -83,7 +112,6 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		}
 		return nil, err
 	}
-
 	// Handle nullable fields
 	if bookingIDNull.Valid {
 		bookingID := int(bookingIDNull.Int32)
@@ -94,8 +122,48 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 		tenantID := int(tenantIDNull.Int32)
 		issue.TenantID = &tenantID
 	}
+
 	if resolvedAtNull.Valid {
 		issue.ResolvedAt = &resolvedAtNull.Time
+	}
+
+	if updatedAtNull.Valid {
+		issue.UpdatedAt = &updatedAtNull.Time
+	}
+
+	// Handle assignment fields
+	if assignedToNull.Valid {
+		assignedTo := int(assignedToNull.Int32)
+		issue.AssignedTo = &assignedTo
+	}
+
+	if assignedAtNull.Valid {
+		issue.AssignedAt = &assignedAtNull.Time
+	}
+
+	// Handle tracking fields
+	if lastUpdatedByNull.Valid {
+		lastUpdatedBy := int(lastUpdatedByNull.Int32)
+		issue.LastUpdatedBy = &lastUpdatedBy
+	}
+
+	if completionVerifiedByNull.Valid {
+		completionVerifiedBy := int(completionVerifiedByNull.Int32)
+		issue.CompletionVerifiedBy = &completionVerifiedBy
+	}
+
+	if completionVerifiedAtNull.Valid {
+		issue.CompletionVerifiedAt = &completionVerifiedAtNull.Time
+	}
+
+	if tenantSatisfactionRatingNull.Valid {
+		rating := int(tenantSatisfactionRatingNull.Int32)
+		issue.TenantSatisfactionRating = &rating
+	}
+
+	if actualResolutionHoursNull.Valid {
+		hours := int(actualResolutionHoursNull.Int32)
+		issue.ActualResolutionHours = &hours
 	}
 	// Handle image fields
 	if imageFileURLNull.Valid {
@@ -180,11 +248,14 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 	if err != nil {
 		return nil, 0, err
 	}
-
 	// Get issues with pagination
 	query := `
 		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
-		       i.status, i.reported_at, i.resolved_at
+		       i.status, i.reported_at, i.resolved_at,
+		       COALESCE(i.priority, 'medium') as priority,
+		       COALESCE(i.category, '') as category,
+		       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+		       COALESCE(i.has_image_attachment, false) as has_image_attachment
 	` + baseQuery + filterQuery + `
 		ORDER BY i.reported_at DESC 
 		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
@@ -211,6 +282,10 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 			&issue.Status,
 			&issue.ReportedAt,
 			&resolvedAtNull,
+			&issue.Priority,
+			&issue.Category,
+			&issue.EstimatedResolutionHours,
+			&issue.HasImageAttachment,
 		)
 		if err != nil {
 			return nil, 0, err
@@ -407,6 +482,42 @@ func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) ([
 	return content, actualFileType, nil
 }
 
+// UpdateHasImageAttachment updates the has_image_attachment field based on actual attachments
+func (r *IssueRepository) UpdateHasImageAttachment(ctx context.Context, issueID int) error {
+	query := `
+		UPDATE issues 
+		SET has_image_attachment = (
+			SELECT CASE 
+				WHEN COUNT(*) > 0 THEN true 
+				ELSE false 
+			END
+			FROM issue_attachments 
+			WHERE issue_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
+		)
+		WHERE issue_id = $1
+	`
+	_, err := r.db.ExecContext(ctx, query, issueID)
+	return err
+}
+
+// FixAllHasImageAttachmentFlags fixes the has_image_attachment field for all issues
+func (r *IssueRepository) FixAllHasImageAttachmentFlags(ctx context.Context) error {
+	query := `
+		UPDATE issues 
+		SET has_image_attachment = (
+			SELECT CASE 
+				WHEN COUNT(*) > 0 THEN true 
+				ELSE false 
+			END
+			FROM issue_attachments 
+			WHERE issue_attachments.issue_id = issues.issue_id 
+			AND (issue_attachments.is_deleted = false OR issue_attachments.is_deleted IS NULL)
+		)
+	`
+	_, err := r.db.ExecContext(ctx, query)
+	return err
+}
+
 // Helper methods to load related entities
 
 func (r *IssueRepository) getUserByID(ctx context.Context, id int) (*entity.User, error) {
@@ -497,56 +608,293 @@ func (r *IssueRepository) getTenantByID(ctx context.Context, id int) (*entity.Te
 func (r *IssueRepository) CreateIssueAttachment(ctx context.Context, attachment *entity.IssueAttachment) error {
 	query := `
 		INSERT INTO issue_attachments (
-			issue_id, attachment_type, filename, file_type, file_size_bytes, 
-			content, thumbnail, status_when_uploaded, is_primary,
-			uploaded_by, metadata, uploaded_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			issue_id, attachment_type, filename, file_type, mime_type, file_size_bytes, 
+			content, thumbnail, is_primary, status_when_uploaded,
+			uploaded_by, metadata, uploaded_at, context_description
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING attachment_id
 	`
 
-	return r.db.QueryRowContext(
+	err := r.db.QueryRowContext(
 		ctx, query,
 		attachment.IssueID,
 		attachment.AttachmentType,
 		attachment.Filename,
 		attachment.FileType,
+		attachment.MimeType, // Add mime_type field
 		attachment.FileSize,
 		attachment.Content, // Store binary content directly in database
 		attachment.Thumbnail,
-		"open",               // Default status when uploaded for now - could get from issue
 		attachment.IsPrimary, // Use the value from the entity
+		"open",               // Default status when uploaded
 		attachment.UploadedBy,
 		attachment.Metadata,
 		time.Now(),
+		attachment.Description, // Add context_description field
 	).Scan(&attachment.AttachmentID)
+
+	if err != nil {
+		return err
+	}
+
+	// Update has_image_attachment field for the issue
+	return r.UpdateHasImageAttachment(ctx, attachment.IssueID)
 }
 
-// GetIssueAttachments retrieves all attachments for an issue with optional type filtering
-func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, attachmentType string) ([]*entity.IssueAttachment, error) {
-	var query string
-	var args []interface{}
-
-	if attachmentType == "" {
-		query = `
-			SELECT attachment_id, issue_id, attachment_type, filename, file_type,
-				   file_size_bytes, uploaded_by, uploaded_at, content, thumbnail,
-				   status_when_uploaded, is_primary, metadata
-			FROM issue_attachments 
-			WHERE issue_id = $1
-			ORDER BY uploaded_at ASC
-		`
-		args = []interface{}{issueID}
-	} else {
-		query = `
-			SELECT attachment_id, issue_id, attachment_type, filename, file_type,
-				   file_size_bytes, uploaded_by, uploaded_at, content, thumbnail,
-				   status_when_uploaded, is_primary, metadata
-			FROM issue_attachments 
-			WHERE issue_id = $1 AND attachment_type = $2
-			ORDER BY uploaded_at ASC
-		`
-		args = []interface{}{issueID, attachmentType}
+// UpdateStatusWithAttachments updates issue status and adds attachments in a transaction
+func (r *IssueRepository) UpdateStatusWithAttachments(ctx context.Context, issueID int, newStatus string, changedBy int, attachments []*entity.IssueAttachment, notes string) error {
+	// Start transaction
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
+	defer tx.Rollback()
+
+	// Get current issue status for history
+	var currentStatus string
+	err = tx.QueryRowContext(ctx, "SELECT status FROM issues WHERE issue_id = $1", issueID).Scan(&currentStatus)
+	if err != nil {
+		return fmt.Errorf("failed to get current status: %w", err)
+	}
+	// Update issue status with comprehensive tracking fields
+	var resolvedAt *time.Time
+	issueStatus := entity.IssueStatus(newStatus)
+
+	switch issueStatus {
+	case entity.IssueStatusResolved, entity.IssueStatusClosed:
+		now := time.Now()
+		resolvedAt = &now
+
+		// Enhanced update for resolved/closed status
+		updateQuery := `
+			UPDATE issues SET 
+				status = $1, 
+				resolved_at = $2, 
+				updated_at = NOW(),
+				last_updated_by = $3,
+				last_update_notes = $4,
+				actual_resolution_hours = EXTRACT(EPOCH FROM (NOW() - reported_at))/3600
+			WHERE issue_id = $5`
+
+		_, err = tx.ExecContext(ctx, updateQuery, newStatus, resolvedAt, changedBy, notes, issueID)
+
+		// If marking as resolved, set completion verification
+		if issueStatus == entity.IssueStatusResolved {
+			_, err = tx.ExecContext(ctx,
+				"UPDATE issues SET completion_verified_by = $1, completion_verified_at = NOW() WHERE issue_id = $2",
+				changedBy, issueID)
+		}
+
+	case entity.IssueStatusInProgress:
+		// For in-progress, set assignment fields
+		_, err = tx.ExecContext(ctx, `
+			UPDATE issues SET 
+				status = $1, 
+				resolved_at = NULL, 
+				updated_at = NOW(),
+				last_updated_by = $2,
+				last_update_notes = $3,
+				assigned_to = $2,
+				assigned_at = NOW()
+			WHERE issue_id = $4`,
+			newStatus, changedBy, notes, issueID)
+	default:
+		// Basic status update for other transitions
+		_, err = tx.ExecContext(ctx, `
+			UPDATE issues SET 
+				status = $1, 
+				resolved_at = NULL, 
+				updated_at = NOW(),
+				last_updated_by = $2,
+				last_update_notes = $3
+			WHERE issue_id = $4`,
+			newStatus, changedBy, notes, issueID)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to update issue status: %w", err)
+	} // Record status history
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO issue_status_history (issue_id, old_status, new_status, changed_by, changed_at, change_reason)
+		VALUES ($1, $2, $3, $4, NOW(), $5)`,
+		issueID, currentStatus, newStatus, changedBy, notes)
+	if err != nil {
+		return fmt.Errorf("failed to record status history: %w", err)
+	}
+
+	// Add attachments if provided
+	for _, attachment := range attachments {
+		attachment.IssueID = issueID
+		attachment.UploadedBy = changedBy
+		attachment.UploadedAt = time.Now()
+
+		// Determine attachment type based on status transition
+		attachment.AttachmentType = r.getAttachmentTypeFromStatus(newStatus)
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO issue_attachments (
+				issue_id, attachment_type, filename, file_type, file_size_bytes, 
+				content, thumbnail, is_primary,
+				uploaded_by, metadata, uploaded_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			attachment.IssueID,
+			attachment.AttachmentType,
+			attachment.Filename,
+			attachment.FileType,
+			attachment.FileSize,
+			attachment.Content,
+			attachment.Thumbnail,
+			attachment.IsPrimary,
+			attachment.UploadedBy,
+			attachment.Metadata,
+			attachment.UploadedAt,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to save attachment: %w", err)
+		}
+	}
+
+	// Commit transaction
+	return tx.Commit()
+}
+
+// UpdateToInProgressWithAttachments updates issue to in_progress with progress images
+func (r *IssueRepository) UpdateToInProgressWithAttachments(ctx context.Context, issueID int, staffID int, progressImages []*entity.IssueAttachment, progressNotes string) error {
+	for _, img := range progressImages {
+		img.AttachmentType = "progress"
+		img.Metadata = fmt.Sprintf(`{"progress_notes": "%s", "staff_id": %d}`, progressNotes, staffID)
+	}
+
+	return r.UpdateStatusWithAttachments(ctx, issueID, string(entity.IssueStatusInProgress), staffID, progressImages, progressNotes)
+}
+
+// UpdateToResolvedWithAttachments updates issue to resolved with completion images
+func (r *IssueRepository) UpdateToResolvedWithAttachments(ctx context.Context, issueID int, staffID int, completionImages []*entity.IssueAttachment, completionNotes string) error {
+	for _, img := range completionImages {
+		img.AttachmentType = "completion"
+		img.Metadata = fmt.Sprintf(`{"completion_notes": "%s", "staff_id": %d}`, completionNotes, staffID)
+	}
+
+	return r.UpdateStatusWithAttachments(ctx, issueID, string(entity.IssueStatusResolved), staffID, completionImages, completionNotes)
+}
+
+// UpdateToClosedWithAttachments updates issue to closed with feedback images and rating
+func (r *IssueRepository) UpdateToClosedWithAttachments(ctx context.Context, issueID int, tenantID int, feedbackImages []*entity.IssueAttachment, feedbackNotes string, rating int) error {
+	// Start transaction for comprehensive closure update
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Update issue with closure details including tenant feedback
+	_, err = tx.ExecContext(ctx, `
+		UPDATE issues SET 
+			status = $1, 
+			resolved_at = NOW(), 
+			updated_at = NOW(),
+			last_updated_by = $2,
+			last_update_notes = $3,
+			tenant_satisfaction_rating = $4,
+			tenant_feedback = $3,
+			actual_resolution_hours = EXTRACT(EPOCH FROM (NOW() - reported_at))/3600
+		WHERE issue_id = $5`,
+		string(entity.IssueStatusClosed), tenantID, feedbackNotes, rating, issueID)
+	if err != nil {
+		return fmt.Errorf("failed to update issue for closure: %w", err)
+	}
+
+	// Add feedback attachments
+	for _, img := range feedbackImages {
+		img.IssueID = issueID
+		img.UploadedBy = tenantID
+		img.UploadedAt = time.Now()
+		img.AttachmentType = "feedback"
+		img.Metadata = fmt.Sprintf(`{"feedback_notes": "%s", "tenant_id": %d, "rating": %d}`, feedbackNotes, tenantID, rating)
+
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO issue_attachments (
+				issue_id, attachment_type, filename, file_type, file_size_bytes, 
+				content, thumbnail, is_primary,
+				uploaded_by, metadata, uploaded_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			img.IssueID, img.AttachmentType, img.Filename, img.FileType, img.FileSize,
+			img.Content, img.Thumbnail, img.IsPrimary, img.UploadedBy, img.Metadata, img.UploadedAt)
+		if err != nil {
+			return fmt.Errorf("failed to save feedback attachment: %w", err)
+		}
+	}
+
+	// Record status history
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO issue_status_history (issue_id, old_status, new_status, changed_by, changed_at, change_reason)
+		VALUES ($1, 'resolved', $2, $3, NOW(), $4)`,
+		issueID, string(entity.IssueStatusClosed), tenantID, feedbackNotes)
+	if err != nil {
+		return fmt.Errorf("failed to record closure history: %w", err)
+	}
+
+	return tx.Commit()
+}
+
+// GetAttachmentsByStatusTransition retrieves attachments for a specific status transition
+func (r *IssueRepository) GetAttachmentsByStatusTransition(ctx context.Context, issueID int, attachmentType string) ([]*entity.IssueAttachment, error) {
+	return r.GetIssueAttachments(ctx, issueID, attachmentType)
+}
+
+// GetIssueStatusHistory retrieves the status change history for an issue
+func (r *IssueRepository) GetIssueStatusHistory(ctx context.Context, issueID int) ([]*entity.IssueStatusHistory, error) {
+	query := `
+		SELECT history_id, issue_id, old_status, new_status, changed_by, changed_at, change_reason
+		FROM issue_status_history 
+		WHERE issue_id = $1
+		ORDER BY changed_at DESC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var history []*entity.IssueStatusHistory
+	for rows.Next() {
+		h := &entity.IssueStatusHistory{}
+		err := rows.Scan(
+			&h.HistoryID,
+			&h.IssueID,
+			&h.OldStatus,
+			&h.NewStatus,
+			&h.ChangedBy,
+			&h.ChangedAt,
+			&h.Reason,
+		)
+		if err != nil {
+			return nil, err
+		}
+		history = append(history, h)
+	}
+	return history, nil
+}
+
+// GetIssueAttachments retrieves attachments for an issue, optionally filtered by type
+func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, attachmentType string) ([]*entity.IssueAttachment, error) {
+	query := `
+		SELECT attachment_id, issue_id, attachment_type, filename, file_type, 
+		       file_size_bytes, content, thumbnail, is_primary, 
+		       uploaded_by, metadata, uploaded_at
+		FROM issue_attachments 
+		WHERE issue_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
+	`
+
+	var args []interface{}
+	args = append(args, issueID)
+
+	if attachmentType != "" {
+		query += " AND attachment_type = $2"
+		args = append(args, attachmentType)
+	}
+
+	query += " ORDER BY uploaded_at ASC"
+
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -556,10 +904,8 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 	var attachments []*entity.IssueAttachment
 	for rows.Next() {
 		attachment := &entity.IssueAttachment{}
-		var metadataStr sql.NullString
-		var thumbnailData sql.NullString
-		var statusWhenUploaded sql.NullString
-		var isPrimary sql.NullBool
+		var contentNull, thumbnailNull, metadataNull sql.NullString
+		var uploadedByNull sql.NullInt32
 
 		err := rows.Scan(
 			&attachment.AttachmentID,
@@ -568,49 +914,49 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 			&attachment.Filename,
 			&attachment.FileType,
 			&attachment.FileSize,
-			&attachment.UploadedBy,
+			&contentNull,
+			&thumbnailNull,
+			&attachment.IsPrimary,
+			&uploadedByNull,
+			&metadataNull,
 			&attachment.UploadedAt,
-			&attachment.Content, // Binary content from database
-			&thumbnailData,
-			&statusWhenUploaded,
-			&isPrimary,
-			&metadataStr,
 		)
 		if err != nil {
 			return nil, err
 		}
-		// Set metadata directly as string
-		if metadataStr.Valid {
-			attachment.Metadata = metadataStr.String
-		}
 
-		// Set IsPrimary field
-		if isPrimary.Valid {
-			attachment.IsPrimary = isPrimary.Bool
+		if contentNull.Valid {
+			attachment.Content = []byte(contentNull.String)
 		}
-
-		// Set storage path to indicate database storage
-		attachment.StoragePath = fmt.Sprintf("database://%d", attachment.IssueID)
+		if thumbnailNull.Valid {
+			attachment.Thumbnail = []byte(thumbnailNull.String)
+		}
+		if metadataNull.Valid {
+			attachment.Metadata = metadataNull.String
+		}
+		if uploadedByNull.Valid {
+			attachment.UploadedBy = int(uploadedByNull.Int32)
+		}
 
 		attachments = append(attachments, attachment)
 	}
 
-	return attachments, nil
+	return attachments, rows.Err()
 }
 
-// GetIssueAttachment retrieves a specific attachment by ID
+// GetIssueAttachment retrieves a single attachment by ID
 func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID int) (*entity.IssueAttachment, error) {
 	query := `
 		SELECT attachment_id, issue_id, attachment_type, filename, file_type, 
-			   file_size_bytes, uploaded_by, uploaded_at, content,
-			   thumbnail, is_primary, status_when_uploaded, metadata
+		       file_size_bytes, content, thumbnail, is_primary, 
+		       uploaded_by, metadata, uploaded_at
 		FROM issue_attachments 
-		WHERE attachment_id = $1
+		WHERE attachment_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
 	`
+
 	attachment := &entity.IssueAttachment{}
-	var metadataStr sql.NullString
-	var thumbnail sql.NullString
-	var statusWhenUploaded sql.NullString
+	var contentNull, thumbnailNull, metadataNull sql.NullString
+	var uploadedByNull sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, attachmentID).Scan(
 		&attachment.AttachmentID,
@@ -619,92 +965,89 @@ func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID i
 		&attachment.Filename,
 		&attachment.FileType,
 		&attachment.FileSize,
-		&attachment.UploadedBy,
-		&attachment.UploadedAt,
-		&attachment.Content,
-		&thumbnail,
+		&contentNull,
+		&thumbnailNull,
 		&attachment.IsPrimary,
-		&statusWhenUploaded,
-		&metadataStr,
+		&uploadedByNull,
+		&metadataNull,
+		&attachment.UploadedAt,
 	)
 
 	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("attachment with ID %d not found", attachmentID)
+		}
 		return nil, err
 	}
 
-	// Handle nullable fields
-	if metadataStr.Valid {
-		attachment.Metadata = metadataStr.String
+	if contentNull.Valid {
+		attachment.Content = []byte(contentNull.String)
 	}
-	if thumbnail.Valid {
-		// Convert thumbnail data if needed
-		// attachment.Thumbnail = []byte(thumbnail.String)
+	if thumbnailNull.Valid {
+		attachment.Thumbnail = []byte(thumbnailNull.String)
+	}
+	if metadataNull.Valid {
+		attachment.Metadata = metadataNull.String
+	}
+	if uploadedByNull.Valid {
+		attachment.UploadedBy = int(uploadedByNull.Int32)
 	}
 
 	return attachment, nil
 }
 
-// DeleteIssueAttachment soft deletes an issue attachment
+// DeleteIssueAttachment soft deletes an attachment
 func (r *IssueRepository) DeleteIssueAttachment(ctx context.Context, attachmentID int) error {
 	query := `
 		UPDATE issue_attachments 
-		SET deleted_at = NOW() 
-		WHERE attachment_id = $1 AND deleted_at IS NULL
+		SET is_deleted = true, deleted_at = NOW()
+		WHERE attachment_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
 	`
 
 	result, err := r.db.ExecContext(ctx, query, attachmentID)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to delete attachment: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 
 	if rowsAffected == 0 {
-		return errors.New("attachment not found or already deleted")
+		return fmt.Errorf("attachment with ID %d not found or already deleted", attachmentID)
 	}
 
 	return nil
 }
 
-// Enhanced Status History Methods
-
-// CreateIssueStatusHistory records status changes
-func (r *IssueRepository) CreateIssueStatusHistory(ctx context.Context, history *entity.IssueStatusHistory) error {
+// CreateIssueComment creates a new comment for an issue
+func (r *IssueRepository) CreateIssueComment(ctx context.Context, comment *entity.IssueComment) error {
 	query := `
-		INSERT INTO issue_status_history (
-			issue_id, old_status, new_status, changed_by, 
-			change_reason, metadata, changed_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING history_id
+		INSERT INTO issue_comments (issue_id, commented_by, comment_text, is_internal, commented_at)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING comment_id
 	`
-	// Enhanced entity uses simplified metadata as string, not map
-	metadataStr := ""
 
-	return r.db.QueryRowContext(
+	err := r.db.QueryRowContext(
 		ctx, query,
-		history.IssueID,
-		history.OldStatus,
-		history.NewStatus,
-		history.ChangedBy,
-		history.Reason,
-		metadataStr,
-		time.Now(),
-	).Scan(&history.HistoryID)
+		comment.IssueID,
+		comment.UserID,
+		comment.Comment,
+		comment.IsInternal,
+		comment.CreatedAt,
+	).Scan(&comment.CommentID)
+
+	return err
 }
 
-// GetIssueStatusHistory retrieves status history for an issue
-func (r *IssueRepository) GetIssueStatusHistory(ctx context.Context, issueID int) ([]*entity.IssueStatusHistory, error) {
+// GetIssueComments retrieves comments for an issue, optionally filtered by type
+func (r *IssueRepository) GetIssueComments(ctx context.Context, issueID int, commentType string) ([]*entity.IssueComment, error) {
 	query := `
-		SELECT h.history_id, h.issue_id, h.old_status, h.new_status,
-			   h.changed_by, h.change_reason, h.metadata, h.changed_at,
-			   u.name as changer_name
-		FROM issue_status_history h
-		LEFT JOIN users u ON h.changed_by = u.user_id
-		WHERE h.issue_id = $1
-		ORDER BY h.changed_at ASC
+		SELECT comment_id, issue_id, commented_by, comment_text, is_internal, commented_at
+		FROM issue_comments 
+		WHERE issue_id = $1
+		ORDER BY commented_at ASC
 	`
 
 	rows, err := r.db.QueryContext(ctx, query, issueID)
@@ -713,231 +1056,224 @@ func (r *IssueRepository) GetIssueStatusHistory(ctx context.Context, issueID int
 	}
 	defer rows.Close()
 
-	var histories []*entity.IssueStatusHistory
-	for rows.Next() {
-		history := &entity.IssueStatusHistory{}
-		var metadataJSON []byte
-		var changerName sql.NullString
-
-		err := rows.Scan(
-			&history.HistoryID,
-			&history.IssueID,
-			&history.OldStatus,
-			&history.NewStatus,
-			&history.ChangedBy,
-			&history.Reason,
-			&metadataJSON,
-			&history.ChangedAt,
-			&changerName,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		// Skip metadata handling for now - enhanced entity uses string metadata
-		// if len(metadataJSON) > 0 {
-		//     history.Metadata = string(metadataJSON)
-		// }
-
-		// For now, we don't have ChangerName in enhanced entity
-		// if changerName.Valid {
-		//     // Could store in Notes field if needed
-		// }
-
-		histories = append(histories, history)
-	}
-
-	return histories, nil
-}
-
-// Enhanced Comment Methods
-
-// CreateIssueComment creates a new comment
-func (r *IssueRepository) CreateIssueComment(ctx context.Context, comment *entity.IssueComment) error {
-	query := `
-		INSERT INTO issue_comments (
-			issue_id, user_id, content, comment_type, is_internal, 
-			metadata, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING comment_id
-	`
-	// Enhanced entity uses simplified structure
-	return r.db.QueryRowContext(
-		ctx, query,
-		comment.IssueID,
-		comment.UserID,
-		comment.Comment, // Field is called Comment, not Content
-		"standard",      // Default comment type since enhanced entity doesn't have CommentType
-		comment.IsInternal,
-		"", // Empty metadata string
-		time.Now(),
-	).Scan(&comment.CommentID)
-}
-
-// GetIssueComments retrieves comments for an issue
-func (r *IssueRepository) GetIssueComments(ctx context.Context, issueID int, commentType string) ([]*entity.IssueComment, error) {
-	var query string
-	var args []interface{}
-
-	if commentType == "" {
-		query = `
-			SELECT c.comment_id, c.issue_id, c.user_id, c.content, c.comment_type,
-				   c.is_internal, c.metadata, c.created_at, c.updated_at,
-				   u.name as user_name, u.email as user_email
-			FROM issue_comments c
-			LEFT JOIN users u ON c.user_id = u.user_id
-			WHERE c.issue_id = $1 AND c.deleted_at IS NULL
-			ORDER BY c.created_at ASC
-		`
-		args = []interface{}{issueID}
-	} else {
-		query = `
-			SELECT c.comment_id, c.issue_id, c.user_id, c.content, c.comment_type,
-				   c.is_internal, c.metadata, c.created_at, c.updated_at,
-				   u.name as user_name, u.email as user_email
-			FROM issue_comments c
-			LEFT JOIN users u ON c.user_id = u.user_id
-			WHERE c.issue_id = $1 AND c.comment_type = $2 AND c.deleted_at IS NULL
-			ORDER BY c.created_at ASC
-		`
-		args = []interface{}{issueID, commentType}
-	}
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var comments []*entity.IssueComment
 	for rows.Next() {
 		comment := &entity.IssueComment{}
-		var metadataJSON []byte
-		var commentType string // temporary variable for unused field
-		var userName, userEmail sql.NullString
-
 		err := rows.Scan(
 			&comment.CommentID,
 			&comment.IssueID,
 			&comment.UserID,
-			&comment.Comment, // Correct field name
-			&commentType,     // Skip this field
+			&comment.Comment,
 			&comment.IsInternal,
-			&metadataJSON,
 			&comment.CreatedAt,
-			&comment.UpdatedAt,
-			&userName, &userEmail,
 		)
 		if err != nil {
 			return nil, err
 		}
-
-		// Skip metadata handling - enhanced entity doesn't have Metadata field
-		// if len(metadataJSON) > 0 {
-		//     // Could store in a custom field if needed
-		// }
-
-		// Set user info if available
-		if userName.Valid && userEmail.Valid {
-			comment.User = &entity.User{
-				Name:  userName.String,
-				Email: userEmail.String,
-			}
-		}
-
 		comments = append(comments, comment)
 	}
 
-	return comments, nil
+	return comments, rows.Err()
 }
 
-// Enhanced Issue Update Methods
-
-// UpdateIssueWithTracking updates issue with enhanced tracking
-func (r *IssueRepository) UpdateIssueWithTracking(ctx context.Context, issue *entity.Issue, userID int, reason string) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+// getAttachmentTypeFromStatus determines attachment type based on status
+func (r *IssueRepository) getAttachmentTypeFromStatus(status string) string {
+	switch entity.IssueStatus(status) {
+	case entity.IssueStatusOpen:
+		return "report"
+	case entity.IssueStatusInProgress:
+		return "progress"
+	case entity.IssueStatusResolved:
+		return "completion"
+	case entity.IssueStatusClosed:
+		return "feedback"
+	default:
+		return "general"
 	}
-	defer tx.Rollback()
+}
 
-	// Get current issue for comparison
-	currentIssue, err := r.GetByID(ctx, issue.IssueID)
+// Enhanced methods for getting issues with attachments
+
+// GetIssueWithAttachments retrieves an issue with all its attachments and history
+func (r *IssueRepository) GetIssueWithAttachments(ctx context.Context, issueID int) (*entity.Issue, []*entity.IssueAttachment, []*entity.IssueStatusHistory, error) {
+	// Get the issue
+	issue, err := r.GetByID(ctx, issueID)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 
-	// Update the issue
-	updateQuery := `
-		UPDATE issues 
-		SET status = $2, resolved_at = $3, updated_at = NOW()
-		WHERE issue_id = $1
+	// Get all attachments
+	attachments, err := r.GetIssueAttachments(ctx, issueID, "")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	// Get status history
+	history, err := r.GetIssueStatusHistory(ctx, issueID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	return issue, attachments, history, nil
+}
+
+// GetIssuesWithAttachmentsSummary retrieves issues with attachment count summary
+func (r *IssueRepository) GetIssuesWithAttachmentsSummary(ctx context.Context, tenantID int, status string, page, limit int) ([]*entity.Issue, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 10
+	}
+
+	offset := (page - 1) * limit
+
+	// Base query with attachment counts
+	baseQuery := `
+		FROM issues i
+		LEFT JOIN (
+			SELECT issue_id, 
+				   COUNT(*) as total_attachments,
+				   COUNT(CASE WHEN attachment_type = 'report' THEN 1 END) as report_attachments,
+				   COUNT(CASE WHEN attachment_type = 'progress' THEN 1 END) as progress_attachments,
+				   COUNT(CASE WHEN attachment_type = 'completion' THEN 1 END) as completion_attachments,
+				   COUNT(CASE WHEN attachment_type = 'feedback' THEN 1 END) as feedback_attachments
+			FROM issue_attachments 
+			WHERE is_deleted = false
+			GROUP BY issue_id
+		) att ON i.issue_id = att.issue_id
+		WHERE i.tenant_id = $1
 	`
 
-	_, err = tx.ExecContext(ctx, updateQuery, issue.IssueID, issue.Status, issue.ResolvedAt)
-	if err != nil {
-		return err
+	// Add filters if provided
+	args := []interface{}{tenantID}
+	argIndex := 2
+	filterQuery := ""
+
+	if status != "" {
+		filterQuery += fmt.Sprintf(" AND i.status = $%d", argIndex)
+		args = append(args, status)
+		argIndex++
 	}
-	// Record status history if status changed
-	if currentIssue.Status != issue.Status {
-		// Ensure userID is valid (fallback to 1 if somehow invalid)
-		if userID <= 0 {
-			userID = 1 // Fallback to admin user
-		}
 
-		historyQuery := `
-			INSERT INTO issue_status_history (
-				issue_id, old_status, new_status, changed_by, 
-				change_reason, changed_at
-			) VALUES ($1, $2, $3, $4, $5, NOW())
-		`
+	// Get total count
+	var total int
+	countQuery := "SELECT COUNT(*) " + baseQuery + filterQuery
+	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+	// Get issues with pagination and attachment summary
+	query := `
+		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
+		       i.status, i.reported_at, i.resolved_at,
+		       COALESCE(i.priority, 'medium') as priority,
+		       COALESCE(i.category, '') as category,
+		       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+		       COALESCE(i.has_image_attachment, false) as has_image_attachment,
+		       COALESCE(att.total_attachments, 0) as total_attachments,
+		       COALESCE(att.report_attachments, 0) as report_attachments,
+		       COALESCE(att.progress_attachments, 0) as progress_attachments,
+		       COALESCE(att.completion_attachments, 0) as completion_attachments,
+		       COALESCE(att.feedback_attachments, 0) as feedback_attachments
+	` + baseQuery + filterQuery + `
+		ORDER BY i.reported_at DESC 
+		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
 
-		_, err = tx.ExecContext(ctx, historyQuery,
-			issue.IssueID, currentIssue.Status, issue.Status, userID, reason)
+	args = append(args, limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var issues []*entity.Issue
+	for rows.Next() {
+		issue := &entity.Issue{}
+		var resolvedAtNull sql.NullTime
+		var bookingIDNull, tenantIDVal sql.NullInt32
+		var totalAttachments, reportAttachments, progressAttachments, completionAttachments, feedbackAttachments int
+		err := rows.Scan(
+			&issue.IssueID,
+			&bookingIDNull,
+			&tenantIDVal,
+			&issue.ReportedBy,
+			&issue.Description,
+			&issue.Status,
+			&issue.ReportedAt,
+			&resolvedAtNull,
+			&issue.Priority,
+			&issue.Category,
+			&issue.EstimatedResolutionHours,
+			&issue.HasImageAttachment,
+			&totalAttachments,
+			&reportAttachments, &progressAttachments,
+			&completionAttachments,
+			&feedbackAttachments,
+		)
 		if err != nil {
-			return err
+			return nil, 0, err
 		}
+
+		// Handle nullable fields
+		if bookingIDNull.Valid {
+			bookingID := int(bookingIDNull.Int32)
+			issue.BookingID = &bookingID
+		}
+		if tenantIDVal.Valid {
+			tenantID := int(tenantIDVal.Int32)
+			issue.TenantID = &tenantID
+		}
+
+		if resolvedAtNull.Valid {
+			issue.ResolvedAt = &resolvedAtNull.Time
+		}
+
+		// Store attachment counts - you could add these to entity if needed
+		// For now we'll just ignore them to keep it simple
+
+		issues = append(issues, issue) // Store attachment counts - you could add these to entity if needed
+		// For now we'll just ignore them to keep it simple
+
+		issues = append(issues, issue)
 	}
 
-	return tx.Commit()
+	return issues, total, nil
 }
 
-// Enhanced Analytics Methods
+// AutoAssignIssueToStaff assigns an issue to a staff member if not already assigned
+func (r *IssueRepository) AutoAssignIssueToStaff(ctx context.Context, issueID int, staffID int) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE issues SET 
+			assigned_to = $1,
+			assigned_at = NOW(),
+			updated_at = NOW()
+		WHERE issue_id = $2 AND assigned_to IS NULL`,
+		staffID, issueID)
+	return err
+}
 
-// GetIssueAnalytics retrieves comprehensive issue analytics
-func (r *IssueRepository) GetIssueAnalytics(ctx context.Context, startDate, endDate time.Time) (*entity.IssueAnalytics, error) {
-	analytics := &entity.IssueAnalytics{
-		ByCategory:   make(map[string]int),
-		ByPriority:   make(map[string]int),
-		RecentTrends: []entity.IssueTrend{},
-	}
+// CalculateAndUpdateResolutionTime calculates actual resolution time
+func (r *IssueRepository) CalculateAndUpdateResolutionTime(ctx context.Context, issueID int) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE issues SET 
+			actual_resolution_hours = EXTRACT(EPOCH FROM (resolved_at - reported_at))/3600
+		WHERE issue_id = $1 AND resolved_at IS NOT NULL AND actual_resolution_hours IS NULL`,
+		issueID)
+	return err
+}
 
-	// Get basic counts
-	countsQuery := `
-		SELECT 
-			COUNT(*) as total_issues,
-			COUNT(CASE WHEN status = 'open' THEN 1 END) as open_issues,
-			COUNT(CASE WHEN status = 'resolved' THEN 1 END) as resolved_issues,
-			COUNT(CASE WHEN status = 'closed' THEN 1 END) as closed_issues,
-			AVG(EXTRACT(EPOCH FROM (resolved_at - reported_at))) as avg_resolution_time
-		FROM issues 
-		WHERE reported_at BETWEEN $1 AND $2
-	`
-	var avgResolutionSeconds sql.NullFloat64
-	err := r.db.QueryRowContext(ctx, countsQuery, startDate, endDate).Scan(
-		&analytics.TotalIssues,
-		&analytics.OpenIssues,
-		&analytics.ResolvedIssues,
-		&analytics.ClosedIssues,
-		&avgResolutionSeconds,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	if avgResolutionSeconds.Valid {
-		analytics.AvgResolutionTime = avgResolutionSeconds.Float64 / 3600 // Convert seconds to hours
-	}
-
-	return analytics, nil
+// AssignIssue assigns an issue to a user (can overwrite existing assignment)
+func (r *IssueRepository) AssignIssue(ctx context.Context, issueID, assignedTo, assignedBy int, notes string) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE issues SET 
+			assigned_to = $1,
+			assigned_at = NOW(),
+			last_updated_by = $2,
+			last_update_notes = $3,
+			updated_at = NOW()
+		WHERE issue_id = $4`,
+		assignedTo, assignedBy, notes, issueID)
+	return err
 }

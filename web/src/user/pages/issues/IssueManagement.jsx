@@ -67,7 +67,7 @@ import { MdAssignment as FiAssignmentIn } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
 import issueService from '../../services/issueService';
 import IssueDetailModal from '../../components/modals/IssueDetailModal';
-import IssueCreateModal from '../../components/modals/IssueCreateModal';
+import EnhancedIssueDetailModal from '../../components/modals/EnhancedIssueDetailModal';
 import SimpleIssueStatusModal from '../../components/modals/SimpleIssueStatusModal';
 
 const IssueManagement = () => {
@@ -87,19 +87,16 @@ const IssueManagement = () => {
     urgent_priority: 0,
     low_priority: 0,
     medium_priority: 0,
-    overdue: 0,
     with_attachments: 0
   });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalCount, setTotalCount] = useState(0);
+
   const { 
     isOpen: isDetailOpen, 
     onOpen: onDetailOpen, 
     onClose: onDetailClose 
-  } = useDisclosure();
-
-  const { 
-    isOpen: isCreateOpen, 
-    onOpen: onCreateOpen, 
-    onClose: onCreateClose 
   } = useDisclosure();
 
   const { 
@@ -112,77 +109,102 @@ const IssueManagement = () => {
 
   useEffect(() => {
     fetchIssues();
-  }, []);
+  }, [page, pageSize, searchTerm, statusFilter, priorityFilter, sortBy, sortOrder]);
   const fetchIssues = async () => {
     try {
       setLoading(true);
-      const response = await issueService.getIssues();
+      const params = {
+        page,
+        limit: pageSize,
+        search: searchTerm,
+        status: statusFilter,
+        priority: priorityFilter,
+        sortBy,
+        sortOrder,
+      };
+      const response = await issueService.getIssues(params);
       const issuesList = response.issues || response.data || [];
       setIssues(issuesList);
-      
-      // Compute stats from the actual issue list
-      const currentDate = new Date();
-      const stats = issuesList.reduce((acc, issue) => {
-        acc.total++;        // Count by status
-        const status = (issue.status || '').toLowerCase();
-        switch (status) {
-          case 'open':
-            acc.open++;
-            break;
-          case 'in_progress':
-            acc.in_progress++;
-            break;
-          case 'resolved':
-            acc.resolved++;
-            break;
-          case 'closed':
-            acc.closed++;
-            break;
-          default:
-            break;
-        }// Count high priority (now using actual priority data from API)
-        const priority = (issue.priority || '').toLowerCase();
-        switch (priority) {
-          case 'high':
-            acc.high_priority++;
-            break;
-          case 'urgent':
-            acc.urgent_priority++;
-            break;
-          case 'low':
-            acc.low_priority++;
-            break;
-          case 'medium':
-            acc.medium_priority++;
-            break;
-          default:
-            break;
-        }
-        
-        // Count issues with attachments
-        if ((issue.attachmentCount || issue.attachment_count || issue.totalAttachments || 0) > 0 || issue.hasImageAttachment) {
-          acc.with_attachments++;
-        }
-        
-        // Count overdue issues (if you have due_date field in future)
-        if (issue.due_date && new Date(issue.due_date) < currentDate && status !== 'resolved' && status !== 'closed') {
-          acc.overdue++;
-        }
-          return acc;      }, { 
-        total: 0, 
-        open: 0, 
-        in_progress: 0, 
-        resolved: 0, 
-        closed: 0, 
-        high_priority: 0,
-        urgent_priority: 0,
-        low_priority: 0,
-        medium_priority: 0,
-        overdue: 0,
-        with_attachments: 0
-      });
-      
-      setStats(stats);
+
+      // Always use backend totalCount if available
+      setTotalCount(
+        typeof response.totalCount === 'number'
+          ? response.totalCount
+          : (response.issues ? response.issues.length : issuesList.length)
+      );
+
+      // Try to use backend stats if available (future-proof)
+      if (response.stats && typeof response.stats === 'object') {
+        setStats(response.stats);
+      } else {
+        // Fetch all issues for stats (with current filters, but no pagination)
+        const allParams = {
+          ...params,
+          page: 1,
+          limit: 1000, // adjust if you expect more than 1000 issues
+        };
+        const allResponse = await issueService.getIssues(allParams);
+        const allIssues = allResponse.issues || allResponse.data || [];
+        const currentDate = new Date();
+        // Remove overdue from stats calculation and UI
+        const stats = allIssues.reduce((acc, issue) => {
+          acc.total++;
+          // Count by status
+          const status = (issue.status || '').toLowerCase();
+          switch (status) {
+            case 'open':
+              acc.open++;
+              break;
+            case 'in_progress':
+              acc.in_progress++;
+              break;
+            case 'resolved':
+              acc.resolved++;
+              break;
+            case 'closed':
+              acc.closed++;
+              break;
+            default:
+              break;
+          }
+          // Count by priority
+          const priority = (issue.priority || '').toLowerCase();
+          switch (priority) {
+            case 'high':
+              acc.high_priority++;
+              break;
+            case 'urgent':
+              acc.urgent_priority++;
+              break;
+            case 'low':
+              acc.low_priority++;
+              break;
+            case 'medium':
+              acc.medium_priority++;
+              break;
+            default:
+              break;
+          }
+          // Count issues with attachments
+          if ((issue.attachmentCount || issue.attachment_count || issue.totalAttachments || 0) > 0 || issue.hasImageAttachment) {
+            acc.with_attachments++;
+          }
+          // Overdue removed
+          return acc;
+        }, {
+          total: 0,
+          open: 0,
+          in_progress: 0,
+          resolved: 0,
+          closed: 0,
+          high_priority: 0,
+          urgent_priority: 0,
+          low_priority: 0,
+          medium_priority: 0,
+          with_attachments: 0
+        });
+        setStats(stats);
+      }
     } catch (error) {
       toast({
         title: 'Error',
@@ -194,13 +216,19 @@ const IssueManagement = () => {
     } finally {
       setLoading(false);
     }
-  };
-  const handleViewIssue = (issue) => {
+  };  const handleViewIssue = (issue) => {
     setSelectedIssue(issue);
     onDetailOpen();
-  };  const handleUpdateStatus = (issue) => {
+  };
+
+  const handleUpdateStatus = (issue) => {
     setSelectedIssue(issue);
     onStatusUpdateOpen();
+  };
+
+  const onIssueUpdated = () => {
+    fetchIssues();
+    onDetailClose();
   };
 
   const handleUpdatePriority = async (issueId, priority) => {
@@ -364,24 +392,13 @@ const IssueManagement = () => {
         borderWidth="1px"
         borderColor={assignmentInfo.color}
         minW="120px"
-      >
-        <HStack spacing={2}>
+      >        <HStack spacing={2}>
           <IconComponent size={14} color={assignmentInfo.color} />
           <Text fontSize="sm" color={assignmentInfo.color} fontWeight="medium">
             {assignmentInfo.text}
           </Text>
-        </HStack>
-      </Box>
+        </HStack>      </Box>
     );
-  };
-
-  const onIssueCreated = () => {
-    fetchIssues();
-    onCreateClose();
-  };
-
-  const onIssueUpdated = () => {
-    fetchIssues();
   };
 
   if (loading) {
@@ -409,13 +426,6 @@ const IssueManagement = () => {
               onClick={fetchIssues}
             >
               Refresh
-            </Button>
-            <Button 
-              leftIcon={<FiPlus />} 
-              colorScheme="blue"
-              onClick={onCreateOpen}
-            >
-              Create Issue
             </Button>
           </HStack>
         </Flex>
@@ -450,7 +460,8 @@ const IssueManagement = () => {
                 </StatHelpText>
               </Stat>
             </CardBody>
-          </Card>          <Card>
+          </Card>
+          <Card>
             <CardBody>
               <Stat>
                 <StatLabel>In Progress</StatLabel>
@@ -463,7 +474,8 @@ const IssueManagement = () => {
                 </StatHelpText>
               </Stat>
             </CardBody>
-          </Card>          <Card>
+          </Card>
+          <Card>
             <CardBody>
               <Stat>
                 <StatLabel>Resolved/Closed</StatLabel>
@@ -518,20 +530,6 @@ const IssueManagement = () => {
                     <Text>Have images/files</Text>
                   </HStack>
                 </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardBody>
-              <Stat>
-                <StatLabel>Overdue</StatLabel>
-                <StatNumber color="red.500">{stats.overdue}</StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiX />
-                    <Text>Past due date</Text>
-                  </HStack>                </StatHelpText>
               </Stat>
             </CardBody>
           </Card>
@@ -629,8 +627,8 @@ const IssueManagement = () => {
                 </VStack>
               </Center>
             ) : (
-              <Box overflowX="auto">
-                <Table variant="simple">                  <Thead bg="gray.50">
+              <Box overflowX="auto">                <Table variant="simple">
+                  <Thead bg="gray.50">
                     <Tr>
                       <Th>Issue</Th>
                       <Th>Reporter</Th>
@@ -639,7 +637,6 @@ const IssueManagement = () => {
                       <Th>Status</Th>
                       <Th>Attachments</Th>
                       <Th>Assignment Status</Th>
-                      <Th>Due Date</Th>
                       <Th>Actions</Th>
                     </Tr>
                   </Thead>
@@ -647,7 +644,8 @@ const IssueManagement = () => {
                     {filteredIssues.map((issue) => {
                       const CategoryIcon = getCategoryIcon(issue.category);
                       return (
-                        <Tr key={issue.issueId} _hover={{ bg: 'gray.50' }}>                          <Td>
+                        <Tr key={issue.issueId} _hover={{ bg: 'gray.50' }}>
+                          <Td>
                             <VStack align="start" spacing={1}>
                               <Text fontWeight="medium" fontSize="sm">
                                 {issue.title || `Issue #${issue.issueId}`}
@@ -667,9 +665,9 @@ const IssueManagement = () => {
                               </HStack>
                               <Text fontSize="xs" color="gray.400">
                                 Reported: {new Date(issue.reportedAt).toLocaleDateString()} {new Date(issue.reportedAt).toLocaleTimeString()}
-                              </Text>
-                            </VStack>
-                          </Td>                          <Td>
+                              </Text>                            </VStack>
+                          </Td>
+                          <Td>
                             <HStack>
                               <Avatar 
                                 size="sm" 
@@ -685,16 +683,14 @@ const IssueManagement = () => {
                                 </Text>
                                 <Text fontSize="xs" color="gray.400">
                                   Tenant ID: {issue.tenantId}
-                                </Text>
-                              </VStack>
-                            </HStack>
-                          </Td><Td>
-                            <HStack>
-                              <FiHome />
-                              <Text fontSize="sm">{issue.room_number || 'Common Area'}</Text>
+                                </Text>                              </VStack>
                             </HStack>
                           </Td>
-
+                          <Td>
+                            <HStack>
+                              <FiHome />
+                              <Text fontSize="sm">{issue.room_number || 'Common Area'}</Text>                            </HStack>
+                          </Td>
                           <Td>
                             {issue.priority ? (
                               <HStack spacing={2}>
@@ -713,15 +709,14 @@ const IssueManagement = () => {
                             ) : (
                               <Badge variant="outline" colorScheme="gray" fontSize="xs">
                                 NO PRIORITY
-                              </Badge>
-                            )}
+                              </Badge>                            )}
                           </Td>
-
                           <Td>
                             <Badge colorScheme={getStatusColor(issue.status)}>
                               {issue.status}
                             </Badge>
-                          </Td>                          <Td>
+                          </Td>
+                          <Td>
                             <VStack align="start" spacing={1}>
                               <HStack>
                                 <FiImage />
@@ -758,25 +753,6 @@ const IssueManagement = () => {
                             <AssigneeCell issue={issue} />
                           </Td>
                           <Td>
-                            {issue.due_date ? (
-                              <VStack align="start" spacing={0}>
-                                <Text 
-                                  fontSize="sm"
-                                  color={isOverdue(issue.due_date) ? 'red.500' : 'inherit'}
-                                >
-                                  {new Date(issue.due_date).toLocaleDateString()}
-                                </Text>
-                                {isOverdue(issue.due_date) && (
-                                  <Badge colorScheme="red" fontSize="xs">
-                                    OVERDUE
-                                  </Badge>
-                                )}
-                              </VStack>
-                            ) : (
-                              <Text fontSize="sm" color="gray.500">No due date</Text>
-                            )}
-                          </Td>
-                          <Td>
                             <Menu>
                               <MenuButton
                                 as={IconButton}
@@ -787,18 +763,17 @@ const IssueManagement = () => {
                               <MenuList>
                                 <MenuItem 
                                   icon={<FiEye />}
-                                  onClick={() => handleViewIssue(issue)}
-                                >
+                                  onClick={() => handleViewIssue(issue)}                                >
                                   View Details
-                                </MenuItem>                                {issue.status === 'open' && (
+                                </MenuItem>
+                                {issue.status === 'open' && (
                                   <MenuItem 
                                     icon={<FiAssignmentIn />}
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
                                     Start Working
                                   </MenuItem>
-                                )}
-                                {issue.status === 'in_progress' && (
+                                )}                                {issue.status === 'in_progress' && (
                                   <MenuItem 
                                     icon={<FiCheck />}
                                     color="green.500"
@@ -806,14 +781,22 @@ const IssueManagement = () => {
                                   >
                                     Update Status
                                   </MenuItem>
-                                )}<MenuItem 
+                                )}
+                                {issue.status === 'resolved' && (
+                                  <MenuItem 
+                                    icon={<FiCheck />}
+                                    color="blue.500"
+                                    onClick={() => handleUpdateStatus(issue)}
+                                  >
+                                    Mark as Closed
+                                  </MenuItem>
+                                )}
+                                <MenuItem
                                   icon={<FiMessageSquare />}
-                                  onClick={() => handleViewIssue(issue)}
-                                >
+                                  onClick={() => handleViewIssue(issue)}                                >
                                   Add Comment
-                                </MenuItem>
-                                  {/* Priority-specific suggestions */}
-                                {issue.priority === 'urgent' && issue.status !== 'resolved' && (
+                                </MenuItem>                                {/* Priority-specific suggestions */}
+                                {issue.priority === 'urgent' && issue.status !== 'resolved' && issue.status !== 'closed' && (
                                   <MenuItem 
                                     icon={<FiZap />}
                                     color="red.500"
@@ -823,7 +806,7 @@ const IssueManagement = () => {
                                   </MenuItem>
                                 )}
                                 
-                                {issue.priority === 'high' && issue.status !== 'resolved' && (
+                                {issue.priority === 'high' && issue.status !== 'resolved' && issue.status !== 'closed' && (
                                   <MenuItem 
                                     icon={<FiAlertCircle />}
                                     color="orange.500"
@@ -844,19 +827,33 @@ const IssueManagement = () => {
             )}
           </CardBody>
         </Card>
+        {/* Pagination Controls */}
+        <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
+          <HStack spacing={2}>
+            <Button onClick={() => setPage(page - 1)} isDisabled={page === 1}>Previous</Button>
+            <Text>Page {page} of {Math.ceil(totalCount / pageSize) || 1}</Text>
+            <Button onClick={() => setPage(page + 1)} isDisabled={page * pageSize >= totalCount}>Next</Button>
+          </HStack>
+          <HStack spacing={2}>
+            <Text>Rows per page:</Text>
+            <Select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} width="80px">
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </Select>
+          </HStack>
+        </Box>
 
         {/* Modals */}
-        <IssueDetailModal
+        <EnhancedIssueDetailModal
           isOpen={isDetailOpen}
           onClose={onDetailClose}
           issue={selectedIssue}
           onIssueUpdated={onIssueUpdated}
-        />        <IssueCreateModal
-          isOpen={isCreateOpen}
-          onClose={onCreateClose}
-          onIssueCreated={onIssueCreated}
+          currentUser={{ id: 1, name: 'Admin User' }} // TODO: Get from auth context
         />
-
         <SimpleIssueStatusModal
           isOpen={isStatusUpdateOpen}
           onClose={onStatusUpdateClose}

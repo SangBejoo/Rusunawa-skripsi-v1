@@ -2271,7 +2271,6 @@
         ]
       },
       "post": {
-        "summary": "Core issue management",
         "operationId": "IssueService_ReportIssue",
         "responses": {
           "200": {
@@ -5095,6 +5094,110 @@
         ]
       }
     },
+    "/v1/tenants/{tenantId}/issues": {
+      "get": {
+        "operationId": "IssueService_GetIssuesByTenantId",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetIssuesByTenantIdResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "Required tenant ID",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "status",
+            "description": "Filter by status (optional)",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "description": "Filter by priority (optional)",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "category",
+            "description": "Filter by category (optional)",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "includeResolved",
+            "description": "Include resolved/closed issues (default: true)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "page",
+            "description": "Page number (default: 1)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "description": "Items per page (default: 10)",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "sortBy",
+            "description": "\"reported_at\", \"priority\", \"updated_at\" (default: \"reported_at\")",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "sortOrder",
+            "description": "\"asc\", \"desc\" (default: \"desc\")",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "includeAttachments",
+            "description": "Include attachment metadata (default: false)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "includeComments",
+            "description": "Include comments count (default: false)",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "IssueService"
+        ]
+      }
+    },
     "/v1/tenants/{tenantId}/location": {
       "put": {
         "operationId": "TenantService_UpdateTenantLocation",
@@ -6451,6 +6554,19 @@
         }
       }
     },
+    "baseCategoryCount": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "title": "Category count for tenant issues summary"
+    },
     "baseCreateBookingRequest": {
       "type": "object",
       "properties": {
@@ -7337,6 +7453,41 @@
         }
       }
     },
+    "baseGetIssuesByTenantIdResponse": {
+      "type": "object",
+      "properties": {
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseEnhancedIssue"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "page": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "totalPages": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        },
+        "summary": {
+          "$ref": "#/definitions/baseTenantIssuesSummary",
+          "title": "Optional summary statistics for the tenant"
+        }
+      }
+    },
     "baseGetIssuesResponse": {
       "type": "object",
       "properties": {
@@ -8153,50 +8304,19 @@
           "type": "integer",
           "format": "int32"
         },
-        "authorId": {
+        "commentedBy": {
           "type": "integer",
           "format": "int32"
         },
-        "parentCommentId": {
-          "type": "integer",
-          "format": "int32",
-          "title": "For threaded replies"
-        },
-        "content": {
+        "commentText": {
           "type": "string"
         },
-        "commentType": {
-          "type": "string",
-          "title": "\"general\", \"status_update\", \"question\", \"solution\", \"progress_note\", \"quality_check\", \"tenant_feedback\""
-        },
-        "isPublic": {
+        "isInternal": {
           "type": "boolean"
         },
-        "isPinned": {
-          "type": "boolean"
-        },
-        "createdAt": {
+        "commentedAt": {
           "type": "string",
           "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "editedBy": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "editedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "author": {
-          "$ref": "#/definitions/baseUser",
-          "title": "Related entities"
-        },
-        "editor": {
-          "$ref": "#/definitions/baseUser"
         }
       }
     },
@@ -8291,27 +8411,6 @@
         },
         "changeReason": {
           "type": "string"
-        },
-        "changeNotes": {
-          "type": "string"
-        },
-        "estimatedHoursAtChange": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "progressPercentage": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "workQualityNotes": {
-          "type": "string"
-        },
-        "requiresFollowup": {
-          "type": "boolean"
-        },
-        "followupDate": {
-          "type": "string",
-          "format": "date-time"
         },
         "changedAt": {
           "type": "string",
@@ -9911,6 +10010,64 @@
         }
       },
       "title": "Invoice summary for tenant detail view"
+    },
+    "baseTenantIssuesSummary": {
+      "type": "object",
+      "properties": {
+        "totalIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "openIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "inProgressIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "resolvedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "closedIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "highPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "mediumPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "lowPriorityIssues": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "categoryCounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseCategoryCount"
+          }
+        },
+        "avgResolutionTimeHours": {
+          "type": "number",
+          "format": "double",
+          "title": "Average resolution time in hours"
+        },
+        "issuesThisMonth": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "issuesLastMonth": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "title": "Summary statistics for tenant issues"
     },
     "baseTenantLoginRequest": {
       "type": "object",

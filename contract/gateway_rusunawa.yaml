@@ -273,9 +273,12 @@ http:
     
     - selector: base.IssueService.GetIssue
       get: /v1/issues/{issue_id}
-    
+
     - selector: base.IssueService.GetIssues
       get: /v1/issues
+    
+    - selector: base.IssueService.GetIssuesByTenantId
+      get: /v1/tenants/{tenant_id}/issues
     
     - selector: base.IssueService.UpdateIssueStatus
       put: /v1/issues/{issue_id}/status
@@ -334,9 +337,7 @@ http:
         - get: /v1/issues/analytics/{date_from}/{date_to}
     
     - selector: base.IssueService.GetIssuePerformanceDashboard
-      get: /v1/issues/performance-dashboard
-    
-    # Legacy endpoint support (DEPRECATED)
+      get: /v1/issues/performance-dashboard    # Legacy endpoint support (DEPRECATED)
     - selector: base.IssueService.GetIssueImage
       get: /v1/issues/{issue_id}/image
       additional_bindings:
