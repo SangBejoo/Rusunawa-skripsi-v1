@@ -40,6 +40,7 @@ import roomService from '../../services/roomService';
 const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
+    type_id: '', // 1: mahasiswa, 2: non_mahasiswa, 3: ruang_rapat
     name: '',
     description: '',
     capacity: 1,
@@ -150,6 +151,38 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     return rentalTypes;
   };
 
+  // Add type options
+  const typeOptions = [
+    { typeId: 1, name: 'Mahasiswa' },
+    { typeId: 2, name: 'Non Mahasiswa' },
+    { typeId: 3, name: 'Ruang Rapat' }
+  ];
+
+  // Filter classification options based on type
+  const getAvailableClassifications = () => {
+    if (formData.type_id === '1') {
+      // Mahasiswa: perempuan, laki_laki, VIP
+      return classifications.filter(c => [1,2,3].includes(c.classificationId));
+    } else if (formData.type_id === '2') {
+      // Non Mahasiswa: perempuan, laki_laki, VIP
+      return classifications.filter(c => [1,2,3].includes(c.classificationId));
+    } else if (formData.type_id === '3') {
+      // Ruang Rapat: hanya ruang_rapat
+      return classifications.filter(c => c.classificationId === 4);
+    }
+    return [];
+  };
+
+  // When type changes, reset classification/rental type
+  const handleTypeChange = (value) => {
+    setFormData(prev => ({
+      ...prev,
+      type_id: value,
+      classification_id: '',
+      rental_type_id: '',
+    }));
+  };
+
   const handleInputChange = (field, value) => {
     setFormData(prev => ({
       ...prev,
@@ -239,6 +272,7 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
 
   const handleClose = () => {
     setFormData({
+      type_id: '', // 1: mahasiswa, 2: non_mahasiswa, 3: ruang_rapat
       name: '',
       description: '',
       capacity: 1,
@@ -266,6 +300,21 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
             <Box>
               <Heading size="sm" mb={3}>Basic Information</Heading>
               <VStack spacing={3}>
+                {/* Room Type Selection */}
+                <FormControl isRequired>
+                  <FormLabel fontSize="sm">Tipe Kamar</FormLabel>
+                  <Select
+                    value={formData.type_id}
+                    onChange={e => handleTypeChange(e.target.value)}
+                    placeholder="Pilih tipe kamar"
+                    size="sm"
+                  >
+                    {typeOptions.map(type => (
+                      <option key={type.typeId} value={type.typeId}>{type.name}</option>
+                    ))}
+                  </Select>
+                </FormControl>
+
                 <FormControl isRequired>
                   <FormLabel fontSize="sm">Room Name</FormLabel>
                   <Input
@@ -308,29 +357,36 @@ const RoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
             <Box>
               <Heading size="sm" mb={3}>Room Type & Pricing</Heading>
               <VStack spacing={3}>
-                <FormControl isRequired>
-                  <FormLabel fontSize="sm">Classification</FormLabel>
-                  <Select
-                    value={formData.classification_id}
-                    onChange={(e) => handleInputChange('classification_id', e.target.value)}
-                    placeholder="Select classification"
-                    size="sm"
-                  >
-                    {classifications.map((classification) => (
-                      <option key={classification.classificationId} value={classification.classificationId}>
-                        {getClassificationLabel(classification.name)}
-                      </option>
-                    ))}
-                  </Select>
-                </FormControl>
-
+                {/* Classification only for Mahasiswa/Non Mahasiswa */}
+                {formData.type_id !== '3' && (
+                  <FormControl isRequired>
+                    <FormLabel fontSize="sm">Classification</FormLabel>
+                    <Select
+                      value={formData.classification_id}
+                      onChange={(e) => handleInputChange('classification_id', e.target.value)}
+                      placeholder="Select classification"
+                      size="sm"
+                    >
+                      {getAvailableClassifications().map((classification) => (
+                        <option key={classification.classificationId} value={classification.classificationId}>
+                          {getClassificationLabel(classification.name)}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+                {/* For Ruang Rapat, set classification_id to 4 automatically */}
+                {formData.type_id === '3' && (
+                  <input type="hidden" value="4" />
+                )}
+                {/* Rental Type */}
                 <FormControl isRequired>
                   <FormLabel fontSize="sm">Rental Type</FormLabel>
                   <Select
                     value={formData.rental_type_id}
                     onChange={(e) => handleInputChange('rental_type_id', e.target.value)}
                     placeholder="Select rental type"
-                    isDisabled={!formData.classification_id}
+                    isDisabled={formData.type_id === '' || (formData.type_id !== '3' && !formData.classification_id)}
                     size="sm"
                   >
                     {getAvailableRentalTypes().map((rentalType) => (
