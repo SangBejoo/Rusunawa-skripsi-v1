@@ -2257,6 +2257,9 @@ const (
 	RoomService_UpdateRoomAvailability_FullMethodName = "/base.RoomService/UpdateRoomAvailability"
 	RoomService_GetRoomsByStudentType_FullMethodName  = "/base.RoomService/GetRoomsByStudentType"
 	RoomService_GetRoomRates_FullMethodName           = "/base.RoomService/GetRoomRates"
+	RoomService_GetDynamicRate_FullMethodName         = "/base.RoomService/GetDynamicRate"
+	RoomService_GetAvailableRates_FullMethodName      = "/base.RoomService/GetAvailableRates"
+	RoomService_CalculateBookingCost_FullMethodName   = "/base.RoomService/CalculateBookingCost"
 	RoomService_GetRoomAmenities_FullMethodName       = "/base.RoomService/GetRoomAmenities"
 	RoomService_AddRoomAmenities_FullMethodName       = "/base.RoomService/AddRoomAmenities"
 	RoomService_UpdateRoomAmenity_FullMethodName      = "/base.RoomService/UpdateRoomAmenity"
@@ -2287,6 +2290,10 @@ type RoomServiceClient interface {
 	UpdateRoomAvailability(ctx context.Context, in *UpdateRoomAvailabilityRequest, opts ...grpc.CallOption) (*UpdateRoomAvailabilityResponse, error)
 	GetRoomsByStudentType(ctx context.Context, in *GetRoomsByStudentTypeRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error)
 	GetRoomRates(ctx context.Context, in *GetRoomRatesRequest, opts ...grpc.CallOption) (*GetRoomRatesResponse, error)
+	// New dynamic rate calculation methods
+	GetDynamicRate(ctx context.Context, in *GetDynamicRateRequest, opts ...grpc.CallOption) (*GetDynamicRateResponse, error)
+	GetAvailableRates(ctx context.Context, in *GetAvailableRatesRequest, opts ...grpc.CallOption) (*GetAvailableRatesResponse, error)
+	CalculateBookingCost(ctx context.Context, in *CalculateBookingCostRequest, opts ...grpc.CallOption) (*CalculateBookingCostResponse, error)
 	GetRoomAmenities(ctx context.Context, in *GetRoomAmenitiesRequest, opts ...grpc.CallOption) (*GetRoomAmenitiesResponse, error)
 	AddRoomAmenities(ctx context.Context, in *AddRoomAmenitiesRequest, opts ...grpc.CallOption) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(ctx context.Context, in *UpdateRoomAmenityRequest, opts ...grpc.CallOption) (*UpdateRoomAmenityResponse, error)
@@ -2417,6 +2424,36 @@ func (c *roomServiceClient) GetRoomRates(ctx context.Context, in *GetRoomRatesRe
 	return out, nil
 }
 
+func (c *roomServiceClient) GetDynamicRate(ctx context.Context, in *GetDynamicRateRequest, opts ...grpc.CallOption) (*GetDynamicRateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDynamicRateResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetDynamicRate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetAvailableRates(ctx context.Context, in *GetAvailableRatesRequest, opts ...grpc.CallOption) (*GetAvailableRatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAvailableRatesResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetAvailableRates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) CalculateBookingCost(ctx context.Context, in *CalculateBookingCostRequest, opts ...grpc.CallOption) (*CalculateBookingCostResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CalculateBookingCostResponse)
+	err := c.cc.Invoke(ctx, RoomService_CalculateBookingCost_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *roomServiceClient) GetRoomAmenities(ctx context.Context, in *GetRoomAmenitiesRequest, opts ...grpc.CallOption) (*GetRoomAmenitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetRoomAmenitiesResponse)
@@ -2526,6 +2563,10 @@ type RoomServiceServer interface {
 	UpdateRoomAvailability(context.Context, *UpdateRoomAvailabilityRequest) (*UpdateRoomAvailabilityResponse, error)
 	GetRoomsByStudentType(context.Context, *GetRoomsByStudentTypeRequest) (*GetRoomsResponse, error)
 	GetRoomRates(context.Context, *GetRoomRatesRequest) (*GetRoomRatesResponse, error)
+	// New dynamic rate calculation methods
+	GetDynamicRate(context.Context, *GetDynamicRateRequest) (*GetDynamicRateResponse, error)
+	GetAvailableRates(context.Context, *GetAvailableRatesRequest) (*GetAvailableRatesResponse, error)
+	CalculateBookingCost(context.Context, *CalculateBookingCostRequest) (*CalculateBookingCostResponse, error)
 	GetRoomAmenities(context.Context, *GetRoomAmenitiesRequest) (*GetRoomAmenitiesResponse, error)
 	AddRoomAmenities(context.Context, *AddRoomAmenitiesRequest) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(context.Context, *UpdateRoomAmenityRequest) (*UpdateRoomAmenityResponse, error)
@@ -2578,6 +2619,15 @@ func (UnimplementedRoomServiceServer) GetRoomsByStudentType(context.Context, *Ge
 }
 func (UnimplementedRoomServiceServer) GetRoomRates(context.Context, *GetRoomRatesRequest) (*GetRoomRatesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRoomRates not implemented")
+}
+func (UnimplementedRoomServiceServer) GetDynamicRate(context.Context, *GetDynamicRateRequest) (*GetDynamicRateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDynamicRate not implemented")
+}
+func (UnimplementedRoomServiceServer) GetAvailableRates(context.Context, *GetAvailableRatesRequest) (*GetAvailableRatesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAvailableRates not implemented")
+}
+func (UnimplementedRoomServiceServer) CalculateBookingCost(context.Context, *CalculateBookingCostRequest) (*CalculateBookingCostResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CalculateBookingCost not implemented")
 }
 func (UnimplementedRoomServiceServer) GetRoomAmenities(context.Context, *GetRoomAmenitiesRequest) (*GetRoomAmenitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRoomAmenities not implemented")
@@ -2825,6 +2875,60 @@ func _RoomService_GetRoomRates_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoomService_GetDynamicRate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDynamicRateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetDynamicRate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetDynamicRate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetDynamicRate(ctx, req.(*GetDynamicRateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetAvailableRates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAvailableRatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetAvailableRates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetAvailableRates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetAvailableRates(ctx, req.(*GetAvailableRatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_CalculateBookingCost_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CalculateBookingCostRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).CalculateBookingCost(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_CalculateBookingCost_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).CalculateBookingCost(ctx, req.(*CalculateBookingCostRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RoomService_GetRoomAmenities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetRoomAmenitiesRequest)
 	if err := dec(in); err != nil {
@@ -3037,6 +3141,18 @@ var RoomService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRoomRates",
 			Handler:    _RoomService_GetRoomRates_Handler,
+		},
+		{
+			MethodName: "GetDynamicRate",
+			Handler:    _RoomService_GetDynamicRate_Handler,
+		},
+		{
+			MethodName: "GetAvailableRates",
+			Handler:    _RoomService_GetAvailableRates_Handler,
+		},
+		{
+			MethodName: "CalculateBookingCost",
+			Handler:    _RoomService_CalculateBookingCost_Handler,
 		},
 		{
 			MethodName: "GetRoomAmenities",

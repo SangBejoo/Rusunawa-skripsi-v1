@@ -66,6 +66,7 @@ import DocumentDetailModal from '../../components/modals/DocumentDetailModal';
 import AdminLayout from '../../components/layout/AdminLayout';
 import { useAuth } from '../../context/authContext';
 import { canUserReviewDocuments, getPermissionDeniedMessage, isRegularAdmin } from '../../utils/roleUtils';
+import { Pagination } from '../../components/common/Pagination';
 
 const DocumentManagement = () => {
   // ===================================================================
@@ -87,6 +88,15 @@ const DocumentManagement = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewLoading, setReviewLoading] = useState(false);
+  
+  // Pagination state  
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0
+  });
+  
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [filters, setFilters] = useState({
@@ -105,8 +115,8 @@ const DocumentManagement = () => {
     try {
       setLoading(true);
       const params = {
-        page: currentPage,
-        limit: 50,
+        page: pagination.page,
+        limit: pagination.limit,
         ...filters
       };
 
@@ -114,7 +124,16 @@ const DocumentManagement = () => {
       
       if (response.status.status === 'success') {
         setDocuments(response.documents);
-        setTotalCount(response.totalCount);
+        const totalCount = response.totalCount || response.documents.length;
+        
+        // Update pagination info
+        setPagination(prev => ({
+          ...prev,
+          total: totalCount,
+          totalPages: Math.ceil(totalCount / prev.limit)
+        }));
+        
+        setTotalCount(totalCount); // Keep for backward compatibility
         
         // Group documents by tenant
         const grouped = response.documents.reduce((acc, doc) => {
@@ -148,12 +167,31 @@ const DocumentManagement = () => {
 
   useEffect(() => {
     fetchDocuments();
-  }, [currentPage, filters]);
+  }, [pagination.page, pagination.limit, filters]);
 
   // Handle filter changes
   const handleFilterChange = (key, value) => {
     setFilters(prev => ({ ...prev, [key]: value }));
-    setCurrentPage(1);
+    setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page
+    setCurrentPage(1); // Keep for backward compatibility
+  };
+
+  // Pagination handlers
+  const handlePageChange = (newPage) => {
+    setPagination(prev => ({
+      ...prev,
+      page: newPage
+    }));
+    setCurrentPage(newPage); // Keep for backward compatibility
+  };
+
+  const handleLimitChange = (newLimit) => {
+    setPagination(prev => ({
+      ...prev,
+      page: 1, // Reset to first page when changing limit
+      limit: parseInt(newLimit)
+    }));
+    setCurrentPage(1); // Keep for backward compatibility
   };
   // Handle modal close and reset state
   const handleDetailClose = () => {
@@ -790,6 +828,37 @@ const DocumentManagement = () => {
               </HStack>
             </CardBody>
           </Card>
+
+          {/* Pagination */}
+          {!loading && documents.length > 0 && (
+            <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
+              <HStack spacing={4}>
+                <Text fontSize="sm" color="gray.600">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} documents
+                </Text>
+                <HStack spacing={2}>
+                  <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                  <Select
+                    width="80px"
+                    size="sm"
+                    value={pagination.limit}
+                    onChange={(e) => handleLimitChange(e.target.value)}
+                  >
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="15">15</option>
+                    <option value="20">20</option>
+                    <option value="25">25</option>
+                  </Select>
+                </HStack>
+              </HStack>
+              <Pagination
+                currentPage={pagination.page}
+                totalPages={pagination.totalPages}
+                onPageChange={handlePageChange}
+              />
+            </Box>
+          )}
         </VStack>
       </Container>
     </AdminLayout>

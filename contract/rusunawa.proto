@@ -580,9 +580,12 @@ service RoomService {
     rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
     rpc GetRoomAvailability(GetRoomAvailabilityRequest) returns (GetRoomAvailabilityResponse){};
     rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
-    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
-    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
-    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
+    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
+    // New dynamic rate calculation methods
+    rpc GetDynamicRate(GetDynamicRateRequest) returns (GetDynamicRateResponse){};
+    rpc GetAvailableRates(GetAvailableRatesRequest) returns (GetAvailableRatesResponse){};
+    rpc CalculateBookingCost(CalculateBookingCostRequest) returns (CalculateBookingCostResponse){};
+    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
     rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
     rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
     // Room image management
@@ -639,11 +642,11 @@ message GetRoomsByGenderRequest {
 message CreateRoomRequest {
     string name = 1;
     int32 classification_id = 2;
-    int32 rental_type_id = 3;
-    int32 capacity = 4;
-    string description = 5;
-    repeated RoomAmenityInput amenities = 6;
-    repeated RoomImageInput images = 7; // New field for room images
+    // Removed rental_type_id - rooms are no longer tied to specific rental types
+    int32 capacity = 3;          // Renumbered from 4
+    string description = 4;      // Renumbered from 5
+    repeated RoomAmenityInput amenities = 5;  // Renumbered from 6
+    repeated RoomImageInput images = 6;       // Renumbered from 7
 }
 
 message CreateRoomResponse {
@@ -655,11 +658,11 @@ message UpdateRoomRequest {
     int32 room_id = 1;
     string name = 2;
     int32 classification_id = 3;
-    int32 rental_type_id = 4;
-    int32 capacity = 5;
-    string description = 6;
-    repeated RoomAmenityInput amenities = 7;
-    repeated RoomImageInput images = 8; // New field for room images
+    // Removed rental_type_id - rooms are no longer tied to specific rental types
+    int32 capacity = 4;          // Renumbered from 5
+    string description = 5;      // Renumbered from 6
+    repeated RoomAmenityInput amenities = 6;  // Renumbered from 7
+    repeated RoomImageInput images = 7;       // Renumbered from 8
 }
 
 message UpdateRoomResponse {
@@ -707,6 +710,70 @@ message GetRoomRatesRequest {
 
 message GetRoomRatesResponse {
     repeated RoomRate rates = 1;
+    MessageStatusResponse status = 2;
+}
+
+// ===================================================================
+// Dynamic Rate Calculation Messages
+// ===================================================================
+
+// Get dynamic rate for specific tenant type, room, and rental type
+message GetDynamicRateRequest {
+    int32 tenant_id = 1;    // To determine tenant type
+    int32 room_id = 2;      // To determine room classification
+    int32 rental_type_id = 3; // harian or bulanan
+}
+
+message GetDynamicRateResponse {
+    double rate = 1;
+    string tenant_type = 2;
+    string room_classification = 3;
+    string rental_type = 4;
+    MessageStatusResponse status = 5;
+}
+
+// Get all available rates for a tenant type
+message GetAvailableRatesRequest {
+    int32 tenant_id = 1;    // To determine tenant type
+}
+
+message AvailableRate {
+    int32 tenant_type_id = 1;
+    string tenant_type_name = 2;
+    int32 classification_id = 3;
+    string classification_name = 4;
+    int32 rental_type_id = 5;
+    string rental_type_name = 6;
+    double rate = 7;
+    bool is_active = 8;
+}
+
+message GetAvailableRatesResponse {
+    repeated AvailableRate rates = 1;
+    MessageStatusResponse status = 2;
+}
+
+// Calculate total booking cost with check-in/out dates
+message CalculateBookingCostRequest {
+    int32 tenant_id = 1;
+    int32 room_id = 2;
+    int32 rental_type_id = 3;
+    string check_in_date = 4;   // YYYY-MM-DD format
+    string check_out_date = 5;  // YYYY-MM-DD format
+}
+
+message BookingCostBreakdown {
+    double daily_rate = 1;
+    double monthly_rate = 2;
+    int32 total_days = 3;
+    int32 total_months = 4;
+    double subtotal = 5;
+    double total_amount = 6;
+    string calculation_method = 7; // "daily" or "monthly" or "mixed"
+}
+
+message CalculateBookingCostResponse {
+    BookingCostBreakdown breakdown = 1;
     MessageStatusResponse status = 2;
 }
 
@@ -853,6 +920,8 @@ message CreateBookingRequest {
     int32 room_id = 2;
     google.protobuf.Timestamp check_in_date = 3;  // Renamed from start_date
     google.protobuf.Timestamp check_out_date = 4; // Renamed from end_date
+    int32 rental_type_id = 5;  // Optional rental type (1=daily, 2=monthly)
+    double total_amount = 6;   // Optional pre-calculated total amount
 }
 
 message CreateBookingResponse {
@@ -1786,36 +1855,36 @@ message Room {
     int32 room_id = 1;
     string name = 2;
     int32 classification_id = 3;
-    int32 rental_type_id = 4;
-    int32 rate_id = 5;
-    double rate = 6;
-    int32 capacity = 7;
-    string description = 8;
-    google.protobuf.Timestamp created_at = 9;
-    google.protobuf.Timestamp updated_at = 10;
-    RoomClassification classification = 11;
-    RentalType rental_type = 12;
-    repeated RoomAmenity amenities = 13;
-    repeated RoomOccupant occupants = 14; // New field - list of current occupants
-    repeated RoomImage images = 15; // New field for room images
+    // Removed rental_type_id and rate_id - rates are now dynamic based on tenant type
+    // Removed static rate field - use GetDynamicRate RPC instead
+    int32 capacity = 4;         // Renumbered from 7
+    string description = 5;     // Renumbered from 8
+    bool is_available = 6;      // Added availability status
+    google.protobuf.Timestamp created_at = 7;   // Renumbered from 9
+    google.protobuf.Timestamp updated_at = 8;   // Renumbered from 10
+    RoomClassification classification = 9;      // Renumbered from 11
+    repeated RoomAmenity amenities = 10;        // Renumbered from 13
+    repeated RoomOccupant occupants = 11;       // Renumbered from 14
+    repeated RoomImage images = 12;             // Renumbered from 15
 }
 
 message Booking {
     int32 booking_id = 1;
     int32 tenant_id = 2; // Changed from string
     int32 room_id = 3;
-    google.protobuf.Timestamp check_in_date = 4;  // Renamed from start_date
-    google.protobuf.Timestamp check_out_date = 5; // Renamed from end_date
-    double total_amount = 6;
-    string status = 7;
-    google.protobuf.Timestamp created_at = 8;
-    google.protobuf.Timestamp updated_at = 9;
-    Room room = 10;
-    repeated BookingApproval approvals = 11;
-    Tenant tenant = 12;
-    string payment_status = 13;  // "unpaid", "partially_paid", "paid"
-    repeated Payment payments = 14;
-    Invoice invoice = 15;
+    int32 rental_type_id = 4; // Added rental type ID
+    google.protobuf.Timestamp check_in_date = 5;  // Renamed from start_date (updated field number)
+    google.protobuf.Timestamp check_out_date = 6; // Renamed from end_date (updated field number)
+    double total_amount = 7; // Updated field number
+    string status = 8; // Updated field number
+    google.protobuf.Timestamp created_at = 9; // Updated field number
+    google.protobuf.Timestamp updated_at = 10; // Updated field number
+    Room room = 11; // Updated field number
+    repeated BookingApproval approvals = 12; // Updated field number
+    Tenant tenant = 13; // Updated field number
+    string payment_status = 14;  // "unpaid", "partially_paid", "paid" (updated field number)
+    repeated Payment payments = 15; // Updated field number
+    Invoice invoice = 16; // Updated field number
 }
 
 // DEPRECATED: Use EnhancedIssue instead for new implementations

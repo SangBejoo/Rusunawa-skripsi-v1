@@ -134,35 +134,25 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificatio
 	default:
 		return nil, fmt.Errorf("invalid rental type ID: %d", rentalTypeID)
 	}
-
 	// Don't allow monthly rental for meeting rooms
 	if classification == "ruang_rapat" && rentalType == "bulanan" {
 		return nil, errors.New("meeting rooms are only available for daily rental")
 	}
 
-	// Get the rate based on classification and rental type IDs
-	rates, err := u.roomRepo.GetRoomRates(ctx, classificationID, rentalTypeID)
-	if err != nil || len(rates) == 0 {
-		return nil, fmt.Errorf("failed to determine room rate: %w", err)
-	}
+	// Note: Room rates are now dynamic and calculated at booking time,
+	// so we don't store static rates in the room entity
 
-	// Use the first rate found
-	rateInfo := rates[0]
 	room := &entity.Room{
 		Name:             name,
 		ClassificationID: classificationID,
 		Classification:   classification,
-		RentalTypeID:     rentalTypeID,
-		RentalType:       rentalType,
-		RateID:           rateInfo.RateID,
-		Rate:             rateInfo.Rate,
 		Capacity:         capacity,
 		Description:      description,
+		IsAvailable:      true,      // Set room as available by default
 		Amenities:        amenities, // Add amenities to room
 		Images:           images,    // Add images to room
-	}
-	// Create the room with amenities and images
-	err = u.roomRepo.CreateRoom(ctx, room)
+	} // Create the room with amenities and images
+	err := u.roomRepo.CreateRoom(ctx, room)
 	if err != nil {
 		return nil, err
 	}
@@ -183,14 +173,10 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 	if err != nil {
 		return nil, err
 	}
-
 	// Update fields if provided
 	if name != "" {
 		room.Name = name
 	}
-
-	// Track if we need to update the rate
-	var rateNeedsUpdate bool
 
 	// Handle classification update
 	if classificationID > 0 && classificationID != room.ClassificationID {
@@ -209,53 +195,12 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 			return nil, fmt.Errorf("invalid classification ID: %d", classificationID)
 		}
 
-		// Don't allow monthly rental for meeting rooms
-		if classification == "ruang_rapat" && room.RentalType == "bulanan" {
-			return nil, errors.New("meeting rooms are only available for daily rental")
-		}
-
 		room.ClassificationID = classificationID
 		room.Classification = classification
-		rateNeedsUpdate = true
 	}
 
-	// Handle rental type update
-	if rentalTypeID > 0 && rentalTypeID != room.RentalTypeID {
-		// Map rental type ID to name
-		var rentalType string
-		switch rentalTypeID {
-		case 1:
-			rentalType = "harian"
-		case 2:
-			rentalType = "bulanan"
-		default:
-			return nil, fmt.Errorf("invalid rental type ID: %d", rentalTypeID)
-		}
-
-		// Don't allow monthly rental for meeting rooms
-		if (room.Classification == "ruang_rapat" ||
-			(classificationID == 4)) && rentalType == "bulanan" {
-			return nil, errors.New("meeting rooms are only available for daily rental")
-		}
-
-		room.RentalTypeID = rentalTypeID
-		room.RentalType = rentalType
-		rateNeedsUpdate = true
-	}
-
-	// Update the rate if classification or rental type changed
-	if rateNeedsUpdate {
-		// Get new rates
-		rates, err := u.roomRepo.GetRoomRates(ctx, room.ClassificationID, room.RentalTypeID)
-		if err != nil || len(rates) == 0 {
-			return nil, fmt.Errorf("failed to determine room rate: %w", err)
-		}
-
-		// Use the first rate found
-		rateInfo := rates[0]
-		room.Rate = rateInfo.Rate
-		room.RateID = rateInfo.RateID
-	}
+	// Note: Rental type is no longer stored in room entity - it's handled dynamically
+	// during booking based on tenant type and room classification
 
 	// Update capacity if provided
 	if capacity > 0 {
@@ -755,4 +700,82 @@ func (u *RoomUsecase) SetPrimaryRoomImage(ctx context.Context, imageID int) erro
 	}
 
 	return nil
+}
+
+// ============================================================================
+// DYNAMIC RATE SYSTEM USECASE METHODS - New Implementation
+// ============================================================================
+
+// GetDynamicRate calculates rate based on tenant type, room classification, and rental type
+func (u *RoomUsecase) GetDynamicRate(ctx context.Context, tenantID, roomID, rentalTypeID int) (*entity.DynamicRateResponse, error) {
+	if tenantID <= 0 {
+		return nil, errors.New("invalid tenant ID")
+	}
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+	if rentalTypeID <= 0 {
+		return nil, errors.New("invalid rental type ID")
+	}
+
+	// Get dynamic rate from repository using the new method
+	dynamicRate, err := u.roomRepo.GetDynamicRateByTenantAndRoom(ctx, tenantID, roomID, rentalTypeID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get dynamic rate: %w", err)
+	}
+
+	return dynamicRate, nil
+}
+
+// GetAvailableRatesForTenant gets all available rates for a tenant using dynamic calculation
+func (u *RoomUsecase) GetAvailableRatesForTenant(ctx context.Context, tenantID int) ([]*entity.DynamicRateResponse, error) {
+	if tenantID <= 0 {
+		return nil, errors.New("invalid tenant ID")
+	}
+
+	rates, err := u.roomRepo.GetAvailableRatesForTenantDynamic(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get available rates: %w", err)
+	}
+
+	return rates, nil
+}
+
+// CalculateBookingCost calculates total booking cost with detailed breakdown
+func (u *RoomUsecase) CalculateBookingCost(ctx context.Context, tenantID, roomID, rentalTypeID int, checkIn, checkOut time.Time) (*entity.BookingCostCalculation, error) {
+	if tenantID <= 0 {
+		return nil, errors.New("invalid tenant ID")
+	}
+	if roomID <= 0 {
+		return nil, errors.New("invalid room ID")
+	}
+	if rentalTypeID <= 0 {
+		return nil, errors.New("invalid rental type ID")
+	}
+	if checkOut.Before(checkIn) || checkOut.Equal(checkIn) {
+		return nil, errors.New("check-out date must be after check-in date")
+	}
+
+	// Validate that the room exists and has available capacity for the booking period
+	_, err := u.roomRepo.GetByID(ctx, roomID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room: %w", err)
+	}
+
+	// Check if room has available capacity for the requested dates
+	isAvailable, err := u.roomRepo.IsRoomAvailableForBooking(ctx, roomID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check room availability: %w", err)
+	}
+	if !isAvailable {
+		return nil, errors.New("room is not available for the requested dates (capacity fully booked)")
+	}
+
+	// Calculate booking cost
+	calculation, err := u.roomRepo.CalculateBookingCost(ctx, tenantID, roomID, rentalTypeID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate booking cost: %w", err)
+	}
+
+	return calculation, nil
 }

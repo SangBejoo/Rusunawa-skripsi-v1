@@ -38,29 +38,32 @@ const (
 
 // Payment represents a payment transaction
 type Payment struct {
-	ID             int               `json:"payment_id" db:"payment_id"`
-	BookingID      int               `json:"booking_id" db:"booking_id"`
-	TenantID       int               `json:"tenant_id" db:"tenant_id"`
-	InvoiceID      int               `json:"invoice_id" db:"invoice_id"`
-	Amount         float64           `json:"amount" db:"amount"`
-	Status         PaymentStatus     `json:"status" db:"status"`
-	PaymentMethod  PaymentMethodType `json:"payment_method" db:"payment_method"`
-	PaymentChannel string            `json:"payment_channel" db:"payment_channel"`
-	TransactionID  string            `json:"transaction_id" db:"transaction_id"`
-	PaymentURL     string            `json:"payment_url" db:"payment_url"`
-	PaymentDate    *time.Time        `json:"payment_date" db:"payment_date"`
-	VerifiedAt     *time.Time        `json:"verified_at" db:"verified_at"`
-	VerifiedBy     int               `json:"verified_by" db:"verified_by"`
-	Notes          string            `json:"notes" db:"notes"`
-	CreatedAt      time.Time         `json:"created_at" db:"created_at"`
-	UpdatedAt      time.Time         `json:"updated_at" db:"updated_at"`
-	MidtransToken  string            `json:"midtrans_token,omitempty" db:"midtrans_token"`
-	RedirectURL    string            `json:"redirect_url,omitempty" db:"midtrans_redirect_url"`
-	Proof          *PaymentProof     `json:"proof,omitempty"`
-	Verifier       *User             `json:"verifier,omitempty"`
-	Booking        *Booking          `json:"booking,omitempty"`
-	Tenant         *Tenant           `json:"tenant,omitempty"`
-	Invoice        *Invoice          `json:"invoice,omitempty"`
+	ID                int               `json:"payment_id" db:"payment_id"`
+	BookingID         int               `json:"booking_id" db:"booking_id"`
+	TenantID          int               `json:"tenant_id" db:"tenant_id"`
+	InvoiceID         int               `json:"invoice_id" db:"invoice_id"`
+	Amount            float64           `json:"amount" db:"amount"`
+	Status            PaymentStatus     `json:"status" db:"status"`
+	PaymentMethod     PaymentMethodType `json:"payment_method" db:"payment_method"`
+	PaymentChannel    string            `json:"payment_channel" db:"payment_channel"`
+	TransactionID     string            `json:"transaction_id" db:"transaction_id"`
+	PaymentURL        string            `json:"payment_url" db:"payment_url"`
+	PaymentDate       *time.Time        `json:"payment_date" db:"payment_date"`
+	VerifiedAt        *time.Time        `json:"verified_at" db:"verified_at"`
+	VerifiedBy        int               `json:"verified_by" db:"verified_by"`
+	VerifiedByUserID  *int              `json:"verified_by_user_id" db:"verified_by_user_id"`
+	VerifiedByRole    string            `json:"verified_by_role" db:"verified_by_role"`
+	VerificationNotes string            `json:"verification_notes" db:"verification_notes"`
+	Notes             string            `json:"notes" db:"notes"`
+	CreatedAt         time.Time         `json:"created_at" db:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at" db:"updated_at"`
+	MidtransToken     string            `json:"midtrans_token,omitempty" db:"midtrans_token"`
+	RedirectURL       string            `json:"redirect_url,omitempty" db:"midtrans_redirect_url"`
+	Proof             *PaymentProof     `json:"proof,omitempty"`
+	Verifier          *User             `json:"verifier,omitempty"`
+	Booking           *Booking          `json:"booking,omitempty"`
+	Tenant            *Tenant           `json:"tenant,omitempty"`
+	Invoice           *Invoice          `json:"invoice,omitempty"`
 }
 
 // PaymentProof represents proof of payment uploaded by tenants
@@ -841,7 +844,6 @@ type AdminPaymentDetails struct {
 	Booking       *Booking              `json:"booking,omitempty"`
 	Invoice       *Invoice              `json:"invoice,omitempty"`
 	Verifier      *User                 `json:"verifier,omitempty"`
-	
 }
 
 // PaymentProofDetails represents detailed payment proof information
@@ -868,7 +870,6 @@ type AdminInvoiceDetails struct {
 }
 
 // PaymentAuditEntry represents an audit log entry for payment operations
-
 
 // AdminActionLog represents an admin action log entry
 type AdminActionLog struct {

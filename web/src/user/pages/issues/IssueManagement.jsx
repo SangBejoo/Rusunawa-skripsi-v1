@@ -69,6 +69,7 @@ import issueService from '../../services/issueService';
 import IssueDetailModal from '../../components/modals/IssueDetailModal';
 import EnhancedIssueDetailModal from '../../components/modals/EnhancedIssueDetailModal';
 import SimpleIssueStatusModal from '../../components/modals/SimpleIssueStatusModal';
+import { Pagination } from '../../components/common/Pagination';
 
 const IssueManagement = () => {
   const [issues, setIssues] = useState([]);
@@ -92,6 +93,14 @@ const IssueManagement = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalCount, setTotalCount] = useState(0);
+  
+  // Unified pagination state
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0
+  });
 
   const { 
     isOpen: isDetailOpen, 
@@ -109,13 +118,14 @@ const IssueManagement = () => {
 
   useEffect(() => {
     fetchIssues();
-  }, [page, pageSize, searchTerm, statusFilter, priorityFilter, sortBy, sortOrder]);
+  }, [pagination.page, pagination.limit, searchTerm, statusFilter, priorityFilter, sortBy, sortOrder]);
+  
   const fetchIssues = async () => {
     try {
       setLoading(true);
       const params = {
-        page,
-        limit: pageSize,
+        page: pagination.page,
+        limit: pagination.limit,
         search: searchTerm,
         status: statusFilter,
         priority: priorityFilter,
@@ -124,14 +134,21 @@ const IssueManagement = () => {
       };
       const response = await issueService.getIssues(params);
       const issuesList = response.issues || response.data || [];
+      const totalCount = response.totalCount || issuesList.length;
+      
       setIssues(issuesList);
+      
+      // Update pagination info
+      setPagination(prev => ({
+        ...prev,
+        total: totalCount,
+        totalPages: Math.ceil(totalCount / prev.limit)
+      }));
 
-      // Always use backend totalCount if available
-      setTotalCount(
-        typeof response.totalCount === 'number'
-          ? response.totalCount
-          : (response.issues ? response.issues.length : issuesList.length)
-      );
+      // Keep for backward compatibility
+      setPage(pagination.page);
+      setPageSize(pagination.limit);
+      setTotalCount(totalCount);
 
       // Try to use backend stats if available (future-proof)
       if (response.stats && typeof response.stats === 'object') {
@@ -141,10 +158,11 @@ const IssueManagement = () => {
         const allParams = {
           ...params,
           page: 1,
-          limit: 1000, // adjust if you expect more than 1000 issues
+          limit: 500, // Use higher limit to get all issues for accurate stats
         };
         const allResponse = await issueService.getIssues(allParams);
         const allIssues = allResponse.issues || allResponse.data || [];
+        const totalCount = allResponse.totalCount || allResponse.total || allIssues.length;
         const currentDate = new Date();
         // Remove overdue from stats calculation and UI
         const stats = allIssues.reduce((acc, issue) => {
@@ -203,6 +221,10 @@ const IssueManagement = () => {
           medium_priority: 0,
           with_attachments: 0
         });
+        
+        // Ensure total count is accurate from API response
+        stats.total = totalCount;
+        
         setStats(stats);
       }
     } catch (error) {
@@ -231,27 +253,45 @@ const IssueManagement = () => {
     onDetailClose();
   };
 
-  const handleUpdatePriority = async (issueId, priority) => {
-    try {
-      await issueService.updateIssue(issueId, { priority });
-      toast({
-        title: 'Success',
-        description: `Issue priority updated to ${priority}`,
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      fetchIssues();
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update issue priority',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };const filteredIssues = issues
+  // Pagination handlers
+  const handlePageChange = (newPage) => {
+    setPagination(prev => ({
+      ...prev,
+      page: newPage
+    }));
+    setPage(newPage); // Keep for backward compatibility
+  };
+
+  const handleLimitChange = (newLimit) => {
+    setPagination(prev => ({
+      ...prev,
+      page: 1, // Reset to first page when changing limit
+      limit: parseInt(newLimit)
+    }));
+    setPage(1); // Keep for backward compatibility
+    setPageSize(parseInt(newLimit)); // Keep for backward compatibility
+  };
+
+  // Filter handlers with pagination reset
+  const handleSearchChange = (e) => {
+    setSearchTerm(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+    setPage(1); // Keep for backward compatibility
+  };
+
+  const handleStatusFilterChange = (e) => {
+    setStatusFilter(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+    setPage(1); // Keep for backward compatibility
+  };
+
+  const handlePriorityFilterChange = (e) => {
+    setPriorityFilter(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+    setPage(1); // Keep for backward compatibility
+  };
+
+  const filteredIssues = issues
     .filter(issue => {
       const matchesSearch = issue.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            issue.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -547,7 +587,7 @@ const IssueManagement = () => {
                   <Input
                     placeholder="Search issues, reporter, or room..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={handleSearchChange}
                   />
                 </InputGroup>
               </GridItem>
@@ -556,7 +596,7 @@ const IssueManagement = () => {
                 <Select
                   placeholder="Filter by status"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={handleStatusFilterChange}
                 >
                   <option value="open">Open</option>
                   <option value="in_progress">In Progress</option>
@@ -568,7 +608,7 @@ const IssueManagement = () => {
                 <Select
                   placeholder="Filter by priority"
                   value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value)}
+                  onChange={handlePriorityFilterChange}
                 >
                   <option value="low">Low Priority</option>
                   <option value="medium">Medium Priority</option>
@@ -594,6 +634,23 @@ const IssueManagement = () => {
                   <option value="issueId-asc">ID (Low to High)</option>
                 </Select>
               </GridItem>
+              
+              <GridItem>
+                <HStack spacing={2}>
+                  <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                  <Select
+                    width="100px"
+                    value={pagination.limit}
+                    onChange={(e) => handleLimitChange(e.target.value)}
+                  >
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="15">15</option>
+                    <option value="20">20</option>
+                    <option value="25">25</option>
+                  </Select>
+                </HStack>
+              </GridItem>
 
               <GridItem>
                 <Button
@@ -604,6 +661,7 @@ const IssueManagement = () => {
                     setPriorityFilter('');
                     setSortBy('reportedAt');
                     setSortOrder('desc');
+                    setPagination(prev => ({ ...prev, page: 1 }));
                   }}
                   size="md"
                   width="100%"
@@ -825,26 +883,22 @@ const IssueManagement = () => {
                 </Table>
               </Box>
             )}
+            
+            {/* Pagination */}
+            {!loading && issues.length > 0 && (
+              <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
+                <Text fontSize="sm" color="gray.600">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} issues
+                </Text>
+                <Pagination
+                  currentPage={pagination.page}
+                  totalPages={pagination.totalPages}
+                  onPageChange={handlePageChange}
+                />
+              </Box>
+            )}
           </CardBody>
         </Card>
-        {/* Pagination Controls */}
-        <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
-          <HStack spacing={2}>
-            <Button onClick={() => setPage(page - 1)} isDisabled={page === 1}>Previous</Button>
-            <Text>Page {page} of {Math.ceil(totalCount / pageSize) || 1}</Text>
-            <Button onClick={() => setPage(page + 1)} isDisabled={page * pageSize >= totalCount}>Next</Button>
-          </HStack>
-          <HStack spacing={2}>
-            <Text>Rows per page:</Text>
-            <Select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} width="80px">
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </Select>
-          </HStack>
-        </Box>
 
         {/* Modals */}
         <EnhancedIssueDetailModal

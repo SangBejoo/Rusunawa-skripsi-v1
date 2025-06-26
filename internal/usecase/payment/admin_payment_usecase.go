@@ -12,7 +12,7 @@ import (
 type AdminPaymentUseCase interface {
 	// Manual Payment Verification
 	GetPendingManualPayments(ctx context.Context, filter AdminPaymentFilter, page, limit int) ([]entity.PendingManualPayment, int, error)
-	VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, notes string) (*entity.Payment, *entity.Invoice, error)
+	VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, verifierRole string, notes string) (*entity.Payment, *entity.Invoice, error)
 	BulkVerifyPayments(ctx context.Context, paymentIDs []int, approved bool, verifierID int, notes string) (*entity.BulkVerifyResult, error)
 
 	// Payment Analytics and Reports
@@ -181,7 +181,7 @@ func (uc *adminPaymentUseCase) GetPendingManualPayments(ctx context.Context, fil
 }
 
 // VerifyManualPayment verifies a manual payment with enhanced admin features
-func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, notes string) (*entity.Payment, *entity.Invoice, error) {
+func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, verifierRole string, notes string) (*entity.Payment, *entity.Invoice, error) {
 	// Get payment details for audit log
 	payment, err := uc.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
@@ -211,10 +211,18 @@ func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentI
 		payment.Status = entity.PaymentVerified
 		payment.PaymentDate = &now
 		payment.VerifiedAt = &now
+		payment.VerifiedBy = verifierID
+		payment.VerifiedByUserID = &verifierID
+		payment.VerifiedByRole = verifierRole
+		payment.VerificationNotes = notes
 		payment.Notes = fmt.Sprintf("Payment verified by admin. %s", notes)
 	} else {
 		payment.Status = entity.PaymentFailed
 		payment.VerifiedAt = &now
+		payment.VerifiedBy = verifierID
+		payment.VerifiedByUserID = &verifierID
+		payment.VerifiedByRole = verifierRole
+		payment.VerificationNotes = notes
 		payment.Notes = fmt.Sprintf("Payment rejected by admin. Reason: %s", notes)
 	}
 
@@ -342,7 +350,7 @@ func (uc *adminPaymentUseCase) BulkVerifyPayments(ctx context.Context, paymentID
 
 	// Process each payment
 	for _, paymentID := range paymentIDs {
-		payment, invoice, err := uc.VerifyManualPayment(ctx, paymentID, approved, verifierID, notes)
+		payment, invoice, err := uc.VerifyManualPayment(ctx, paymentID, approved, verifierID, "admin", notes)
 
 		paymentResult := entity.BulkVerifyPaymentResult{
 			PaymentID: paymentID,

@@ -36,6 +36,7 @@ type TenantRepository interface {
 // RoomUseCase defines the required room management methods
 type RoomUseCase interface {
 	GetRoom(ctx context.Context, id int, includeOccupants bool) (*entity.Room, error)
+	GetDynamicRate(ctx context.Context, tenantID, roomID, rentalTypeID int) (*entity.DynamicRateResponse, error)
 }
 
 // NewPaymentUseCase creates a new payment use case
@@ -311,7 +312,7 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 	if len(params.Content) > 0 {
 		imageContent := params.Content
 		switch params.ContentEncoding {
-case "base64":
+		case "base64":
 			decodedContent, err := base64.StdEncoding.DecodeString(string(params.Content))
 			if err != nil {
 				fmt.Printf("[ERROR] Failed to decode base64 content for payment_id=%v, file_name=%v, err=%v\n", payment.ID, params.FileName, err)
@@ -354,7 +355,7 @@ case "base64":
 }
 
 // VerifyManualPayment verifies a manual payment and updates related invoice status
-func (uc *paymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifiedByUserID int, notes string) (*entity.Payment, *entity.Invoice, error) {
+func (uc *paymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifiedByUserID int, verifierRole string, notes string) (*entity.Payment, *entity.Invoice, error) {
 	// Get payment
 	payment, err := uc.paymentRepo.GetByID(ctx, paymentID)
 	if err != nil {
@@ -376,6 +377,9 @@ func (uc *paymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int
 	}
 
 	payment.VerifiedBy = verifiedByUserID
+	payment.VerifiedByUserID = &verifiedByUserID
+	payment.VerifiedByRole = verifierRole
+	payment.VerificationNotes = notes
 	payment.VerifiedAt = &now
 	payment.Notes = notes
 	payment.UpdatedAt = now
@@ -643,8 +647,11 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 			now := time.Now()
 			payment.PaymentDate = &now
 			payment.VerifiedAt = &now
-			// Auto-verify Midtrans payments with system user
-			payment.VerifiedBy = 1 // System user for auto-verification
+			// Auto-verify Midtrans payments - set special values for automated verification
+			payment.VerifiedBy = 0              // 0 for system auto-verification
+			payment.VerifiedByUserID = nil      // NULL for system auto-verification
+			payment.VerifiedByRole = "midtrans" // Special role for Midtrans auto-verification
+			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 
 		// Save payment to database
@@ -678,8 +685,11 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 			now := time.Now()
 			payment.PaymentDate = &now
 			payment.VerifiedAt = &now
-			// Auto-verify Midtrans payments with system user
-			payment.VerifiedBy = 1 // System user for auto-verification
+			// Auto-verify Midtrans payments - set special values for automated verification
+			payment.VerifiedBy = 0              // 0 for system auto-verification
+			payment.VerifiedByUserID = nil      // NULL for system auto-verification
+			payment.VerifiedByRole = "midtrans" // Special role for Midtrans auto-verification
+			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 
 		// Update payment in database
@@ -1208,13 +1218,13 @@ func (uc *paymentUseCase) GenerateSnapToken(ctx context.Context, bookingID, invo
 		if err != nil {
 			return nil, fmt.Errorf("failed to get booking: %w", err)
 		}
-		// Get room details to calculate amount
-		room, err := uc.roomUsecase.GetRoom(ctx, booking.RoomID, false)
+		// Calculate amount based on dynamic rate - defaulting to daily rental type (ID=1)
+		duration := booking.CheckOut.Sub(booking.CheckIn).Hours() / 24                                  // days
+		dynamicRateResp, err := uc.roomUsecase.GetDynamicRate(ctx, booking.TenantID, booking.RoomID, 1) // 1 = daily rental type
 		if err != nil {
-			return nil, fmt.Errorf("failed to get room details: %w", err)
-		} // Calculate amount based on room price and booking duration
-		duration := booking.CheckOut.Sub(booking.CheckIn).Hours() / 24 // days
-		amount = room.Rate * duration
+			return nil, fmt.Errorf("failed to get dynamic rate: %w", err)
+		}
+		amount = dynamicRateResp.Rate * duration
 
 		tenantID = booking.TenantID
 		orderID = fmt.Sprintf("BOOK-%d-%d", bookingID, time.Now().Unix())

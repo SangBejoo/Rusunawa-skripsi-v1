@@ -41,6 +41,7 @@ import {
 } from 'react-icons/md';
 import TenantLayout from '../../components/layout/TenantLayout';
 import roomService from '../../services/roomService';
+import bookingService from '../../services/bookingService';
 import tenantAuthService from '../../services/tenantAuthService';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import { getFormattedRoomPrice, getRoomCapacityText, isRoomAvailable, validateDateSelectionByRentalType, calculateRoomOccupancy } from '../../utils/roomUtils';
@@ -84,7 +85,8 @@ const calculateTotalPrice = (startDate, endDate, rate) => {
 const RoomDetail = () => {
   const { roomId } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();  const { isAuthenticated } = useTenantAuth(); // Get auth state from context
+  const toast = useToast();  
+  const { isAuthenticated, tenant } = useTenantAuth(); // Get auth state and tenant from context
   
   // Debug: Log the authentication state
   console.log('RoomDetail - isAuthenticated:', isAuthenticated);
@@ -97,6 +99,9 @@ const RoomDetail = () => {
   // New state for occupancy information
   const [occupancyInfo, setOccupancyInfo] = useState(null);
   const [loadingOccupancy, setLoadingOccupancy] = useState(false);
+  // Dynamic rates state
+  const [dynamicRates, setDynamicRates] = useState({ daily: 0, monthly: 0 });
+  const [loadingRates, setLoadingRates] = useState(false);
   
   // State for primary room image
   const [primaryImage, setPrimaryImage] = useState(null);
@@ -302,6 +307,42 @@ const RoomDetail = () => {
     }
   };
 
+  const fetchDynamicRates = async () => {
+    if (!tenant?.tenantId || !roomId) return;
+    
+    try {
+      setLoadingRates(true);
+      
+      // Get daily rate
+      const dailyRateResponse = await bookingService.getDynamicRate(
+        tenant.tenantId,
+        roomId,
+        1 // Daily rental type
+      );
+      
+      // Get monthly rate (only if not ruang_rapat)
+      let monthlyRate = 0;
+      if (room?.classification?.name !== 'ruang_rapat') {
+        const monthlyRateResponse = await bookingService.getDynamicRate(
+          tenant.tenantId,
+          roomId,
+          2 // Monthly rental type
+        );
+        monthlyRate = monthlyRateResponse?.rate || 0;
+      }
+
+      setDynamicRates({
+        daily: dailyRateResponse?.rate || 0,
+        monthly: monthlyRate
+      });
+
+    } catch (err) {
+      console.error('Error loading dynamic rates for room detail:', roomId, err);
+    } finally {
+      setLoadingRates(false);
+    }
+  };
+
   useEffect(() => {
     const fetchRoomDetails = async () => {
       // Validate roomId first
@@ -335,6 +376,13 @@ const RoomDetail = () => {
 
     fetchRoomDetails();
   }, [roomId]);
+
+  // Load dynamic rates when room and tenant are available
+  useEffect(() => {
+    if (room && tenant?.tenantId) {
+      fetchDynamicRates();
+    }
+  }, [room, tenant?.tenantId]);
 
   const handleStartDateChange = (e) => {
     const newStartDate = e.target.value;
@@ -1023,12 +1071,34 @@ const RoomDetail = () => {
 
                 {/* Price display */}
                 <Box textAlign="center" p={4} bg="green.50" borderRadius="md">
-                  <Text fontSize="2xl" fontWeight="bold" color="green.700">
-                    Rp {room.rate?.toLocaleString('id-ID') || 'N/A'}
-                  </Text>
-                  <Text fontSize="sm" color="green.600">
-                    per {room.rentalType?.name === 'bulanan' ? 'month' : 'day'}
-                  </Text>
+                  {loadingRates ? (
+                    <Spinner size="sm" color="green.500" />
+                  ) : (
+                    <>
+                      {room?.classification?.name === 'ruang_rapat' ? (
+                        <>
+                          <Text fontSize="2xl" fontWeight="bold" color="green.700">
+                            {formatCurrency(dynamicRates.daily) || 'N/A'}
+                          </Text>
+                          <Text fontSize="sm" color="green.600">
+                            per day
+                          </Text>
+                        </>
+                      ) : (
+                        <>
+                          <Text fontSize="lg" fontWeight="bold" color="green.700">
+                            {formatCurrency(dynamicRates.daily) || 'N/A'} / day
+                          </Text>
+                          <Text fontSize="lg" fontWeight="bold" color="green.700">
+                            {formatCurrency(dynamicRates.monthly) || 'N/A'} / month
+                          </Text>
+                          <Text fontSize="xs" color="green.600">
+                            per person
+                          </Text>
+                        </>
+                      )}
+                    </>
+                  )}
                 </Box>
 
                 {/* Capacity info */}

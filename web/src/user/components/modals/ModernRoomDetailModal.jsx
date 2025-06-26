@@ -59,7 +59,6 @@ import {
 import {
   FiHome,
   FiUsers,
-  FiDollarSign,
   FiEye,
   FiEdit,
   FiTrash2,
@@ -112,14 +111,12 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
         name: response.room.name,
         classification_id: response.room.classificationId,
         rental_type_id: response.room.rentalTypeId,
-        rate_id: response.room.rateId,
-        rate: response.room.rate,
         capacity: response.room.capacity,
         description: response.room.description,
         created_at: response.room.createdAt,
         updated_at: response.room.updatedAt,
-        classification: response.room.classification?.name || 'Unknown',
-        rental_type: response.room.rentalType?.name || 'Unknown',
+        classification: response.room.classification?.name || '-',
+        rental_type: response.room.rentalType?.name || '-',
         amenities: response.room.amenities?.map(amenity => ({
           id: `${amenity.roomId}_${amenity.name}`,
           room_id: amenity.roomId,
@@ -318,9 +315,8 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
           <Tabs variant="enclosed" colorScheme="blue">
             <TabList>
               <Tab>Overview</Tab>
-              <Tab>Images ({(room.images || []).length})</Tab>
-              <Tab>Amenities ({(room.amenities || []).length})</Tab>
-              <Tab>Statistics</Tab>
+              <Tab>Images {(room.images || []).length > 0 ? `(${room.images.length})` : ''}</Tab>
+              <Tab>Amenities {(room.amenities || []).length > 0 ? `(${room.amenities.length})` : ''}</Tab>
             </TabList>
 
             <TabPanels>              {/* Overview Tab */}
@@ -388,9 +384,13 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                               </Stat>
                               
                               <Stat>
-                                <StatLabel>Rate</StatLabel>
-                                <StatNumber>Rp {room.rate?.toLocaleString('id-ID') || 'N/A'}</StatNumber>
-                                <StatHelpText>Per {room.rental_type?.toLowerCase()}</StatHelpText>
+                                <StatLabel>Rate System</StatLabel>
+                                <StatNumber>
+                                  <Badge colorScheme="green" fontSize="sm">
+                                    Dynamic Pricing
+                                  </Badge>
+                                </StatNumber>
+                                <StatHelpText>Based on tenant type</StatHelpText>
                               </Stat>
                             </SimpleGrid>
 
@@ -566,48 +566,6 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                   readOnly={!isEditing}
                   showStandardOptions={isEditing}
                 />
-              </TabPanel>
-
-              {/* Statistics Tab */}
-              <TabPanel>
-                <VStack spacing={6}>
-                  <Card w="full">
-                    <CardBody>
-                      <VStack align="stretch" spacing={4}>
-                        <Heading size="md">Room Statistics</Heading>
-                        
-                        <SimpleGrid columns={{ base: 2, md: 4 }} spacing={6}>
-                          <Stat>
-                            <StatLabel>Total Bookings</StatLabel>
-                            <StatNumber>{room.total_bookings || 0}</StatNumber>
-                          </Stat>
-                          
-                          <Stat>
-                            <StatLabel>Occupancy Rate</StatLabel>
-                            <StatNumber>{room.occupancy_rate || 0}%</StatNumber>
-                          </Stat>
-                          
-                          <Stat>
-                            <StatLabel>Revenue</StatLabel>
-                            <StatNumber>Rp {(room.total_revenue || 0).toLocaleString('id-ID')}</StatNumber>
-                          </Stat>
-                          
-                          <Stat>
-                            <StatLabel>Last Updated</StatLabel>
-                            <StatNumber fontSize="sm">
-                              {room.updated_at ? new Date(room.updated_at).toLocaleDateString() : 'N/A'}
-                            </StatNumber>
-                          </Stat>
-                        </SimpleGrid>
-                      </VStack>
-                    </CardBody>
-                  </Card>
-
-                  <Alert status="info">
-                    <AlertIcon />
-                    Statistics are updated daily and may not reflect real-time data.
-                  </Alert>
-                </VStack>
               </TabPanel>
             </TabPanels>
           </Tabs>

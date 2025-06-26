@@ -4,9 +4,9 @@ import {
   ModalOverlay,
   ModalContent,
   ModalHeader,
-  ModalBody,
   ModalFooter,
   ModalCloseButton,
+  ModalBody,
   Button,
   VStack,
   HStack,
@@ -57,21 +57,17 @@ import AmenityManager from '../common/AmenityManager';
 
 const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const [loading, setLoading] = useState(false);  
-  // Add type_id for room type selection
+  
   const [formData, setFormData] = useState({
-    type_id: '', // 1: mahasiswa, 2: non_mahasiswa, 3: ruang_rapat
     name: '',
     description: '',
     capacity: 4,
-    classification_id: '',
-    rental_type_id: '',
+    classification_id: '', // Gender-based: 1=perempuan, 2=laki_laki, 3=VIP, 4=ruang_rapat
     amenities: [],
     images: []
   });
 
   const [classifications, setClassifications] = useState([]);
-  const [rentalTypes, setRentalTypes] = useState([]);
-  const [currentRate, setCurrentRate] = useState(null);
   const toast = useToast();
 
   const steps = [
@@ -85,31 +81,6 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     index: 0,
     count: steps.length,
   });
-  // Predefined rate mappings based on classification and rental type
-  // For Non Mahasiswa (type_id: 2), both gender options (classification_id 1 & 2) should use Non Mahasiswa price
-  const rateMappings = {
-    '1-2': { rate_id: 1, rate: 350000 }, // Mahasiswi (perempuan) + bulanan
-    '1-1': { rate_id: 2, rate: 100000 }, // Mahasiswi (perempuan) + harian
-    '2-2': { rate_id: 3, rate: 300000 }, // Mahasiswa (laki_laki) + bulanan
-    '2-1': { rate_id: 4, rate: 100000 }, // Mahasiswa (laki_laki) + harian
-    // Non Mahasiswa (type_id: 2) - both genders, always 500k/150k
-    '2-2-2': { rate_id: 5, rate: 500000 }, // Non Mahasiswa (laki_laki) + bulanan
-    '2-2-1': { rate_id: 6, rate: 150000 }, // Non Mahasiswa (laki_laki) + harian
-    '2-1-2': { rate_id: 7, rate: 500000 }, // Non Mahasiswa (perempuan) + bulanan
-    '2-1-1': { rate_id: 8, rate: 150000 }, // Non Mahasiswa (perempuan) + harian
-    '3-2': { rate_id: 9, rate: 500000 }, // Pihak Luar + bulanan
-    '3-1': { rate_id: 10, rate: 150000 }, // Pihak Luar + harian
-    '4-1': { rate_id: 11, rate: 500000 }, // Ruang Rapat + harian
-  };
-
-  // Helper to get the correct rate key
-  const getRateKey = () => {
-    // If Non Mahasiswa (type_id: 2), always use classification_id 3 for rate mapping
-    if (formData.type_id === '2') {
-      return `3-${formData.rental_type_id}`;
-    }
-    return `${formData.classification_id}-${formData.rental_type_id}`;
-  };
 
   useEffect(() => {
     if (isOpen) {
@@ -118,41 +89,29 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (formData.classification_id && formData.rental_type_id) {
-      updateRate();
-    }
-  }, [formData.classification_id, formData.rental_type_id]);
   const resetForm = () => {
     setFormData({
-      type_id: '', // 1: mahasiswa, 2: non_mahasiswa, 3: ruang_rapat
       name: '',
       description: '',
       capacity: 4,
       classification_id: '',
-      rental_type_id: '',
       amenities: [],
       images: []
     });
     setActiveStep(0);
-    setCurrentRate(null);
-  };const fetchInitialData = async () => {
+  };
+
+  const fetchInitialData = async () => {
     try {
-      // Use predefined classifications and rental types based on your rate structure
+      // Dynamic rate system - only gender-based room classifications
       const predefinedClassifications = [
-        { id: 1, name: 'perempuan', display_name: 'Kamar Mahasiswi' },
-        { id: 2, name: 'laki_laki', display_name: 'Kamar Mahasiswa' },
-        { id: 3, name: 'luar', display_name: 'Kamar untuk Pihak Luar atau non mahasiswa' },
-        { id: 4, name: 'ruang_rapat', display_name: 'Ruang Rapat' }
-      ];
-      
-      const predefinedRentalTypes = [
-        { id: 1, name: 'harian', display_name: 'Per Hari' },
-        { id: 2, name: 'bulanan', display_name: 'Per Bulan' }
+        { id: 1, name: 'perempuan', display_name: 'Female Room', description: 'Room for female tenants' },
+        { id: 2, name: 'laki_laki', display_name: 'Male Room', description: 'Room for male tenants' },
+        { id: 3, name: 'VIP', display_name: 'VIP Room', description: 'Premium room for any gender' },
+        { id: 4, name: 'ruang_rapat', display_name: 'Meeting Room', description: 'Conference/meeting room' }
       ];
       
       setClassifications(predefinedClassifications);
-      setRentalTypes(predefinedRentalTypes);
     } catch (error) {
       console.error('Error setting predefined data:', error);
       toast({
@@ -165,24 +124,11 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     }
   };
 
-  const updateRate = () => {
-    const key = getRateKey();
-    const rateData = rateMappings[key];
-    if (rateData) {
-      setCurrentRate(rateData);
-      setFormData(prev => ({
-        ...prev,
-        rate_id: rateData.rate_id,
-        rate: rateData.rate
-      }));
-    }
-  };
-
   const handleSubmit = async () => {
-    if (!formData.name || !formData.rental_type_id || (formData.type_id !== '3' && !formData.classification_id && formData.type_id !== '2')) {
+    if (!formData.name || !formData.classification_id) {
       toast({
-        title: 'Error',
-        description: 'Please fill in all required fields',
+        title: 'Validation Error',
+        description: 'Please fill in all required fields (Name and Room Type)',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -192,11 +138,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
 
     setLoading(true);
     try {
-      let submitData = { ...formData };
-      if (formData.type_id === '2') {
-        submitData.classification_id = '3'; // always VIP for backend
-      }
-      const response = await roomService.createRoom(submitData);
+      const response = await roomService.createRoom(formData);
       toast({
         title: 'Success',
         description: 'Room created successfully',
@@ -234,7 +176,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const canProceedToNextStep = () => {
     switch (activeStep) {
       case 0: // Basic Info
-        return formData.name && formData.classification_id && formData.rental_type_id;
+        return formData.name && formData.classification_id;
       case 1: // Amenities
         return true; // Amenities are optional
       case 2: // Images
@@ -259,73 +201,11 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     updateFormData('images', newImages);
   };
 
-  // Room type options
-  const typeOptions = [
-    { typeId: 1, name: 'Mahasiswa' },
-    { typeId: 2, name: 'Non Mahasiswa' },
-    { typeId: 3, name: 'Ruang Rapat' }
-  ];
-
-  // Filter classification options based on type
-  const getAvailableClassifications = () => {
-    if (formData.type_id === '1' || formData.type_id === '2') {
-      // Only show perempuan (1) and laki_laki (2)
-      return classifications.filter(c => [1,2].includes(c.id));
-    }
-    return [];
-  };
-
-  // When type changes, reset classification/rental type and set type_id logic
-  const handleTypeChange = (value) => {
-    setFormData(prev => ({
-      ...prev,
-      type_id: value,
-      // For Non Mahasiswa, set classification_id to 3 (VIP) for backend, but keep gender for UI
-      classification_id: value === '3' ? '4' : value === '2' ? '1' : '', // default to perempuan for UI
-      rental_type_id: '',
-      nonMahasiswaGender: '', // for UI only
-    }));
-  };
-
-  // When classification changes, set type_id automatically for Mahasiswa/Non Mahasiswa
-  const handleClassificationChange = (value) => {
-    let type_id = formData.type_id;
-    // For Non Mahasiswa, store gender in a separate field for UI, but keep classification_id as 3 for backend
-    if (type_id === '2') {
-      setFormData(prev => ({
-        ...prev,
-        nonMahasiswaGender: value, // UI only
-        classification_id: '3', // always VIP for backend
-        type_id,
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        classification_id: value,
-        type_id,
-      }));
-    }
-  };
-
-  // In renderBasicInfo, for Non Mahasiswa, show gender dropdown but always set classification_id to 3 for backend
   const renderBasicInfo = () => (
     <VStack spacing={6}>
       <Card w="full">
         <CardBody>
           <VStack spacing={4}>
-            {/* Room Type Selection */}
-            <FormControl isRequired>
-              <FormLabel>Tipe Kamar</FormLabel>
-              <Select
-                value={formData.type_id}
-                onChange={e => handleTypeChange(e.target.value)}
-                placeholder="Pilih tipe kamar"
-              >
-                {typeOptions.map(type => (
-                  <option key={type.typeId} value={type.typeId}>{type.name}</option>
-                ))}
-              </Select>
-            </FormControl>
             <FormControl isRequired>
               <FormLabel>Room Name</FormLabel>
               <Input
@@ -334,6 +214,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 onChange={(e) => updateFormData('name', e.target.value)}
               />
             </FormControl>
+
             <FormControl>
               <FormLabel>Description</FormLabel>
               <Textarea
@@ -343,45 +224,25 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 rows={3}
               />
             </FormControl>
-            {/* Classification only for Mahasiswa/Non Mahasiswa */}
-            {formData.type_id !== '3' && (
-              <FormControl isRequired>
-                <FormLabel>{formData.type_id === '2' ? 'Gender (for data only, not pricing)' : 'Gender'}</FormLabel>
-                <Select
-                  placeholder="Pilih gender"
-                  value={formData.type_id === '2' ? formData.nonMahasiswaGender : formData.classification_id}
-                  onChange={e => handleClassificationChange(e.target.value)}
-                >
-                  <option value="1">Perempuan (P)</option>
-                  <option value="2">Laki-laki (L)</option>
-                </Select>
-              </FormControl>
-            )}
-            {/* For Ruang Rapat, set classification_id to 4 automatically and hide classification select */}
-            {formData.type_id === '3' && (
-              <input type="hidden" value="4" />
-            )}
+
             <FormControl isRequired>
-              <FormLabel>Rental Type</FormLabel>
+              <FormLabel>Room Type</FormLabel>
               <Select
-                placeholder="Select rental type"
-                value={formData.rental_type_id}
-                onChange={(e) => updateFormData('rental_type_id', e.target.value)}
-                isDisabled={formData.type_id === '' || (formData.type_id !== '3' && !formData.classification_id)}
+                placeholder="Select room type"
+                value={formData.classification_id}
+                onChange={(e) => updateFormData('classification_id', e.target.value)}
               >
-                {/* Only daily for ruang rapat */}
-                {rentalTypes.filter(rt => formData.type_id !== '3' || rt.id === 1).map((rentalType) => (
-                  <option key={rentalType.id} value={rentalType.id} disabled={formData.type_id === '3' && rentalType.id === 2}>
-                    {rentalType.display_name}
+                {classifications.map((classification) => (
+                  <option key={classification.id} value={classification.id}>
+                    {classification.display_name}
                   </option>
                 ))}
               </Select>
-              {formData.type_id === '3' && (
-                <Text fontSize="sm" color="gray.500" mt={1}>
-                  Meeting rooms are only available for daily rental
-                </Text>
-              )}
+              <Text fontSize="sm" color="gray.500" mt={1}>
+                Choose the room type. Rates will be calculated dynamically at booking time.
+              </Text>
             </FormControl>
+
             <FormControl isRequired>
               <FormLabel>Capacity</FormLabel>
               <NumberInput
@@ -401,23 +262,12 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
               </Text>
             </FormControl>
 
-            {currentRate && (
-              <Card bg="blue.50" w="full">
-                <CardBody>
-                  <VStack align="start" spacing={2}>
-                    <Text fontWeight="semibold" color="blue.700">
-                      Pricing Information
-                    </Text>
-                    <HStack>
-                      <Text fontSize="sm">Rate:</Text>
-                      <Badge colorScheme="blue">
-                        Rp {currentRate.rate.toLocaleString('id-ID')}
-                      </Badge>
-                    </HStack>
-                  </VStack>
-                </CardBody>
-              </Card>
-            )}
+            <Alert status="info">
+              <AlertIcon />
+              <Text fontSize="sm">
+                Room rates are calculated dynamically based on tenant type and room classification at booking time.
+              </Text>
+            </Alert>
           </VStack>
         </CardBody>
       </Card>
@@ -460,6 +310,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
               <Text fontWeight="semibold" mb={2}>Basic Information</Text>
               <VStack align="start" spacing={1} bg="gray.50" p={3} rounded="md">
                 <HStack><Text fontWeight="medium">Name:</Text><Text>{formData.name}</Text></HStack>
+                <HStack><Text fontWeight="medium">Type:</Text><Text>{classifications.find(c => c.id === parseInt(formData.classification_id))?.display_name}</Text></HStack>
                 <HStack><Text fontWeight="medium">Capacity:</Text><Text>{formData.capacity} person(s)</Text></HStack>
                 {formData.description && (
                   <Box>
@@ -467,11 +318,18 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                     <Text fontSize="sm" color="gray.600">{formData.description}</Text>
                   </Box>
                 )}
-                {currentRate && (
-                  <HStack><Text fontWeight="medium">Rate:</Text><Badge colorScheme="blue">Rp {currentRate.rate.toLocaleString('id-ID')}</Badge></HStack>
-                )}
+                <Box mt={2}>
+                  <Alert status="info" size="sm">
+                    <AlertIcon />
+                    <Text fontSize="sm">
+                      Rates will be calculated dynamically based on tenant type at booking time.
+                    </Text>
+                  </Alert>
+                </Box>
               </VStack>
-            </Box>            <Box>
+            </Box>
+
+            <Box>
               <Text fontWeight="semibold" mb={2}>Amenities ({formData.amenities.length})</Text>
               {formData.amenities.length > 0 ? (
                 <Flex wrap="wrap" gap={2}>

@@ -239,6 +239,18 @@ http:
     - selector: base.RoomService.SetPrimaryRoomImage
       put: /v1/room-images/{image_id}/set-primary
       body: "*"
+      
+    # Dynamic Rate Management endpoints
+    - selector: base.RoomService.GetDynamicRate
+      post: /v1/rooms/dynamic-rate
+      body: "*"
+      
+    - selector: base.RoomService.GetAvailableRates
+      get: /v1/tenants/{tenant_id}/available-rates
+      
+    - selector: base.RoomService.CalculateBookingCost
+      post: /v1/bookings/calculate-cost
+      body: "*"
   # Booking management endpoints
     - selector: base.BookingService.CreateBooking
       post: /v1/bookings

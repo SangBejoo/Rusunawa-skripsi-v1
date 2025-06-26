@@ -696,6 +696,38 @@
         ]
       }
     },
+    "/v1/bookings/calculate-cost": {
+      "post": {
+        "operationId": "RoomService_CalculateBookingCost",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseCalculateBookingCostResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseCalculateBookingCostRequest"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
     "/v1/bookings/{bookingId}": {
       "get": {
         "operationId": "BookingService_GetBooking",
@@ -3995,6 +4027,39 @@
         ]
       }
     },
+    "/v1/rooms/dynamic-rate": {
+      "post": {
+        "summary": "New dynamic rate calculation methods",
+        "operationId": "RoomService_GetDynamicRate",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetDynamicRateResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseGetDynamicRateRequest"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
     "/v1/rooms/{roomId}": {
       "get": {
         "operationId": "RoomService_GetRoom",
@@ -4793,6 +4858,38 @@
         ],
         "tags": [
           "TenantService"
+        ]
+      }
+    },
+    "/v1/tenants/{tenantId}/available-rates": {
+      "get": {
+        "operationId": "RoomService_GetAvailableRates",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetAvailableRatesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "To determine tenant type",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
         ]
       }
     },
@@ -6092,23 +6189,23 @@
           "type": "integer",
           "format": "int32"
         },
-        "rentalTypeId": {
-          "type": "integer",
-          "format": "int32"
-        },
         "capacity": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Renumbered from 5",
+          "title": "Removed rental_type_id - rooms are no longer tied to specific rental types"
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "title": "Renumbered from 6"
         },
         "amenities": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
-          }
+          },
+          "title": "Renumbered from 7"
         },
         "images": {
           "type": "array",
@@ -6116,7 +6213,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImageInput"
           },
-          "title": "New field for room images"
+          "title": "Renumbered from 8"
         }
       }
     },
@@ -6390,6 +6487,39 @@
         }
       }
     },
+    "baseAvailableRate": {
+      "type": "object",
+      "properties": {
+        "tenantTypeId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "tenantTypeName": {
+          "type": "string"
+        },
+        "classificationId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "classificationName": {
+          "type": "string"
+        },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "rentalTypeName": {
+          "type": "string"
+        },
+        "rate": {
+          "type": "number",
+          "format": "double"
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      }
+    },
     "baseBatchApproveDocumentsRequest": {
       "type": "object",
       "properties": {
@@ -6428,57 +6558,71 @@
           "type": "integer",
           "format": "int32"
         },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Added rental type ID"
+        },
         "checkInDate": {
           "type": "string",
           "format": "date-time",
-          "title": "Renamed from start_date"
+          "title": "Renamed from start_date (updated field number)"
         },
         "checkOutDate": {
           "type": "string",
           "format": "date-time",
-          "title": "Renamed from end_date"
+          "title": "Renamed from end_date (updated field number)"
         },
         "totalAmount": {
           "type": "number",
-          "format": "double"
+          "format": "double",
+          "title": "Updated field number"
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "title": "Updated field number"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Updated field number"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Updated field number"
         },
         "room": {
-          "$ref": "#/definitions/baseRoom"
+          "$ref": "#/definitions/baseRoom",
+          "title": "Updated field number"
         },
         "approvals": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseBookingApproval"
-          }
+          },
+          "title": "Updated field number"
         },
         "tenant": {
-          "$ref": "#/definitions/baseTenant"
+          "$ref": "#/definitions/baseTenant",
+          "title": "Updated field number"
         },
         "paymentStatus": {
           "type": "string",
-          "title": "\"unpaid\", \"partially_paid\", \"paid\""
+          "title": "\"unpaid\", \"partially_paid\", \"paid\" (updated field number)"
         },
         "payments": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/basePayment"
-          }
+          },
+          "title": "Updated field number"
         },
         "invoice": {
-          "$ref": "#/definitions/baseInvoice"
+          "$ref": "#/definitions/baseInvoice",
+          "title": "Updated field number"
         }
       }
     },
@@ -6513,6 +6657,39 @@
       },
       "title": "BookingApproval message for booking approval workflow"
     },
+    "baseBookingCostBreakdown": {
+      "type": "object",
+      "properties": {
+        "dailyRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "monthlyRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "totalDays": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "totalMonths": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "subtotal": {
+          "type": "number",
+          "format": "double"
+        },
+        "totalAmount": {
+          "type": "number",
+          "format": "double"
+        },
+        "calculationMethod": {
+          "type": "string",
+          "title": "\"daily\" or \"monthly\" or \"mixed\""
+        }
+      }
+    },
     "baseBusinessInsightsResponse": {
       "type": "object",
       "properties": {
@@ -6542,6 +6719,43 @@
         }
       },
       "title": "AI Analytics Messages"
+    },
+    "baseCalculateBookingCostRequest": {
+      "type": "object",
+      "properties": {
+        "tenantId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "roomId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "checkInDate": {
+          "type": "string",
+          "title": "YYYY-MM-DD format"
+        },
+        "checkOutDate": {
+          "type": "string",
+          "title": "YYYY-MM-DD format"
+        }
+      },
+      "title": "Calculate total booking cost with check-in/out dates"
+    },
+    "baseCalculateBookingCostResponse": {
+      "type": "object",
+      "properties": {
+        "breakdown": {
+          "$ref": "#/definitions/baseBookingCostBreakdown"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
     },
     "baseCallbackItem": {
       "type": "object",
@@ -6587,6 +6801,16 @@
           "type": "string",
           "format": "date-time",
           "title": "Renamed from end_date"
+        },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional rental type (1=daily, 2=monthly)"
+        },
+        "totalAmount": {
+          "type": "number",
+          "format": "double",
+          "title": "Optional pre-calculated total amount"
         }
       },
       "title": "Booking Service Messages"
@@ -6714,23 +6938,23 @@
           "type": "integer",
           "format": "int32"
         },
-        "rentalTypeId": {
-          "type": "integer",
-          "format": "int32"
-        },
         "capacity": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Renumbered from 4",
+          "title": "Removed rental_type_id - rooms are no longer tied to specific rental types"
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "title": "Renumbered from 5"
         },
         "amenities": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
-          }
+          },
+          "title": "Renumbered from 6"
         },
         "images": {
           "type": "array",
@@ -6738,7 +6962,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImageInput"
           },
-          "title": "New field for room images"
+          "title": "Renumbered from 7"
         }
       }
     },
@@ -7213,6 +7437,21 @@
         }
       }
     },
+    "baseGetAvailableRatesResponse": {
+      "type": "object",
+      "properties": {
+        "rates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseAvailableRate"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseGetBookingPaymentStatusResponse": {
       "type": "object",
       "properties": {
@@ -7321,6 +7560,48 @@
         "totalCount": {
           "type": "integer",
           "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetDynamicRateRequest": {
+      "type": "object",
+      "properties": {
+        "tenantId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "To determine tenant type"
+        },
+        "roomId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "To determine room classification"
+        },
+        "rentalTypeId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "harian or bulanan"
+        }
+      },
+      "title": "Get dynamic rate for specific tenant type, room, and rental type"
+    },
+    "baseGetDynamicRateResponse": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "number",
+          "format": "double"
+        },
+        "tenantType": {
+          "type": "string"
+        },
+        "roomClassification": {
+          "type": "string"
+        },
+        "rentalType": {
+          "type": "string"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -9319,45 +9600,41 @@
           "type": "integer",
           "format": "int32"
         },
-        "rentalTypeId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "rateId": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "rate": {
-          "type": "number",
-          "format": "double"
-        },
         "capacity": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Renumbered from 7",
+          "title": "Removed rental_type_id and rate_id - rates are now dynamic based on tenant type\nRemoved static rate field - use GetDynamicRate RPC instead"
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "title": "Renumbered from 8"
+        },
+        "isAvailable": {
+          "type": "boolean",
+          "title": "Added availability status"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renumbered from 9"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "title": "Renumbered from 10"
         },
         "classification": {
-          "$ref": "#/definitions/baseRoomClassification"
-        },
-        "rentalType": {
-          "$ref": "#/definitions/baseRentalType"
+          "$ref": "#/definitions/baseRoomClassification",
+          "title": "Renumbered from 11"
         },
         "amenities": {
           "type": "array",
           "items": {
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenity"
-          }
+          },
+          "title": "Renumbered from 13"
         },
         "occupants": {
           "type": "array",
@@ -9365,7 +9642,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomOccupant"
           },
-          "title": "New field - list of current occupants"
+          "title": "Renumbered from 14"
         },
         "images": {
           "type": "array",
@@ -9373,7 +9650,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImage"
           },
-          "title": "New field for room images"
+          "title": "Renumbered from 15"
         }
       }
     },

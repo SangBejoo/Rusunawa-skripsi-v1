@@ -34,8 +34,14 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 	checkInDate := req.CheckInDate.AsTime()
 	checkOutDate := req.CheckOutDate.AsTime()
 
-	// Pass tenant_id and room_id as integers to usecase
-	booking, err := h.bookingUsecase.CreateBooking(ctx, int(req.TenantId), int(req.RoomId), checkInDate, checkOutDate)
+	// Get rental type ID from request or default to daily
+	rentalTypeID := int(req.RentalTypeId)
+	if rentalTypeID == 0 {
+		rentalTypeID = 1 // Default to daily
+	}
+
+	// Pass all required parameters to usecase
+	booking, err := h.bookingUsecase.CreateBookingWithRentalType(ctx, int(req.TenantId), int(req.RoomId), rentalTypeID, checkInDate, checkOutDate)
 	if err != nil {
 		return &base.CreateBookingResponse{
 			Status: &base.MessageStatusResponse{
@@ -45,6 +51,10 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 		}, nil
 	}
 
+	// Debug: Log booking details
+	fmt.Printf("DEBUG: Created booking - ID: %d, TenantID: %d, RoomID: %d, RentalTypeID: %d, Amount: %.2f, Status: %s\n",
+		booking.BookingID, booking.TenantID, booking.RoomID, booking.RentalTypeID, booking.TotalAmount, booking.Status)
+
 	// Convert entity to proto using the entity's method
 	// Handle potential errors during conversion due to related data issues
 	var bookingProto *base.Booking
@@ -53,6 +63,14 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 	booking.Invoices = nil
 
 	bookingProto = booking.ToProto()
+
+	// Debug: Log proto conversion
+	if bookingProto != nil {
+		fmt.Printf("DEBUG: Proto booking - ID: %d, TenantID: %d, RoomID: %d, Amount: %.2f, Status: %s\n",
+			bookingProto.BookingId, bookingProto.TenantId, bookingProto.RoomId, bookingProto.TotalAmount, bookingProto.Status)
+	} else {
+		fmt.Printf("DEBUG: Proto booking is nil!\n")
+	}
 
 	return &base.CreateBookingResponse{
 		Booking: bookingProto,
@@ -235,7 +253,8 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 	approval, err := h.bookingUsecase.ApproveBooking(
 		ctx,
 		int(req.BookingId),
-		approverID, // Use actual approver ID from context
+		approverID,   // Use actual approver ID from context
+		approverRole, // Use actual approver role from context
 		req.Approved,
 		req.Comments,
 	)

@@ -32,27 +32,28 @@ const (
 
 // BookingPaymentStatus represents detailed payment status for a booking
 type BookingPaymentStatus struct {
-	BookingID       int                      `json:"booking_id"`
-	TotalAmount     float64                  `json:"total_amount"`
-	PaidAmount      float64                  `json:"paid_amount"`
-	PendingAmount   float64                  `json:"pending_amount"`
-	PaymentStatus   string                   `json:"payment_status"`
-	LastPaymentDate *time.Time               `json:"last_payment_date,omitempty"`
-	Payments        []Payment                `json:"payments,omitempty"`
-	Invoices        []*Invoice               `json:"invoices,omitempty"`
+	BookingID       int        `json:"booking_id"`
+	TotalAmount     float64    `json:"total_amount"`
+	PaidAmount      float64    `json:"paid_amount"`
+	PendingAmount   float64    `json:"pending_amount"`
+	PaymentStatus   string     `json:"payment_status"`
+	LastPaymentDate *time.Time `json:"last_payment_date,omitempty"`
+	Payments        []Payment  `json:"payments,omitempty"`
+	Invoices        []*Invoice `json:"invoices,omitempty"`
 }
 
 // Booking represents a booking from the bookings table
 type Booking struct {
-	BookingID   int           `db:"booking_id"`
-	TenantID    int           `db:"tenant_id"`
-	RoomID      int           `db:"room_id"`
-	CheckIn     time.Time     `db:"check_in"`
-	CheckOut    time.Time     `db:"check_out"`
-	TotalAmount float64       `db:"total_amount"`
-	Status      BookingStatus `db:"status"`
-	CreatedAt   time.Time     `db:"created_at"`
-	UpdatedAt   time.Time     `db:"updated_at"`
+	BookingID    int           `db:"booking_id"`
+	TenantID     int           `db:"tenant_id"`
+	RoomID       int           `db:"room_id"`
+	RentalTypeID int           `db:"rental_type_id"` // Added rental type ID field
+	CheckIn      time.Time     `db:"check_in"`
+	CheckOut     time.Time     `db:"check_out"`
+	TotalAmount  float64       `db:"total_amount"`
+	Status       BookingStatus `db:"status"`
+	CreatedAt    time.Time     `db:"created_at"`
+	UpdatedAt    time.Time     `db:"updated_at"`
 
 	// Payment-related fields
 	PaymentStatus string `db:"payment_status"` // "unpaid", "partially_paid", "paid"
@@ -75,6 +76,7 @@ func (b *Booking) ToProto() *base.Booking {
 		BookingId:     int32(b.BookingID),
 		TenantId:      int32(b.TenantID),
 		RoomId:        int32(b.RoomID),
+		RentalTypeId:  int32(b.RentalTypeID), // Add rental type ID
 		CheckInDate:   timestamppb.New(b.CheckIn),
 		CheckOutDate:  timestamppb.New(b.CheckOut),
 		TotalAmount:   b.TotalAmount,

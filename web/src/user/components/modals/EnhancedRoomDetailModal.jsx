@@ -479,12 +479,14 @@ const EnhancedRoomDetailModal = ({
                         </Stat>
                         
                         <Stat>
-                          <StatLabel>Current Rate</StatLabel>
+                          <StatLabel>Rate System</StatLabel>
                           <StatNumber fontSize="lg" color="green.500">
-                            {room.rate ? formatCurrency(room.rate) : 'N/A'}
+                            <Badge colorScheme="green" fontSize="sm">
+                              Dynamic Pricing
+                            </Badge>
                           </StatNumber>
                           <StatHelpText>
-                            per {room.rental_type?.name || 'period'}
+                            Based on tenant type
                           </StatHelpText>
                         </Stat>
                       </SimpleGrid>

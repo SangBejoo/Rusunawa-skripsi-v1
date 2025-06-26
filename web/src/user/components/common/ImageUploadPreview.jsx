@@ -280,9 +280,12 @@ const ImageUploadPreview = ({
                       <HStack justify="space-between">
                         <HStack>
                           {image.isPrimary && (
-                            <Badge colorScheme="yellow" leftIcon={<FiStar />}>
-                              Primary
-                            </Badge>
+                            <HStack spacing={1}>
+                              <FiStar size={12} />
+                              <Badge colorScheme="yellow">
+                                Primary
+                              </Badge>
+                            </HStack>
                           )}
                           {!image.isUploaded && (
                             <Badge colorScheme="orange">

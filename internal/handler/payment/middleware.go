@@ -194,11 +194,12 @@ func (m *MidtransWebhookMiddleware) HandleMidtransCallback(w http.ResponseWriter
 
 	// Determine status message
 	statusMessage := "Payment completed successfully"
-	if transactionStatus == "settlement" || transactionStatus == "capture" {
+	switch transactionStatus {
+case "settlement", "capture":
 		statusMessage = "Payment completed successfully"
-	} else if transactionStatus == "pending" {
+	case "pending":
 		statusMessage = "Payment is being processed"
-	} else if transactionStatus == "deny" || transactionStatus == "cancel" || transactionStatus == "expire" {
+	case "deny", "cancel", "expire":
 		statusMessage = "Payment failed or was cancelled"
 	}
 	// Return HTML response for frontend

@@ -52,6 +52,7 @@ import {
   TagLabel,
   TagLeftIcon
 } from '@chakra-ui/react';
+import { Pagination } from '../../components/common/Pagination';
 import {
   FiSearch,
   FiFilter,
@@ -102,7 +103,17 @@ const BookingManagement = () => {
   const [distanceRange, setDistanceRange] = useState([0, 500]); // Distance range in km (increased to 500km)
   const [sortBy, setSortBy] = useState('priority'); // Default to priority sorting
   const [sortOrder, setSortOrder] = useState('desc'); // New sort order
-  const [selectedBooking, setSelectedBooking] = useState(null);  const [stats, setStats] = useState({
+  const [selectedBooking, setSelectedBooking] = useState(null);  
+  
+  // Pagination state
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0
+  });
+
+  const [stats, setStats] = useState({
     total: 0,
     pending: 0,
     approved: 0,
@@ -175,19 +186,45 @@ const BookingManagement = () => {
   // LIFECYCLE & DATA FETCHING
   // ===================================================================
   useEffect(() => {
-    // Only fetch bookings initially, we'll fetch stats after bookings are loaded
     fetchBookings();
-  }, []);
+  }, [pagination.page, pagination.limit, searchTerm, statusFilter, dateFilter, distanceFilter, sortBy, sortOrder]);
 
   const fetchBookings = async () => {
     try {
       setLoading(true);
-      const response = await bookingService.getBookings();
+      
+      // Build API parameters including pagination and filters
+      const params = {
+        page: pagination.page,
+        limit: pagination.limit,
+        search: searchTerm,
+        status: statusFilter,
+        date: dateFilter,
+        distance: distanceFilter,
+        sort_by: sortBy,
+        sort_order: sortOrder
+      };
+      
+      // Remove empty params
+      Object.keys(params).forEach(key => {
+        if (!params[key]) delete params[key];
+      });
+      
+      const response = await bookingService.getBookings(params);
       const fetchedBookings = response.bookings || [];
+      const totalCount = response.totalCount || response.total || fetchedBookings.length;
+      
       setBookings(fetchedBookings);
       
-      // Now that we have bookings data, calculate stats
-      fetchBookingStats(fetchedBookings);
+      // Update pagination info
+      setPagination(prev => ({
+        ...prev,
+        total: totalCount,
+        totalPages: Math.ceil(totalCount / prev.limit)
+      }));
+      
+      // Fetch stats separately for all bookings (not just current page)
+      await fetchBookingStats();
     } catch (error) {
       toast({
         title: 'Error',
@@ -201,21 +238,33 @@ const BookingManagement = () => {
     }
   };
 
-  const fetchBookingStats = async (bookingsData = []) => {
+  const fetchBookingStats = async () => {
     try {
-      // Get general booking stats from API
-      const response = await bookingService.getBookingStats();
-      const baseStats = response.data || {
-        total: 0,
+      // Get all bookings to calculate proper stats
+      const allBookingsResponse = await bookingService.getBookings({ limit: 500 });
+      const allBookings = allBookingsResponse.bookings || [];
+      const totalCount = allBookingsResponse.totalCount || allBookingsResponse.total || allBookings.length;
+      
+      console.log(`Fetched ${allBookings.length} bookings for stats out of ${totalCount} total`);
+      
+      // Calculate status counts from all bookings
+      let baseStats = {
+        total: totalCount,
         pending: 0,
         approved: 0,
         rejected: 0,
         active: 0
-      };      // Use the bookings data passed in (or fall back to state if not provided)
-      const bookingsToUse = bookingsData.length > 0 ? bookingsData : bookings;
+      };
       
-      // Calculate distance-based and priority stats from bookings
-      const enhancedStats = bookingsToUse.reduce((acc, booking) => {
+      allBookings.forEach(booking => {
+        switch (booking.status) {
+          case 'pending': baseStats.pending++; break;
+          case 'approved': baseStats.approved++; break;
+          case 'rejected': baseStats.rejected++; break;
+          case 'active': baseStats.active++; break;
+        }
+      });      // Use all bookings for enhanced stats calculation
+      const enhancedStats = allBookings.reduce((acc, booking) => {
         // Make sure distance is a number to avoid NaN issues
         const distance = booking.tenant?.distanceToCampus ? parseFloat(booking.tenant.distanceToCampus) : 0;
         
@@ -245,21 +294,24 @@ const BookingManagement = () => {
 
       // Log the enhanced stats for debugging
       console.log('Enhanced stats calculated:', enhancedStats);
-      console.log('Total bookings with data:', bookingsToUse.length);
+      console.log('Stats calculated from all bookings:', allBookings.length);
 
       setStats({
         ...baseStats,
-        averageDistance: bookingsToUse.length > 0 ? (enhancedStats.totalDistance / bookingsToUse.length) : 0,
+        total: allBookings.length, // Use actual total count
+        averageDistance: allBookings.length > 0 ? (enhancedStats.totalDistance / allBookings.length) : 0,
         closeProximity: enhancedStats.closeProximity,
         mediumProximity: enhancedStats.mediumProximity,
         farProximity: enhancedStats.farProximity,
         afirmasiCount: enhancedStats.afirmasiCount,
         highPriorityCount: enhancedStats.highPriorityCount,
-        averagePriorityScore: bookingsToUse.length > 0 ? (enhancedStats.totalPriorityScore / bookingsToUse.length) : 0
+        averagePriorityScore: allBookings.length > 0 ? (enhancedStats.totalPriorityScore / allBookings.length) : 0
       });
     } catch (error) {
-      console.error('Failed to fetch booking stats:', error);      setStats({
-        total: 0,
+      console.error('Failed to fetch booking stats:', error);
+      // Fallback stats
+      setStats({
+        total: bookings.length,
         pending: 0,
         approved: 0,
         rejected: 0,
@@ -281,7 +333,56 @@ const BookingManagement = () => {
   const handleViewBooking = (booking) => {
     setSelectedBooking(booking);
     onDetailOpen();
-  };  const handleApproveBooking = async (bookingId) => {
+  };
+
+  // Pagination handlers
+  const handlePageChange = (newPage) => {
+    setPagination(prev => ({
+      ...prev,
+      page: newPage
+    }));
+  };
+
+  const handleLimitChange = (newLimit) => {
+    setPagination(prev => ({
+      ...prev,
+      page: 1, // Reset to first page when changing limit
+      limit: parseInt(newLimit)
+    }));
+  };
+
+  // Filter handlers with pagination reset
+  const handleSearchChange = (e) => {
+    setSearchTerm(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleStatusFilterChange = (e) => {
+    setStatusFilter(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleDateFilterChange = (e) => {
+    setDateFilter(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleDistanceFilterChange = (e) => {
+    setDistanceFilter(e.target.value);
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleSortChange = (newSortBy) => {
+    if (sortBy === newSortBy) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(newSortBy);
+      setSortOrder('desc');
+    }
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleApproveBooking = async (bookingId) => {
     // Check if user has permission to approve
     if (!canApprove) {
       toast({
@@ -502,61 +603,6 @@ const BookingManagement = () => {
     if (distance > 5) return 'Medium (Medium Priority)';
     return 'Close (Low Priority)';
   };
-
-  const filteredBookings = bookings
-    .filter(booking => {
-      const matchesSearch = booking.tenant?.user?.fullName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           booking.room?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           booking.bookingId?.toString().includes(searchTerm.toLowerCase());
-      const matchesStatus = !statusFilter || booking.status === statusFilter;
-      const matchesDate = !dateFilter || 
-                         (dateFilter === 'today' && isToday(booking.createdAt)) ||
-                         (dateFilter === 'week' && isThisWeek(booking.createdAt)) ||
-                         (dateFilter === 'month' && isThisMonth(booking.createdAt));
-      
-      // Distance filtering
-      const distance = booking.tenant?.distanceToCampus || 0;
-      const matchesDistanceFilter = distanceFilter === 'all' ||
-                                   (distanceFilter === 'close' && distance <= 5) ||
-                                   (distanceFilter === 'medium' && distance > 5 && distance <= 15) ||
-                                   (distanceFilter === 'far' && distance > 15);
-      
-      const matchesDistanceRange = distance >= distanceRange[0] && distance <= distanceRange[1];
-      
-      return matchesSearch && matchesStatus && matchesDate && matchesDistanceFilter && matchesDistanceRange;
-    })
-    .sort((a, b) => {
-      let aValue, bValue;
-        switch (sortBy) {
-        case 'priority':
-          aValue = calculatePriorityScore(a);
-          bValue = calculatePriorityScore(b);
-          break;
-        case 'distance':
-          aValue = a.tenant?.distanceToCampus || 0;
-          bValue = b.tenant?.distanceToCampus || 0;
-          break;
-        case 'tenantName':
-          aValue = a.tenant?.user?.fullName || '';
-          bValue = b.tenant?.user?.fullName || '';
-          break;
-        case 'amount':
-          aValue = a.totalAmount || 0;
-          bValue = b.totalAmount || 0;
-          break;
-        case 'createdAt':
-        default:
-          aValue = new Date(a.createdAt);
-          bValue = new Date(b.createdAt);
-          break;
-      }
-      
-      if (sortOrder === 'asc') {
-        return aValue > bValue ? 1 : -1;
-      } else {
-        return aValue < bValue ? 1 : -1;
-      }
-    });
 
   const isToday = (date) => {
     const today = new Date();
@@ -850,7 +896,7 @@ const BookingManagement = () => {
                     <Input
                       placeholder="Search by tenant, room, or booking ID..."
                       value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onChange={handleSearchChange}
                     />
                   </InputGroup>
                 </GridItem>
@@ -859,7 +905,7 @@ const BookingManagement = () => {
                   <Select
                     placeholder="Filter by status"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={handleStatusFilterChange}
                   >
                     <option value="pending">Pending</option>
                     <option value="approved">Approved</option>
@@ -874,7 +920,7 @@ const BookingManagement = () => {
                   <Select
                     placeholder="Filter by distance"
                     value={distanceFilter}
-                    onChange={(e) => setDistanceFilter(e.target.value)}
+                    onChange={handleDistanceFilterChange}
                   >
                     <option value="all">All Distances</option>
                     <option value="close">Close (≤ 5km)</option>
@@ -883,10 +929,11 @@ const BookingManagement = () => {
                   </Select>
                 </GridItem>
 
-                <GridItem>                  <Select
+                <GridItem>
+                  <Select
                     placeholder="Sort by"
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
+                    onChange={(e) => handleSortChange(e.target.value)}
                   >
                     <option value="priority">Priority Score (Recommended)</option>
                     <option value="createdAt">Application Date</option>
@@ -904,6 +951,23 @@ const BookingManagement = () => {
                     <option value="asc">Ascending</option>
                     <option value="desc">Descending</option>
                   </Select>
+                </GridItem>
+                
+                <GridItem>
+                  <HStack spacing={2}>
+                    <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                    <Select
+                      width="100px"
+                      value={pagination.limit}
+                      onChange={(e) => handleLimitChange(e.target.value)}
+                    >
+                      <option value="5">5</option>
+                      <option value="10">10</option>
+                      <option value="15">15</option>
+                      <option value="20">20</option>
+                      <option value="25">25</option>
+                    </Select>
+                  </HStack>
                 </GridItem>
               </Grid>
 
@@ -938,7 +1002,7 @@ const BookingManagement = () => {
         {/* Enhanced Booking Table with Distance Information */}
         <Card>
           <CardBody p={0}>
-            {filteredBookings.length === 0 ? (
+            {bookings.length === 0 ? (
               <Center p={8}>
                 <VStack>
                   <FiFileText size={48} color="gray.300" />
@@ -963,7 +1027,7 @@ const BookingManagement = () => {
                       <Th>Actions</Th>
                     </Tr>
                   </Thead>                  <Tbody>
-                    {filteredBookings.map((booking) => {
+                    {bookings.map((booking) => {
                       const distance = booking.tenant?.distanceToCampus || 0;
                       const priorityData = getPriorityLabel(booking);
                       
@@ -1126,8 +1190,24 @@ const BookingManagement = () => {
                 </Table>
               </Box>
             )}
+            
+            {/* Pagination */}
+            {!loading && bookings.length > 0 && (
+              <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
+                <Text fontSize="sm" color="gray.600">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} bookings
+                </Text>
+                <Pagination
+                  currentPage={pagination.page}
+                  totalPages={pagination.totalPages}
+                  onPageChange={handlePageChange}
+                />
+              </Box>
+            )}
           </CardBody>
         </Card>
+
+        {/* Remove old pagination component */}
 
         {/* Modal */}
         <BookingDetailModal

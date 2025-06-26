@@ -72,6 +72,23 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 
 	// Now create the tenant record linked to the user
 	var tenantID int
+
+	// Handle NIM - set to NULL if empty (for non-mahasiswa)
+	var nimValue interface{}
+	if tenant.NIM != "" {
+		nimValue = tenant.NIM
+	} else {
+		nimValue = nil
+	}
+
+	// Handle Jurusan - set to NULL if empty (for non-mahasiswa)
+	var jurusanValue interface{}
+	if tenant.Jurusan != "" {
+		jurusanValue = tenant.Jurusan
+	} else {
+		jurusanValue = nil
+	}
+
 	err = tx.QueryRowContext(
 		ctx, `INSERT INTO tenants (
 		 user_id, type_id, gender, phone, address, nim, 
@@ -84,11 +101,11 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 		tenant.Gender,
 		tenant.Phone,
 		tenant.Address,
-		tenant.NIM,
+		nimValue,
 		tenant.HomeLatitude,
 		tenant.HomeLongitude,
 		tenant.IsAfirmasi,
-		tenant.Jurusan,
+		jurusanValue,
 		tenant.CreatedAt,
 		tenant.UpdatedAt,
 	).Scan(&tenantID)
@@ -503,13 +520,20 @@ func (r *TenantRepository) UpdateTenantNIM(ctx context.Context, tenantID int, ni
 	}
 	defer tx.Rollback() // Will be ignored if tx.Commit() is called
 
-	// Update the NIM directly
+	// Update the NIM directly - handle empty string as NULL for non-mahasiswa
+	var nimValue interface{}
+	if nim != "" {
+		nimValue = nim
+	} else {
+		nimValue = nil
+	}
+
 	_, err = tx.ExecContext(ctx, `
         UPDATE tenants
         SET nim = $1,
             updated_at = $2
         WHERE tenant_id = $3
-    `, nim, time.Now(), tenantID)
+    `, nimValue, time.Now(), tenantID)
 	if err != nil { // Check if this is a NIM uniqueness constraint violation
 		if strings.Contains(err.Error(), "idx_tenants_nim_unique") || strings.Contains(err.Error(), "duplicate key") {
 			return fmt.Errorf("NIM '%s' is already registered by another student", nim)
@@ -681,7 +705,7 @@ func (r *TenantRepository) GetCurrentRoomAssignment(ctx context.Context, tenantI
 		JOIN 
 			room_classifications rc ON r.classification_id = rc.classification_id
 		JOIN 
-			rental_types rt ON r.rental_type_id = rt.rental_type_id
+			rental_types rt ON b.rental_type_id = rt.rental_type_id
 		WHERE 
 			b.tenant_id = $1 
 			AND b.status = 'approved'

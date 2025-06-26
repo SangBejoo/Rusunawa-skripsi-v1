@@ -19,6 +19,7 @@ import RoomsList from './pages/rooms/RoomsList';
 import RoomListing from './pages/rooms/RoomListing';
 import RoomDetail from './pages/rooms/RoomDetail';
 import BookRoom from './pages/rooms/BookRoom';
+import DynamicRoomBooking from './pages/rooms/DynamicRoomBooking';
 
 // Booking pages
 import BookingHistory from './pages/bookings/BookingsList';
@@ -157,6 +158,12 @@ const TenantRoutes = () => {
       } />
 
       <Route path="/rooms/:roomId/book" element={
+        <ProtectedRoute>
+          <DynamicRoomBooking />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/rooms/:roomId/book-legacy" element={
         <ProtectedRoute>
           <BookRoom />
         </ProtectedRoute>

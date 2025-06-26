@@ -42,7 +42,7 @@ type PaymentUseCase interface {
 	GetPendingManualPayments(ctx context.Context, page, limit int) ([]entity.PendingManualPayment, int, error)
 	GenerateInvoiceWithMidtrans(ctx context.Context, bookingID, tenantID int, dueDate time.Time, notes string, items []entity.InvoiceItem, enableMidtrans bool) (*entity.Invoice, *entity.MidtransToken, error)
 	CreateManualPayment(ctx context.Context, params entity.ManualPaymentParams) (*entity.Payment, *entity.PaymentProof, error)
-	VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, notes string) (*entity.Payment, *entity.Invoice, error) // Enhanced Midtrans payment creation
+	VerifyManualPayment(ctx context.Context, paymentID int, approved bool, verifierID int, verifierRole string, notes string) (*entity.Payment, *entity.Invoice, error) // Enhanced Midtrans payment creation
 	CreateMidtransPayment(ctx context.Context, req paymentUC.CreateMidtransPaymentRequest) (*entity.Payment, error)
 	GetInvoice(ctx context.Context, invoiceID int) (*entity.Invoice, error)
 	GetInvoices(ctx context.Context, status string, startDate, endDate *time.Time, page, limit int) ([]entity.Invoice, int, error)

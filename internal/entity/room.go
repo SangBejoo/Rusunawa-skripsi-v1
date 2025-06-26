@@ -7,25 +7,21 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Room represents a room in the system
+// Room represents a room in the system - Updated for Dynamic Rate System
 type Room struct {
-	ID               int            `db:"room_id" json:"room_id"` // This is likely the correct field name
-	Name             string         `db:"name" json:"name"`
-	ClassificationID int            `db:"classification_id" json:"classification_id"` // Added field
-	Classification   string         `db:"classification" json:"classification"`       // perempuan, laki_laki, VIP, ruang_rapat
-	RentalTypeID     int            `db:"rental_type_id" json:"rental_type_id"`       // Added field
-	RentalType       string         `db:"rental_type" json:"rental_type"`             // harian, bulanan
-	RateID           int            `db:"rate_id" json:"rate_id"`                     // Added field
-	Rate             float64        `db:"rate" json:"rate"`
-	Capacity         int            `db:"capacity" json:"capacity"`
-	Description      string         `db:"description" json:"description"`
-	CreatedAt        time.Time      `db:"created_at" json:"created_at"`
-	UpdatedAt        time.Time      `db:"updated_at" json:"updated_at"`
-	Amenities        []*RoomAmenity // Room amenities
-	Images           []*RoomImage   // Room images
-
-	// Add occupants field
-	Occupants []*RoomOccupant `json:"occupants"`
+	ID               int    `db:"room_id" json:"room_id"`
+	Name             string `db:"name" json:"name"`
+	ClassificationID int    `db:"classification_id" json:"classification_id"`
+	Classification   string `db:"classification" json:"classification"` // perempuan, laki_laki, VIP, ruang_rapat
+	// Removed RentalTypeID, RateID, Rate - now dynamic based on tenant type
+	Capacity    int       `db:"capacity" json:"capacity"`
+	Description string    `db:"description" json:"description"`
+	IsAvailable bool      `db:"is_available" json:"is_available"`
+	CreatedAt   time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
+	Amenities   []*RoomAmenity
+	Images      []*RoomImage
+	Occupants   []*RoomOccupant `json:"occupants"`
 }
 
 // RoomOccupant represents an occupant of a room
@@ -276,7 +272,7 @@ func (rt *RentalType) FromProto(proto *base.RentalType) {
 	rt.Name = proto.Name
 }
 
-// ToProto converts a Room entity to a Room proto message
+// ToProto converts a Room entity to a Room proto message - Updated for Dynamic Rate System
 func (r *Room) ToProto() *base.Room {
 	if r == nil {
 		return nil
@@ -286,48 +282,46 @@ func (r *Room) ToProto() *base.Room {
 		RoomId:           int32(r.ID),
 		Name:             r.Name,
 		ClassificationId: int32(r.ClassificationID),
-		RentalTypeId:     int32(r.RentalTypeID),
-		RateId:           int32(r.RateID),
+		// Removed static rate fields - use GetDynamicRate RPC instead
+		Capacity:    int32(r.Capacity),
+		Description: r.Description,
+		IsAvailable: r.IsAvailable,
+		CreatedAt:   timestamppb.New(r.CreatedAt),
+		UpdatedAt:   timestamppb.New(r.UpdatedAt),
 		Classification: &base.RoomClassification{
 			ClassificationId: int32(r.ClassificationID),
 			Name:             r.Classification,
 		},
-		RentalType: &base.RentalType{
-			RentalTypeId: int32(r.RentalTypeID),
-			Name:         r.RentalType,
-		},
-		Rate:        r.Rate,
-		Capacity:    int32(r.Capacity),
-		Description: r.Description,
-		CreatedAt:   timestamppb.New(r.CreatedAt),
-		UpdatedAt:   timestamppb.New(r.UpdatedAt)} // Add amenities if available
+	}
+
+	// Add amenities if available
 	if r.Amenities != nil {
+		protoRoom.Amenities = make([]*base.RoomAmenity, 0, len(r.Amenities))
 		for _, amenity := range r.Amenities {
 			protoRoom.Amenities = append(protoRoom.Amenities, amenity.ToProto())
 		}
 	}
+
 	// Convert occupant entities to proto using RoomOccupant's ToProto method
 	if len(r.Occupants) > 0 {
-		protoOccupants := make([]*base.RoomOccupant, 0, len(r.Occupants))
+		protoRoom.Occupants = make([]*base.RoomOccupant, 0, len(r.Occupants))
 		for _, occupant := range r.Occupants {
-			protoOccupants = append(protoOccupants, occupant.ToProto())
+			protoRoom.Occupants = append(protoRoom.Occupants, occupant.ToProto())
 		}
-		protoRoom.Occupants = protoOccupants
 	}
 
 	// Convert room images to proto (without binary data for listing)
 	if len(r.Images) > 0 {
-		protoImages := make([]*base.RoomImage, 0, len(r.Images))
+		protoRoom.Images = make([]*base.RoomImage, 0, len(r.Images))
 		for _, image := range r.Images {
-			protoImages = append(protoImages, image.ToProto())
+			protoRoom.Images = append(protoRoom.Images, image.ToProto())
 		}
-		protoRoom.Images = protoImages
 	}
 
 	return protoRoom
 }
 
-// FromProto populates a Room entity from a Room proto message
+// FromProto populates a Room entity from a Room proto message - Updated for Dynamic Rate System
 func (r *Room) FromProto(proto *base.Room) {
 	if proto == nil {
 		return
@@ -336,19 +330,14 @@ func (r *Room) FromProto(proto *base.Room) {
 	r.ID = int(proto.RoomId)
 	r.Name = proto.Name
 	r.ClassificationID = int(proto.ClassificationId)
-	r.RentalTypeID = int(proto.RentalTypeId)
-	r.RateID = int(proto.RateId)
-	r.Rate = proto.Rate
+	// Removed static rate fields - dynamic rates calculated separately
 	r.Capacity = int(proto.Capacity)
 	r.Description = proto.Description
+	r.IsAvailable = proto.IsAvailable
 
 	// Handle nested objects if available
 	if proto.Classification != nil {
 		r.Classification = proto.Classification.Name
-	}
-
-	if proto.RentalType != nil {
-		r.RentalType = proto.RentalType.Name
 	}
 
 	if proto.CreatedAt != nil {
@@ -377,6 +366,146 @@ func (rl RoomList) ToProto() []*base.Room {
 	}
 
 	return rooms
+}
+
+// ============================================================================
+// DYNAMIC RATE SYSTEM ENTITIES - New Implementation
+// ============================================================================
+
+// TenantTypeRate represents the dynamic rate structure
+type TenantTypeRate struct {
+	RateID             int       `db:"rate_id" json:"rate_id"`
+	TenantTypeID       int       `db:"tenant_type_id" json:"tenant_type_id"`
+	TenantTypeName     string    `db:"tenant_type_name" json:"tenant_type_name"`
+	ClassificationID   int       `db:"classification_id" json:"classification_id"`
+	ClassificationName string    `db:"classification_name" json:"classification_name"`
+	RentalTypeID       int       `db:"rental_type_id" json:"rental_type_id"`
+	RentalTypeName     string    `db:"rental_type_name" json:"rental_type_name"`
+	Rate               float64   `db:"rate" json:"rate"`
+	IsActive           bool      `db:"is_active" json:"is_active"`
+	CreatedAt          time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt          time.Time `db:"updated_at" json:"updated_at"`
+}
+
+// ToProto converts TenantTypeRate to AvailableRate proto
+func (ttr *TenantTypeRate) ToProto() *base.AvailableRate {
+	if ttr == nil {
+		return nil
+	}
+	return &base.AvailableRate{
+		TenantTypeId:       int32(ttr.TenantTypeID),
+		TenantTypeName:     ttr.TenantTypeName,
+		ClassificationId:   int32(ttr.ClassificationID),
+		ClassificationName: ttr.ClassificationName,
+		RentalTypeId:       int32(ttr.RentalTypeID),
+		RentalTypeName:     ttr.RentalTypeName,
+		Rate:               ttr.Rate,
+		IsActive:           ttr.IsActive,
+	}
+}
+
+// DynamicRateRequest represents a request for dynamic rate calculation
+type DynamicRateRequest struct {
+	TenantID     int `json:"tenant_id"`
+	RoomID       int `json:"room_id"`
+	RentalTypeID int `json:"rental_type_id"`
+}
+
+// DynamicRateResponse represents the calculated dynamic rate
+type DynamicRateResponse struct {
+	Rate               float64 `json:"rate"`
+	TenantType         string  `json:"tenant_type"`
+	RoomClassification string  `json:"room_classification"`
+	RentalType         string  `json:"rental_type"`
+}
+
+// ToProto converts DynamicRateResponse to GetDynamicRateResponse proto
+func (drr *DynamicRateResponse) ToProto() *base.GetDynamicRateResponse {
+	if drr == nil {
+		return nil
+	}
+	return &base.GetDynamicRateResponse{
+		Rate:               drr.Rate,
+		TenantType:         drr.TenantType,
+		RoomClassification: drr.RoomClassification,
+		RentalType:         drr.RentalType,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Dynamic rate calculated successfully",
+		},
+	}
+}
+
+// ToAvailableRateProto converts DynamicRateResponse to AvailableRate proto
+func (drr *DynamicRateResponse) ToAvailableRateProto() *base.AvailableRate {
+	if drr == nil {
+		return nil
+	}
+	return &base.AvailableRate{
+		TenantTypeName:     drr.TenantType,
+		ClassificationName: drr.RoomClassification,
+		RentalTypeName:     drr.RentalType,
+		Rate:               drr.Rate,
+		IsActive:           true, // Dynamic rates are always active
+		// Note: IDs would need to be fetched from database if needed for more detailed info
+		TenantTypeId:     0, // Can be set later if needed
+		ClassificationId: 0, // Can be set later if needed
+		RentalTypeId:     0, // Can be set later if needed
+	}
+}
+
+// BookingCostCalculation represents detailed booking cost breakdown
+type BookingCostCalculation struct {
+	TenantID       int       `json:"tenant_id"`
+	RoomID         int       `json:"room_id"`
+	RentalTypeID   int       `json:"rental_type_id"`
+	CheckIn        time.Time `json:"check_in"`
+	CheckOut       time.Time `json:"check_out"`
+	BaseRate       float64   `json:"base_rate"`
+	DurationCount  int       `json:"duration_count"`
+	TotalAmount    float64   `json:"total_amount"`
+	TenantType     string    `json:"tenant_type"`
+	RoomName       string    `json:"room_name"`
+	Classification string    `json:"classification"`
+	RentalType     string    `json:"rental_type"`
+}
+
+// ToProto converts BookingCostCalculation to CalculateBookingCostResponse proto
+func (bcc *BookingCostCalculation) ToProto() *base.CalculateBookingCostResponse {
+	if bcc == nil {
+		return nil
+	}
+
+	var calculationMethod string
+	var dailyRate, monthlyRate float64
+	var totalDays, totalMonths int32
+
+	switch bcc.RentalType {
+	case "harian":
+		calculationMethod = "daily"
+		dailyRate = bcc.BaseRate
+		totalDays = int32(bcc.DurationCount)
+	case "bulanan":
+		calculationMethod = "monthly"
+		monthlyRate = bcc.BaseRate
+		totalMonths = int32(bcc.DurationCount)
+	}
+
+	return &base.CalculateBookingCostResponse{
+		Breakdown: &base.BookingCostBreakdown{
+			DailyRate:         dailyRate,
+			MonthlyRate:       monthlyRate,
+			TotalDays:         totalDays,
+			TotalMonths:       totalMonths,
+			Subtotal:          bcc.TotalAmount,
+			TotalAmount:       bcc.TotalAmount,
+			CalculationMethod: calculationMethod,
+		},
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Booking cost calculated successfully",
+		},
+	}
 }
 
 // RoomAvailability represents a room's availability on a specific date

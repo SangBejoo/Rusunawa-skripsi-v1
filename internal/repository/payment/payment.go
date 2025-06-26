@@ -69,7 +69,8 @@ func (r *SQLPaymentRepository) GetByID(ctx context.Context, id int) (*entity.Pay
 		SELECT 
 			p.payment_id, p.booking_id, p.tenant_id, p.invoice_id, p.amount,
 			p.status, p.payment_method, p.payment_channel, p.transaction_id, p.payment_url,
-			p.payment_date, p.verified_at, p.verified_by, p.notes, p.created_at, p.updated_at,
+			p.payment_date, p.verified_at, p.verified_by, p.verified_by_user_id, p.verified_by_role, 
+			p.verification_notes, p.notes, p.created_at, p.updated_at,
 			p.midtrans_token, p.midtrans_redirect_url
 		FROM payments p
 		WHERE p.payment_id = $1
@@ -77,13 +78,15 @@ func (r *SQLPaymentRepository) GetByID(ctx context.Context, id int) (*entity.Pay
 
 	var payment entity.Payment
 	var paymentDate, verifiedAt sql.NullTime
-	var verifiedBy sql.NullInt32
+	var verifiedBy, verifiedByUserID sql.NullInt32
+	var verifiedByRole, verificationNotes sql.NullString
 	var midtransToken, redirectURL, transactionID, paymentURL sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&payment.ID, &payment.BookingID, &payment.TenantID, &payment.InvoiceID, &payment.Amount,
 		&payment.Status, &payment.PaymentMethod, &payment.PaymentChannel, &transactionID, &paymentURL,
-		&paymentDate, &verifiedAt, &verifiedBy, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
+		&paymentDate, &verifiedAt, &verifiedBy, &verifiedByUserID, &verifiedByRole,
+		&verificationNotes, &payment.Notes, &payment.CreatedAt, &payment.UpdatedAt,
 		&midtransToken, &redirectURL,
 	)
 
@@ -104,6 +107,19 @@ func (r *SQLPaymentRepository) GetByID(ctx context.Context, id int) (*entity.Pay
 
 	if verifiedBy.Valid {
 		payment.VerifiedBy = int(verifiedBy.Int32)
+	}
+
+	if verifiedByUserID.Valid {
+		userID := int(verifiedByUserID.Int32)
+		payment.VerifiedByUserID = &userID
+	}
+
+	if verifiedByRole.Valid {
+		payment.VerifiedByRole = verifiedByRole.String
+	}
+
+	if verificationNotes.Valid {
+		payment.VerificationNotes = verificationNotes.String
 	}
 
 	if midtransToken.Valid {
@@ -452,13 +468,16 @@ func (r *SQLPaymentRepository) Update(ctx context.Context, payment *entity.Payme
 			payment_date = $2,
 			verified_at = $3,
 			verified_by = $4,
-			notes = $5,
-			updated_at = $6,
-			payment_url = $7,
-			payment_channel = $8,
-			midtrans_token = $9,
-			midtrans_redirect_url = $10
-		WHERE payment_id = $11
+			verified_by_user_id = $5,
+			verified_by_role = $6,
+			verification_notes = $7,
+			notes = $8,
+			updated_at = $9,
+			payment_url = $10,
+			payment_channel = $11,
+			midtrans_token = $12,
+			midtrans_redirect_url = $13
+		WHERE payment_id = $14
 	`
 	// Handle nullable string fields for update
 	var paymentURL, midtransToken, redirectURL interface{}
@@ -476,6 +495,7 @@ func (r *SQLPaymentRepository) Update(ctx context.Context, payment *entity.Payme
 	_, err := r.db.ExecContext(
 		ctx, query,
 		payment.Status, payment.PaymentDate, payment.VerifiedAt, payment.VerifiedBy,
+		payment.VerifiedByUserID, payment.VerifiedByRole, payment.VerificationNotes,
 		payment.Notes, payment.UpdatedAt, paymentURL, payment.PaymentChannel,
 		midtransToken, redirectURL, payment.ID,
 	)
@@ -1528,27 +1548,22 @@ func (r *SQLInvoiceRepository) GetEnhancedInvoiceByID(ctx context.Context, tenan
 			if booking.RoomID > 0 {
 				roomQuery := `
 					SELECT 
-						r.room_id, r.name, r.classification_id, r.rental_type_id, r.rate_id,
-						r.rate, r.capacity, r.description, r.created_at, r.updated_at,
-						rc.name as classification_name,
-						rt.name as rental_type_name
+						r.room_id, r.name, r.classification_id, r.capacity, r.description, r.created_at, r.updated_at,
+						rc.name as classification_name
 					FROM rooms r
 					JOIN room_classifications rc ON r.classification_id = rc.classification_id
-					JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 					WHERE r.room_id = $1
 				`
 
 				var room entity.Room
-				var classificationName, rentalTypeName string
+				var classificationName string
 
 				err = r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
-					&room.ID, &room.Name, &room.ClassificationID, &room.RentalTypeID, &room.RateID,
-					&room.Rate, &room.Capacity, &room.Description, &room.CreatedAt, &room.UpdatedAt,
-					&classificationName, &rentalTypeName,
+					&room.ID, &room.Name, &room.ClassificationID, &room.Capacity, &room.Description, &room.CreatedAt, &room.UpdatedAt,
+					&classificationName,
 				)
 				if err == nil {
 					room.Classification = classificationName
-					room.RentalType = rentalTypeName
 					enhancedInvoice.RoomInfo = &room
 				}
 			}

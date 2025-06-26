@@ -25,17 +25,15 @@ func NewRoomRepository(db *sql.DB) *RoomRepository {
 	}
 }
 
-// GetRoomByID retrieves a room by ID
+// GetRoomByID retrieves a room by ID - Updated for Dynamic Rate System
 func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room, error) {
 	query := `
 		SELECT 
-			r.room_id, r.name, r.classification_id, r.rental_type_id, 
-			r.rate_id, r.rate, r.capacity, r.description, 
-			r.created_at, r.updated_at,
-			rc.name as classification, rt.name as rental_type
+			r.room_id, r.name, r.classification_id, r.capacity, r.description, 
+			r.is_available, r.created_at, r.updated_at,
+			rc.name as classification
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 		WHERE r.room_id = $1
 	`
 
@@ -44,39 +42,22 @@ func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room,
 		&room.ID,
 		&room.Name,
 		&room.ClassificationID,
-		&room.RentalTypeID,
-		&room.RateID,
-		&room.Rate,
 		&room.Capacity,
 		&room.Description,
+		&room.IsAvailable,
 		&room.CreatedAt,
 		&room.UpdatedAt,
 		&room.Classification,
-		&room.RentalType,
 	)
 
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("room not found")
-		}
-		return nil, err
-	}
-	// Get room amenities
-	amenities, err := r.GetRoomAmenities(ctx, room.ID)
-	if err == nil {
-		room.Amenities = amenities
-	}
-
-	// Get room images (without binary data for listing)
-	images, err := r.GetRoomImages(ctx, room.ID)
-	if err == nil {
-		room.Images = images
+		return nil, fmt.Errorf("failed to get room by ID: %w", err)
 	}
 
 	return room, nil
 }
 
-// GetByID retrieves a room by ID without occupants
+// GetByID retrieves a room by ID without occupants - Updated for Dynamic Rate System
 func (r *RoomRepository) GetByID(ctx context.Context, id int) (*entity.Room, error) {
 	// Get the room with basic details
 	room, err := r.GetRoomWithDetails(ctx, id)
@@ -110,7 +91,6 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 	baseQuery := `
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 	`
 
 	// Only add filter if not empty
@@ -120,11 +100,7 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 		argPosition++
 	}
 
-	if rentalType != "" {
-		whereClause = append(whereClause, "rt.name = $"+strconv.Itoa(argPosition))
-		args = append(args, rentalType)
-		argPosition++
-	}
+	// Note: rentalType parameter is ignored since rental type is now per-booking, not per-room
 
 	// Construct where clause if filters are applied
 	whereStr := ""
@@ -144,14 +120,13 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 	if total == 0 {
 		return []*entity.Room{}, 0, nil
 	}
-
 	// Build final query with pagination
 	query := `
 		SELECT 
-			r.room_id, r.name, r.classification_id, r.rental_type_id, 
-			r.rate_id, r.rate, r.capacity, r.description, 
+			r.room_id, r.name, r.classification_id, 
+			r.capacity, r.description, 
 			r.created_at, r.updated_at,
-			rc.name as classification, rt.name as rental_type
+			rc.name as classification
 	` + baseQuery + whereStr + `
 		ORDER BY r.name
 		LIMIT $` + strconv.Itoa(argPosition) + ` OFFSET $` + strconv.Itoa(argPosition+1)
@@ -171,15 +146,11 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 			&room.ID,
 			&room.Name,
 			&room.ClassificationID,
-			&room.RentalTypeID,
-			&room.RateID,
-			&room.Rate,
 			&room.Capacity,
 			&room.Description,
 			&room.CreatedAt,
 			&room.UpdatedAt,
 			&room.Classification,
-			&room.RentalType,
 		)
 		if err != nil {
 			return nil, 0, err
@@ -237,41 +208,18 @@ func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) erro
 	}
 	defer tx.Rollback()
 
-	// Get rate for the classification and rental type
-	var rateID int
-	var rate float64
-	err = tx.QueryRowContext(ctx, `
-		SELECT rate_id, rate FROM room_rates 
-		WHERE classification_id = $1 AND rental_type_id = $2
-	`, room.ClassificationID, room.RentalTypeID).Scan(&rateID, &rate)
-
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-
-	// If no rate found, use default rate from room
-	if errors.Is(err, sql.ErrNoRows) {
-		rateID = 0 // Use NULL for rate_id
-	} else {
-		room.RateID = rateID
-		room.Rate = rate
-	}
-
-	// Insert the room
+	// Insert the room (no static rates - only gender classification)
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO rooms (
-			name, classification_id, rental_type_id, 
-			rate_id, rate, capacity, description
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
+			name, classification_id, capacity, description, is_available
+		) VALUES ($1, $2, $3, $4, $5)
 		RETURNING room_id, created_at, updated_at
 	`,
 		room.Name,
 		room.ClassificationID,
-		room.RentalTypeID,
-		sql.NullInt32{Int32: int32(rateID), Valid: rateID > 0},
-		room.Rate,
 		room.Capacity,
 		room.Description,
+		room.IsAvailable,
 	).Scan(&room.ID, &room.CreatedAt, &room.UpdatedAt)
 	if err != nil {
 		return err
@@ -342,42 +290,18 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 	}
 	defer tx.Rollback()
 
-	// Get rate for the classification and rental type if they've changed
-	var rateID int
-	var rate float64
-	err = tx.QueryRowContext(ctx, `
-		SELECT rate_id, rate FROM room_rates 
-		WHERE classification_id = $1 AND rental_type_id = $2
-	`, room.ClassificationID, room.RentalTypeID).Scan(&rateID, &rate)
-
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-
-	// If no rate found, use room's specified rate
-	if !errors.Is(err, sql.ErrNoRows) {
-		room.RateID = rateID
-		room.Rate = rate
-	}
-
-	// Update the room
+	// Update the room (no static rates - only gender classification)
 	result, err := tx.ExecContext(ctx, `
 		UPDATE rooms SET 
 			name = $1, 
 			classification_id = $2, 
-			rental_type_id = $3, 
-			rate_id = $4, 
-			rate = $5, 
-			capacity = $6, 
-			description = $7,
+			capacity = $3, 
+			description = $4,
 			updated_at = NOW()
-		WHERE room_id = $8
+		WHERE room_id = $5
 	`,
 		room.Name,
 		room.ClassificationID,
-		room.RentalTypeID,
-		sql.NullInt32{Int32: int32(rateID), Valid: rateID > 0},
-		room.Rate,
 		room.Capacity,
 		room.Description,
 		room.ID,
@@ -831,17 +755,16 @@ type RoomOccupant struct {
 	Status    string    `db:"status"`
 }
 
-// GetRoomWithDetails gets a room by ID including classification, rental type, amenities, and occupants
+// GetRoomWithDetails gets a room by ID including classification and amenities
 func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entity.Room, error) {
 	query := `
 		SELECT 
-			r.room_id, r.name, r.classification_id, r.rental_type_id, 
-			r.rate_id, r.rate, r.capacity, r.description, 
+			r.room_id, r.name, r.classification_id, 
+			r.capacity, r.description, r.is_available,
 			r.created_at, r.updated_at,
-			rc.name as classification, rt.name as rental_type
+			rc.name as classification
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 		WHERE r.room_id = $1
 	`
 
@@ -850,15 +773,12 @@ func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entit
 		&room.ID,
 		&room.Name,
 		&room.ClassificationID,
-		&room.RentalTypeID,
-		&room.RateID,
-		&room.Rate,
 		&room.Capacity,
 		&room.Description,
+		&room.IsAvailable,
 		&room.CreatedAt,
 		&room.UpdatedAt,
 		&room.Classification,
-		&room.RentalType,
 	)
 
 	if err != nil {
@@ -971,23 +891,15 @@ func (r *RoomRepository) ListRooms(ctx context.Context, params *entity.RoomQuery
 	whereClause := []string{}
 	args := []interface{}{}
 	argPosition := 1
-
 	baseQuery := `
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 	`
 
 	// Only add filter if not empty
 	if params.Classification != "" {
 		whereClause = append(whereClause, "rc.name = $"+strconv.Itoa(argPosition))
 		args = append(args, params.Classification)
-		argPosition++
-	}
-
-	if params.RentalType != "" {
-		whereClause = append(whereClause, "rt.name = $"+strconv.Itoa(argPosition))
-		args = append(args, params.RentalType)
 		argPosition++
 	}
 
@@ -1009,14 +921,13 @@ func (r *RoomRepository) ListRooms(ctx context.Context, params *entity.RoomQuery
 	if total == 0 {
 		return []*entity.Room{}, 0, nil
 	}
-
 	// Build final query with pagination
 	query := `
 		SELECT 
-			r.room_id, r.name, r.classification_id, r.rental_type_id, 
-			r.rate_id, r.rate, r.capacity, r.description, 
+			r.room_id, r.name, r.classification_id, 
+			r.capacity, r.description, 
 			r.created_at, r.updated_at,
-			rc.name as classification, rt.name as rental_type
+			rc.name as classification
 	` + baseQuery + whereStr + `
 		ORDER BY r.name
 		LIMIT $` + strconv.Itoa(argPosition) + ` OFFSET $` + strconv.Itoa(argPosition+1)
@@ -1036,15 +947,11 @@ func (r *RoomRepository) ListRooms(ctx context.Context, params *entity.RoomQuery
 			&room.ID,
 			&room.Name,
 			&room.ClassificationID,
-			&room.RentalTypeID,
-			&room.RateID,
-			&room.Rate,
 			&room.Capacity,
 			&room.Description,
 			&room.CreatedAt,
 			&room.UpdatedAt,
 			&room.Classification,
-			&room.RentalType,
 		)
 		if err != nil {
 			return nil, 0, err
@@ -1190,4 +1097,334 @@ func (r *RoomRepository) GetRoomStats(ctx context.Context) (*entity.RoomStats, e
 	}
 
 	return stats, nil
+}
+
+// ============================================================================
+// DYNAMIC RATE SYSTEM REPOSITORY METHODS - New Implementation
+// ============================================================================
+
+// GetDynamicRate calculates rate based on tenant type, room classification, and rental type
+func (r *RoomRepository) GetDynamicRate(ctx context.Context, tenantID, roomID, rentalTypeID int) (*entity.DynamicRateResponse, error) {
+	query := `
+		SELECT 
+			ttr.rate,
+			tt.name as tenant_type,
+			rc.name as room_classification,
+			rt.name as rental_type
+		FROM tenant_type_rates ttr
+		JOIN tenant_types tt ON ttr.tenant_type_id = tt.type_id
+		JOIN room_classifications rc ON ttr.classification_id = rc.classification_id
+		JOIN rental_types rt ON ttr.rental_type_id = rt.rental_type_id
+		JOIN tenants t ON t.type_id = tt.type_id
+		JOIN rooms room ON room.classification_id = rc.classification_id
+		WHERE t.tenant_id = $1 
+		AND room.room_id = $2 
+		AND rt.rental_type_id = $3
+		AND ttr.is_active = TRUE
+	`
+
+	response := &entity.DynamicRateResponse{}
+	err := r.db.QueryRowContext(ctx, query, tenantID, roomID, rentalTypeID).Scan(
+		&response.Rate,
+		&response.TenantType,
+		&response.RoomClassification,
+		&response.RentalType,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("no rate found for tenant %d, room %d, rental type %d", tenantID, roomID, rentalTypeID)
+		}
+		return nil, fmt.Errorf("failed to get dynamic rate: %w", err)
+	}
+
+	return response, nil
+}
+
+// ============================================================================
+// ENHANCED DYNAMIC RATE CALCULATION - Perfect Implementation
+// ============================================================================
+
+// GetDynamicRateByTenantAndRoom calculates rate based on tenant type and room classification
+// This replaces the old static rate system with a fully dynamic approach
+func (r *RoomRepository) GetDynamicRateByTenantAndRoom(ctx context.Context, tenantID, roomID, rentalTypeID int) (*entity.DynamicRateResponse, error) {
+	// Get tenant type and room classification in one query
+	query := `
+		SELECT 
+			t.tenant_id,
+			tt.name as tenant_type,
+			r.room_id,
+			rc.name as room_classification,
+			rt.name as rental_type,
+			r.name as room_name
+		FROM tenants t
+		JOIN tenant_types tt ON t.type_id = tt.type_id
+		JOIN rooms r ON r.room_id = $2
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		JOIN rental_types rt ON rt.rental_type_id = $3
+		WHERE t.tenant_id = $1
+	`
+
+	var tenantIDResult int
+	var tenantType, roomClassification, rentalType, roomName string
+	var roomIDResult int
+
+	err := r.db.QueryRowContext(ctx, query, tenantID, roomID, rentalTypeID).Scan(
+		&tenantIDResult,
+		&tenantType,
+		&roomIDResult,
+		&roomClassification,
+		&rentalType,
+		&roomName,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("tenant %d, room %d, or rental type %d not found", tenantID, roomID, rentalTypeID)
+		}
+		return nil, fmt.Errorf("failed to get tenant and room info: %w", err)
+	}
+
+	// Calculate rate based on your exact pricing logic
+	rate := r.calculateDynamicRate(tenantType, roomClassification, rentalType)
+	if rate == 0 {
+		return nil, fmt.Errorf("no rate defined for tenant type '%s', room classification '%s', rental type '%s'",
+			tenantType, roomClassification, rentalType)
+	}
+	response := &entity.DynamicRateResponse{
+		Rate:               rate,
+		TenantType:         tenantType,
+		RoomClassification: roomClassification,
+		RentalType:         rentalType,
+	}
+
+	return response, nil
+}
+
+// calculateDynamicRate implements your exact pricing logic
+func (r *RoomRepository) calculateDynamicRate(tenantType, roomClassification, rentalType string) float64 {
+	// Your exact pricing structure:
+	switch tenantType {
+	case "mahasiswa":
+		switch roomClassification {
+		case "laki_laki":
+			switch rentalType {
+			case "bulanan":
+				return 300000 // Rp. 300.000/bulan
+			case "harian":
+				return 100000 // Rp. 100.000/hari
+			}
+		case "perempuan":
+			switch rentalType {
+			case "bulanan":
+				return 350000 // Rp. 350.000/bulan
+			case "harian":
+				return 100000 // Rp. 100.000/hari
+			}
+		case "VIP":
+			// VIP rooms not available for mahasiswa
+			return 0
+		case "ruang_rapat":
+			if rentalType == "harian" {
+				return 500000 // Rp. 500.000/hari
+			}
+			// No monthly rate for meeting rooms
+			return 0
+		}
+	case "non_mahasiswa":
+		switch roomClassification {
+		case "laki_laki", "perempuan":
+			switch rentalType {
+			case "bulanan":
+				return 500000 // Rp. 500.000/bulan
+			case "harian":
+				return 150000 // Rp. 150.000/hari
+			}
+		case "VIP":
+			switch rentalType {
+			case "bulanan":
+				return 500000 // Rp. 500.000/bulan
+			case "harian":
+				return 150000 // Rp. 150.000/hari
+			}
+		case "ruang_rapat":
+			if rentalType == "harian" {
+				return 500000 // Rp. 500.000/hari
+			}
+			// No monthly rate for meeting rooms
+			return 0
+		}
+	}
+
+	// No rate found
+	return 0
+}
+
+// GetAvailableRatesForTenantDynamic gets all available rates for a tenant with dynamic calculation
+func (r *RoomRepository) GetAvailableRatesForTenantDynamic(ctx context.Context, tenantID int) ([]*entity.DynamicRateResponse, error) {
+	// Get tenant type
+	var tenantType string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT tt.name 
+		FROM tenants t 
+		JOIN tenant_types tt ON t.type_id = tt.type_id 
+		WHERE t.tenant_id = $1
+	`, tenantID).Scan(&tenantType)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant type: %w", err)
+	}
+
+	// Get all room classifications and rental types
+	query := `
+		SELECT 
+			rc.classification_id,
+			rc.name as classification_name,
+			rt.rental_type_id,
+			rt.name as rental_type_name
+		FROM room_classifications rc
+		CROSS JOIN rental_types rt
+		ORDER BY rc.name, rt.name
+	`
+
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get classifications and rental types: %w", err)
+	}
+	defer rows.Close()
+
+	var rates []*entity.DynamicRateResponse
+	for rows.Next() {
+		var classificationID, rentalTypeID int
+		var classificationName, rentalTypeName string
+
+		err := rows.Scan(&classificationID, &rentalTypeID, &classificationName, &rentalTypeName)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan row: %w", err)
+		}
+
+		// Calculate dynamic rate
+		rate := r.calculateDynamicRate(tenantType, classificationName, rentalTypeName)
+
+		// Only include if rate is available
+		if rate > 0 {
+			dynamicRate := &entity.DynamicRateResponse{
+				Rate:               rate,
+				TenantType:         tenantType,
+				RoomClassification: classificationName,
+				RentalType:         rentalTypeName,
+			}
+			rates = append(rates, dynamicRate)
+		}
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating rows: %w", err)
+	}
+
+	return rates, nil
+}
+
+// CalculateBookingCost calculates total booking cost with detailed breakdown
+func (r *RoomRepository) CalculateBookingCost(ctx context.Context, tenantID, roomID, rentalTypeID int, checkIn, checkOut time.Time) (*entity.BookingCostCalculation, error) {
+	// First get the dynamic rate using new method
+	dynamicRate, err := r.GetDynamicRateByTenantAndRoom(ctx, tenantID, roomID, rentalTypeID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get dynamic rate: %w", err)
+	}
+
+	// Get room details
+	roomQuery := `
+		SELECT r.name, rc.name as classification
+		FROM rooms r
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		WHERE r.room_id = $1
+	`
+
+	var roomName, classification string
+	err = r.db.QueryRowContext(ctx, roomQuery, roomID).Scan(&roomName, &classification)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room details: %w", err)
+	}
+	// Calculate duration based on rental type
+	var durationCount int
+	switch dynamicRate.RentalType {
+	case "harian":
+		durationCount = int(checkOut.Sub(checkIn).Hours()/24) + 1 // Include both check-in and check-out days
+	case "bulanan":
+		// Calculate months between dates
+		months := 0
+		current := checkIn
+		for current.Before(checkOut) {
+			current = current.AddDate(0, 1, 0)
+			months++
+		}
+		if months == 0 {
+			months = 1 // Minimum 1 month
+		}
+		durationCount = months
+	default:
+		return nil, fmt.Errorf("unsupported rental type: %s", dynamicRate.RentalType)
+	}
+
+	totalAmount := dynamicRate.Rate * float64(durationCount)
+
+	calculation := &entity.BookingCostCalculation{
+		TenantID:       tenantID,
+		RoomID:         roomID,
+		RentalTypeID:   rentalTypeID,
+		CheckIn:        checkIn,
+		CheckOut:       checkOut,
+		BaseRate:       dynamicRate.Rate,
+		DurationCount:  durationCount,
+		TotalAmount:    totalAmount,
+		TenantType:     dynamicRate.TenantType,
+		RoomName:       roomName,
+		Classification: classification,
+		RentalType:     dynamicRate.RentalType,
+	}
+
+	return calculation, nil
+}
+
+// GetAvailableCapacity checks if room has available capacity for given date range
+func (r *RoomRepository) GetAvailableCapacity(ctx context.Context, roomID int, checkIn, checkOut time.Time) (availableCapacity int, err error) {
+	query := `
+		SELECT 
+			r.capacity,
+			COALESCE(COUNT(b.booking_id), 0) as current_bookings
+		FROM rooms r
+		LEFT JOIN bookings b ON r.room_id = b.room_id 
+			AND b.status IN ('approved', 'completed')
+			AND (
+				(b.check_in <= $2 AND b.check_out > $2) OR  -- Booking starts before or on check-in and ends after check-in
+				(b.check_in < $3 AND b.check_out >= $3) OR  -- Booking starts before check-out and ends on or after check-out  
+				(b.check_in >= $2 AND b.check_out <= $3)    -- Booking is completely within the requested period
+			)
+		WHERE r.room_id = $1
+		GROUP BY r.capacity
+	`
+
+	var capacity, currentBookings int
+	err = r.db.QueryRowContext(ctx, query, roomID, checkIn, checkOut).Scan(&capacity, &currentBookings)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get room capacity info: %w", err)
+	}
+
+	availableCapacity = capacity - currentBookings
+	if availableCapacity < 0 {
+		availableCapacity = 0
+	}
+
+	return availableCapacity, nil
+}
+
+// IsRoomAvailableForBooking checks if room can accommodate one more booking for given dates
+func (r *RoomRepository) IsRoomAvailableForBooking(ctx context.Context, roomID int, checkIn, checkOut time.Time) (bool, error) {
+	availableCapacity, err := r.GetAvailableCapacity(ctx, roomID, checkIn, checkOut)
+	if err != nil {
+		return false, err
+	}
+
+	return availableCapacity > 0, nil
 }

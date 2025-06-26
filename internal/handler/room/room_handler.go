@@ -201,6 +201,15 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 	span, ctx := apm.StartSpan(ctx, "handler.CreateRoom", "handler")
 	defer span.End()
 
+	// ALWAYS ensure capacity has a valid value for all room types
+	if req.Capacity == 0 {
+		if req.ClassificationId == 4 {
+			req.Capacity = 4 // Default capacity for ruang_rapat (meeting rooms)
+		} else {
+			req.Capacity = 2 // Default capacity for other room types
+		}
+	}
+
 	// Validate capacity (1-4 people per room)
 	if req.Capacity < 1 || req.Capacity > 4 {
 		return nil, status.Errorf(codes.InvalidArgument, "Room capacity must be between 1 and 4 people")
@@ -246,12 +255,11 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 			}
 		}
 	}
-
 	room, err := h.roomUsecase.CreateRoom(
 		ctx,
 		req.Name,
 		int(req.ClassificationId),
-		int(req.RentalTypeId),
+		1, // Default to daily rental (rental_type_id = 1)
 		int(req.Capacity),
 		req.Description,
 		amenities, // Pass amenities to the usecase
@@ -293,13 +301,12 @@ func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomReques
 			}
 		}
 	}
-
 	room, err := h.roomUsecase.UpdateRoom(
 		ctx,
 		int(req.RoomId),
 		req.Name,
 		int(req.ClassificationId),
-		int(req.RentalTypeId),
+		1, // Default to daily rental (rental_type_id = 1)
 		int(req.Capacity),
 		req.Description,
 		amenities, // Pass amenities to the usecase
@@ -709,9 +716,113 @@ func (h *roomHandler) SetPrimaryRoomImage(ctx context.Context, req *base.SetPrim
 		apm.CaptureError(ctx, err).Send()
 		return nil, status.Errorf(codes.NotFound, "Failed to set primary room image: %v", err)
 	}
-
 	return &base.MessageStatusResponse{
 		Status:  "success",
 		Message: "Primary room image set successfully",
 	}, nil
+}
+
+// ============================================================================
+// DYNAMIC RATE SYSTEM HANDLER METHODS - New Implementation
+// ============================================================================
+
+// GetDynamicRate calculates rate based on tenant type, room classification, and rental type
+func (h *roomHandler) GetDynamicRate(ctx context.Context, req *base.GetDynamicRateRequest) (*base.GetDynamicRateResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetDynamicRate", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.TenantId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid tenant ID")
+	}
+	if req.RoomId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid room ID")
+	}
+	if req.RentalTypeId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid rental type ID")
+	}
+
+	// Get dynamic rate from usecase
+	dynamicRate, err := h.roomUsecase.GetDynamicRate(ctx, int(req.TenantId), int(req.RoomId), int(req.RentalTypeId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get dynamic rate: %v", err)
+	}
+
+	return dynamicRate.ToProto(), nil
+}
+
+// GetAvailableRates gets all available rates for a specific tenant type
+func (h *roomHandler) GetAvailableRates(ctx context.Context, req *base.GetAvailableRatesRequest) (*base.GetAvailableRatesResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetAvailableRates", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.TenantId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid tenant ID")
+	}
+
+	// Get available rates from usecase
+	rates, err := h.roomUsecase.GetAvailableRatesForTenant(ctx, int(req.TenantId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Failed to get available rates: %v", err)
+	} // Convert to proto using the new method
+	protoRates := make([]*base.AvailableRate, 0, len(rates))
+	for _, rate := range rates {
+		protoRates = append(protoRates, rate.ToAvailableRateProto())
+	}
+
+	return &base.GetAvailableRatesResponse{
+		Rates: protoRates,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Available rates retrieved successfully",
+		},
+	}, nil
+}
+
+// CalculateBookingCost calculates total booking cost with detailed breakdown
+func (h *roomHandler) CalculateBookingCost(ctx context.Context, req *base.CalculateBookingCostRequest) (*base.CalculateBookingCostResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CalculateBookingCost", "handler")
+	defer span.End()
+
+	// Validate request
+	if req.TenantId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid tenant ID")
+	}
+	if req.RoomId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid room ID")
+	}
+	if req.RentalTypeId <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid rental type ID")
+	}
+	if req.CheckInDate == "" || req.CheckOutDate == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "Check-in and check-out dates are required")
+	}
+
+	// Parse date strings to time.Time (YYYY-MM-DD format)
+	checkIn, err := time.Parse("2006-01-02", req.CheckInDate)
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid check-in date format (expected YYYY-MM-DD): %v", err)
+	}
+
+	checkOut, err := time.Parse("2006-01-02", req.CheckOutDate)
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid check-out date format (expected YYYY-MM-DD): %v", err)
+	}
+
+	// Validate dates
+	if checkOut.Before(checkIn) || checkOut.Equal(checkIn) {
+		return nil, status.Errorf(codes.InvalidArgument, "Check-out date must be after check-in date")
+	}
+
+	// Calculate booking cost from usecase
+	calculation, err := h.roomUsecase.CalculateBookingCost(ctx, int(req.TenantId), int(req.RoomId), int(req.RentalTypeId), checkIn, checkOut)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to calculate booking cost: %v", err)
+	}
+
+	return calculation.ToProto(), nil
 }

@@ -229,9 +229,13 @@ const RoomDetailModal = ({ isOpen, onClose, room, onRoomUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Rate</StatLabel>
-                      <StatNumber>Rp {displayRoom.rate?.toLocaleString()}</StatNumber>
-                      <StatHelpText>Per {displayRoom.rentalType?.name}</StatHelpText>
+                      <StatLabel>Rate System</StatLabel>
+                      <StatNumber>
+                        <Badge colorScheme="green" fontSize="sm">
+                          Dynamic Pricing
+                        </Badge>
+                      </StatNumber>
+                      <StatHelpText>Based on tenant type</StatHelpText>
                     </Stat>
                   </CardBody>
                 </Card>

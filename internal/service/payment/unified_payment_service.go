@@ -332,9 +332,10 @@ func (s *UnifiedPaymentService) ProcessMidtransCallback(ctx context.Context, cal
 
 	// Send notification
 	go func() {
-		if flow.Status == "completed" {
+		switch flow.Status {
+case "completed":
 			s.notificationSvc.SendPaymentVerified(flow)
-		} else if flow.Status == "failed" {
+		case "failed":
 			s.notificationSvc.SendPaymentFailed(flow, fmt.Sprintf("Transaction status: %s", callback.TransactionStatus))
 		}
 	}()

@@ -272,7 +272,8 @@ func (h *PaymentGRPCHandler) VerifyManualPayment(ctx context.Context, req *proto
 		ctx,
 		int(req.PaymentId),
 		req.Approved,
-		verifierID, // Use actual verifier ID from context
+		verifierID,   // Use actual verifier ID from context
+		verifierRole, // Use actual verifier role from context
 		req.VerificationNotes,
 	)
 	if err != nil {

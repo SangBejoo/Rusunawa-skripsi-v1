@@ -98,29 +98,22 @@ func (u *BookingUsecase) CreateBooking(ctx context.Context, tenantID, roomID int
 	}
 
 	// Log the available capacity
-	log.Printf("Room %d has %d available slots for the requested period", roomID, availableSlots)
-
-	// Calculate total amount
-	daysCount := int(checkOut.Sub(checkIn).Hours() / 24)
-	if daysCount < 1 {
-		daysCount = 1 // Minimum 1 day booking
+	log.Printf("Room %d has %d available slots for the requested period", roomID, availableSlots) // Calculate total amount using dynamic rate system
+	// We need to determine the rental type ID - for now default to daily (1) for most cases,
+	// meeting rooms only allow daily, other rooms can be monthly
+	rentalTypeID := 1 // Default to daily
+	if room.Classification != "ruang_rapat" {
+		// For regular rooms, we could allow monthly but default to daily
+		// In the future, this could be a parameter from the user
+		rentalTypeID = 1 // Daily rental for simplicity
 	}
 
-	var totalAmount float64
-	switch room.RentalType {
-case "harian":
-		totalAmount = room.Rate * float64(daysCount)
-	case "bulanan":
-		// For monthly, ensure at least one month is charged if daysCount is > 0
-		monthsCount := (daysCount + 29) / 30   // Ceiling division for months
-		if monthsCount == 0 && daysCount > 0 { // Ensure at least one month for any part of a month
-			monthsCount = 1
-		}
-		totalAmount = room.Rate * float64(monthsCount)
-	default:
-		// Default to daily calculation if rental type is unknown or not set
-		totalAmount = room.Rate * float64(daysCount)
+	costCalculation, err := u.roomUsecase.CalculateBookingCost(ctx, tenantID, roomID, rentalTypeID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate booking cost: %w", err)
 	}
+
+	totalAmount := costCalculation.TotalAmount
 
 	// Create booking
 	booking := &entity.Booking{
@@ -138,6 +131,94 @@ case "harian":
 	}
 
 	// No need to mark room as unavailable, since we now handle availability based on capacity
+
+	// Get the complete booking with all related data properly populated
+	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.BookingID)
+	if err != nil {
+		return nil, fmt.Errorf("booking created but failed to retrieve details: %w", err)
+	}
+
+	return completeBooking, nil
+}
+
+// CreateBookingWithRentalType creates a new booking with specified rental type
+func (u *BookingUsecase) CreateBookingWithRentalType(ctx context.Context, tenantID, roomID, rentalTypeID int, checkIn, checkOut time.Time) (*entity.Booking, error) {
+	// Check if tenant exists
+	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, errors.New("tenant not found")
+	}
+
+	// Get room to check availability and calculate price
+	room, err := u.roomUsecase.GetRoom(ctx, roomID, false)
+	if err != nil {
+		return nil, fmt.Errorf("room not found: %w", err)
+	}
+
+	// Validate gender match with room classification
+	// Meeting rooms are available to all genders
+	if room.Classification == "ruang_rapat" {
+		// Allow all genders, but meeting rooms can only be rented daily
+		if rentalTypeID != 1 {
+			return nil, errors.New("meeting rooms can only be rented daily")
+		}
+	} else if (tenant.Gender == "L" && room.Classification == "laki_laki") ||
+		(tenant.Gender == "P" && room.Classification == "perempuan") {
+		// Gender matches room type
+	} else {
+		// Gender doesn't match
+		return nil, errors.New("room gender classification does not match tenant gender")
+	}
+
+	// Validate rental type
+	if rentalTypeID != 1 && rentalTypeID != 2 {
+		return nil, errors.New("invalid rental type ID (1=daily, 2=monthly)")
+	}
+
+	// Check if tenant already has an overlapping booking
+	hasTenantBooking, err := u.bookingRepo.HasOverlappingBookingForTenant(ctx, tenantID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("error checking tenant booking status: %w", err)
+	}
+	if hasTenantBooking {
+		return nil, errors.New("tenant already has a booking for this period")
+	}
+
+	// Check room capacity availability
+	isAvailableForCapacity, availableSlots, err := u.roomUsecase.IsRoomAvailableForCapacity(ctx, roomID, checkIn, checkOut)
+	if err != nil {
+		return nil, err
+	}
+	if !isAvailableForCapacity {
+		return nil, errors.New("room is at maximum capacity for the requested dates")
+	}
+
+	// Log the available capacity
+	log.Printf("Room %d has %d available slots for the requested period", roomID, availableSlots)
+
+	// Calculate total amount using dynamic rate system with specified rental type
+	costCalculation, err := u.roomUsecase.CalculateBookingCost(ctx, tenantID, roomID, rentalTypeID, checkIn, checkOut)
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate booking cost: %w", err)
+	}
+
+	totalAmount := costCalculation.TotalAmount
+
+	// Create booking with rental type
+	booking := &entity.Booking{
+		TenantID:     tenantID,
+		RoomID:       roomID,
+		RentalTypeID: rentalTypeID, // Store the rental type ID
+		CheckIn:      checkIn,
+		CheckOut:     checkOut,
+		TotalAmount:  totalAmount,
+		Status:       entity.BookingStatusPending,
+	}
+
+	err = u.bookingRepo.Create(ctx, booking)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create booking: %w", err)
+	}
 
 	// Get the complete booking with all related data properly populated
 	completeBooking, err := u.bookingRepo.GetByID(ctx, booking.BookingID)
@@ -270,7 +351,7 @@ func (u *BookingUsecase) ValidateBookingForPayment(ctx context.Context, bookingI
 }
 
 // ApproveBooking approves or rejects a booking
-func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, approverID int, approved bool, comments string) (*entity.BookingApproval, error) {
+func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, approverID int, approverRole string, approved bool, comments string) (*entity.BookingApproval, error) {
 	if bookingID <= 0 {
 		return nil, errors.New("invalid booking ID")
 	}
@@ -302,13 +383,15 @@ func (u *BookingUsecase) ApproveBooking(ctx context.Context, bookingID int, appr
 		return nil, fmt.Errorf("failed to create approval record: %w", err)
 	}
 
-	// Update booking status based on approval
+	// Update booking status and approval fields
 	newStatus := string(entity.BookingStatusApproved)
 	if !approved {
 		newStatus = string(entity.BookingStatusRejected)
 	}
-	if err := u.bookingRepo.UpdateStatus(ctx, bookingID, newStatus); err != nil {
-		return nil, fmt.Errorf("failed to update booking status: %w", err)
+
+	// Use the new method that updates both status and approval fields
+	if err := u.bookingRepo.UpdateStatusWithApproval(ctx, bookingID, newStatus, approverID, approverRole, comments); err != nil {
+		return nil, fmt.Errorf("failed to update booking status and approval: %w", err)
 	}
 	// If booking is approved, check if it's already paid and assign room if needed
 	if approved {
@@ -416,7 +499,7 @@ func (u *BookingUsecase) GetBookingPaymentStatus(ctx context.Context, bookingID 
 
 	for _, payment := range payments {
 		switch payment.Status {
-case entity.PaymentVerified:
+		case entity.PaymentVerified:
 			paidAmount += payment.Amount
 			if lastPaymentDate == nil || payment.PaymentDate.After(*lastPaymentDate) {
 				lastPaymentDate = payment.PaymentDate

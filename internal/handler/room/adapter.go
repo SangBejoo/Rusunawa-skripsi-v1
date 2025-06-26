@@ -123,3 +123,22 @@ func (a *RoomServiceAdapter) DeleteRoomImage(ctx context.Context, req *base.Dele
 func (a *RoomServiceAdapter) SetPrimaryRoomImage(ctx context.Context, req *base.SetPrimaryRoomImageRequest) (*base.MessageStatusResponse, error) {
 	return a.handler.SetPrimaryRoomImage(ctx, req)
 }
+
+// ============================================================================
+// DYNAMIC RATE METHODS
+// ============================================================================
+
+// GetDynamicRate delegates to the handler
+func (a *RoomServiceAdapter) GetDynamicRate(ctx context.Context, req *base.GetDynamicRateRequest) (*base.GetDynamicRateResponse, error) {
+	return a.handler.GetDynamicRate(ctx, req)
+}
+
+// GetAvailableRates delegates to the handler
+func (a *RoomServiceAdapter) GetAvailableRates(ctx context.Context, req *base.GetAvailableRatesRequest) (*base.GetAvailableRatesResponse, error) {
+	return a.handler.GetAvailableRates(ctx, req)
+}
+
+// CalculateBookingCost delegates to the handler
+func (a *RoomServiceAdapter) CalculateBookingCost(ctx context.Context, req *base.CalculateBookingCostRequest) (*base.CalculateBookingCostResponse, error) {
+	return a.handler.CalculateBookingCost(ctx, req)
+}

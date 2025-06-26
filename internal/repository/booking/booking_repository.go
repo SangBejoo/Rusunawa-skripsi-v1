@@ -32,8 +32,8 @@ func (r *BookingRepository) Create(ctx context.Context, booking *entity.Booking)
 
 	// total_amount is now calculated in the usecase and passed in the booking entity
 	query := `
-		INSERT INTO bookings (tenant_id, room_id, check_in, check_out, total_amount, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO bookings (tenant_id, room_id, rental_type_id, check_in, check_out, total_amount, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING booking_id
 	`
 	err := r.db.QueryRowContext(
@@ -41,6 +41,7 @@ func (r *BookingRepository) Create(ctx context.Context, booking *entity.Booking)
 		query,
 		booking.TenantID,
 		booking.RoomID,
+		booking.RentalTypeID,
 		booking.CheckIn,
 		booking.CheckOut,
 		booking.TotalAmount,
@@ -56,7 +57,7 @@ func (r *BookingRepository) Create(ctx context.Context, booking *entity.Booking)
 func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Booking, error) {
 	// Query booking details with proper column names
 	query := `
-		SELECT booking_id, tenant_id, room_id, check_in as start_date, check_out as end_date, 
+		SELECT booking_id, tenant_id, room_id, rental_type_id, check_in as start_date, check_out as end_date, 
 		       total_amount, status, created_at, updated_at
 		FROM bookings
 		WHERE booking_id = $1
@@ -67,6 +68,7 @@ func (r *BookingRepository) GetByID(ctx context.Context, id int) (*entity.Bookin
 		&booking.BookingID,
 		&booking.TenantID,
 		&booking.RoomID,
+		&booking.RentalTypeID,
 		&booking.CheckIn,
 		&booking.CheckOut,
 		&booking.TotalAmount,
@@ -155,38 +157,31 @@ func (r *BookingRepository) determinePaymentStatus(ctx context.Context, bookingI
 	return status, nil
 }
 
-// LoadRoomDetails loads the details of the room associated with the booking
+// LoadRoomDetails loads the details of the room associated with the booking - Updated for Dynamic Rate System
 func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity.Booking) error {
-	// Query to load room details
+	// Query to load room details - removed rate and rental_type fields
 	roomQuery := `
 		SELECT r.room_id, r.name, r.classification_id, rc.name as classification_name, 
-		       r.rental_type_id, rt.name as rental_type_name, 
-		       COALESCE(r.rate_id, 0), r.rate, COALESCE(r.capacity, 4), 
+		       COALESCE(r.capacity, 4), 
 		       COALESCE(r.description, ''), r.created_at, r.updated_at,
-		       rc.classification_id, rt.rental_type_id
+		       rc.classification_id
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 		WHERE r.room_id = $1
 	`
 	room := &entity.Room{}
-	var classificationName, rentalTypeName string
-	var actualClassificationId, actualRentalTypeId int
+	var classificationName string
+	var actualClassificationId int
 	err := r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
 		&room.ID,
 		&room.Name,
 		&room.ClassificationID,
 		&classificationName,
-		&room.RentalTypeID,
-		&rentalTypeName,
-		&room.RateID,
-		&room.Rate,
 		&room.Capacity,
 		&room.Description,
 		&room.CreatedAt,
 		&room.UpdatedAt,
 		&actualClassificationId,
-		&actualRentalTypeId,
 	)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -198,10 +193,6 @@ func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity
 			Name:             fmt.Sprintf("Room %d", booking.RoomID),
 			ClassificationID: 1,
 			Classification:   "unknown",
-			RentalTypeID:     1,
-			RentalType:       "unknown",
-			RateID:           1,
-			Rate:             booking.TotalAmount,
 			Capacity:         4,
 			Description:      "",
 			CreatedAt:        time.Now(),
@@ -210,9 +201,7 @@ func (r *BookingRepository) loadRoomDetails(ctx context.Context, booking *entity
 	} else {
 		// Ensure we have the actual IDs from the database
 		room.ClassificationID = actualClassificationId
-		room.RentalTypeID = actualRentalTypeId
 		room.Classification = classificationName
-		room.RentalType = rentalTypeName
 	}
 	booking.Room = room
 
@@ -457,7 +446,7 @@ func (r *BookingRepository) loadInvoiceDetails(ctx context.Context, booking *ent
 // GetAll retrieves all bookings
 func (r *BookingRepository) GetAll(ctx context.Context) ([]*entity.Booking, error) {
 	query := `
-		SELECT booking_id, tenant_id, room_id, start_date, end_date, total_amount, status, created_at, updated_at
+		SELECT booking_id, tenant_id, room_id, rental_type_id, start_date, end_date, total_amount, status, created_at, updated_at
 		FROM bookings
 		ORDER BY created_at DESC
 	`
@@ -475,6 +464,7 @@ func (r *BookingRepository) GetAll(ctx context.Context) ([]*entity.Booking, erro
 			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
+			&booking.RentalTypeID,
 			&booking.CheckIn,
 			&booking.CheckOut,
 			&booking.TotalAmount,
@@ -555,7 +545,7 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 	// Get bookings with pagination
 	// Corrected query construction using placeholders that are part of the baseQuery and filterQuery strings
 	query := fmt.Sprintf(`
-		SELECT b.booking_id, b.tenant_id, b.room_id, b.check_in, b.check_out, 
+		SELECT b.booking_id, b.tenant_id, b.room_id, b.rental_type_id, b.check_in, b.check_out, 
 		       b.total_amount, b.status, b.created_at, b.updated_at
 		%s %s
 		ORDER BY b.created_at DESC 
@@ -577,6 +567,7 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			&booking.BookingID,
 			&booking.TenantID,
 			&booking.RoomID,
+			&booking.RentalTypeID,
 			&booking.CheckIn,
 			&booking.CheckOut,
 			&booking.TotalAmount, // Added TotalAmount
@@ -606,31 +597,24 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		return nil, 0, err
 	}
 
-	// Load room details with all necessary IDs
+	// Load room details - updated for dynamic rate system
 	for _, booking := range bookings {
 		roomQuery := `
 			SELECT r.room_id, r.name, 
 			       rc.classification_id, rc.name AS classification_name, 
-			       rt.rental_type_id, rt.name AS rental_type_name, 
-			       COALESCE(r.rate_id, 1) AS rate_id, 
-			       r.rate, r.capacity, r.description, 
+			       r.capacity, r.description, 
 			       r.created_at, r.updated_at
 			FROM rooms r
 			JOIN room_classifications rc ON r.classification_id = rc.classification_id
-			JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 			WHERE r.room_id = $1
 		`
 		room := &entity.Room{}
-		var classificationName, rentalTypeName string
+		var classificationName string
 		err = r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
 			&room.ID,
 			&room.Name,
 			&room.ClassificationID,
 			&classificationName,
-			&room.RentalTypeID,
-			&rentalTypeName,
-			&room.RateID,
-			&room.Rate,
 			&room.Capacity,
 			&room.Description,
 			&room.CreatedAt,
@@ -642,7 +626,6 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 
 		if !errors.Is(err, sql.ErrNoRows) {
 			room.Classification = classificationName
-			room.RentalType = rentalTypeName
 
 			// Fetch amenities for the room
 			amenitiesQuery := `
@@ -674,16 +657,12 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 
 			booking.Room = room
 		} else {
-			// Create default room with non-zero IDs
+			// Create default room with available fields only
 			booking.Room = &entity.Room{
 				ID:               booking.RoomID,
 				Name:             fmt.Sprintf("Room %d", booking.RoomID),
 				ClassificationID: 1,
 				Classification:   "unknown",
-				RentalTypeID:     1,
-				RentalType:       "unknown",
-				RateID:           1,
-				Rate:             booking.TotalAmount,
 				Capacity:         4,
 				Description:      "",
 				CreatedAt:        time.Now(),
@@ -847,31 +826,24 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 		return nil, 0, err
 	}
 
-	// Load room details with all necessary IDs
+	// Load room details - updated for dynamic rate system
 	for _, booking := range bookings {
 		roomQuery := `
 			SELECT r.room_id, r.name, 
 			       rc.classification_id, rc.name AS classification_name, 
-			       rt.rental_type_id, rt.name AS rental_type_name, 
-			       COALESCE(r.rate_id, 1) AS rate_id, 
-			       r.rate, r.capacity, r.description, 
+			       r.capacity, r.description, 
 			       r.created_at, r.updated_at
 			FROM rooms r
 			JOIN room_classifications rc ON r.classification_id = rc.classification_id
-			JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
 			WHERE r.room_id = $1
 		`
 		room := &entity.Room{}
-		var classificationName, rentalTypeName string
+		var classificationName string
 		err = r.db.QueryRowContext(ctx, roomQuery, booking.RoomID).Scan(
 			&room.ID,
 			&room.Name,
 			&room.ClassificationID,
 			&classificationName,
-			&room.RentalTypeID,
-			&rentalTypeName,
-			&room.RateID,
-			&room.Rate,
 			&room.Capacity,
 			&room.Description,
 			&room.CreatedAt,
@@ -883,7 +855,6 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 
 		if !errors.Is(err, sql.ErrNoRows) {
 			room.Classification = classificationName
-			room.RentalType = rentalTypeName
 
 			// Fetch amenities for the room
 			amenitiesQuery := `
@@ -915,16 +886,12 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 
 			booking.Room = room
 		} else {
-			// Create default room with non-zero IDs
+			// Create default room with available fields only
 			booking.Room = &entity.Room{
 				ID:               booking.RoomID,
 				Name:             fmt.Sprintf("Room %d", booking.RoomID),
 				ClassificationID: 1,
 				Classification:   "unknown",
-				RentalTypeID:     1,
-				RentalType:       "unknown",
-				RateID:           1,
-				Rate:             booking.TotalAmount,
 				Capacity:         4,
 				Description:      "",
 				CreatedAt:        time.Now(),
@@ -1192,7 +1159,7 @@ func (r *BookingRepository) GetCurrentAndUpcomingBookingsByTenant(ctx context.Co
 		FROM bookings b
 		JOIN rooms r ON b.room_id = r.room_id
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-		JOIN rental_types rt ON r.rental_type_id = rt.rental_type_id
+		JOIN rental_types rt ON b.rental_type_id = rt.rental_type_id
 		WHERE b.tenant_id = $1
 		  AND b.status IN ('approved', 'pending') 
 		  AND b.check_out >= $2 
@@ -1204,7 +1171,6 @@ func (r *BookingRepository) GetCurrentAndUpcomingBookingsByTenant(ctx context.Co
 		return nil, 0, err // Adjusted return
 	}
 	defer rows.Close()
-
 	var bookings []*entity.Booking
 	for rows.Next() {
 		booking := &entity.Booking{Room: &entity.Room{}}
@@ -1220,7 +1186,6 @@ func (r *BookingRepository) GetCurrentAndUpcomingBookingsByTenant(ctx context.Co
 			&booking.UpdatedAt,
 			&booking.Room.Name,
 			&booking.Room.Classification,
-			&booking.Room.RentalType,
 		)
 		if err != nil {
 			return nil, 0, err // Adjusted return
@@ -1384,8 +1349,9 @@ func (r *BookingRepository) Update(ctx context.Context, booking *entity.Booking)
 			check_out = $4,
 			total_amount = $5,
 			status = $6,
-			updated_at = $7
-		WHERE booking_id = $8
+			payment_status = $7,
+			updated_at = $8
+		WHERE booking_id = $9
 	`
 
 	_, err := r.db.ExecContext(
@@ -1397,6 +1363,7 @@ func (r *BookingRepository) Update(ctx context.Context, booking *entity.Booking)
 		booking.CheckOut,
 		booking.TotalAmount,
 		booking.Status,
+		booking.PaymentStatus,
 		booking.UpdatedAt,
 		booking.BookingID,
 	)
@@ -1423,4 +1390,56 @@ func (r *BookingRepository) SynchronizeBookingStatus(ctx context.Context, bookin
     `
 	_, err := r.db.ExecContext(ctx, query, paymentStatus, bookingID)
 	return err
+}
+
+// UpdateStatusWithApproval updates the status and approval fields of a booking
+func (r *BookingRepository) UpdateStatusWithApproval(ctx context.Context, bookingID int, status string, approverID int, approverRole string, notes string) error {
+	query := `
+        UPDATE bookings 
+        SET status = $1, 
+            approved_by_user_id = $2,
+            approved_by_role = $3,
+            approval_notes = $4,
+            approved_at = $5,
+            updated_at = $6
+        WHERE booking_id = $7
+    `
+	now := time.Now()
+
+	// Handle approval fields based on status
+	var approvedByUserID interface{}
+	var approvedByRole interface{}
+	var approvalNotes interface{}
+	var approvedAt interface{}
+
+	switch status {
+	case "approved":
+		approvedByUserID = approverID
+		approvedByRole = approverRole
+		approvalNotes = notes
+		approvedAt = now
+	case "rejected":
+		// For rejected bookings, still record who rejected it
+		approvedByUserID = approverID
+		approvedByRole = approverRole
+		approvalNotes = notes
+		approvedAt = now
+	}
+	// For other statuses (pending, etc.), leave approval fields as NULL
+
+	result, err := r.db.ExecContext(ctx, query, status, approvedByUserID, approvedByRole, approvalNotes, approvedAt, now, bookingID)
+	if err != nil {
+		return fmt.Errorf("failed to update booking status with approval: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("booking with ID %d not found", bookingID)
+	}
+
+	return nil
 }
