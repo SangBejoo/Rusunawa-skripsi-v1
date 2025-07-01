@@ -181,7 +181,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
         <ModalHeader>
           <HStack>
             <FiFileText />
-            <Text>Payment Details</Text>
+            <Text>Detail Pembayaran</Text>
           </HStack>
         </ModalHeader>
         <ModalCloseButton />
@@ -191,18 +191,18 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
             {/* Payment Information */}
             <Card bg={cardBg} borderColor={borderColor}>
               <CardBody>
-                <Text fontSize="lg" fontWeight="semibold" mb={4}>Payment Information</Text>
+                <Text fontSize="lg" fontWeight="semibold" mb={4}>Informasi Pembayaran</Text>
                 <Grid templateColumns="repeat(2, 1fr)" gap={4}>
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Invoice Number</Text>
+                      <Text fontSize="sm" color="gray.500">Nomor Invoice</Text>
                       <Text fontWeight="semibold">{payment.invoice_number}</Text>
                     </VStack>
                   </GridItem>
 
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Amount</Text>
+                      <Text fontSize="sm" color="gray.500">Jumlah</Text>
                       <Text fontSize="xl" fontWeight="bold" color="green.600">
                         {formatCurrency(payment.amount)}
                       </Text>
@@ -213,21 +213,25 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
                     <VStack align="start" spacing={2}>
                       <Text fontSize="sm" color="gray.500">Status</Text>
                       <Badge colorScheme={getStatusColor(payment.status)} size="lg">
-                        {payment.status}
+                        {payment.status === 'pending' && 'Menunggu'}
+                        {payment.status === 'completed' && 'Selesai'}
+                        {payment.status === 'verified' && 'Terverifikasi'}
+                        {payment.status === 'failed' && 'Gagal'}
+                        {!['pending','completed','verified','failed'].includes(payment.status) && payment.status}
                       </Badge>
                     </VStack>
                   </GridItem>
 
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Payment Type</Text>
+                      <Text fontSize="sm" color="gray.500">Tipe Pembayaran</Text>
                       <Text fontWeight="medium">{payment.payment_type}</Text>
                     </VStack>
                   </GridItem>
 
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Payment Method</Text>
+                      <Text fontSize="sm" color="gray.500">Metode Pembayaran</Text>
                       <HStack>
                         <FiCreditCard />
                         <Text fontWeight="medium">{payment.payment_method}</Text>
@@ -237,7 +241,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
 
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Due Date</Text>
+                      <Text fontSize="sm" color="gray.500">Jatuh Tempo</Text>
                       <HStack>
                         <FiCalendar />
                         <Text>{formatDate(payment.due_date)}</Text>
@@ -248,7 +252,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
                   {payment.payment_date && (
                     <GridItem colSpan={2}>
                       <VStack align="start" spacing={2}>
-                        <Text fontSize="sm" color="gray.500">Payment Date</Text>
+                        <Text fontSize="sm" color="gray.500">Tanggal Pembayaran</Text>
                         <HStack>
                           <FiClock />
                           <Text>{formatDate(payment.payment_date)}</Text>
@@ -263,11 +267,11 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
             {/* Tenant Information */}
             <Card bg={cardBg} borderColor={borderColor}>
               <CardBody>
-                <Text fontSize="lg" fontWeight="semibold" mb={4}>Tenant Information</Text>
+                <Text fontSize="lg" fontWeight="semibold" mb={4}>Informasi Penyewa</Text>
                 <Grid templateColumns="repeat(2, 1fr)" gap={4}>
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Tenant Name</Text>
+                      <Text fontSize="sm" color="gray.500">Nama Penyewa</Text>
                       <HStack>
                         <Avatar size="sm" name={payment.tenant_name} />
                         <Text fontWeight="semibold">{payment.tenant_name}</Text>
@@ -277,8 +281,8 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
 
                   <GridItem>
                     <VStack align="start" spacing={2}>
-                      <Text fontSize="sm" color="gray.500">Room Number</Text>
-                      <Text fontWeight="medium">Room {payment.room_number}</Text>
+                      <Text fontSize="sm" color="gray.500">Nomor Kamar</Text>
+                      <Text fontWeight="medium">Kamar {payment.room_number}</Text>
                     </VStack>
                   </GridItem>
 
@@ -298,14 +302,14 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
             <Card bg={cardBg} borderColor={borderColor}>
               <CardBody>
                 <HStack justify="space-between" align="center" mb={4}>
-                  <Text fontSize="lg" fontWeight="semibold">Payment Proof</Text>
+                  <Text fontSize="lg" fontWeight="semibold">Bukti Pembayaran</Text>
                   {paymentProof?.proof_url && (
-                    <Tooltip label="Download Proof">
+                    <Tooltip label="Unduh Bukti">
                       <IconButton
                         size="sm"
                         icon={<FiDownload />}
                         onClick={handleDownloadProof}
-                        aria-label="Download proof"
+                        aria-label="Unduh bukti"
                       />
                     </Tooltip>
                   )}
@@ -330,7 +334,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
                     {paymentProof.proof_notes && (
                       <Box mt={3} p={3} bg="gray.50" borderRadius="md">
                         <Text fontSize="sm" color="gray.600">
-                          <strong>Notes:</strong> {paymentProof.proof_notes}
+                          <strong>Catatan:</strong> {paymentProof.proof_notes}
                         </Text>
                       </Box>
                     )}
@@ -338,7 +342,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
                 ) : (
                   <Alert status="info">
                     <AlertIcon />
-                    No payment proof uploaded
+                    Belum ada bukti pembayaran yang diunggah
                   </Alert>
                 )}
               </CardBody>
@@ -348,7 +352,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
             {payment.verification_notes && (
               <Card bg={cardBg} borderColor={borderColor}>
                 <CardBody>
-                  <Text fontSize="lg" fontWeight="semibold" mb={4}>Verification Notes</Text>
+                  <Text fontSize="lg" fontWeight="semibold" mb={4}>Catatan Verifikasi</Text>
                   <Box p={3} bg="gray.50" borderRadius="md">
                     <Text fontSize="sm">{payment.verification_notes}</Text>
                   </Box>
@@ -359,7 +363,7 @@ const PaymentDetailModal = ({ isOpen, onClose, payment, onPaymentUpdated }) => {
         </ModalBody>
 
         <ModalFooter>
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>Tutup</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

@@ -18,7 +18,7 @@ const RevenueBreakdown = ({
   data = [],
   loading = false,
   error = null,
-  title = "Revenue Breakdown"
+  title = "Rincian Pendapatan"
 }) => {
   // Move all hooks to the top level
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -60,7 +60,7 @@ const RevenueBreakdown = ({
           <Alert status="error" borderRadius="md">
             <AlertIcon />
             <VStack align="flex-start" spacing={1}>
-              <Text fontWeight="medium">Failed to load revenue data</Text>
+              <Text fontWeight="medium">Gagal memuat data pendapatan</Text>
               <Text fontSize="sm">{error}</Text>
             </VStack>
           </Alert>
@@ -78,7 +78,7 @@ const RevenueBreakdown = ({
         <CardBody>
           <Alert status="info" borderRadius="md">
             <AlertIcon />
-            <Text>No revenue data available</Text>
+            <Text>Tidak ada data pendapatan tersedia</Text>
           </Alert>
         </CardBody>
       </Card>
@@ -104,7 +104,7 @@ const RevenueBreakdown = ({
               <VStack key={item.paymentMethod || item.name || index} spacing={2} align="stretch">
                 <HStack justify="space-between">
                   <Text fontSize="sm" fontWeight="medium" color={valueColor}>
-                    {item.paymentMethod || item.name || 'Unknown'}
+                    {item.paymentMethod || item.name || 'Tidak diketahui'}
                   </Text>
                   <Text fontSize="sm" color={textColor}>
                     {new Intl.NumberFormat('id-ID', {
@@ -125,7 +125,7 @@ const RevenueBreakdown = ({
                     {percentage.toFixed(1)}%
                   </Text>
                   <Text fontSize="xs" color={textColor}>
-                    {item.count || 0} transactions
+                    {item.count || 0} transaksi
                   </Text>
                 </HStack>
               </VStack>
@@ -136,7 +136,7 @@ const RevenueBreakdown = ({
           <VStack spacing={2} pt={4} borderTopWidth="1px" borderColor={borderColor}>
             <HStack justify="space-between" w="full">
               <Text fontSize="md" fontWeight="bold" color={valueColor}>
-                Total Revenue
+                Total Pendapatan
               </Text>
               <Text fontSize="md" fontWeight="bold" color={valueColor}>
                 {new Intl.NumberFormat('id-ID', {
@@ -148,7 +148,7 @@ const RevenueBreakdown = ({
             </HStack>
             <HStack justify="space-between" w="full">
               <Text fontSize="sm" color={textColor}>
-                Total Transactions
+                Total Transaksi
               </Text>
               <Text fontSize="sm" color={textColor}>
                 {data.reduce((sum, item) => sum + (item.count || 0), 0)}

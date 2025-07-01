@@ -24,6 +24,7 @@ import {
   FiAlertCircle,
   FiSettings,
   FiTool,
+  FiCheckSquare,
 } from 'react-icons/fi';
 
 const LinkItems = [
@@ -36,6 +37,7 @@ const LinkItems = [
   { name: 'Documents', icon: FiFileText, href: '/admin/documents' },
   { name: 'Issues', icon: FiAlertCircle, href: '/admin/issues' },
   { name: 'Settings', icon: FiSettings, href: '/admin/settings' },
+  { name: 'Testing & UAT', icon: FiCheckSquare, href: '/admin/testing' },
   { name: 'System Test', icon: FiTool, href: '/admin/system-test' },
 ];
 

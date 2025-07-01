@@ -78,6 +78,21 @@ const getStatusColor = (status) => {
   }
 };
 
+const statusLabelID = (status) => {
+  switch (status) {
+    case 'active': return 'Aktif';
+    case 'pending': return 'Menunggu';
+    case 'inactive': return 'Tidak Aktif';
+    case 'suspended': return 'Ditangguhkan';
+    case 'verified': return 'Terverifikasi';
+    case 'approved': return 'Disetujui';
+    case 'rejected': return 'Ditolak';
+    case 'paid': return 'Lunas';
+    case 'unpaid': return 'Belum Lunas';
+    default: return status;
+  }
+};
+
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
   return new Date(dateString).toLocaleDateString('id-ID', {
@@ -141,17 +156,17 @@ const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
               <Box textAlign="center" py={8} bg="gray.50" borderRadius="md" p={6}>
                 <Icon as={FiFileText} boxSize={16} color="gray.400" mb={4} />
                 <Heading size="md" mb={2} color="gray.700">
-                  Preview not available for this file type
+                  Pratinjau tidak tersedia untuk tipe file ini
                 </Heading>
                 <Text color="gray.600" mb={4}>
-                  The document "{document?.fileName || documentType}" cannot be previewed in the browser.
+                  Dokumen "{document?.fileName || documentType}" tidak dapat dipratinjau di browser.
                 </Text>
                 <VStack spacing={1} align="center">
                   <Text fontSize="sm" color="gray.500">
-                    <strong>File Type:</strong> {document?.fileType || 'Unknown'}
+                    <strong>Tipe File:</strong> {document?.fileType || 'Unknown'}
                   </Text>
                   <Text fontSize="sm" color="gray.500">
-                    <strong>Size:</strong> {document?.fileSize ? `${(document.fileSize / 1024).toFixed(1)} KB` : 'Unknown'}
+                    <strong>Ukuran:</strong> {document?.fileSize ? `${(document.fileSize / 1024).toFixed(1)} KB` : 'Unknown'}
                   </Text>
                 </VStack>
 
@@ -169,7 +184,7 @@ const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
                     }
                   }}
                 >
-                  Download Document
+                  Unduh Dokumen
                 </Button>
               </Box>
             )}
@@ -178,7 +193,7 @@ const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
             
             <VStack spacing={3} align="stretch">
               <HStack justify="space-between">
-                <Heading size="sm">Document Details</Heading>
+                <Heading size="sm">Detail Dokumen</Heading>
                 <Badge colorScheme={getStatusColor(document?.status)} px={3} py={1} borderRadius="full">
                   {document?.status || 'Unknown'}
                 </Badge>
@@ -186,15 +201,15 @@ const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
               
               <Grid templateColumns="repeat(2, 1fr)" gap={4}>
                 <Box>
-                  <Text fontSize="sm" color="gray.600" fontWeight="medium">File Name:</Text>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Nama File:</Text>
                   <Text fontSize="sm">{document?.fileName || 'Unknown'}</Text>
                 </Box>
                 <Box>
-                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Document Type:</Text>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Tipe Dokumen:</Text>
                   <Text fontSize="sm">{documentType}</Text>
                 </Box>
                 <Box>
-                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Uploaded:</Text>
+                  <Text fontSize="sm" color="gray.600" fontWeight="medium">Diunggah:</Text>
                   <Text fontSize="sm">{formatDate(document?.uploadedAt) || 'Unknown'}</Text>
                 </Box>
                 <Box>
@@ -203,19 +218,19 @@ const DocumentPreviewModal = ({ isOpen, onClose, document }) => {
                 </Box>
                 {document?.notes && (
                   <Box gridColumn="span 2">
-                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Notes:</Text>
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Catatan:</Text>
                     <Text fontSize="sm" whiteSpace="pre-wrap">{document.notes}</Text>
                   </Box>
                 )}
                 {document?.approverName && (
                   <Box>
-                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Approved By:</Text>
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Disetujui Oleh:</Text>
                     <Text fontSize="sm">{document.approverName}</Text>
                   </Box>
                 )}
                 {document?.approvedAt && (
                   <Box>
-                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Approved At:</Text>
+                    <Text fontSize="sm" color="gray.600" fontWeight="medium">Disetujui Pada:</Text>
                     <Text fontSize="sm">{formatDate(document.approvedAt)}</Text>
                   </Box>
                 )}
@@ -243,21 +258,9 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
       console.log('TenantDetailModal - Tenant has payments:', tenant.payments?.length || 0);
       console.log('TenantDetailModal - Tenant has bookings:', tenant.bookings?.length || 0);
       console.log('TenantDetailModal - Tenant has documents:', tenant.documents?.length || 0);
-        // If tenant already has enhanced data, use it directly
-      if (tenant.documents || tenant.payments || tenant.bookings || tenant.invoices) {
-        console.log('Using enhanced tenant data:', tenant);
-        console.log('Setting invoices state to:', tenant.invoices);
-        console.log('Setting payments state to:', tenant.payments);
-        setTenantData(tenant);
-        setBookings(tenant.bookings || []);
-        setPayments(tenant.payments || []);
-        setInvoices(tenant.invoices || []);
-        setDocuments(tenant.documents || []);
-        setLoading(false);
-      } else {
-        // Otherwise fetch additional data
-        fetchTenantDetails();
-      }
+      
+      // Always fetch fresh data to ensure we have invoices
+      fetchTenantDetails();
     }
   }, [tenant, isOpen]);
   // Debug: log invoices state whenever it changes
@@ -317,60 +320,51 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
   const getDistanceCategory = (distance) => {
     if (!distance) return 'Unknown';
     const dist = parseFloat(distance);
-    if (dist <= 5) return 'Very Close';
-    if (dist <= 10) return 'Close';
-    if (dist <= 20) return 'Moderate Distance';
-    return 'Far';
-  };  // Calculate statistics from payment data
+    if (dist <= 5) return 'Sangat Dekat';
+    if (dist <= 10) return 'Dekat';
+    if (dist <= 20) return 'Jarak Sedang';
+    return 'Jauh';
+  };  // Calculate statistics from invoice data
   const stats = useMemo(() => {
     console.log('=== CALCULATING INVOICE-BASED STATISTICS ===');
-    console.log('calculateStatistics - tenantData:', tenantData);
     console.log('calculateStatistics - invoices array length:', invoices?.length || 0);
     console.log('calculateStatistics - invoices:', invoices);
-    console.log('calculateStatistics - bookings array length:', bookings?.length || 0);
     console.log('calculateStatistics - documents array length:', documents?.length || 0);
     
-    // Use tenant's financial_summary if available (set from TenantManagement)
-    if (tenant?.financial_summary) {
-      console.log('Using tenant financial_summary:', tenant.financial_summary);
-      return {
-        totalBookings: bookings?.length || 0,
-        totalPayments: tenant.financial_summary.total_paid || 0,
-        outstandingBalance: tenant.financial_summary.outstanding_balance || 0,
-        documentsSubmitted: documents?.length || 0
-      };
-    }
-
-    // Calculate from invoice data
-    const totalBookings = bookings?.length || 0;
+    // Calculate from invoice data directly
     let totalPaid = 0;
     let outstandingBalance = 0;
-    payments?.forEach(payment => {
-      const amount = parseFloat(payment.amount) || 0;
-      if (["paid", "verified", "completed"].includes(payment.status)) {
-        totalPaid += amount;
-      } else if (["pending", "unpaid", "failed", "rejected"].includes(payment.status)) {
-        outstandingBalance += amount;
-      }
-    });
-    const documentsSubmitted = documents?.length || 0;
+    let totalBookings = 0;
+
+    if (invoices && invoices.length > 0) {
+      invoices.forEach(invoice => {
+        const amount = parseFloat(invoice.amount || invoice.totalAmount) || 0;
+        if (invoice.status === 'paid') {
+          totalPaid += amount;
+        } else if (invoice.status === 'unpaid' || invoice.status === 'pending') {
+          outstandingBalance += amount;
+        }
+      });
+      // Each invoice represents one booking
+      totalBookings = invoices.length;
+    }
 
     const calculatedStats = {
       totalBookings,
       totalPayments: totalPaid,
       outstandingBalance,
-      documentsSubmitted
+      documentsSubmitted: documents?.length || 0
     };
 
     console.log('=== FINAL INVOICE-BASED STATISTICS ===');
-    console.log('Total Bookings:', totalBookings);
+    console.log('Total Bookings (from invoices):', totalBookings);
     console.log('Total Payments (from paid invoices):', totalPaid);
     console.log('Outstanding Balance (from unpaid invoices):', outstandingBalance);
-    console.log('Documents Submitted:', documentsSubmitted);
+    console.log('Documents Submitted:', documents?.length || 0);
     console.log('Calculated statistics object:', calculatedStats);
     console.log('=== END STATISTICS ===');
     return calculatedStats;
-  }, [payments, bookings, documents]);
+  }, [invoices, documents]);
   const handlePreviewDocument = (documentData) => {
     setSelectedDocument(documentData);
     onPreviewOpen();
@@ -422,7 +416,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
               {/* Tenant Statistics Overview */}
               <Card>
                 <CardHeader>
-                  <Heading size="md">Tenant Overview</Heading>
+                  <Heading size="md">Ikhtisar Penyewa</Heading>
                 </CardHeader>
                 <CardBody>
                   <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4}>
@@ -430,35 +424,36 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                       <Text fontSize="2xl" fontWeight="bold" color="blue.500">
                         {stats.totalBookings}
                       </Text>
-                      <Text fontSize="sm" color="gray.600">Total Bookings</Text>
+                      <Text fontSize="sm" color="gray.600">Total Booking</Text>
                     </VStack>
                     <VStack spacing={1}>
                       <Text fontSize="2xl" fontWeight="bold" color="green.500">
                         {formatCurrency(stats.totalPayments || 0)}
                       </Text>
-                      <Text fontSize="sm" color="gray.600">Total Payments</Text>
+                      <Text fontSize="sm" color="gray.600">Total Pembayaran</Text>
                     </VStack>
                     <VStack spacing={1}>
                       <Text fontSize="2xl" fontWeight="bold" color="red.500">
                         {formatCurrency(stats.outstandingBalance || 0)}
                       </Text>
-                      <Text fontSize="sm" color="gray.600">Outstanding Balance</Text>
+                      <Text fontSize="sm" color="gray.600">Saldo Terutang</Text>
                     </VStack>
                     <VStack spacing={1}>
                       <Text fontSize="2xl" fontWeight="bold" color="purple.500">
                         {stats.documentsSubmitted}
                       </Text>
-                      <Text fontSize="sm" color="gray.600">Documents Submitted</Text>
+                      <Text fontSize="sm" color="gray.600">Dokumen Dikirim</Text>
                     </VStack>
                   </Grid>
                 </CardBody>
               </Card>
 
-              {/* Detailed Information Tabs */}              <Tabs variant="enclosed" colorScheme="brand">                <TabList>
-                  <Tab>Personal Info</Tab>
-                  <Tab>Bookings ({bookings.length})</Tab>
-                  <Tab>Payments ({payments.length})</Tab>
-                  <Tab>Documents ({documents.length})</Tab>
+              {/* Detailed Information Tabs */}              <Tabs variant="enclosed" colorScheme="brand">
+                <TabList>
+                  <Tab>Info Pribadi</Tab>
+                  <Tab>Booking ({bookings.length})</Tab>
+                  <Tab>Pembayaran ({invoices.length})</Tab>
+                  <Tab>Dokumen ({documents.length})</Tab>
                 </TabList>
 
                 <TabPanels>
@@ -473,74 +468,70 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                       <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={6}>
                         <Card>
                           <CardHeader>
-                            <Heading size="sm">Basic Information</Heading>
+                            <Heading size="sm">Informasi Dasar</Heading>
                           </CardHeader>
                           <CardBody>
                             <VStack spacing={3} align="stretch">
                               <HStack>
                                 <Icon as={FiUser} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Name:</Text>
-                                <Text fontWeight="medium">{tenantData?.user?.fullName || tenantData?.name || tenant.name}</Text>
+                                <Text fontSize="sm" color="gray.600" minW="80px">Nama:</Text>
+                                <Text fontWeight="medium">{tenantData?.user?.fullName || tenant?.user?.fullName || tenantData?.name || tenant.name || '-'}</Text>
                               </HStack>
                               <HStack>
                                 <Icon as={FiMail} color="gray.500" />
                                 <Text fontSize="sm" color="gray.600" minW="80px">Email:</Text>
-                                <Text>{tenantData?.user?.email || tenantData?.email || tenant.email}</Text>
+                                <Text>{tenantData?.user?.email || tenant?.user?.email || tenantData?.email || tenant.email || '-'}</Text>
                               </HStack>
                               <HStack>
                                 <Icon as={FiPhone} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Phone:</Text>
-                                <Text>{tenantData?.phone || tenant?.phone || 'Not provided'}</Text>
+                                <Text fontSize="sm" color="gray.600" minW="80px">Telepon:</Text>
+                                <Text>{tenantData?.phone || tenant?.phone || 'Tidak diberikan'}</Text>
                               </HStack>
                               <HStack>
                                 <Icon as={FiCalendar} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Joined:</Text>
+                                <Text fontSize="sm" color="gray.600" minW="80px">Bergabung:</Text>
                                 <Text>{formatDate(tenantData?.createdAt || tenant.createdAt)}</Text>
                               </HStack>
                               <HStack>
                                 <Icon as={FiUser} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Gender:</Text>
-                                <Text>{tenantData?.gender || tenant?.gender || 'Not specified'}</Text>
-                              </HStack>                              <HStack>
+                                <Text fontSize="sm" color="gray.600" minW="80px">Jenis Kelamin:</Text>
+                                <Text>{(tenantData?.gender || tenant?.gender) === 'P' ? 'Perempuan' : (tenantData?.gender || tenant?.gender) === 'L' ? 'Laki-laki' : (tenantData?.gender || tenant?.gender) || 'Tidak ditentukan'}</Text>
+                              </HStack>
+                              <HStack>
                                 <Icon as={FiUser} color="gray.500" />
-                                <Text fontSize="sm" color="gray.600" minW="80px">Type:</Text>
+                                <Text fontSize="sm" color="gray.600" minW="80px">Tipe:</Text>
                                 <Badge colorScheme={(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'blue' : 'purple'}>
-                                  {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                                  {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'Mahasiswa' : 'Non-Mahasiswa'}
                                 </Badge>
                               </HStack>
-                              
-                              {/* Show additional student information */}
-                              {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' && (
-                                <>
-                                  {(tenantData?.nim || tenant?.nim) && (
-                                    <HStack>
-                                      <Icon as={FiFileText} color="gray.500" />
-                                      <Text fontSize="sm" color="gray.600" minW="80px">NIM:</Text>
-                                      <Text fontWeight="medium" color="blue.600">{tenantData?.nim || tenant?.nim}</Text>
-                                    </HStack>
-                                  )}
-                                  
-                                  {(tenantData?.jurusan || tenant?.jurusan) && (
-                                    <HStack>
-                                      <Icon as={FiBook} color="gray.500" />
-                                      <Text fontSize="sm" color="gray.600" minW="80px">Jurusan:</Text>
-                                      <Text fontWeight="medium" color="blue.600">{tenantData?.jurusan || tenant?.jurusan}</Text>
-                                    </HStack>
-                                  )}
-                                  
-                                  {(tenantData?.isAfirmasi !== undefined || tenant?.isAfirmasi !== undefined) && (
-                                    <HStack>
-                                      <Icon as={FiAward} color="gray.500" />
-                                      <Text fontSize="sm" color="gray.600" minW="80px">Status:</Text>
-                                      <Badge 
-                                        colorScheme={(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "orange" : "gray"}
-                                        variant="solid"
-                                      >
-                                        {(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "🎯 Mahasiswa Afirmasi" : "Regular"}
-                                      </Badge>
-                                    </HStack>
-                                  )}
-                                </>
+                              {/* Always show NIM if available */}
+                              {(tenantData?.nim || tenant?.nim) && (
+                                <HStack>
+                                  <Icon as={FiFileText} color="gray.500" />
+                                  <Text fontSize="sm" color="gray.600" minW="80px">NIM:</Text>
+                                  <Text fontWeight="medium" color="blue.600">{tenantData?.nim || tenant?.nim}</Text>
+                                </HStack>
+                              )}
+                              {/* Always show jurusan if available */}
+                              {(tenantData?.jurusan || tenant?.jurusan) && (
+                                <HStack>
+                                  <Icon as={FiBook} color="gray.500" />
+                                  <Text fontSize="sm" color="gray.600" minW="80px">Jurusan:</Text>
+                                  <Text fontWeight="medium" color="blue.600">{tenantData?.jurusan || tenant?.jurusan}</Text>
+                                </HStack>
+                              )}
+                              {/* Always show status afirmasi if available */}
+                              {(tenantData?.isAfirmasi !== undefined || tenant?.isAfirmasi !== undefined) && (
+                                <HStack>
+                                  <Icon as={FiAward} color="gray.500" />
+                                  <Text fontSize="sm" color="gray.600" minW="80px">Status:</Text>
+                                  <Badge 
+                                    colorScheme={(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "orange" : "gray"}
+                                    variant="solid"
+                                  >
+                                    {(tenantData?.isAfirmasi || tenant?.isAfirmasi) ? "🎯 Mahasiswa Afirmasi" : "Reguler"}
+                                  </Badge>
+                                </HStack>
                               )}
                             </VStack>
                           </CardBody>
@@ -551,7 +542,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                             <Heading size="sm">
                               <HStack spacing={2}>
                                 <Icon as={FiMapPin} color="blue.500" />
-                                <Text>Location & Distance</Text>
+                                <Text>Lokasi & Jarak</Text>
                               </HStack>
                             </Heading>
                           </CardHeader>
@@ -560,7 +551,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                               {/* Distance to Campus - Prominent Display */}
                               {(tenantData?.distanceToCampus || tenant?.distanceToCampus) && (
                                 <Box>
-                                  <Text fontSize="sm" color="gray.600" mb={2}>Distance to Campus:</Text>
+                                  <Text fontSize="sm" color="gray.600" mb={2}>Jarak ke Kampus:</Text>
                                   <HStack spacing={3}>
                                     <Badge 
                                       colorScheme={getDistanceColor(tenantData?.distanceToCampus || tenant?.distanceToCampus)}
@@ -584,9 +575,9 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                               <HStack align="flex-start">
                                 <Icon as={FiMapPin} color="gray.500" mt={1} />
                                 <VStack align="flex-start" spacing={1}>
-                                  <Text fontSize="sm" color="gray.600">Home Address:</Text>
+                                  <Text fontSize="sm" color="gray.600">Alamat Rumah:</Text>
                                   <Text fontSize="sm">
-                                    {tenantData?.address || tenant?.address || 'Not provided'}
+                                    {tenantData?.address || tenant?.address || 'Tidak diberikan'}
                                   </Text>
                                 </VStack>
                               </HStack>
@@ -595,10 +586,10 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                               {(tenantData?.currentRoomAssignment || tenant?.current_room) && (
                                 <HStack>
                                   <Icon as={FiHome} color="gray.500" />
-                                  <Text fontSize="sm" color="gray.600" minW="80px">Current Room:</Text>
+                                  <Text fontSize="sm" color="gray.600" minW="80px">Kamar Saat Ini:</Text>
                                   <VStack align="flex-start" spacing={0}>
                                     <Text fontWeight="medium">
-                                      Room {tenantData?.currentRoomAssignment?.roomNumber || tenant?.current_room?.number}
+                                      Kamar {tenantData?.currentRoomAssignment?.roomNumber || tenant?.current_room?.number}
                                     </Text>
                                     <Text fontSize="xs" color="gray.500">
                                       {tenantData?.currentRoomAssignment?.roomType || tenant?.current_room?.type}
@@ -623,16 +614,16 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                     ) : bookings.length === 0 ? (
                       <Alert status="info">
                         <AlertIcon />
-                        No bookings found for this tenant
+                        Tidak ada booking untuk penghuni ini
                       </Alert>
                     ) : (
                       <Table variant="simple" size="sm">
                         <Thead>
                           <Tr>
-                            <Th>Room</Th>
-                            <Th>Period</Th>
-                            <Th>Type</Th>
-                            <Th>Amount</Th>
+                            <Th>Kamar</Th>
+                            <Th>Periode</Th>
+                            <Th>Tipe</Th>
+                            <Th>Jumlah</Th>
                             <Th>Status</Th>
                           </Tr>
                         </Thead>
@@ -667,7 +658,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                               <Td>{formatCurrency(booking.totalAmount || booking.total_amount || 0)}</Td>
                               <Td>
                                 <Badge colorScheme={getStatusColor(booking.status || booking.bookingStatus)}>
-                                  {booking.status || booking.bookingStatus}
+                                  {statusLabelID(booking.status || booking.bookingStatus)}
                                 </Badge>
                               </Td>
                             </Tr>
@@ -682,45 +673,45 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                         <Skeleton height="60px" />
                         <Skeleton height="60px" />
                       </VStack>
-                    ) : payments.length === 0 ? (
+                    ) : invoices.length === 0 ? (
                       <Alert status="info">
                         <AlertIcon />
-                        No payments found for this tenant
+                        Tidak ada tagihan untuk penghuni ini
                       </Alert>
                     ) : (
                       <Table variant="simple" size="sm">
                         <Thead>
                           <Tr>
-                            <Th>Invoice</Th>
-                            <Th>Amount</Th>
-                            <Th>Method</Th>
-                            <Th>Date</Th>
+                            <Th>Tagihan</Th>
+                            <Th>Jumlah</Th>
+                            <Th>Metode</Th>
+                            <Th>Jatuh Tempo</Th>
                             <Th>Status</Th>
                           </Tr>
                         </Thead>
                         <Tbody>
-                          {payments.map((payment) => (
-                            <Tr key={payment.paymentId || payment.payment_id}>
+                          {invoices.map((invoice) => (
+                            <Tr key={invoice.invoiceId || invoice.invoice_id}>
                               <Td>
                                 <VStack align="flex-start" spacing={0}>
                                   <Text fontWeight="medium">
-                                    #{payment.invoiceNumber || payment.invoice_number || payment.invoiceId || 'N/A'}
+                                    #{invoice.invoiceNo || invoice.invoice_no || invoice.invoiceId || 'N/A'}
                                   </Text>
                                   <Text fontSize="xs" color="gray.500">
-                                    {payment.description || 'Payment'}
+                                    {invoice.notes || 'Invoice'}
                                   </Text>
                                 </VStack>
                               </Td>
-                              <Td>{formatCurrency(payment.amount || 0)}</Td>
+                              <Td>{formatCurrency(invoice.amount || invoice.totalAmount || 0)}</Td>
                               <Td>
                                 <Badge variant="outline">
-                                  {payment.paymentMethod || payment.payment_method || 'N/A'}
+                                  {invoice.paymentMethod || invoice.payment_method || invoice.midtransPaymentId ? 'Online' : 'Manual'}
                                 </Badge>
                               </Td>
-                              <Td>{payment.paymentDate ? formatDate(payment.paymentDate || payment.payment_date) : 'Pending'}</Td>
+                              <Td>{invoice.dueDate ? formatDate(invoice.dueDate) : 'N/A'}</Td>
                               <Td>
-                                <Badge colorScheme={getStatusColor(payment.paymentStatus || payment.status)}>
-                                  {payment.paymentStatus || payment.status}
+                                <Badge colorScheme={getStatusColor(invoice.status)}>
+                                  {statusLabelID(invoice.status)}
                                 </Badge>
                               </Td>
                             </Tr>
@@ -740,7 +731,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                     ) : documents.length === 0 ? (
                       <Alert status="warning">
                         <AlertIcon />
-                        No documents uploaded by this tenant
+                        Tidak ada dokumen yang diunggah oleh penghuni ini
                       </Alert>
                     ) : (                      <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
                         {documents.map((doc) => (
@@ -779,7 +770,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                 )}
                                 
                                 <HStack justify="space-between" fontSize="xs" color="gray.500">
-                                  <Text>Uploaded: {formatDate(doc.uploadedAt || doc.uploaded_at)}</Text>
+                                  <Text>Diunggah: {formatDate(doc.uploadedAt || doc.uploaded_at)}</Text>
                                   <HStack spacing={1}>
                                     <Button 
                                       size="xs" 
@@ -787,7 +778,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                       variant="outline"
                                       onClick={() => handlePreviewDocument(doc)}
                                     >
-                                      Preview
+                                      Pratinjau
                                     </Button>
                                     <Button 
                                       size="xs" 
@@ -795,7 +786,7 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                                       variant="outline"
                                       onClick={() => handleDownloadDocument(doc)}
                                     >
-                                      Download
+                                      Unduh
                                     </Button>
                                   </HStack>
                                 </HStack>
@@ -804,6 +795,61 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                           </Card>
                         ))}
                       </Grid>
+                    )}
+                  </TabPanel>
+
+                  {/* Invoices */}
+                  <TabPanel px={0}>
+                    {loading ? (
+                      <VStack spacing={3}>
+                        <Skeleton height="60px" />
+                        <Skeleton height="60px" />
+                      </VStack>
+                    ) : invoices.length === 0 ? (
+                      <Alert status="info">
+                        <AlertIcon />
+                        Tidak ada tagihan untuk penghuni ini
+                      </Alert>
+                    ) : (
+                      <Table variant="simple" size="sm">
+                        <Thead>
+                          <Tr>
+                            <Th>Tagihan</Th>
+                            <Th>Jumlah</Th>
+                            <Th>Metode</Th>
+                            <Th>Jatuh Tempo</Th>
+                            <Th>Status</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {invoices.map((invoice) => (
+                            <Tr key={invoice.invoiceId || invoice.invoice_id}>
+                              <Td>
+                                <VStack align="flex-start" spacing={0}>
+                                  <Text fontWeight="medium">
+                                    #{invoice.invoiceNo || invoice.invoice_no || invoice.invoiceId || 'N/A'}
+                                  </Text>
+                                  <Text fontSize="xs" color="gray.500">
+                                    {invoice.notes || 'Invoice'}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td>{formatCurrency(invoice.amount || invoice.totalAmount || 0)}</Td>
+                              <Td>
+                                <Badge variant="outline">
+                                  {invoice.paymentMethod || invoice.payment_method || 'N/A'}
+                                </Badge>
+                              </Td>
+                              <Td>{invoice.dueDate ? formatDate(invoice.dueDate) : 'N/A'}</Td>
+                              <Td>
+                                <Badge colorScheme={getStatusColor(invoice.status)}>
+                                  {statusLabelID(invoice.status)}
+                                </Badge>
+                              </Td>
+                            </Tr>
+                          ))}
+                        </Tbody>
+                      </Table>
                     )}
                   </TabPanel>
                 </TabPanels>

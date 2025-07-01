@@ -198,9 +198,15 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         <ModalHeader>
           <HStack>
             <FiFileText />
-            <Text>Booking Details - BOOK-{booking.bookingId}</Text>
+            <Text>Detail Booking - BOOK-{booking.bookingId}</Text>
             <Badge colorScheme={getStatusColor(booking.status)} ml={2}>
-              {booking.status}
+              {booking.status === 'pending' && 'Menunggu'}
+              {booking.status === 'approved' && 'Disetujui'}
+              {booking.status === 'rejected' && 'Ditolak'}
+              {booking.status === 'active' && 'Aktif'}
+              {booking.status === 'completed' && 'Selesai'}
+              {booking.status === 'cancelled' && 'Dibatalkan'}
+              {!['pending','approved','rejected','active','completed','cancelled'].includes(booking.status) && booking.status}
             </Badge>
           </HStack>
         </ModalHeader>
@@ -218,7 +224,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Tenant Information</StatLabel>
+                      <StatLabel>Informasi Penyewa</StatLabel>
                       <StatNumber fontSize="lg">{booking.tenant?.user?.fullName}</StatNumber>
                       <StatHelpText>
                         <VStack align="start" spacing={1}>
@@ -239,7 +245,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Room Details</StatLabel>
+                      <StatLabel>Detail Kamar</StatLabel>
                       <StatNumber>{booking.room?.name}</StatNumber>
                       <StatHelpText>
                         {booking.room?.classification?.name} • {booking.room?.rentalType?.name}
@@ -251,24 +257,24 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Application Date</StatLabel>
+                      <StatLabel>Tanggal Pengajuan</StatLabel>
                       <StatNumber fontSize="lg">
                         {new Date(booking.createdAt).toLocaleDateString()}
                       </StatNumber>
                       <StatHelpText>
-                        {new Date(booking.createdAt).toLocaleTimeString()}
+                        {new Date(booking.createdAt).toLocaleTimeString('id-ID')}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
                 </Card>                <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Total Amount</StatLabel>
+                      <StatLabel>Total</StatLabel>
                       <StatNumber color="green.500">
                         Rp {booking.totalAmount?.toLocaleString()}
                       </StatNumber>
                       <StatHelpText>
-                        {booking.room?.rentalType?.name} rate
+                        Tarif {booking.room?.rentalType?.name}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
@@ -279,12 +285,12 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                 <CardBody>
                   <VStack spacing={4}>
                     <Heading size="md" color="blue.600" _dark={{ color: "blue.300" }}>
-                      Booking Period
+                      Periode Booking
                     </Heading>
                     <HStack spacing={8} justify="center" wrap="wrap">
                       <VStack spacing={2} align="center" minW="200px">
                         <Text fontSize="sm" fontWeight="semibold" color="blue.500" _dark={{ color: "blue.300" }}>
-                          CHECK-IN DATE
+                          TANGGAL MASUK
                         </Text>
                         <Text fontSize="3xl" fontWeight="bold" color="blue.700" _dark={{ color: "blue.200" }}>
                           {new Date(booking.checkInDate).toLocaleDateString('id-ID', {
@@ -304,7 +310,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                       
                       <VStack spacing={2} align="center" minW="200px">
                         <Text fontSize="sm" fontWeight="semibold" color="blue.500" _dark={{ color: "blue.300" }}>
-                          CHECK-OUT DATE
+                          TANGGAL KELUAR
                         </Text>
                         <Text fontSize="3xl" fontWeight="bold" color="blue.700" _dark={{ color: "blue.200" }}>
                           {new Date(booking.checkOutDate).toLocaleDateString('id-ID', {
@@ -322,10 +328,10 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                     {/* Duration Display */}
                     <Box textAlign="center" mt={4}>
                       <Text fontSize="lg" fontWeight="semibold" color="blue.600" _dark={{ color: "blue.300" }}>
-                        Duration: {Math.ceil((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / (1000 * 60 * 60 * 24))} days
+                        Durasi: {Math.ceil((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / (1000 * 60 * 60 * 24))} hari
                       </Text>
                       <Text fontSize="sm" color="gray.600" _dark={{ color: "gray.400" }}>
-                        Rental Type: {booking.room?.rentalType?.name}
+                        Tipe Sewa: {booking.room?.rentalType?.name}
                       </Text>
                     </Box>                  </VStack>
                 </CardBody>
@@ -333,8 +339,8 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
 
               {/* Detailed Information Tabs */}
               <Tabs index={activeTab} onChange={setActiveTab}><TabList>
-                  <Tab>Tenant Profile</Tab>
-                  <Tab>Documents ({documents.length})</Tab>
+                  <Tab>Profil Penyewa</Tab>
+                  <Tab>Dokumen ({documents.length})</Tab>
                 </TabList>
 
                 <TabPanels>
@@ -353,14 +359,14 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                               </Text>
                               <HStack spacing={4}>
                                 <Badge colorScheme="blue">
-                                  {tenantDetails?.gender === 'L' ? 'Male' : 'Female'}
+                                  {tenantDetails?.gender === 'L' ? 'Laki-laki' : 'Perempuan'}
                                 </Badge>
                                 <Text color="gray.600">
-                                  Type: {tenantDetails?.tenantType?.name}
+                                  Tipe: {tenantDetails?.tenantType?.name}
                                 </Text>
                                 {tenantDetails?.isVerified && (
                                   <Badge colorScheme="green">
-                                    Verified
+                                    Terverifikasi
                                   </Badge>
                                 )}
                               </HStack>
@@ -380,10 +386,10 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                   </Box>
                                   <VStack align="start" spacing={1}>
                                     <Text fontSize="lg" fontWeight="bold" color="blue.700">
-                                      Distance to Campus
+                                      Jarak ke Kampus
                                     </Text>
                                     <Text fontSize="sm" color="gray.600">
-                                      Proximity classification for housing eligibility
+                                      Klasifikasi jarak untuk kelayakan hunian
                                     </Text>
                                   </VStack>
                                 </HStack>
@@ -409,8 +415,8 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                       px={4}
                                       py={1}
                                     >
-                                      {(tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 5 ? 'CLOSE PROXIMITY' :
-                                       (tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 15 ? 'MEDIUM PROXIMITY' : 'FAR PROXIMITY'}
+                                      {(tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 5 ? 'Dekat' :
+                                       (tenantDetails?.distanceToCampus || booking.tenant?.distanceToCampus) <= 15 ? 'Sedang' : 'Jauh'}
                                     </Badge>
                                   )}
                                 </Box>
@@ -427,7 +433,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                             </CardBody>                          </Card>
 
                           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}><VStack align="start" spacing={3}>
-                              <Text fontWeight="bold">Contact Information</Text>
+                              <Text fontWeight="bold">Informasi Kontak</Text>
                               <HStack>
                                 <FiMail />
                                 <Text>{tenantDetails?.user?.email || booking.tenant?.user?.email}</Text>
@@ -440,38 +446,45 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                 <FiMapPin />
                                 <Text>{tenantDetails?.address || booking.tenant?.address}</Text>
                               </HStack>
+                              <HStack>
+                                <Text fontWeight="bold">Jurusan:</Text>
+                                <Text>{tenantDetails?.jurusan || booking.tenant?.jurusan || '-'}</Text>
+                              </HStack>
+                              {((tenantDetails?.isAfirmasi !== undefined ? tenantDetails?.isAfirmasi : booking.tenant?.isAfirmasi)) && (
+                                <Badge colorScheme="purple" size="sm">Afirmasi</Badge>
+                              )}
                             </VStack>                            <VStack align="start" spacing={3}>
-                              <Text fontWeight="bold">Tenant Statistics</Text>
+                              <Text fontWeight="bold">Statistik Penyewa</Text>
                               {tenantDetails?.statistics ? (
                                 <>
                                   <SimpleGrid columns={2} spacing={4} w="full">
                                     <Stat size="sm">
-                                      <StatLabel>Total Bookings</StatLabel>
+                                      <StatLabel>Total Booking</StatLabel>
                                       <StatNumber>{tenantDetails.statistics.totalBookings}</StatNumber>
                                     </Stat>
                                     <Stat size="sm">
-                                      <StatLabel>Active Bookings</StatLabel>
+                                      <StatLabel>Booking Aktif</StatLabel>
                                       <StatNumber>{tenantDetails.statistics.activeBookings}</StatNumber>
                                     </Stat>
                                     <Stat size="sm">
-                                      <StatLabel>Documents</StatLabel>
+                                      <StatLabel>Dokumen</StatLabel>
                                       <StatNumber>
                                         {tenantDetails.statistics.approvedDocuments}/
                                         {tenantDetails.statistics.approvedDocuments + tenantDetails.statistics.pendingDocuments + tenantDetails.statistics.rejectedDocuments}
                                       </StatNumber>
-                                      <StatHelpText>Approved</StatHelpText>
+                                      <StatHelpText>Disetujui</StatHelpText>
                                     </Stat>
                                     <Stat size="sm">
-                                      <StatLabel>Days as Tenant</StatLabel>
+                                      <StatLabel>Hari Sebagai Penyewa</StatLabel>
                                       <StatNumber>{tenantDetails.statistics.daysAsTenant}</StatNumber>
                                     </Stat>
                                   </SimpleGrid>
                                   {tenantDetails.statistics.hasOverduePayments && (
-                                    <Badge colorScheme="red">Has Overdue Payments</Badge>
+                                    <Badge colorScheme="red">Ada Tunggakan</Badge>
                                   )}
                                 </>
                               ) : (
-                                <Text color="gray.500">No statistics available</Text>
+                                <Text color="gray.500">Tidak ada statistik</Text>
                               )}
                             </VStack>
                           </SimpleGrid>
@@ -488,7 +501,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                       <Center py={8}>
                         <VStack>
                           <FiFileText size={48} color="gray.300" />
-                          <Text color="gray.500">No documents submitted</Text>
+                          <Text color="gray.500">Belum ada dokumen</Text>
                         </VStack>
                       </Center>
                     ) : (
@@ -501,26 +514,29 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                   <HStack>
                                     <Text fontWeight="bold">{doc.documentType?.name}</Text>
                                     {doc.isImage && (
-                                      <Badge colorScheme="blue" size="sm">Image</Badge>
+                                      <Badge colorScheme="blue" size="sm">Gambar</Badge>
                                     )}
                                   </HStack>
                                   <Text color="gray.600">{doc.fileName}</Text>
                                   <HStack spacing={4}>
                                     <Badge colorScheme={getDocumentStatusColor(doc.status)}>
-                                      {doc.status}
+                                      {doc.status === 'approved' && 'Disetujui'}
+                                      {doc.status === 'pending' && 'Menunggu'}
+                                      {doc.status === 'rejected' && 'Ditolak'}
+                                      {!['approved','pending','rejected'].includes(doc.status) && doc.status}
                                     </Badge>
                                     <Text fontSize="sm" color="gray.500">
-                                      Uploaded: {new Date(doc.uploadedAt).toLocaleDateString()}
+                                      Diunggah: {new Date(doc.uploadedAt).toLocaleDateString('id-ID')}
                                     </Text>
                                   </HStack>
                                   {doc.notes && (
                                     <Text fontSize="sm" color="gray.600">
-                                      Notes: {doc.notes}
+                                      Catatan: {doc.notes}
                                     </Text>
                                   )}
                                   {doc.approver && (
                                     <Text fontSize="sm" color="gray.500">
-                                      Approved by: {doc.approver.fullName}
+                                      Disetujui oleh: {doc.approver.fullName}
                                     </Text>
                                   )}
                                 </VStack>
@@ -533,7 +549,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
                                       onClick={() => fetchDocumentImage(doc.docId)}
                                       isLoading={imageLoading}
                                     >
-                                      Preview
+                                      Pratinjau
                                     </Button>
                                   )}
                                   {doc.thumbnailUrl && (
@@ -558,10 +574,10 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
 
         <ModalFooter>
           <Button variant="ghost" mr={3} onClick={onClose}>
-            Close
+            Tutup
           </Button>
           <Button colorScheme="blue" onClick={() => {/* TODO: Export booking details */}}>
-            Export Details
+            Ekspor Detail
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -571,7 +587,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
         <Modal isOpen={!!selectedDocumentImage} onClose={() => setSelectedDocumentImage(null)} size="xl">
           <ModalOverlay />
           <ModalContent>
-            <ModalHeader>Document Preview</ModalHeader>
+            <ModalHeader>Pratinjau Dokumen</ModalHeader>
             <ModalCloseButton />
             <ModalBody>
               <VStack spacing={4}>
@@ -592,7 +608,7 @@ const BookingDetailModal = ({ isOpen, onClose, booking, onBookingUpdated }) => {
               </VStack>
             </ModalBody>
             <ModalFooter>
-              <Button onClick={() => setSelectedDocumentImage(null)}>Close</Button>
+              <Button onClick={() => setSelectedDocumentImage(null)}>Tutup</Button>
             </ModalFooter>
           </ModalContent>
         </Modal>

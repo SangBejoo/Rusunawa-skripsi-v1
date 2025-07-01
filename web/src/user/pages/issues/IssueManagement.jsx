@@ -71,6 +71,20 @@ import EnhancedIssueDetailModal from '../../components/modals/EnhancedIssueDetai
 import SimpleIssueStatusModal from '../../components/modals/SimpleIssueStatusModal';
 import { Pagination } from '../../components/common/Pagination';
 
+const STATUS_LABELS_ID = {
+  open: 'Terbuka',
+  in_progress: 'Sedang Dikerjakan',
+  resolved: 'Terselesaikan',
+  closed: 'Ditutup',
+  on_hold: 'Ditunda',
+};
+const PRIORITY_LABELS_ID = {
+  low: 'Rendah',
+  medium: 'Sedang',
+  high: 'Tinggi',
+  urgent: 'Mendesak',
+};
+
 const IssueManagement = () => {
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);  const [searchTerm, setSearchTerm] = useState('');
@@ -392,20 +406,20 @@ const IssueManagement = () => {
       switch (status?.toLowerCase()) {
         case 'in_progress':
           return {
-            text: 'Assigned (Working)',
+            text: 'Ditugaskan (Sedang Dikerjakan)',
             color: 'blue.500',
             bgColor: 'blue.50',
             icon: FiTool
           };        case 'resolved':
           return {
-            text: 'Resolved',
+            text: 'Terselesaikan',
             color: 'green.500',
             bgColor: 'green.50',
             icon: FiCheckCircle
           };
         case 'closed':
           return {
-            text: 'Closed',
+            text: 'Ditutup',
             color: 'gray.500',
             bgColor: 'gray.50',
             icon: FiX
@@ -413,7 +427,7 @@ const IssueManagement = () => {
         case 'open':
         default:
           return {
-            text: 'Unassigned',
+            text: 'Belum Ditugaskan',
             color: 'orange.500',
             bgColor: 'orange.50',
             icon: FiClock
@@ -456,8 +470,8 @@ const IssueManagement = () => {
       <Box p={6}>
         <Flex justify="space-between" align="center" mb={6}>
           <VStack align="start" spacing={1}>
-            <Text fontSize="2xl" fontWeight="bold">Issue Management</Text>
-            <Text color="gray.600">Track and resolve maintenance and facility issues</Text>
+            <Text fontSize="2xl" fontWeight="bold">Manajemen Isu</Text>
+            <Text color="gray.600">Pantau dan selesaikan masalah fasilitas & pemeliharaan</Text>
           </VStack>
           <HStack spacing={3}>
             <Button 
@@ -465,7 +479,7 @@ const IssueManagement = () => {
               variant="outline"
               onClick={fetchIssues}
             >
-              Refresh
+              Muat Ulang
             </Button>
           </HStack>
         </Flex>
@@ -475,12 +489,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Total Issues</StatLabel>
+                <StatLabel>Total Isu</StatLabel>
                 <StatNumber>{stats.total}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiAlertCircle />
-                    <Text>All issues</Text>
+                    <Text>Semua isu</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -490,12 +504,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Open</StatLabel>
+                <StatLabel>Terbuka</StatLabel>
                 <StatNumber color="orange.500">{stats.open}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiClock />
-                    <Text>New issues</Text>
+                    <Text>Isu baru</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -504,12 +518,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>In Progress</StatLabel>
+                <StatLabel>Sedang Dikerjakan</StatLabel>
                 <StatNumber color="blue.500">{stats.in_progress}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiTool />
-                    <Text>Being worked</Text>
+                    <Text>Sedang diproses</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -518,12 +532,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Resolved/Closed</StatLabel>
+                <StatLabel>Terselesaikan/Ditutup</StatLabel>
                 <StatNumber color="green.500">{stats.resolved + stats.closed}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiCheckCircle />
-                    <Text>Fixed issues</Text>
+                    <Text>Isu selesai</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -533,12 +547,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>High Priority</StatLabel>
+                <StatLabel>Prioritas Tinggi</StatLabel>
                 <StatNumber color="orange.500">{stats.high_priority}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiAlertCircle />
-                    <Text>Needs attention</Text>
+                    <Text>Butuh perhatian</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -548,12 +562,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Urgent Priority</StatLabel>
+                <StatLabel>Prioritas Mendesak</StatLabel>
                 <StatNumber color="red.500">{stats.urgent_priority}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiZap />
-                    <Text>Critical items</Text>
+                    <Text>Kritis</Text>
                   </HStack>
                 </StatHelpText>              </Stat>
             </CardBody>
@@ -562,12 +576,12 @@ const IssueManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>With Attachments</StatLabel>
+                <StatLabel>Dengan Lampiran</StatLabel>
                 <StatNumber color="blue.500">{stats.with_attachments}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiImage />
-                    <Text>Have images/files</Text>
+                    <Text>Ada gambar/berkas</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -585,7 +599,7 @@ const IssueManagement = () => {
                     <FiSearch color="gray.300" />
                   </InputLeftElement>
                   <Input
-                    placeholder="Search issues, reporter, or room..."
+                    placeholder="Cari isu, pelapor, atau kamar..."
                     value={searchTerm}
                     onChange={handleSearchChange}
                   />
@@ -594,30 +608,30 @@ const IssueManagement = () => {
 
               <GridItem>
                 <Select
-                  placeholder="Filter by status"
+                  placeholder="Filter berdasarkan status"
                   value={statusFilter}
                   onChange={handleStatusFilterChange}
                 >
-                  <option value="open">Open</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="closed">Closed</option>
-                  <option value="on_hold">On Hold</option>
+                  <option value="open">Terbuka</option>
+                  <option value="in_progress">Sedang Dikerjakan</option>
+                  <option value="resolved">Terselesaikan</option>
+                  <option value="closed">Ditutup</option>
+                  <option value="on_hold">Ditunda</option>
                 </Select>
               </GridItem>              <GridItem>
                 <Select
-                  placeholder="Filter by priority"
+                  placeholder="Filter berdasarkan prioritas"
                   value={priorityFilter}
                   onChange={handlePriorityFilterChange}
                 >
-                  <option value="low">Low Priority</option>
-                  <option value="medium">Medium Priority</option>
-                  <option value="high">High Priority</option>
-                  <option value="urgent">Urgent Priority</option>
+                  <option value="low">Prioritas Rendah</option>
+                  <option value="medium">Prioritas Sedang</option>
+                  <option value="high">Prioritas Tinggi</option>
+                  <option value="urgent">Prioritas Mendesak</option>
                 </Select>
               </GridItem>              <GridItem>
                 <Select
-                  placeholder="Sort by..."
+                  placeholder="Urutkan..."
                   value={`${sortBy}-${sortOrder}`}
                   onChange={(e) => {
                     const [field, order] = e.target.value.split('-');
@@ -625,19 +639,19 @@ const IssueManagement = () => {
                     setSortOrder(order);
                   }}
                 >
-                  <option value="reportedAt-desc">Newest First</option>
-                  <option value="reportedAt-asc">Oldest First</option>
-                  <option value="priority-desc">Priority (High to Low)</option>
-                  <option value="priority-asc">Priority (Low to High)</option>
+                  <option value="reportedAt-desc">Terbaru</option>
+                  <option value="reportedAt-asc">Terlama</option>
+                  <option value="priority-desc">Prioritas (Tinggi ke Rendah)</option>
+                  <option value="priority-asc">Prioritas (Rendah ke Tinggi)</option>
                   <option value="status-asc">Status (A-Z)</option>
-                  <option value="issueId-desc">ID (High to Low)</option>
-                  <option value="issueId-asc">ID (Low to High)</option>
+                  <option value="issueId-desc">ID (Tinggi ke Rendah)</option>
+                  <option value="issueId-asc">ID (Rendah ke Tinggi)</option>
                 </Select>
               </GridItem>
               
               <GridItem>
                 <HStack spacing={2}>
-                  <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                  <Text fontSize="sm" color="gray.600">Jumlah per halaman:</Text>
                   <Select
                     width="100px"
                     value={pagination.limit}
@@ -666,7 +680,7 @@ const IssueManagement = () => {
                   size="md"
                   width="100%"
                 >
-                  Clear All Filters
+                  Hapus Semua Filter
                 </Button>
               </GridItem>
             </Grid>
@@ -680,22 +694,22 @@ const IssueManagement = () => {
               <Center p={8}>
                 <VStack>
                   <FiAlertCircle size={48} color="gray.300" />
-                  <Text fontSize="lg" color="gray.500">No issues found</Text>
-                  <Text color="gray.400">Try adjusting your search filters</Text>
+                  <Text fontSize="lg" color="gray.500">Tidak ada isu ditemukan</Text>
+                  <Text color="gray.400">Coba ubah filter pencarian Anda</Text>
                 </VStack>
               </Center>
             ) : (
               <Box overflowX="auto">                <Table variant="simple">
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th>Issue</Th>
-                      <Th>Reporter</Th>
-                      <Th>Room</Th>
-                      <Th>Priority</Th>
+                      <Th>Isu</Th>
+                      <Th>Pelapor</Th>
+                      <Th>Kamar</Th>
+                      <Th>Prioritas</Th>
                       <Th>Status</Th>
-                      <Th>Attachments</Th>
-                      <Th>Assignment Status</Th>
-                      <Th>Actions</Th>
+                      <Th>Lampiran</Th>
+                      <Th>Status Penugasan</Th>
+                      <Th>Aksi</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
@@ -706,7 +720,7 @@ const IssueManagement = () => {
                           <Td>
                             <VStack align="start" spacing={1}>
                               <Text fontWeight="medium" fontSize="sm">
-                                {issue.title || `Issue #${issue.issueId}`}
+                                {issue.title || `Isu #${issue.issueId}`}
                               </Text>
                               <Text fontSize="xs" color="gray.500" noOfLines={2}>
                                 {issue.description}
@@ -722,32 +736,32 @@ const IssueManagement = () => {
                                 )}
                               </HStack>
                               <Text fontSize="xs" color="gray.400">
-                                Reported: {new Date(issue.reportedAt).toLocaleDateString()} {new Date(issue.reportedAt).toLocaleTimeString()}
+                                Dilaporkan: {new Date(issue.reportedAt).toLocaleDateString()} {new Date(issue.reportedAt).toLocaleTimeString()}
                               </Text>                            </VStack>
                           </Td>
                           <Td>
                             <HStack>
                               <Avatar 
                                 size="sm" 
-                                name={issue.reporter_name || `User ${issue.reportedBy}`}
+                                name={issue.reporter_name || `Pengguna ${issue.reportedBy}`}
                                 src={issue.reporter_photo}
                               />
                               <VStack align="start" spacing={0}>
                                 <Text fontSize="sm" fontWeight="medium">
-                                  {issue.reporter_name || `User ID: ${issue.reportedBy}`}
+                                  {issue.reporter_name || `ID Pengguna: ${issue.reportedBy}`}
                                 </Text>
                                 <Text fontSize="xs" color="gray.500">
-                                  {issue.reporter_type || 'Resident'}
+                                  {issue.reporter_type || 'Penghuni'}
                                 </Text>
                                 <Text fontSize="xs" color="gray.400">
-                                  Tenant ID: {issue.tenantId}
+                                  ID Penyewa: {issue.tenantId}
                                 </Text>                              </VStack>
                             </HStack>
                           </Td>
                           <Td>
                             <HStack>
                               <FiHome />
-                              <Text fontSize="sm">{issue.room_number || 'Common Area'}</Text>                            </HStack>
+                              <Text fontSize="sm">{issue.room_number || 'Area Umum'}</Text>                            </HStack>
                           </Td>
                           <Td>
                             {issue.priority ? (
@@ -761,17 +775,17 @@ const IssueManagement = () => {
                                   variant="solid"
                                   fontSize="xs"
                                 >
-                                  {issue.priority.toUpperCase()}
+                                  {PRIORITY_LABELS_ID[issue.priority?.toLowerCase()]?.toUpperCase() || issue.priority.toUpperCase()}
                                 </Badge>
                               </HStack>
                             ) : (
                               <Badge variant="outline" colorScheme="gray" fontSize="xs">
-                                NO PRIORITY
+                                TIDAK ADA PRIORITAS
                               </Badge>                            )}
                           </Td>
                           <Td>
                             <Badge colorScheme={getStatusColor(issue.status)}>
-                              {issue.status}
+                              {STATUS_LABELS_ID[issue.status] || issue.status}
                             </Badge>
                           </Td>
                           <Td>
@@ -782,26 +796,26 @@ const IssueManagement = () => {
                                   {(issue.attachmentCount || issue.attachment_count || issue.totalAttachments || 0)}
                                 </Badge>
                                 {(issue.attachmentCount || issue.attachment_count || issue.totalAttachments) > 0 && (
-                                  <Tooltip label="Issue has attachments">
+                                  <Tooltip label="Isu memiliki lampiran">
                                     <Badge colorScheme="green" size="sm">✓</Badge>
                                   </Tooltip>
                                 )}
                               </HStack>
                               {issue.hasImageAttachment && (
                                 <Badge colorScheme="purple" variant="outline" fontSize="xs">
-                                  IMAGE ATTACHED
+                                  ADA GAMBAR
                                 </Badge>
                               )}
                               {issue.imageFileUrl && (
                                 <Text fontSize="xs" color="blue.500">
-                                  📷 Primary Image
+                                  📷 Gambar Utama
                                 </Text>
                               )}
                               {(issue.commentCount || 0) > 0 && (
                                 <HStack>
                                   <FiMessageSquare size={12} />
                                   <Text fontSize="xs" color="gray.500">
-                                    {issue.commentCount} comments
+                                    {issue.commentCount} komentar
                                   </Text>
                                 </HStack>
                               )}
@@ -822,14 +836,14 @@ const IssueManagement = () => {
                                 <MenuItem 
                                   icon={<FiEye />}
                                   onClick={() => handleViewIssue(issue)}                                >
-                                  View Details
+                                  Lihat Detail
                                 </MenuItem>
                                 {issue.status === 'open' && (
                                   <MenuItem 
                                     icon={<FiAssignmentIn />}
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    Start Working
+                                    Mulai Kerjakan
                                   </MenuItem>
                                 )}                                {issue.status === 'in_progress' && (
                                   <MenuItem 
@@ -837,7 +851,7 @@ const IssueManagement = () => {
                                     color="green.500"
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    Update Status
+                                    Perbarui Status
                                   </MenuItem>
                                 )}
                                 {issue.status === 'resolved' && (
@@ -846,13 +860,13 @@ const IssueManagement = () => {
                                     color="blue.500"
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    Mark as Closed
+                                    Tandai Selesai
                                   </MenuItem>
                                 )}
                                 <MenuItem
                                   icon={<FiMessageSquare />}
                                   onClick={() => handleViewIssue(issue)}                                >
-                                  Add Comment
+                                  Tambah Komentar
                                 </MenuItem>                                {/* Priority-specific suggestions */}
                                 {issue.priority === 'urgent' && issue.status !== 'resolved' && issue.status !== 'closed' && (
                                   <MenuItem 
@@ -860,7 +874,7 @@ const IssueManagement = () => {
                                     color="red.500"
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    🚨 Handle Urgent Issue
+                                    🚨 Tangani Isu Mendesak
                                   </MenuItem>
                                 )}
                                 
@@ -870,7 +884,7 @@ const IssueManagement = () => {
                                     color="orange.500"
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    ⚡ Prioritize This Issue
+                                    ⚡ Prioritaskan Isu Ini
                                   </MenuItem>
                                 )}
                               </MenuList>
@@ -888,7 +902,7 @@ const IssueManagement = () => {
             {!loading && issues.length > 0 && (
               <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
                 <Text fontSize="sm" color="gray.600">
-                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} issues
+                  Menampilkan {((pagination.page - 1) * pagination.limit) + 1} - {Math.min(pagination.page * pagination.limit, pagination.total)} dari {pagination.total} isu
                 </Text>
                 <Pagination
                   currentPage={pagination.page}

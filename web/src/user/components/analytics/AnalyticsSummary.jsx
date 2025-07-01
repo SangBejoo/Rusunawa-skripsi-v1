@@ -25,8 +25,8 @@ const AnalyticsSummary = ({
   data = null,
   loading = false,
   error = null,
-  title = "Analytics Summary",
-  period = "Current Period"
+  title = "Ringkasan Performa",
+  period = "Bulan Ini"
 }) => {
   // Move all hooks to the top level
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -68,7 +68,7 @@ const AnalyticsSummary = ({
           <Alert status="error" borderRadius="md">
             <AlertIcon />
             <VStack align="flex-start" spacing={1}>
-              <Text fontWeight="medium">Failed to load analytics summary</Text>
+              <Text fontWeight="medium">Gagal memuat ringkasan analitik</Text>
               <Text fontSize="sm">{error}</Text>
             </VStack>
           </Alert>
@@ -86,7 +86,7 @@ const AnalyticsSummary = ({
         <CardBody>
           <Alert status="info" borderRadius="md">
             <AlertIcon />
-            <Text>No analytics data available</Text>
+            <Text>Tidak ada data analitik tersedia</Text>
           </Alert>
         </CardBody>
       </Card>
@@ -118,10 +118,10 @@ const AnalyticsSummary = ({
             <VStack spacing={3} p={4} bg={greenBg} borderRadius="md">
               <HStack w="full" justify="space-between">
                 <Icon as={FiDollarSign} w={6} h={6} color="green.500" />
-                <Text fontSize="xs" color={textColor}>REVENUE</Text>
+                <Text fontSize="xs" color={textColor}>PENDAPATAN</Text>
               </HStack>
               <Stat>
-                <StatLabel fontSize="sm">Monthly Revenue</StatLabel>
+                <StatLabel fontSize="sm">Pendapatan Bulanan</StatLabel>
                 <StatNumber fontSize="xl">
                   {new Intl.NumberFormat('id-ID', {
                     style: 'currency',
@@ -131,7 +131,7 @@ const AnalyticsSummary = ({
                 </StatNumber>
                 <StatHelpText mb={0}>
                   <StatArrow type={monthlyGrowth >= 0 ? 'increase' : 'decrease'} />
-                  {Math.abs(monthlyGrowth).toFixed(1)}% from last month
+                  {Math.abs(monthlyGrowth).toFixed(1)}% dibanding bulan lalu
                 </StatHelpText>
               </Stat>
             </VStack>
@@ -140,14 +140,14 @@ const AnalyticsSummary = ({
             <VStack spacing={3} p={4} bg={blueBg} borderRadius="md">
               <HStack w="full" justify="space-between">
                 <Icon as={FiUsers} w={6} h={6} color="blue.500" />
-                <Text fontSize="xs" color={textColor}>BOOKINGS</Text>
+                <Text fontSize="xs" color={textColor}>BOOKING</Text>
               </HStack>
               <Stat>
-                <StatLabel fontSize="sm">Monthly Bookings</StatLabel>
+                <StatLabel fontSize="sm">Booking Bulanan</StatLabel>
                 <StatNumber fontSize="xl">{monthlyBookings}</StatNumber>
                 <StatHelpText mb={0}>
                   <StatArrow type={bookingsGrowth >= 0 ? 'increase' : 'decrease'} />
-                  {Math.abs(bookingsGrowth).toFixed(1)}% from last month
+                  {Math.abs(bookingsGrowth).toFixed(1)}% dibanding bulan lalu
                 </StatHelpText>
               </Stat>
             </VStack>
@@ -156,13 +156,13 @@ const AnalyticsSummary = ({
             <VStack spacing={3} p={4} bg={purpleBg} borderRadius="md">
               <HStack w="full" justify="space-between">
                 <Icon as={FiHome} w={6} h={6} color="purple.500" />
-                <Text fontSize="xs" color={textColor}>OCCUPANCY</Text>
+                <Text fontSize="xs" color={textColor}>TINGKAT HUNIAN</Text>
               </HStack>
               <Stat>
-                <StatLabel fontSize="sm">Room Occupancy</StatLabel>
+                <StatLabel fontSize="sm">Tingkat Hunian Kamar</StatLabel>
                 <StatNumber fontSize="xl">{occupancyRate.toFixed(1)}%</StatNumber>
                 <StatHelpText mb={0}>
-                  {totalRooms - availableRooms} of {totalRooms} rooms
+                  {totalRooms - availableRooms} dari {totalRooms} kamar
                 </StatHelpText>
               </Stat>
             </VStack>
@@ -171,15 +171,15 @@ const AnalyticsSummary = ({
             <VStack spacing={3} p={4} bg={orangeBg} borderRadius="md">
               <HStack w="full" justify="space-between">
                 <Icon as={FiTrendingUp} w={6} h={6} color="orange.500" />
-                <Text fontSize="xs" color={textColor}>PERFORMANCE</Text>
+                <Text fontSize="xs" color={textColor}>PERFORMA</Text>
               </HStack>
               <Stat>
-                <StatLabel fontSize="sm">Performance Score</StatLabel>
+                <StatLabel fontSize="sm">Skor Performa</StatLabel>
                 <StatNumber fontSize="xl">
                   {((monthlyGrowth + bookingsGrowth + occupancyRate) / 3).toFixed(0)}%
                 </StatNumber>
                 <StatHelpText mb={0}>
-                  Overall system performance
+                  Performa sistem secara keseluruhan
                 </StatHelpText>
               </Stat>
             </VStack>
@@ -188,11 +188,11 @@ const AnalyticsSummary = ({
           {/* Summary Insights */}
           <VStack spacing={3} p={4} bg={accentBg} borderRadius="md">
             <Text fontSize="sm" fontWeight="semibold" color={valueColor}>
-              Key Insights
+              Insight Utama
             </Text>
             <VStack spacing={2} align="stretch">
               <HStack justify="space-between">
-                <Text fontSize="sm" color={textColor}>Daily Average Revenue</Text>
+                <Text fontSize="sm" color={textColor}>Rata-rata Pendapatan Harian</Text>
                 <Text fontSize="sm" fontWeight="medium" color={valueColor}>
                   {new Intl.NumberFormat('id-ID', {
                     style: 'currency',
@@ -202,13 +202,13 @@ const AnalyticsSummary = ({
                 </Text>
               </HStack>
               <HStack justify="space-between">
-                <Text fontSize="sm" color={textColor}>Active Bookings</Text>
+                <Text fontSize="sm" color={textColor}>Booking Aktif</Text>
                 <Text fontSize="sm" fontWeight="medium" color={valueColor}>
                   {data.overall?.activeBookings || 0}
                 </Text>
               </HStack>
               <HStack justify="space-between">
-                <Text fontSize="sm" color={textColor}>Pending Payments</Text>
+                <Text fontSize="sm" color={textColor}>Pembayaran Pending</Text>
                 <Text fontSize="sm" fontWeight="medium" color={valueColor}>
                   {data.overall?.pendingPayments || 0}
                 </Text>

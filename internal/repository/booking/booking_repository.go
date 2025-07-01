@@ -247,12 +247,13 @@ func (r *BookingRepository) loadRoomAmenities(ctx context.Context, room *entity.
 
 // LoadTenantDetails loads the details of the tenant associated with the booking
 func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *entity.Booking) error {
-	// Query to load tenant details
+	// Query to load tenant details - FIXED: Added is_afirmasi and jurusan columns
 	tenantQuery := `
 		SELECT t.tenant_id, t.user_id, COALESCE(u.email, ''), COALESCE(u.full_name, '') as name, 
 		       t.type_id, COALESCE(tt.name, 'unknown') as tenant_type, tt.type_id,
 		       COALESCE(t.gender, 'U'), COALESCE(t.phone, ''), COALESCE(t.address, ''), 
-		       COALESCE(t.nim, ''), COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
+		       COALESCE(t.nim, ''), COALESCE(t.is_afirmasi, false), COALESCE(t.jurusan, ''),
+		       COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
 		       COALESCE(t.distance_to_campus, 0),
 		       t.created_at, t.updated_at, u.role_id, COALESCE(r.name, 'user') as role_name, 
 		       r.role_id as actual_role_id
@@ -266,6 +267,8 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 	tenant := &entity.Tenant{}
 	var userName, tenantTypeName, roleName string
 	var userID, userRoleID, actualTypeId, actualRoleId int
+	var isAfirmasi bool
+	var jurusan string
 	err := r.db.QueryRowContext(ctx, tenantQuery, booking.TenantID).Scan(
 		&tenant.ID,
 		&userID,
@@ -278,6 +281,8 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 		&tenant.Phone,
 		&tenant.Address,
 		&tenant.NIM,
+		&isAfirmasi, // NEW
+		&jurusan,    // NEW
 		&tenant.HomeLatitude,
 		&tenant.HomeLongitude,
 		&tenant.DistanceToCampus,
@@ -294,7 +299,7 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 		// Create a default tenant if no tenant found
 		tenant = &entity.Tenant{
 			ID:               booking.TenantID,
-			UserID:           0, // Changed from "0" to integer 0
+			UserID:           0,
 			Name:             "Unknown User",
 			Email:            "unknown@example.com",
 			TypeID:           1,
@@ -302,6 +307,8 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 			Phone:            "",
 			Address:          "",
 			NIM:              "",
+			IsAfirmasi:       false, // NEW: Default isAfirmasi
+			Jurusan:          "",    // NEW: Default jurusan
 			HomeLatitude:     0,
 			HomeLongitude:    0,
 			DistanceToCampus: 0,
@@ -313,12 +320,14 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 		}
 	} else {
 		// Properly populate the tenant object
-		tenant.UserID = userID // Direct integer assignment, not string conversion
+		tenant.UserID = userID
 		tenant.TypeID = actualTypeId
 		tenant.Name = userName
 		tenant.TenantType = tenantTypeName
 		tenant.RoleID = actualRoleId
 		tenant.RoleName = roleName
+		tenant.IsAfirmasi = isAfirmasi // NEW: Set isAfirmasi
+		tenant.Jurusan = jurusan       // NEW: Set jurusan
 	}
 
 	// No need to create separate User and TenantType objects
@@ -671,12 +680,13 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			}
 		}
 
-		// Load related tenant with complete details
+		// Load related tenant with complete details including is_afirmasi and jurusan
 		tenantQuery := `
 			SELECT t.tenant_id, t.user_id, COALESCE(u.email, ''), COALESCE(u.full_name, '') as name, 
 			       t.type_id, COALESCE(tt.name, 'unknown') as tenant_type, tt.type_id,
 			       COALESCE(t.gender, 'U'), COALESCE(t.phone, ''), COALESCE(t.address, ''), 
-			       COALESCE(t.nim, ''), COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
+			       COALESCE(t.nim, ''), COALESCE(t.is_afirmasi, false), COALESCE(t.jurusan, ''),
+			       COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
 			       COALESCE(t.distance_to_campus, 0),
 			       t.created_at, t.updated_at, u.role_id, COALESCE(r.name, 'user') as role_name, 
 			       r.role_id as actual_role_id
@@ -689,6 +699,8 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		tenant := &entity.Tenant{}
 		var userName, tenantTypeName, roleName string
 		var userID, userRoleID, actualTypeId, actualRoleId int
+		var isAfirmasi bool
+		var jurusan string
 		err = r.db.QueryRowContext(ctx, tenantQuery, booking.TenantID).Scan(
 			&tenant.ID,
 			&userID,
@@ -701,6 +713,8 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			&tenant.Phone,
 			&tenant.Address,
 			&tenant.NIM,
+			&isAfirmasi, // NEW
+			&jurusan,    // NEW
 			&tenant.HomeLatitude,
 			&tenant.HomeLongitude,
 			&tenant.DistanceToCampus,
@@ -725,6 +739,8 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 				Phone:            "",
 				Address:          "",
 				NIM:              "",
+				IsAfirmasi:       false, // NEW: Default isAfirmasi
+				Jurusan:          "",    // NEW: Default jurusan
 				HomeLatitude:     0,
 				HomeLongitude:    0,
 				DistanceToCampus: 0,
@@ -742,6 +758,8 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 			tenant.TenantType = tenantTypeName
 			tenant.RoleID = actualRoleId
 			tenant.RoleName = roleName
+			tenant.IsAfirmasi = isAfirmasi // NEW: Set isAfirmasi
+			tenant.Jurusan = jurusan       // NEW: Set jurusan
 		}
 
 		booking.Tenant = tenant
@@ -900,12 +918,13 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			}
 		}
 
-		// Load related tenant with complete details
+		// Load related tenant with complete details including is_afirmasi and jurusan
 		tenantQuery := `
 			SELECT t.tenant_id, t.user_id, COALESCE(u.email, ''), COALESCE(u.full_name, '') as name, 
 			       t.type_id, COALESCE(tt.name, 'unknown') as tenant_type, tt.type_id,
 			       COALESCE(t.gender, 'U'), COALESCE(t.phone, ''), COALESCE(t.address, ''), 
-			       COALESCE(t.nim, ''), COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
+			       COALESCE(t.nim, ''), COALESCE(t.is_afirmasi, false), COALESCE(t.jurusan, ''),
+			       COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
 			       COALESCE(t.distance_to_campus, 0),
 			       t.created_at, t.updated_at, u.role_id, COALESCE(r.name, 'user') as role_name, 
 			       r.role_id as actual_role_id
@@ -918,6 +937,8 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 		tenant := &entity.Tenant{}
 		var userName, tenantTypeName, roleName string
 		var userID, userRoleID, actualTypeId, actualRoleId int
+		var isAfirmasi bool
+		var jurusan string
 		err = r.db.QueryRowContext(ctx, tenantQuery, booking.TenantID).Scan(
 			&tenant.ID,
 			&userID,
@@ -930,6 +951,8 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			&tenant.Phone,
 			&tenant.Address,
 			&tenant.NIM,
+			&isAfirmasi, // NEW
+			&jurusan,    // NEW
 			&tenant.HomeLatitude,
 			&tenant.HomeLongitude,
 			&tenant.DistanceToCampus,
@@ -954,6 +977,8 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 				Phone:            "",
 				Address:          "",
 				NIM:              "",
+				IsAfirmasi:       false, // NEW: Default isAfirmasi
+				Jurusan:          "",    // NEW: Default jurusan
 				HomeLatitude:     0,
 				HomeLongitude:    0,
 				DistanceToCampus: 0,
@@ -971,6 +996,8 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 			tenant.TenantType = tenantTypeName
 			tenant.RoleID = actualRoleId
 			tenant.RoleName = roleName
+			tenant.IsAfirmasi = isAfirmasi // NEW: Set isAfirmasi
+			tenant.Jurusan = jurusan       // NEW: Set jurusan
 		}
 
 		booking.Tenant = tenant

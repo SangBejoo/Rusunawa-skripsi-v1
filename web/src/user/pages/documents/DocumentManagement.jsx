@@ -380,8 +380,8 @@ const DocumentManagement = () => {
         <VStack spacing={6} align="stretch">
           {/* Header */}
           <Box>
-            <Heading size="lg" mb={2}>Document Management</Heading>
-            <Text color="gray.600">Manage and review tenant documents</Text>
+            <Heading size="lg" mb={2}>Manajemen Dokumen</Heading>
+            <Text color="gray.600">Kelola dan review dokumen penyewa</Text>
           </Box>
 
           {/* Filters */}
@@ -393,24 +393,24 @@ const DocumentManagement = () => {
                     <FiSearch color="gray.300" />
                   </InputLeftElement>
                   <Input
-                    placeholder="Search documents..."
+                    placeholder="Cari dokumen..."
                     value={filters.search}
                     onChange={(e) => handleFilterChange('search', e.target.value)}
                   />
                 </InputGroup>
 
                 <Select
-                  placeholder="All Status"
+                  placeholder="Semua Status"
                   value={filters.status}
                   onChange={(e) => handleFilterChange('status', e.target.value)}
                 >
-                  <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
+                  <option value="pending">Menunggu</option>
+                  <option value="approved">Disetujui</option>
+                  <option value="rejected">Ditolak</option>
                 </Select>
 
                 <Select
-                  placeholder="All Document Types"
+                  placeholder="Semua Jenis Dokumen"
                   value={filters.documentType}
                   onChange={(e) => handleFilterChange('documentType', e.target.value)}
                 >
@@ -427,8 +427,8 @@ const DocumentManagement = () => {
                     handleFilterChange('sortOrder', sortOrder);
                   }}
                 >
-                  <option value="uploaded_at_desc">Newest First</option>
-                  <option value="uploaded_at_asc">Oldest First</option>
+                  <option value="uploaded_at_desc">Terbaru</option>
+                  <option value="uploaded_at_asc">Terlama</option>
                   <option value="status_asc">Status A-Z</option>
                   <option value="status_desc">Status Z-A</option>
                 </Select>
@@ -444,7 +444,7 @@ const DocumentManagement = () => {
                   <Center py={8}>
                     <VStack>
                       <FiFileText size={48} color="gray.400" />
-                      <Text color="gray.500">No documents found</Text>
+                      <Text color="gray.500">Tidak ada dokumen ditemukan</Text>
                     </VStack>
                   </Center>
                 </CardBody>
@@ -454,17 +454,17 @@ const DocumentManagement = () => {
                 <Card key={tenantId}>
                   <CardHeader>
                     <HStack>
-                      <Avatar size="md" name={group.tenant?.nim || 'Unknown'} />
+                      <Avatar size="md" name={group.tenant?.nim || 'Tidak diketahui'} />
                       <VStack align="start" spacing={0}>
                         <Text fontWeight="bold">
                           NIM: {group.tenant?.nim || 'N/A'}
                         </Text>
                         <Text fontSize="sm" color="gray.600">
-                          Tenant ID: {tenantId} • {group.documents.length} documents
+                          ID Penyewa: {tenantId} • {group.documents.length} dokumen
                         </Text>
                       </VStack>
                       <Badge colorScheme="blue" ml="auto">
-                        {group.documents.filter(doc => doc.status === 'pending').length} Pending
+                        {group.documents.filter(doc => doc.status === 'pending').length} Menunggu
                       </Badge>
                     </HStack>
                   </CardHeader>
@@ -484,7 +484,7 @@ const DocumentManagement = () => {
                             <HStack spacing={4}>
                               <Box>
                                 <Text fontWeight="medium" fontSize="sm">
-                                  {document.documentType?.name || 'Unknown Type'}
+                                  {document.documentType?.name || 'Jenis Tidak Diketahui'}
                                 </Text>
                                 <Text fontSize="xs" color="gray.500">
                                   {document.fileName}
@@ -492,7 +492,10 @@ const DocumentManagement = () => {
                               </Box>
                               
                               <Badge colorScheme={getStatusColor(document.status)}>
-                                {document.status.toUpperCase()}
+                                {document.status === 'approved' && 'Disetujui'}
+                                {document.status === 'pending' && 'Menunggu'}
+                                {document.status === 'rejected' && 'Ditolak'}
+                                {!['approved','pending','rejected'].includes(document.status) && document.status}
                               </Badge>
                               
                               <Text fontSize="xs" color="gray.500">
@@ -508,9 +511,8 @@ const DocumentManagement = () => {
                                 variant="ghost"
                                 colorScheme="blue"
                                 onClick={() => openDocumentDetail(document)}
-                                title="View Details"
+                                title="Lihat Detail"
                               />
-                              
                               {document.status === 'pending' && canReview && (
                                 <>
                                   <IconButton
@@ -523,7 +525,7 @@ const DocumentManagement = () => {
                                       setReviewNotes('');
                                       handleReviewDocument(true);
                                     }}
-                                    title="Quick Approve"
+                                    title="Setujui Cepat"
                                   />
                                   <IconButton
                                     size="sm"
@@ -532,10 +534,10 @@ const DocumentManagement = () => {
                                     colorScheme="red"
                                     onClick={() => {
                                       setSelectedDocument(document);
-                                      setReviewNotes('Document rejected');
+                                      setReviewNotes('Dokumen ditolak');
                                       handleReviewDocument(false);
                                     }}
-                                    title="Quick Reject"
+                                    title="Tolak Cepat"
                                   />
                                 </>
                               )}
@@ -544,7 +546,7 @@ const DocumentManagement = () => {
 
                           {document.notes && (
                             <Text fontSize="xs" color="gray.600" mt={2} fontStyle="italic">
-                              Notes: {document.notes}
+                              Catatan: {document.notes}
                             </Text>
                           )}
                         </Box>
@@ -558,7 +560,7 @@ const DocumentManagement = () => {
         <Modal isOpen={isDetailOpen} onClose={handleDetailClose} size="4xl">
           <ModalOverlay />
           <ModalContent maxH="90vh" overflow="hidden">
-            <ModalHeader>Document Details</ModalHeader>
+            <ModalHeader>Detail Dokumen</ModalHeader>
             <ModalCloseButton />
             
             {selectedDocument && (
@@ -567,7 +569,7 @@ const DocumentManagement = () => {
                   <Center py={8}>
                     <VStack>
                       <Spinner size="lg" color="blue.500" />
-                      <Text>Loading details...</Text>
+                      <Text>Memuat detail...</Text>
                     </VStack>
                   </Center>
                 ) : (
@@ -576,7 +578,7 @@ const DocumentManagement = () => {
                     {documentWithContent && documentWithContent.isImage && documentWithContent.content && (
                       <Card>
                         <CardHeader>
-                          <Heading size="sm">Document Preview</Heading>
+                          <Heading size="sm">Pratinjau Dokumen</Heading>
                         </CardHeader>
                         <CardBody pt={0}>
                           <Center>
@@ -601,7 +603,7 @@ const DocumentManagement = () => {
                         <CardHeader>
                           <HStack>
                             <FiUser />
-                            <Heading size="sm">Tenant Information</Heading>
+                            <Heading size="sm">Informasi Penyewa</Heading>
                             <Badge colorScheme="blue" ml="auto">
                               Distance: {selectedTenantDetails.distanceToCampus?.toFixed(2)} km to campus
                             </Badge>
@@ -610,7 +612,7 @@ const DocumentManagement = () => {
                         <CardBody pt={0}>
                           <SimpleGrid columns={2} spacing={4}>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Full Name</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Nama Lengkap</Text>
                               <Text fontWeight="medium">{selectedTenantDetails.user?.fullName || 'N/A'}</Text>
                             </Box>
                             <Box>
@@ -622,44 +624,44 @@ const DocumentManagement = () => {
                               <Text fontSize="sm">{selectedTenantDetails.user?.email || 'N/A'}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Phone</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Telepon</Text>
                               <Text fontSize="sm">{selectedTenantDetails.phone || 'N/A'}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Gender</Text>
-                              <Text>{selectedTenantDetails.gender === 'L' ? 'Male' : selectedTenantDetails.gender === 'P' ? 'Female' : 'N/A'}</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Jenis Kelamin</Text>
+                              <Text>{selectedTenantDetails.gender === 'L' ? 'Laki-laki' : selectedTenantDetails.gender === 'P' ? 'Perempuan' : 'N/A'}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Type</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Tipe</Text>
                               <Text>{selectedTenantDetails.tenantType?.name || 'N/A'}</Text>
                             </Box>
                             <Box gridColumn="span 2">
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Address</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Alamat</Text>
                               <Text fontSize="sm">{selectedTenantDetails.address || 'N/A'}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Registration Date</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Tanggal Registrasi</Text>
                               <Text fontSize="sm">{formatDate(selectedTenantDetails.createdAt)}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Days as Tenant</Text>
-                              <Text fontSize="sm">{selectedTenantDetails.statistics?.daysAsTenant || 0} days</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Hari sebagai Penyewa</Text>
+                              <Text fontSize="sm">{selectedTenantDetails.statistics?.daysAsTenant || 0} hari</Text>
                             </Box>
                           </SimpleGrid>
 
                           {/* Statistics Summary */}
                           <Divider my={4} />
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={2}>Document Statistics</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={2}>Statistik Dokumen</Text>
                             <HStack spacing={4}>
                               <Badge colorScheme="green">
-                                Approved: {selectedTenantDetails.statistics?.approvedDocuments || 0}
+                                Disetujui: {selectedTenantDetails.statistics?.approvedDocuments || 0}
                               </Badge>
                               <Badge colorScheme="yellow">
-                                Pending: {selectedTenantDetails.statistics?.pendingDocuments || 0}
+                                Menunggu: {selectedTenantDetails.statistics?.pendingDocuments || 0}
                               </Badge>
                               <Badge colorScheme="red">
-                                Rejected: {selectedTenantDetails.statistics?.rejectedDocuments || 0}
+                                Ditolak: {selectedTenantDetails.statistics?.rejectedDocuments || 0}
                               </Badge>
                             </HStack>
                           </Box>
@@ -670,12 +672,12 @@ const DocumentManagement = () => {
                     {/* Document Info */}
                     <Card>
                       <CardHeader>
-                        <Heading size="sm">Document Information</Heading>
+                        <Heading size="sm">Informasi Dokumen</Heading>
                       </CardHeader>
                       <CardBody pt={0}>
                         <SimpleGrid columns={2} spacing={4}>
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Document Type</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Jenis Dokumen</Text>
                             <Text>{selectedDocument.documentType?.name || 'Unknown'}</Text>
                           </Box>
                           <Box>
@@ -685,19 +687,19 @@ const DocumentManagement = () => {
                             </Badge>
                           </Box>
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600">File Name</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Nama Berkas</Text>
                             <Text fontSize="sm">{selectedDocument.fileName}</Text>
                           </Box>
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600">File Type</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Tipe Berkas</Text>
                             <Text fontSize="sm">{selectedDocument.fileType}</Text>
                           </Box>
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Uploaded At</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Dibuat Pada</Text>
                             <Text fontSize="sm">{formatDate(selectedDocument.uploadedAt)}</Text>
                           </Box>
                           <Box>
-                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Updated At</Text>
+                            <Text fontSize="sm" fontWeight="bold" color="gray.600">Diperbarui Pada</Text>
                             <Text fontSize="sm">{formatDate(selectedDocument.updatedAt)}</Text>
                           </Box>
                         </SimpleGrid>
@@ -708,16 +710,16 @@ const DocumentManagement = () => {
                     {selectedDocument.status === 'pending' && (
                       <Card>
                         <CardHeader>
-                          <Heading size="sm">Review Document</Heading>
+                          <Heading size="sm">Review Dokumen</Heading>
                         </CardHeader>
                         <CardBody pt={0}>
                           <VStack spacing={4} align="stretch">
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" mb={2}>Review Notes</Text>
+                              <Text fontSize="sm" fontWeight="bold" mb={2}>Catatan Review</Text>
                               <Textarea
                                 value={reviewNotes}
                                 onChange={(e) => setReviewNotes(e.target.value)}
-                                placeholder="Add review notes (optional)"
+                                placeholder="Tambahkan catatan review (opsional)"
                                 rows={3}
                               />
                             </Box>
@@ -730,7 +732,7 @@ const DocumentManagement = () => {
                     {selectedDocument.notes && (
                       <Card>
                         <CardHeader>
-                          <Heading size="sm">Current Notes</Heading>
+                          <Heading size="sm">Catatan Saat Ini</Heading>
                         </CardHeader>
                         <CardBody pt={0}>
                           <Text fontSize="sm" color="gray.600">
@@ -744,16 +746,16 @@ const DocumentManagement = () => {
                     {selectedDocument.approver && (
                       <Card>
                         <CardHeader>
-                          <Heading size="sm">Approval Information</Heading>
+                          <Heading size="sm">Informasi Persetujuan</Heading>
                         </CardHeader>
                         <CardBody pt={0}>
                           <SimpleGrid columns={2} spacing={4}>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Reviewed By</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Diperiksa Oleh</Text>
                               <Text>{selectedDocument.approver.fullName || 'Unknown'}</Text>
                             </Box>
                             <Box>
-                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Reviewed At</Text>
+                              <Text fontSize="sm" fontWeight="bold" color="gray.600">Diperiksa Pada</Text>
                               <Text>{formatDate(selectedDocument.approvedAt)}</Text>
                             </Box>
                           </SimpleGrid>
@@ -768,7 +770,7 @@ const DocumentManagement = () => {
             <ModalFooter>
               <HStack spacing={3}>
                 <Button variant="ghost" onClick={handleDetailClose}>
-                  Close
+                  Tutup
                 </Button>
                 
                 {selectedDocument?.status === 'pending' && canReview && (
@@ -779,7 +781,7 @@ const DocumentManagement = () => {
                       isLoading={reviewLoading}
                       leftIcon={<FiX />}
                     >
-                      Reject
+                      Tolak
                     </Button>
                     <Button
                       colorScheme="green"
@@ -787,7 +789,7 @@ const DocumentManagement = () => {
                       isLoading={reviewLoading}
                       leftIcon={<FiCheck />}
                     >
-                      Approve
+                      Setujui
                     </Button>
                   </>
                 )}
@@ -795,9 +797,9 @@ const DocumentManagement = () => {
                   <Alert status="info" borderRadius="md">
                     <AlertIcon />
                     <Box>
-                      <Text fontWeight="bold">Limited Access</Text>
+                      <Text fontWeight="bold">Akses Terbatas</Text>
                       <Text fontSize="sm">
-                        You can view document details but cannot approve or reject documents. Only Wakil Direktorat and Super Admin users can review documents.
+                        Anda dapat melihat detail dokumen tetapi tidak dapat menyetujui atau menolak dokumen. Hanya pengguna Wakil Direktorat dan Super Admin yang dapat mereview dokumen.
                       </Text>
                     </Box>
                   </Alert>
@@ -812,17 +814,17 @@ const DocumentManagement = () => {
             <CardBody>
               <HStack justify="space-between">
                 <Text fontSize="sm" color="gray.600">
-                  Showing {documents.length} of {totalCount} documents
+                  Menampilkan {documents.length} dari {totalCount} dokumen
                 </Text>
                 <HStack>
                   <Badge colorScheme="yellow">
-                    {documents.filter(doc => doc.status === 'pending').length} Pending
+                    {documents.filter(doc => doc.status === 'pending').length} Menunggu
                   </Badge>
                   <Badge colorScheme="green">
-                    {documents.filter(doc => doc.status === 'approved').length} Approved
+                    {documents.filter(doc => doc.status === 'approved').length} Disetujui
                   </Badge>
                   <Badge colorScheme="red">
-                    {documents.filter(doc => doc.status === 'rejected').length} Rejected
+                    {documents.filter(doc => doc.status === 'rejected').length} Ditolak
                   </Badge>
                 </HStack>
               </HStack>
@@ -834,10 +836,10 @@ const DocumentManagement = () => {
             <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
               <HStack spacing={4}>
                 <Text fontSize="sm" color="gray.600">
-                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} documents
+                  Menampilkan {((pagination.page - 1) * pagination.limit) + 1} hingga {Math.min(pagination.page * pagination.limit, pagination.total)} dari {pagination.total} dokumen
                 </Text>
                 <HStack spacing={2}>
-                  <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                  <Text fontSize="sm" color="gray.600">Item per halaman:</Text>
                   <Select
                     width="80px"
                     size="sm"

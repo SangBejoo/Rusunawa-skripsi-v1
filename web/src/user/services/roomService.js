@@ -145,6 +145,14 @@ const roomService = {
       const response = await api.delete(`/rooms/${roomId}`);
       return response.data;
     } catch (error) {
+      // Try to extract backend error message for validation errors
+      if (error.response && error.response.data && error.response.data.message) {
+        throw new Error(error.response.data.message);
+      }
+      // Fallback to statusText or generic error
+      if (error.response && error.response.statusText) {
+        throw new Error(error.response.statusText);
+      }
       throw new Error(error.message || 'Failed to delete room');
     }
   },
@@ -632,7 +640,7 @@ const roomService = {
    */
   getRoomImageUrl: (imageId) => {
     if (!imageId) return null;
-    return `${process.env.REACT_APP_API_URL || 'http://localhost:8001'}/v1/room-images/${imageId}`;
+    return `${process.env.REACT_APP_API_URL || 'https://qtd9x9cp-8001.asse.devtunnels.ms'}/v1/room-images/${imageId}`;
   },  /**
    * Get room image data for preview
    */

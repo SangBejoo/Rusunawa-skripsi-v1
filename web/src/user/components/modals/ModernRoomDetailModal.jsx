@@ -179,8 +179,8 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
       setIsEditing(false);
       
       toast({
-        title: 'Success',
-        description: 'Room updated successfully',
+        title: 'Sukses',
+        description: 'Kamar berhasil diperbarui',
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -236,7 +236,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
             <Center py={20}>
               <VStack spacing={4}>
                 <Spinner size="xl" />
-                <Text>Loading room details...</Text>
+                <Text>Memuat detail kamar...</Text>
               </VStack>
             </Center>
           </ModalBody>
@@ -254,7 +254,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
             <Center py={20}>
               <Alert status="error">
                 <AlertIcon />
-                Failed to load room details
+                Gagal memuat detail kamar
               </Alert>
             </Center>
           </ModalBody>
@@ -286,7 +286,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                 variant="outline"
                 onClick={fetchRoomDetails}
                 isLoading={loading}
-                title="Refresh data"
+                title="Muat ulang data"
               />
               <Button
                 leftIcon={isEditing ? <FiCheck /> : <FiEdit />}
@@ -294,7 +294,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                 onClick={isEditing ? handleSaveChanges : () => setIsEditing(true)}
                 isLoading={loading}
               >
-                {isEditing ? 'Save Changes' : 'Edit Room'}
+                {isEditing ? 'Simpan Perubahan' : 'Edit Kamar'}
               </Button>
               {isEditing && (
                 <Button
@@ -302,7 +302,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                   variant="outline"
                   onClick={handleCancelEdit}
                 >
-                  Cancel
+                  Batal
                 </Button>
               )}
             </HStack>
@@ -314,9 +314,9 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
         <ModalBody>
           <Tabs variant="enclosed" colorScheme="blue">
             <TabList>
-              <Tab>Overview</Tab>
-              <Tab>Images {(room.images || []).length > 0 ? `(${room.images.length})` : ''}</Tab>
-              <Tab>Amenities {(room.amenities || []).length > 0 ? `(${room.amenities.length})` : ''}</Tab>
+              <Tab>Ikhtisar</Tab>
+              <Tab>Gambar {(room.images || []).length > 0 ? `(${room.images.length})` : ''}</Tab>
+              <Tab>Fasilitas {(room.amenities || []).length > 0 ? `(${room.amenities.length})` : ''}</Tab>
             </TabList>
 
             <TabPanels>              {/* Overview Tab */}
@@ -326,13 +326,13 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                   <Card w="full">
                     <CardBody>
                       <VStack align="stretch" spacing={4}>
-                        <Heading size="md">Room Information</Heading>
+                        <Heading size="md">Informasi Kamar</Heading>
                         
                         {isEditing ? (
                           <VStack spacing={4}>
                             <HStack w="full" spacing={4}>
                               <FormControl flex="2">
-                                <FormLabel>Room Name</FormLabel>
+                                <FormLabel>Nama Kamar</FormLabel>
                                 <Input
                                   value={editFormData.name}
                                   onChange={(e) => setEditFormData(prev => ({
@@ -341,7 +341,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                   }))}
                                 />
                               </FormControl>                              <FormControl flex="1">
-                                <FormLabel>Capacity</FormLabel>
+                                <FormLabel>Kapasitas</FormLabel>
                                 <NumberInput
                                   value={editFormData.capacity}
                                   onChange={(value) => setEditFormData(prev => ({
@@ -358,13 +358,13 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                   </NumberInputStepper>
                                 </NumberInput>
                                 <Text fontSize="sm" color="gray.500" mt={1}>
-                                  Max 4 people
+                                  Maksimal 4 orang
                                 </Text>
                               </FormControl>
                             </HStack>
                             
                             <FormControl>
-                              <FormLabel>Description</FormLabel>
+                              <FormLabel>Deskripsi</FormLabel>
                               <Textarea
                                 value={editFormData.description}
                                 onChange={(e) => setEditFormData(prev => ({
@@ -379,38 +379,38 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                           <>
                             <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                               <Stat>
-                                <StatLabel>Capacity</StatLabel>
-                                <StatNumber>{room.capacity} person(s)</StatNumber>
+                                <StatLabel>Kapasitas</StatLabel>
+                                <StatNumber>{room.capacity} orang</StatNumber>
                               </Stat>
                               
                               <Stat>
-                                <StatLabel>Rate System</StatLabel>
+                                <StatLabel>Sistem Tarif</StatLabel>
                                 <StatNumber>
                                   <Badge colorScheme="green" fontSize="sm">
-                                    Dynamic Pricing
+                                    Harga Dinamis
                                   </Badge>
                                 </StatNumber>
-                                <StatHelpText>Based on tenant type</StatHelpText>
+                                <StatHelpText>Berdasarkan tipe penyewa</StatHelpText>
                               </Stat>
                             </SimpleGrid>
 
                             {room.description && (
                               <Box>
-                                <Text fontWeight="semibold" mb={2}>Description</Text>
+                                <Text fontWeight="semibold" mb={2}>Deskripsi</Text>
                                 <Text color="gray.600">{room.description}</Text>
                               </Box>
                             )}
 
                             <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
                               <Box>
-                                <Text fontWeight="semibold" mb={1}>Classification</Text>
+                                <Text fontWeight="semibold" mb={1}>Klasifikasi</Text>
                                 <Badge colorScheme="blue" p={2}>
                                   {room.classification}
                                 </Badge>
                               </Box>
                               
                               <Box>
-                                <Text fontWeight="semibold" mb={1}>Rental Type</Text>
+                                <Text fontWeight="semibold" mb={1}>Tipe Sewa</Text>
                                 <Badge colorScheme="green" p={2}>
                                   {room.rental_type}
                                 </Badge>
@@ -422,7 +422,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                   colorScheme={room.status === 'available' ? 'green' : 'red'} 
                                   p={2}
                                 >
-                                  {room.status || 'Available'}
+                                  {room.status === 'available' ? 'Tersedia' : room.status === 'full' ? 'Penuh' : room.status || 'Tersedia'}
                                 </Badge>
                               </Box>
                             </SimpleGrid>
@@ -435,7 +435,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                     <CardBody>
                       <VStack align="stretch" spacing={4}>
                         <HStack justify="space-between">
-                          <Heading size="md">Current Occupants</Heading>
+                          <Heading size="md">Penghuni Saat Ini</Heading>
                           <HStack spacing={2}>
                             <Badge colorScheme="blue" size="sm">
                               {room.occupants?.length || 0}/{room.capacity}
@@ -444,7 +444,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                               colorScheme={room.occupants?.length === room.capacity ? "red" : "green"}
                               size="sm"
                             >
-                              {room.occupants?.length === room.capacity ? "Full" : "Available"}
+                              {room.occupants?.length === room.capacity ? "Penuh" : "Tersedia"}
                             </Badge>
                           </HStack>
                         </HStack>
@@ -476,7 +476,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                         <HStack spacing={1}>
                                           <FiCalendar size="12px" />
                                           <Text fontSize="xs" color="gray.500">
-                                            Check-in: {new Date(occupant.check_in).toLocaleDateString()}
+                                            Masuk: {new Date(occupant.check_in).toLocaleDateString()}
                                           </Text>
                                         </HStack>
                                       )}
@@ -484,7 +484,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                         <HStack spacing={1}>
                                           <FiCalendar size="12px" />
                                           <Text fontSize="xs" color="gray.500">
-                                            Check-out: {new Date(occupant.check_out).toLocaleDateString()}
+                                            Keluar: {new Date(occupant.check_out).toLocaleDateString()}
                                           </Text>
                                         </HStack>
                                       )}
@@ -497,7 +497,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                               occupant.status === 'inactive' ? 'red' : 'gray'
                                             }
                                           >
-                                            {occupant.status}
+                                            {occupant.status === 'active' ? 'Aktif' : occupant.status === 'inactive' ? 'Tidak Aktif' : occupant.status}
                                           </Badge>
                                         )}
                                         {occupant.payment_status && (
@@ -508,7 +508,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                               occupant.payment_status === 'pending' ? 'yellow' : 'red'
                                             }
                                           >
-                                            {occupant.payment_status}
+                                            {occupant.payment_status === 'paid' ? 'Lunas' : occupant.payment_status === 'pending' ? 'Menunggu' : occupant.payment_status}
                                           </Badge>
                                         )}
                                       </HStack>
@@ -523,10 +523,10 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                             <VStack spacing={3}>
                               <FiUsers size={48} color="gray.400" />
                               <Text color="gray.500" textAlign="center">
-                                No current occupants
+                                Tidak ada penghuni saat ini
                               </Text>
                               <Text fontSize="sm" color="gray.400" textAlign="center">
-                                This room is available for new bookings
+                                Kamar ini tersedia untuk pemesanan baru
                               </Text>
                             </VStack>
                           </Center>
@@ -572,7 +572,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
         </ModalBody>
 
         <ModalFooter>
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>Tutup</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

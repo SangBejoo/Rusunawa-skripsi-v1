@@ -500,18 +500,19 @@ const TenantManagement = () => {
         {/* Page Header */}
         <Flex justify="space-between" align="center">
           <VStack align="flex-start" spacing={1}>
-            <Heading size="lg">Tenant Management</Heading>
+            <Heading size="lg">Manajemen Penghuni</Heading>
             <Text color="gray.600">
-              Manage all tenants and their information - sorted by distance to campus
+              Kelola seluruh penghuni dan informasi mereka - diurutkan berdasarkan jarak ke kampus
             </Text>
           </VStack>
           <HStack spacing={3}>
             <Button leftIcon={<FiDownload />} variant="outline" onClick={handleExport}>
-              Export
+              Ekspor
             </Button>
             {/* Removed Add Tenant button */}
           </HStack>
-        </Flex>        {/* Filters */}
+        </Flex>
+        {/* Filters */}
         <Card>
           <CardBody>
             <VStack spacing={4}>
@@ -519,61 +520,59 @@ const TenantManagement = () => {
               <Box w="full">
                 <Text fontWeight="semibold" mb={2} color="blue.600">
                   <Icon as={FiMapPin} mr={2} />
-                  Distance to Campus Filter
+                  Filter Jarak ke Kampus
                 </Text>
                 <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={4}>
                   <Select
-                    placeholder="All Distances"
+                    placeholder="Semua Jarak"
                     value={filters.distanceRange}
                     onChange={(e) => setFilters(prev => ({ ...prev, distanceRange: e.target.value }))}
                     borderColor="blue.300"
                     _focus={{ borderColor: "blue.500" }}
                   >
-                    <option value="0-5">0-5 km (Very Close)</option>
-                    <option value="5-10">5-10 km (Close)</option>
-                    <option value="10-20">10-20 km (Moderate)</option>
-                    <option value="20-50">20-50 km (Far)</option>
-                    <option value="50+">50+ km (Very Far)</option>
+                    <option value="0-5">0-5 km (Sangat Dekat)</option>
+                    <option value="5-10">5-10 km (Dekat)</option>
+                    <option value="10-20">10-20 km (Sedang)</option>
+                    <option value="20-50">20-50 km (Jauh)</option>
+                    <option value="50+">50+ km (Sangat Jauh)</option>
                   </Select>
                   <Select
                     value={filters.sortBy}
                     onChange={(e) => setFilters(prev => ({ ...prev, sortBy: e.target.value }))}
                     borderColor="blue.300"
                   >
-                    <option value="distance_to_campus">Sort by Distance</option>
-                    <option value="name">Sort by Name</option>
-                    <option value="created_at">Sort by Join Date</option>
-                    <option value="status">Sort by Status</option>
+                    <option value="distance_to_campus">Urutkan berdasarkan Jarak</option>
+                    <option value="name">Urutkan berdasarkan Nama</option>
+                    <option value="created_at">Urutkan berdasarkan Tanggal Gabung</option>
+                    <option value="status">Urutkan berdasarkan Status</option>
                   </Select>
                   <Select
                     value={filters.sortOrder}
                     onChange={(e) => setFilters(prev => ({ ...prev, sortOrder: e.target.value }))}
                     borderColor="blue.300"
                   >
-                    <option value="asc">Ascending</option>
-                    <option value="desc">Descending</option>
+                    <option value="asc">Naik</option>
+                    <option value="desc">Turun</option>
                   </Select>
                 </Grid>
               </Box>
-              
               <Divider />
-              
               {/* Secondary Filters */}
               <Box w="full">
-                <Text fontWeight="semibold" mb={2} color="gray.600">Additional Filters</Text>
+                <Text fontWeight="semibold" mb={2} color="gray.600">Filter Tambahan</Text>
                 <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={4}>
                   <InputGroup>
                     <InputLeftElement pointerEvents="none">
                       <FiSearch color="gray.400" />
                     </InputLeftElement>
                     <Input
-                      placeholder="Search by name, email, NIM..."
+                      placeholder="Cari nama, email, NIM..."
                       value={filters.search}
                       onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
                     />
                   </InputGroup>
                   <Select
-                    placeholder="All Types"
+                    placeholder="Semua Tipe"
                     value={filters.type}
                     onChange={(e) => setFilters(prev => ({ ...prev, type: e.target.value }))}
                   >
@@ -581,47 +580,48 @@ const TenantManagement = () => {
                     <option value="non_mahasiswa">Non-Mahasiswa</option>
                   </Select>
                   <Select
-                    placeholder="All Status"
+                    placeholder="Semua Status"
                     value={filters.status}
                     onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
                   >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="pending">Pending</option>
-                    <option value="suspended">Suspended</option>
+                    <option value="active">Aktif</option>
+                    <option value="inactive">Tidak Aktif</option>
+                    <option value="pending">Menunggu</option>
+                    <option value="suspended">Ditangguhkan</option>
                   </Select>
                   <Select
-                    placeholder="All Genders"
+                    placeholder="Semua Gender"
                     value={filters.gender}
                     onChange={(e) => setFilters(prev => ({ ...prev, gender: e.target.value }))}
                   >
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
+                    <option value="male">Laki-laki</option>
+                    <option value="female">Perempuan</option>
                   </Select>
                 </Grid>
               </Box>
             </VStack>
           </CardBody>
         </Card>
-
         {/* Tenants Table */}
         <Card>
           <CardBody p={0}>
             <Box overflowX="auto">
-              <Table variant="simple">                <Thead bg="gray.50">
-                  <Tr>                    <Th>Tenant</Th>
-                    <Th>Type</Th>
-                    <Th>Contact</Th>
+              <Table variant="simple">
+                <Thead bg="gray.50">
+                  <Tr>
+                    <Th>Penghuni</Th>
+                    <Th>Tipe</Th>
+                    <Th>Kontak</Th>
                     <Th cursor="pointer">
                       <HStack spacing={1}>
                         <Icon as={FiMapPin} />
-                        <Text>Distance to Campus</Text>
+                        <Text>Jarak ke Kampus</Text>
                       </HStack>
                     </Th>
-                    <Th>Room</Th>
-                    <Th>Financial</Th>
+                    <Th>Kamar</Th>
+                    <Th>Keuangan</Th>
                     <Th>Status</Th>
-                    <Th>Actions</Th>
+                    <Th>Aksi</Th>
                   </Tr>
                 </Thead>
                 {/* Table Body */}
@@ -635,7 +635,8 @@ const TenantManagement = () => {
                               size="sm"
                               name={tenant.name || tenant.user?.fullName}
                               src={tenant.profile_picture}
-                            />                            <VStack align="flex-start" spacing={0}>
+                            />
+                            <VStack align="flex-start" spacing={0}>
                               <Text fontWeight="medium">{String(tenant.name || tenant.user?.fullName || 'N/A')}</Text>
                               <Text fontSize="sm" color="gray.500">
                                 ID: {String(tenant.tenant_id || tenant.tenantId || 'N/A')}
@@ -647,12 +648,12 @@ const TenantManagement = () => {
                               )}
                             </VStack>
                           </HStack>
-                        </Td>                        <Td>
+                        </Td>
+                        <Td>
                           <VStack align="flex-start" spacing={1}>
                             <Badge colorScheme={getTypeColor(tenant.type || tenant.tenantType?.name)}>
-                              {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') ? 'Student' : 'Non-Student'}
+                              {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') ? 'Mahasiswa' : 'Non-Mahasiswa'}
                             </Badge>
-                            
                             {/* Show additional info for students */}
                             {(tenant.type === 'mahasiswa' || tenant.tenantType?.name === 'mahasiswa') && (
                               <>
@@ -667,14 +668,15 @@ const TenantManagement = () => {
                                     colorScheme={tenant.isAfirmasi ? "orange" : "gray"}
                                     variant="subtle"
                                   >
-                                    {tenant.isAfirmasi ? "🎯 Afirmasi" : "Regular"}
+                                    {tenant.isAfirmasi ? "🎯 Afirmasi" : "Reguler"}
                                   </Badge>
                                 )}
                               </>
                             )}
                           </VStack>
                         </Td>
-                        <Td>                          <VStack align="flex-start" spacing={1}>
+                        <Td>
+                          <VStack align="flex-start" spacing={1}>
                             <HStack spacing={1}>
                               <FiMail size={12} />
                               <Text fontSize="sm">{String(tenant.email || tenant.user?.email || 'N/A')}</Text>
@@ -684,7 +686,8 @@ const TenantManagement = () => {
                               <Text fontSize="sm">{String(tenant.phone || 'N/A')}</Text>
                             </HStack>
                           </VStack>
-                        </Td>                        <Td>
+                        </Td>
+                        <Td>
                           <HStack spacing={2}>
                             <Icon as={FiMapPin} color={`${getDistanceColor(tenant.distanceToCampus)}.500`} />
                             <Badge 
@@ -696,18 +699,19 @@ const TenantManagement = () => {
                               {formatDistance(tenant.distanceToCampus)}
                             </Badge>
                           </HStack>
-                        </Td>                        <Td>
+                        </Td>
+                        <Td>
                           {tenant.current_room ? (
                             <VStack align="flex-start" spacing={0}>
                               <Text fontWeight="medium">
-                                Room {tenant.current_room.number}
+                                Kamar {tenant.current_room.number}
                               </Text>
                               <Text fontSize="xs" color="gray.500">
                                 {tenant.current_room.type}
                               </Text>
                             </VStack>
                           ) : (
-                            <Text color="gray.500">No room assigned</Text>
+                            <Text color="gray.500">Belum ada kamar</Text>
                           )}
                         </Td>
 
@@ -717,24 +721,32 @@ const TenantManagement = () => {
                             <HStack spacing={1}>
                               <Icon as={FiCreditCard} color="green.500" boxSize={3} />
                               <Text fontSize="xs" color="green.600" fontWeight="medium">
-                                Paid: Rp {(tenant.financial_summary?.total_paid || 0).toLocaleString()}
+                                Lunas: Rp {(tenant.financial_summary?.total_paid || 0).toLocaleString()}
                               </Text>
                             </HStack>
                             {tenant.financial_summary?.outstanding_balance > 0 && (
                               <HStack spacing={1}>
                                 <Icon as={FiCreditCard} color="red.500" boxSize={3} />
                                 <Text fontSize="xs" color="red.600" fontWeight="medium">
-                                  Due: Rp {tenant.financial_summary.outstanding_balance.toLocaleString()}
+                                  Tagihan: Rp {tenant.financial_summary.outstanding_balance.toLocaleString()}
                                 </Text>
                               </HStack>
                             )}
                             <Text fontSize="xs" color="gray.500">
-                              {tenant.financial_summary?.total_invoices || 0} invoices
+                              {tenant.financial_summary?.total_invoices || 0} tagihan
                             </Text>
                           </VStack>
-                        </Td><Td>
+                        </Td>
+                        <Td>
                           <Badge colorScheme={getStatusColor(tenant.computed_status || tenant.status)}>
-                            {String(tenant.computed_status || tenant.status || 'Unknown')}
+                            {(() => {
+                              const status = String(tenant.computed_status || tenant.status || 'Unknown');
+                              if (status === 'active') return 'Aktif';
+                              if (status === 'inactive') return 'Tidak Aktif';
+                              if (status === 'pending') return 'Menunggu';
+                              if (status === 'suspended') return 'Ditangguhkan';
+                              return status;
+                            })()}
                           </Badge>
                         </Td>
                         <Td>
@@ -745,22 +757,14 @@ const TenantManagement = () => {
                               variant="ghost"
                               size="sm"
                             />
-                            <MenuList>                              <MenuItem
+                            <MenuList>
+                              <MenuItem
                                 icon={<FiEye />}
                                 onClick={() => handleViewDetails(tenant.tenant_id || tenant.tenantId)}
                               >
-                                View Details
+                                Lihat Detail
                               </MenuItem>
-                              <MenuItem icon={<FiEdit />}>
-                                Edit Tenant
-                              </MenuItem>
-                              <MenuItem
-                                icon={<FiTrash2 />}
-                                color="red.500"
-                                onClick={() => handleDeleteTenant(tenant.tenant_id || tenant.tenantId)}
-                              >
-                                Delete
-                              </MenuItem>
+                              {/* Edit and Delete actions removed as requested */}
                             </MenuList>
                           </Menu>
                         </Td>
@@ -769,21 +773,20 @@ const TenantManagement = () => {
                   ) : (
                     <Tr>
                       <Td colSpan={7} textAlign="center" py={8}>
-                        <Text color="gray.500">No tenants found</Text>
+                        <Text color="gray.500">Tidak ada penghuni ditemukan</Text>
                       </Td>
                     </Tr>
                   )}
                 </Tbody>
               </Table>
             </Box>
-
             {/* Pagination */}
             {!loading && tenants.length > 0 && (
               <Flex justify="space-between" align="center" p={4} borderTop="1px" borderColor="gray.200">
                 <Text fontSize="sm" color="gray.600">
-                  Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
-                  {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
-                  {pagination.total} results
+                  Menampilkan {((pagination.page - 1) * pagination.limit) + 1} sampai{' '}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)} dari{' '}
+                  {pagination.total} hasil
                 </Text>
                 <HStack spacing={2}>
                   <Button
@@ -792,7 +795,7 @@ const TenantManagement = () => {
                     isDisabled={pagination.page === 1}
                     onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
                   >
-                    Previous
+                    Sebelumnya
                   </Button>
                   <Button
                     size="sm"
@@ -800,14 +803,13 @@ const TenantManagement = () => {
                     isDisabled={pagination.page * pagination.limit >= pagination.total}
                     onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
                   >
-                    Next
+                    Berikutnya
                   </Button>
                 </HStack>
               </Flex>
             )}
           </CardBody>
         </Card>
-
         {/* Tenant Detail Modal */}
         <TenantDetailModal
           isOpen={isOpen}

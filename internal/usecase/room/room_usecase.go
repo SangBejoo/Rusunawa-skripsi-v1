@@ -283,6 +283,27 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 
 // DeleteRoom removes a room
 func (u *RoomUsecase) DeleteRoom(ctx context.Context, roomID int) error {
+	// First get room details with occupants to check if it can be deleted
+	room, err := u.GetRoom(ctx, roomID, true) // use the usecase method to include occupants
+	if err != nil {
+		return fmt.Errorf("room not found: %w", err)
+	}
+
+	// Check if room has any active occupants
+	if len(room.Occupants) > 0 {
+		var activeTenants []int
+		for _, occupant := range room.Occupants {
+			if occupant.Status == "approved" || occupant.Status == "active" {
+				activeTenants = append(activeTenants, occupant.TenantID)
+			}
+		}
+
+		if len(activeTenants) > 0 {
+			return fmt.Errorf("cannot delete room: room has %d active tenant(s) (IDs: %v). Please relocate tenants before deleting the room", len(activeTenants), activeTenants)
+		}
+	}
+
+	// If no active tenants, proceed with deletion
 	return u.roomRepo.DeleteRoom(ctx, roomID)
 }
 

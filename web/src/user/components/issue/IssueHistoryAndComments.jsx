@@ -134,8 +134,8 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
     } catch (error) {
       console.error('Failed to load comments:', error);
       toast({
-        title: 'Error',
-        description: 'Failed to load comments',
+        title: 'Kesalahan',
+        description: 'Gagal memuat komentar',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -163,9 +163,9 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
       if (issue.reportedAt) {
         fallbackHistory.push({
           status: 'open',
-          updatedByName: issue.reporterName || 'Tenant',
+          updatedByName: issue.reporterName || 'Penyewa',
           updatedAt: issue.reportedAt,
-          notes: 'Issue reported'
+          notes: 'Laporan masalah diterima'
         });
       }
       
@@ -174,16 +174,16 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
           status: 'assigned',
           updatedByName: issue.assigneeName || 'Admin',
           updatedAt: issue.assignedAt,
-          notes: `Assigned to ${issue.assigneeName}`
+          notes: `Ditugaskan kepada ${issue.assigneeName}`
         });
       }
       
       if (issue.status === 'in_progress') {
         fallbackHistory.push({
           status: 'in_progress',
-          updatedByName: issue.lastUpdatedBy || 'Technician',
+          updatedByName: issue.lastUpdatedBy || 'Teknisi',
           updatedAt: issue.lastUpdatedAt || issue.updated_at || new Date().toISOString(),
-          notes: 'Work started'
+          notes: 'Perbaikan dimulai'
         });
       }
       
@@ -192,7 +192,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
           status: 'resolved',
           updatedByName: issue.lastUpdatedBy || 'Admin',
           updatedAt: issue.resolvedAt || issue.resolved_at || new Date().toISOString(),
-          notes: issue.lastUpdateNotes || 'Issue resolved'
+          notes: issue.lastUpdateNotes || 'Masalah telah diselesaikan'
         });
       }
       
@@ -201,7 +201,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
           status: 'closed',
           updatedByName: issue.completionVerifiedBy || 'Admin',
           updatedAt: issue.completionVerifiedAt || issue.completion_verified_at || new Date().toISOString(),
-          notes: 'Issue closed and verified'
+          notes: 'Masalah ditutup dan diverifikasi'
         });
       }
       
@@ -215,8 +215,8 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
   const handleAddComment = async () => {
     if (!newComment.trim()) {
       toast({
-        title: 'Error',
-        description: 'Comment cannot be empty',
+        title: 'Kesalahan',
+        description: 'Komentar tidak boleh kosong',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -244,8 +244,8 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
       const response = await issueService.addIssueComment(issueId, commentData);
       
       toast({
-        title: 'Success',
-        description: 'Comment added successfully',
+        title: 'Berhasil',
+        description: 'Komentar berhasil ditambahkan',
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -269,8 +269,8 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
     } catch (error) {
       console.error('Failed to add comment:', error);
       toast({
-        title: 'Error',
-        description: error.message || 'Failed to add comment',
+        title: 'Kesalahan',
+        description: error.message || 'Gagal menambahkan komentar',
         status: 'error',
         duration: 5000,
         isClosable: true,
@@ -299,19 +299,19 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
   const getCommentTypeStyle = (type) => {
     switch (type) {
       case 'status_update':
-        return { icon: FaInfoCircle, color: 'blue.500', label: 'Status Update' };
+        return { icon: FaInfoCircle, color: 'blue.500', label: 'Pembaruan Status' };
       case 'question':
-        return { icon: FaQuestionCircle, color: 'purple.500', label: 'Question' };
+        return { icon: FaQuestionCircle, color: 'purple.500', label: 'Pertanyaan' };
       case 'solution':
-        return { icon: FaCheckCircle, color: 'green.500', label: 'Solution' };
+        return { icon: FaCheckCircle, color: 'green.500', label: 'Solusi' };
       case 'progress_note':
-        return { icon: FaTools, color: 'orange.500', label: 'Progress Note' };
+        return { icon: FaTools, color: 'orange.500', label: 'Catatan Progres' };
       case 'quality_check':
-        return { icon: FaExclamationTriangle, color: 'red.500', label: 'Quality Check' };
+        return { icon: FaExclamationTriangle, color: 'red.500', label: 'Pengecekan Kualitas' };
       case 'tenant_feedback':
-        return { icon: FaComment, color: 'teal.500', label: 'Tenant Feedback' };
+        return { icon: FaComment, color: 'teal.500', label: 'Umpan Balik Penyewa' };
       default:
-        return { icon: FaComment, color: 'gray.500', label: 'General Comment' };
+        return { icon: FaComment, color: 'gray.500', label: 'Komentar Umum' };
     }
   };
 
@@ -384,13 +384,13 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
           <Tab>
             <HStack spacing={2}>
               <Icon as={FaComment} />
-              <Text>Comments ({comments.length})</Text>
+              <Text>Komentar ({comments.length})</Text>
             </HStack>
           </Tab>
           <Tab>
             <HStack spacing={2}>
               <Icon as={FaHistory} />
-              <Text>Status History</Text>
+              <Text>Riwayat Status</Text>
             </HStack>
           </Tab>
         </TabList>
@@ -408,12 +408,12 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                     size="sm"
                     w="auto"
                   >
-                    <option value="all">All Comments</option>
-                    <option value="public">Public Only</option>
-                    <option value="internal">Internal Only</option>
+                    <option value="all">Semua Komentar</option>
+                    <option value="public">Publik Saja</option>
+                    <option value="internal">Internal Saja</option>
                   </Select>
                   
-                  <Tooltip label={showInternalComments ? "Hide internal comments" : "Show internal comments"}>
+                  <Tooltip label={showInternalComments ? "Sembunyikan komentar internal" : "Tampilkan komentar internal"}>
                     <IconButton
                       icon={showInternalComments ? <FaEye /> : <FaEyeSlash />}
                       size="sm"
@@ -434,7 +434,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                     onReplyOpen();
                   }}
                 >
-                  Add Comment
+                  Tambah Komentar
                 </Button>
               </HStack>
 
@@ -443,7 +443,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                 <Center py={10}>
                   <VStack spacing={4}>
                     <Spinner size="xl" />
-                    <Text>Loading comments...</Text>
+                    <Text>Memuat komentar...</Text>
                   </VStack>
                 </Center>
               ) : (
@@ -452,9 +452,9 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                     <Center py={10}>
                       <VStack spacing={4}>
                         <Icon as={FaComment} boxSize="3em" color="gray.300" />
-                        <Text color="gray.500">No comments yet</Text>
+                        <Text color="gray.500">Belum ada komentar</Text>
                         <Text fontSize="sm" color="gray.400" textAlign="center">
-                          Be the first to add a comment or update about this issue
+                          Jadilah yang pertama menambahkan komentar atau pembaruan tentang masalah ini
                         </Text>
                       </VStack>
                     </Center>
@@ -486,7 +486,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                 <Center py={10}>
                   <VStack spacing={4}>
                     <Spinner size="xl" />
-                    <Text>Loading history...</Text>
+                    <Text>Memuat riwayat...</Text>
                   </VStack>
                 </Center>
               ) : (
@@ -494,7 +494,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                   <CardHeader>
                     <HStack spacing={2}>
                       <Icon as={FaHistory} />
-                      <Text fontWeight="semibold">Issue Timeline</Text>
+                      <Text fontWeight="semibold">Kronologi Masalah</Text>
                     </HStack>
                   </CardHeader>
                   <CardBody>
@@ -503,7 +503,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                         <Center py={10}>
                           <VStack spacing={4}>
                             <Icon as={FaClock} boxSize="3em" color="gray.300" />
-                            <Text color="gray.500">No status history available</Text>
+                            <Text color="gray.500">Tidak ada riwayat status tersedia</Text>
                           </VStack>
                         </Center>
                       ) : (                        statusHistory.map((historyItem, index) => (
@@ -523,7 +523,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                                 </Text>
                                 {historyItem.oldStatus && (
                                   <Text fontSize="sm" color={textColor}>
-                                    from {historyItem.oldStatus.replace('_', ' ')}
+                                    dari {historyItem.oldStatus.replace('_', ' ')}
                                   </Text>
                                 )}
                               </HStack>
@@ -553,7 +553,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>
-            {replyToComment ? 'Reply to Comment' : 'Add Comment'}
+            {replyToComment ? 'Balas Komentar' : 'Tambah Komentar'}
           </ModalHeader>
           <ModalCloseButton />
           
@@ -563,7 +563,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                   <CardBody>
                     <VStack align="start" spacing={2}>
                       <HStack spacing={2}>
-                        <Text fontSize="sm" fontWeight="medium">Replying to:</Text>
+                        <Text fontSize="sm" fontWeight="medium">Membalas kepada:</Text>
                         <Text fontSize="sm" color="blue.500">
                           {replyToComment.authorName || 'User'}
                         </Text>
@@ -577,24 +577,24 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
               )}
 
               <FormControl>
-                <FormLabel>Comment Type</FormLabel>
+                <FormLabel>Jenis Komentar</FormLabel>
                 <Select value={commentType} onChange={(e) => setCommentType(e.target.value)}>
-                  <option value="general">General Comment</option>
-                  <option value="status_update">Status Update</option>
-                  <option value="question">Question</option>
-                  <option value="solution">Solution</option>
-                  <option value="progress_note">Progress Note</option>
-                  <option value="quality_check">Quality Check</option>
-                  <option value="tenant_feedback">Tenant Feedback</option>
+                  <option value="general">Komentar Umum</option>
+                  <option value="status_update">Pembaruan Status</option>
+                  <option value="question">Pertanyaan</option>
+                  <option value="solution">Solusi</option>
+                  <option value="progress_note">Catatan Progres</option>
+                  <option value="quality_check">Pengecekan Kualitas</option>
+                  <option value="tenant_feedback">Umpan Balik Penyewa</option>
                 </Select>
               </FormControl>
 
               <FormControl>
-                <FormLabel>Comment</FormLabel>
+                <FormLabel>Komentar</FormLabel>
                 <Textarea
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Type your comment here..."
+                  placeholder="Ketik komentar Anda di sini..."
                   rows={4}
                   resize="vertical"
                 />
@@ -609,7 +609,7 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
                       onChange={(e) => setIsInternalComment(e.target.checked)}
                       style={{ marginRight: '8px' }}
                     />
-                    <Text fontSize="sm">Internal comment (admin only)</Text>
+                    <Text fontSize="sm">Komentar internal (khusus admin)</Text>
                   </label>
                 </HStack>
               </FormControl>
@@ -618,16 +618,16 @@ const IssueHistoryAndComments = ({ issue, currentUser, onCommentAdded }) => {
 
           <ModalFooter>
             <Button variant="ghost" mr={3} onClick={handleCancelReply}>
-              Cancel
+              Batal
             </Button>
             <Button 
               colorScheme="blue" 
               onClick={handleAddComment}
               isLoading={submittingComment}
-              loadingText="Adding..."
+              loadingText="Menambahkan..."
               disabled={!newComment.trim()}
             >
-              {replyToComment ? 'Reply' : 'Add Comment'}
+              {replyToComment ? 'Balas' : 'Tambah Komentar'}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -685,7 +685,7 @@ const CommentThread = ({
                     </Text>
                     {comment.authorRole && (
                       <Badge colorScheme="gray" size="xs" variant="outline">
-                        {comment.authorRole}
+                        {comment.authorRole === 'admin' ? 'Admin' : comment.authorRole === 'penyewa' ? 'Penyewa' : comment.authorRole === 'wakil_direktorat' ? 'Wakil Direktorat' : comment.authorRole}
                       </Badge>
                     )}
                     {isInternal && (
@@ -716,7 +716,7 @@ const CommentThread = ({
                 onClick={() => onReply(comment)}
                 fontSize="xs"
               >
-                Reply
+                Balas
               </Button>
             </HStack>
 

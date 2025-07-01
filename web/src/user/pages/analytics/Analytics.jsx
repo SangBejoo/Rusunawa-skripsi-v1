@@ -227,10 +227,10 @@ const Analytics = () => {
           <Alert status="error" borderRadius="md">
             <AlertIcon />
             <VStack align="flex-start" spacing={2}>
-              <Text fontWeight="bold">Failed to load analytics</Text>
+              <Text fontWeight="bold">Gagal memuat analitik</Text>
               <Text fontSize="sm">{error}</Text>
               <Button size="sm" colorScheme="red" variant="outline" onClick={fetchAnalytics}>
-                Try Again
+                Coba Lagi
               </Button>
             </VStack>
           </Alert>
@@ -246,9 +246,9 @@ const Analytics = () => {
         <VStack spacing={6} align="stretch">
           <HStack justify="space-between" align="center">
             <VStack align="flex-start" spacing={1}>
-              <Heading size="lg">Analytics Dashboard</Heading>
+              <Heading size="lg">Dasbor Analitik</Heading>
               <Text color="gray.600">
-                Real-time insights into your rusunawa performance
+                Insight real-time performa Rusunawa Anda
               </Text>
             </VStack>
             <HStack spacing={3}>
@@ -258,11 +258,12 @@ const Analytics = () => {
                 w="150px"
                 size="sm"
               >
-                <option value="7d">Last 7 days</option>
-                <option value="30d">Last 30 days</option>
-                <option value="90d">Last 3 months</option>
-                <option value="1y">Last year</option>
-              </Select>              <Menu>
+                <option value="7d">7 Hari Terakhir</option>
+                <option value="30d">30 Hari Terakhir</option>
+                <option value="90d">3 Bulan Terakhir</option>
+                <option value="1y">1 Tahun Terakhir</option>
+              </Select>
+              <Menu>
                 <MenuButton
                   as={Button}
                   leftIcon={<FiDownload />}
@@ -272,33 +273,33 @@ const Analytics = () => {
                   size="sm"
                   isLoading={refreshing}
                 >
-                  Export
+                  Ekspor
                 </MenuButton>
                 <MenuList>
                   <MenuItem
                     icon={<FiDownload />}
                     onClick={() => handleExport('csv')}
                   >
-                    Export as CSV
+                    Ekspor ke CSV
                   </MenuItem>
                   <MenuItem
                     icon={<FiDownload />}
                     onClick={() => handleExport('excel')}
                   >
-                    Export as Excel
+                    Ekspor ke Excel
                   </MenuItem>
                   <MenuItem
                     icon={<FiDownload />}
                     onClick={() => handleExport('pdf')}
                   >
-                    Export as PDF
+                    Ekspor ke PDF
                   </MenuItem>
                   <MenuDivider />
                   <MenuItem
                     icon={<FiDownload />}
                     onClick={() => handleExport('comprehensive')}
                   >
-                    Comprehensive Report
+                    Laporan Komprehensif
                   </MenuItem>
                 </MenuList>
               </Menu>
@@ -307,9 +308,9 @@ const Analytics = () => {
                 size="sm"
                 onClick={handleRefresh}
                 isLoading={refreshing}
-                loadingText="Refreshing..."
+                loadingText="Menyegarkan..."
               >
-                Refresh
+                Segarkan
               </Button>
             </HStack>
           </HStack>
@@ -317,14 +318,14 @@ const Analytics = () => {
           {/* Main Metrics Grid */}
           <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
             <MetricCard
-              title="Total Revenue"
+              title="Total Pendapatan"
               value={safeGet(dashboardData, 'overall.totalRevenue', 0)}
               icon={FiDollarSign}
               trend={safeGet(dashboardData, 'trends.monthlyGrowth')}
               colorScheme="green"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Total revenue from all verified payments"
+              tooltip="Total pendapatan dari semua pembayaran terverifikasi"
               formatter={(val) => new Intl.NumberFormat('id-ID', {
                 style: 'currency',
                 currency: 'IDR',
@@ -333,81 +334,81 @@ const Analytics = () => {
             />
             
             <MetricCard
-              title="Total Bookings"
+              title="Total Booking"
               value={safeGet(dashboardData, 'overall.totalBookings', 0)}
               icon={FiCalendar}
               trend={safeGet(dashboardData, 'trends.bookingsGrowth')}
               colorScheme="blue"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Total number of bookings in the system"
+              tooltip="Jumlah booking di sistem"
             />
             
             <MetricCard
-              title="Active Bookings"
+              title="Booking Aktif"
               value={safeGet(dashboardData, 'overall.activeBookings', 0)}
               icon={FiUsers}
               colorScheme="teal"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Currently active and approved bookings"
+              tooltip="Booking yang sedang aktif dan disetujui"
             />
             
             <MetricCard
-              title="Available Rooms"
+              title="Kamar Tersedia"
               value={safeGet(dashboardData, 'overall.availableRooms', 0)}
               icon={FiHome}
               colorScheme="purple"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Rooms currently available for booking"
+              tooltip="Kamar yang tersedia untuk booking"
             />
           </SimpleGrid>
 
           {/* Payment Status Metrics */}
           <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
             <MetricCard
-              title="Verified Payments"
+              title="Pembayaran Terverifikasi"
               value={safeGet(dashboardData, 'overall.verifiedPayments', 0)}
               icon={FiCheckCircle}
               colorScheme="green"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Number of verified and completed payments"
+              tooltip="Jumlah pembayaran yang sudah diverifikasi dan selesai"
             />
             
             <MetricCard
-              title="Pending Payments"
+              title="Pembayaran Pending"
               value={safeGet(dashboardData, 'overall.pendingPayments', 0)}
               icon={FiClock}
               colorScheme="orange"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Payments awaiting verification"
+              tooltip="Pembayaran yang menunggu verifikasi"
               badge={safeGet(dashboardData, 'overall.pendingPayments', 0) > 0 ? {
-                text: "Action Required",
+                text: "Perlu Tindakan",
                 colorScheme: "orange"
               } : null}
             />
             
             <MetricCard
-              title="Total Rooms"
+              title="Total Kamar"
               value={safeGet(dashboardData, 'overall.totalRooms', 0)}
               icon={FiBuilding}
               colorScheme="gray"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Total number of rooms in the system"
+              tooltip="Jumlah kamar di sistem"
             />
             
             <MetricCard
-              title="Daily Revenue"
+              title="Pendapatan Harian"
               value={safeGet(dashboardData, 'daily.dailyRevenue', 0)}
               icon={FiDollarSign}
               colorScheme="cyan"
               loading={loading}
               error={safeGet(dashboardData, 'errors.dailyError')}
-              tooltip="Revenue generated today"
+              tooltip="Pendapatan yang dihasilkan hari ini"
               formatter={(val) => new Intl.NumberFormat('id-ID', {
                 style: 'currency',
                 currency: 'IDR',
@@ -422,15 +423,15 @@ const Analytics = () => {
               data={dashboardData}
               loading={loading}
               error={error}
-              title="Performance Summary"
-              period="Current Month"
+              title="Ringkasan Performa"
+              period="Bulan Ini"
             />
             
             <RevenueBreakdown
               data={safeGet(dashboardData, 'revenueByMethod', [])}
               loading={loading}
               error={safeGet(dashboardData, 'errors.revenueError')}
-              title="Revenue by Payment Method"
+              title="Pendapatan per Metode Pembayaran"
             />
           </SimpleGrid>          {/* AI Analytics Section - Hidden for now */}
           {/* <AIAnalytics /> */}
@@ -438,9 +439,9 @@ const Analytics = () => {
           {/* Tabs for Additional Analytics */}
           <Card bg={cardBg}>
             <CardBody>              <Tabs variant="enclosed" colorScheme="blue">                <TabList>
-                  <Tab>Monthly Overview</Tab>
-                  <Tab>Daily Details</Tab>
-                  <Tab>System Health</Tab>
+                  <Tab>Ringkasan Bulanan</Tab>
+                  <Tab>Detail Harian</Tab>
+                  <Tab>Kesehatan Sistem</Tab>
                   {/* <Tab>🌊 Streaming AI</Tab> Hidden for now */}
                 </TabList>
                 
@@ -460,10 +461,7 @@ const Analytics = () => {
                       ) : safeGet(dashboardData, 'monthly') ? (
                         <>
                           <Text fontSize="lg" fontWeight="semibold">
-                            {new Date().toLocaleDateString('id-ID', { 
-                              month: 'long', 
-                              year: 'numeric' 
-                            })} Performance
+                            Performa {new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
                           </Text>
                           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
                             <VStack spacing={2} p={4} bg={greenBg} borderRadius="md">
@@ -474,26 +472,26 @@ const Analytics = () => {
                                   minimumFractionDigits: 0
                                 }).format(safeGet(dashboardData, 'monthly.monthlyRevenue', 0))}
                               </Text>
-                              <Text fontSize="sm" color="gray.600">Monthly Revenue</Text>
+                              <Text fontSize="sm" color="gray.600">Pendapatan Bulanan</Text>
                             </VStack>
                             <VStack spacing={2} p={4} bg={blueBg} borderRadius="md">
                               <Text fontSize="2xl" fontWeight="bold" color="blue.600">
                                 {safeGet(dashboardData, 'monthly.monthlyBookings', 0)}
                               </Text>
-                              <Text fontSize="sm" color="gray.600">Monthly Bookings</Text>
+                              <Text fontSize="sm" color="gray.600">Booking Bulanan</Text>
                             </VStack>
                             <VStack spacing={2} p={4} bg={purpleBg} borderRadius="md">
                               <Text fontSize="2xl" fontWeight="bold" color="purple.600">
                                 {safeGet(dashboardData, 'monthly.monthlyPayments', 0)}
                               </Text>
-                              <Text fontSize="sm" color="gray.600">Monthly Payments</Text>
+                              <Text fontSize="sm" color="gray.600">Pembayaran Bulanan</Text>
                             </VStack>
                           </SimpleGrid>
                         </>
                       ) : (
                         <Alert status="info">
                           <AlertIcon />
-                          No monthly data available
+                          Data bulanan tidak tersedia
                         </Alert>
                       )}
                     </VStack>
@@ -507,9 +505,10 @@ const Analytics = () => {
                       ) : safeGet(dashboardData, 'daily') ? (
                         <>
                           <Text fontSize="lg" fontWeight="semibold">
-                            Today's Performance - {new Date().toLocaleDateString('id-ID')}
+                            Performa Hari Ini - {new Date().toLocaleDateString('id-ID')}
                           </Text>
-                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                          <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
+                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
                               <Icon as={FiDollarSign} w={8} h={8} color="green.500" />
                               <VStack align="flex-start" spacing={1}>
                                 <Text fontSize="lg" fontWeight="bold">
@@ -519,23 +518,25 @@ const Analytics = () => {
                                     minimumFractionDigits: 0
                                   }).format(safeGet(dashboardData, 'daily.dailyRevenue', 0))}
                                 </Text>
-                                <Text fontSize="sm" color="gray.600">Daily Revenue</Text>
+                                <Text fontSize="sm" color="gray.600">Pendapatan Hari Ini</Text>
                               </VStack>
-                            </HStack>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                            </HStack>
+                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
                               <Icon as={FiCalendar} w={8} h={8} color="blue.500" />
                               <VStack align="flex-start" spacing={1}>
                                 <Text fontSize="lg" fontWeight="bold">
                                   {safeGet(dashboardData, 'daily.dailyBookings', 0)}
                                 </Text>
-                                <Text fontSize="sm" color="gray.600">Daily Bookings</Text>
+                                <Text fontSize="sm" color="gray.600">Booking Hari Ini</Text>
                               </VStack>
-                            </HStack>                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
+                            </HStack>
+                            <HStack spacing={4} p={4} bg={grayBg} borderRadius="md">
                               <Icon as={FiCreditCard} w={8} h={8} color="purple.500" />
                               <VStack align="flex-start" spacing={1}>
                                 <Text fontSize="lg" fontWeight="bold">
                                   {safeGet(dashboardData, 'daily.dailyPayments', 0)}
                                 </Text>
-                                <Text fontSize="sm" color="gray.600">Daily Payments</Text>
+                                <Text fontSize="sm" color="gray.600">Pembayaran Hari Ini</Text>
                               </VStack>
                             </HStack>
                           </SimpleGrid>
@@ -543,15 +544,16 @@ const Analytics = () => {
                       ) : (
                         <Alert status="info">
                           <AlertIcon />
-                          No daily data available for today
+                          Data harian tidak tersedia untuk hari ini
                         </Alert>
                       )}
-                    </VStack>                  </TabPanel>
+                    </VStack>
+                  </TabPanel>
 
                   {/* System Health */}
                   <TabPanel>
                     <VStack spacing={6} align="stretch">
-                      <Text fontSize="lg" fontWeight="semibold">System Health Overview</Text>
+                      <Text fontSize="lg" fontWeight="semibold">Ringkasan Kesehatan Sistem</Text>
                       
                       {loading ? (
                         <Skeleton height="150px" />
@@ -559,10 +561,10 @@ const Analytics = () => {
                         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                           {/* Room Utilization */}
                           <VStack spacing={4} align="stretch">
-                            <Text fontSize="md" fontWeight="medium">Room Utilization</Text>
+                            <Text fontSize="md" fontWeight="medium">Utilisasi Kamar</Text>
                             <VStack spacing={3}>
                               <HStack justify="space-between" w="full">
-                                <Text fontSize="sm">Occupied Rooms</Text>
+                                <Text fontSize="sm">Kamar Terisi</Text>
                                 <Text fontSize="sm" fontWeight="semibold">
                                   {safeGet(dashboardData, 'overall.totalRooms', 0) - safeGet(dashboardData, 'overall.availableRooms', 0)}
                                 </Text>
@@ -577,7 +579,7 @@ const Analytics = () => {
                                 borderRadius="full"
                               />
                               <HStack justify="space-between" w="full">
-                                <Text fontSize="xs" color="gray.500">Available: {safeGet(dashboardData, 'overall.availableRooms', 0)}</Text>
+                                <Text fontSize="xs" color="gray.500">Tersedia: {safeGet(dashboardData, 'overall.availableRooms', 0)}</Text>
                                 <Text fontSize="xs" color="gray.500">Total: {safeGet(dashboardData, 'overall.totalRooms', 0)}</Text>
                               </HStack>
                             </VStack>
@@ -585,10 +587,10 @@ const Analytics = () => {
 
                           {/* Payment Status */}
                           <VStack spacing={4} align="stretch">
-                            <Text fontSize="md" fontWeight="medium">Payment Health</Text>
+                            <Text fontSize="md" fontWeight="medium">Kesehatan Pembayaran</Text>
                             <VStack spacing={3}>
                               <HStack justify="space-between" w="full">
-                                <Text fontSize="sm">Payment Success Rate</Text>
+                                <Text fontSize="sm">Rasio Pembayaran Berhasil</Text>
                                 <Text fontSize="sm" fontWeight="semibold">
                                   {(safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0)) > 0
                                     ? ((safeGet(dashboardData, 'overall.verifiedPayments', 0) / (safeGet(dashboardData, 'overall.verifiedPayments', 0) + safeGet(dashboardData, 'overall.pendingPayments', 0))) * 100).toFixed(1)
@@ -606,7 +608,7 @@ const Analytics = () => {
                               />
                               <HStack justify="space-between" w="full">
                                 <Text fontSize="xs" color="gray.500">Pending: {safeGet(dashboardData, 'overall.pendingPayments', 0)}</Text>
-                                <Text fontSize="xs" color="gray.500">Verified: {safeGet(dashboardData, 'overall.verifiedPayments', 0)}</Text>
+                                <Text fontSize="xs" color="gray.500">Terverifikasi: {safeGet(dashboardData, 'overall.verifiedPayments', 0)}</Text>
                               </HStack>
                             </VStack>
                           </VStack>
@@ -618,9 +620,9 @@ const Analytics = () => {
                         <Alert status="warning" borderRadius="md">
                           <AlertIcon />
                           <VStack align="flex-start" spacing={1}>
-                            <Text fontWeight="medium">Attention Required</Text>
+                            <Text fontWeight="medium">Perhatian Diperlukan</Text>
                             <Text fontSize="sm">
-                              There are {safeGet(dashboardData, 'overall.pendingPayments', 0)} pending payments that need verification.
+                              Ada {safeGet(dashboardData, 'overall.pendingPayments', 0)} pembayaran pending yang perlu diverifikasi.
                             </Text>
                           </VStack>
                         </Alert>

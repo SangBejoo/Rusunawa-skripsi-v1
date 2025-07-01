@@ -161,11 +161,6 @@ const BookingManagement = () => {
       score += 10;
     }
     
-    // Pending status bonus (20 points for pending bookings - they need review)
-    if (booking.status === 'pending') {
-      score += 20;
-    }
-    
     return Math.round(score);
   };
 
@@ -681,9 +676,9 @@ const BookingManagement = () => {
           <Alert status="info" mb={6} borderRadius="md">
             <AlertIcon />
             <Box>
-              <Text fontWeight="bold">Information for Administrators</Text>
+              <Text fontWeight="bold">Informasi untuk Administrator</Text>
               <Text fontSize="sm">
-                You can view and manage booking details, but only Wakil Direktorat and Super Admin can approve or reject bookings.
+                Anda dapat melihat dan mengelola detail booking, namun hanya Wakil Direktorat dan Super Admin yang dapat menyetujui atau menolak booking.
               </Text>
             </Box>
           </Alert>
@@ -692,8 +687,8 @@ const BookingManagement = () => {
         {/* Header Section */}
         <Flex justify="space-between" align="center" mb={6}>
           <VStack align="start" spacing={1}>
-            <Text fontSize="2xl" fontWeight="bold">Booking Management</Text>
-            <Text color="gray.600">Manage room bookings with distance-based qualification</Text>
+            <Text fontSize="2xl" fontWeight="bold">Manajemen Booking</Text>
+            <Text color="gray.600">Kelola pemesanan kamar dengan sistem prioritas berbasis jarak</Text>
           </VStack>
         </Flex>
 
@@ -702,12 +697,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Total Bookings</StatLabel>
+                <StatLabel>Total Booking</StatLabel>
                 <StatNumber>{stats.total}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiFileText />
-                    <Text>All time bookings</Text>
+                    <Text>Booking sepanjang waktu</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -717,12 +712,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Average Distance</StatLabel>
+                <StatLabel>Rata-rata Jarak</StatLabel>
                 <StatNumber color="blue.500">{stats.averageDistance.toFixed(1)} km</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiMapPin />
-                    <Text>To campus</Text>
+                    <Text>Ke kampus</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -732,12 +727,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Close Proximity</StatLabel>
+                <StatLabel>Jarak Dekat</StatLabel>
                 <StatNumber color="red.500">{stats.closeProximity}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiTarget />
-                    <Text>≤ 5km from campus (Low priority)</Text>
+                    <Text>≤ 5km dari kampus (Prioritas rendah)</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -747,12 +742,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Medium Range</StatLabel>
+                <StatLabel>Jarak Sedang</StatLabel>
                 <StatNumber color="yellow.500">{stats.mediumProximity}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiNavigation />
-                    <Text>5-15km range (Medium priority)</Text>
+                    <Text>5-15km (Prioritas sedang)</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -762,25 +757,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Far Distance</StatLabel>
+                <StatLabel>Jarak Jauh</StatLabel>
                 <StatNumber color="green.500">{stats.farProximity}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiTrendingUp />
-                    <Text>> 15km from campus (High priority)</Text>
-                  </HStack>
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>          <Card>
-            <CardBody>
-              <Stat>
-                <StatLabel>Pending Review</StatLabel>
-                <StatNumber color="orange.500">{stats.pending}</StatNumber>
-                <StatHelpText>
-                  <HStack>
-                    <FiClock />
-                    <Text>Awaiting approval</Text>
+                    <Text>> 15km dari kampus (Prioritas tinggi)</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -790,12 +772,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Afirmasi Students</StatLabel>
+                <StatLabel>Mahasiswa Afirmasi</StatLabel>
                 <StatNumber color="purple.500">{stats.afirmasiCount}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiUsers />
-                    <Text>Higher priority</Text>
+                    <Text>Prioritas lebih tinggi</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -805,12 +787,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>High Priority</StatLabel>
+                <StatLabel>Prioritas Tinggi</StatLabel>
                 <StatNumber color="red.500">{stats.highPriorityCount}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiAlertCircle />
-                    <Text>Score ≥ 80 points</Text>
+                    <Text>Skor ≥ 80 poin</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -820,12 +802,12 @@ const BookingManagement = () => {
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Avg Priority Score</StatLabel>
+                <StatLabel>Rata-rata Skor Prioritas</StatLabel>
                 <StatNumber color="teal.500">{stats.averagePriorityScore.toFixed(1)}</StatNumber>
                 <StatHelpText>
                   <HStack>
                     <FiTrendingUp />
-                    <Text>Out of 180 points</Text>
+                    <Text>Dari 160 poin</Text>
                   </HStack>
                 </StatHelpText>
               </Stat>
@@ -839,43 +821,35 @@ const BookingManagement = () => {
               <HStack>
                 <FiAlertCircle color="blue" />
                 <Text fontWeight="bold" color="blue.700">
-                  Priority Ranking System
+                  Sistem Peringkat Prioritas
                 </Text>
               </HStack>
               <Text fontSize="sm" color="blue.600">
-                Bookings are automatically ranked based on social equity and housing need:
+                Booking diurutkan otomatis berdasarkan keadilan sosial dan kebutuhan hunian:
               </Text>
               <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap={4} w="100%">
                 <VStack align="start" spacing={1}>
                   <Text fontWeight="semibold" fontSize="sm" color="purple.700">
-                    📚 Afirmasi Students: +50 points
+                    📚 Mahasiswa Afirmasi: +50 poin
                   </Text>
                   <Text fontSize="xs" color="gray.600">
-                    Priority for underprivileged students
+                    Prioritas untuk mahasiswa kurang mampu
                   </Text>
                 </VStack>
                 <VStack align="start" spacing={1}>
                   <Text fontWeight="semibold" fontSize="sm" color="green.700">
-                    🏠 Distance from Campus: 0-100 points
+                    🏠 Jarak dari Kampus: 0-100 poin
                   </Text>
                   <Text fontSize="xs" color="gray.600">
-                    Farther students get higher priority
+                    Semakin jauh semakin prioritas
                   </Text>
                 </VStack>
                 <VStack align="start" spacing={1}>
                   <Text fontWeight="semibold" fontSize="sm" color="blue.700">
-                    🎓 Student Status: +10 points
+                    🎓 Status Mahasiswa: +10 poin
                   </Text>
                   <Text fontSize="xs" color="gray.600">
-                    Students get preference over non-students
-                  </Text>
-                </VStack>
-                <VStack align="start" spacing={1}>
-                  <Text fontWeight="semibold" fontSize="sm" color="orange.700">
-                    ⏰ Pending Review: +20 points
-                  </Text>
-                  <Text fontSize="xs" color="gray.600">
-                    Applications awaiting approval
+                    Mahasiswa lebih diutamakan
                   </Text>
                 </VStack>
               </Grid>
@@ -894,7 +868,7 @@ const BookingManagement = () => {
                       <FiSearch color="gray.300" />
                     </InputLeftElement>
                     <Input
-                      placeholder="Search by tenant, room, or booking ID..."
+                      placeholder="Cari berdasarkan penyewa, kamar, atau ID booking..."
                       value={searchTerm}
                       onChange={handleSearchChange}
                     />
@@ -903,43 +877,43 @@ const BookingManagement = () => {
 
                 <GridItem>
                   <Select
-                    placeholder="Filter by status"
+                    placeholder="Filter berdasarkan status"
                     value={statusFilter}
                     onChange={handleStatusFilterChange}
                   >
-                    <option value="pending">Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="active">Active</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
+                    <option value="pending">Menunggu</option>
+                    <option value="approved">Disetujui</option>
+                    <option value="rejected">Ditolak</option>
+                    <option value="active">Aktif</option>
+                    <option value="completed">Selesai</option>
+                    <option value="cancelled">Dibatalkan</option>
                   </Select>
                 </GridItem>
 
                 <GridItem>
                   <Select
-                    placeholder="Filter by distance"
+                    placeholder="Filter berdasarkan jarak"
                     value={distanceFilter}
                     onChange={handleDistanceFilterChange}
                   >
-                    <option value="all">All Distances</option>
-                    <option value="close">Close (≤ 5km)</option>
-                    <option value="medium">Medium (5-15km)</option>
-                    <option value="far">Far (> 15km)</option>
+                    <option value="all">Semua Jarak</option>
+                    <option value="close">Dekat (≤ 5km)</option>
+                    <option value="medium">Sedang (5-15km)</option>
+                    <option value="far">Jauh (> 15km)</option>
                   </Select>
                 </GridItem>
 
                 <GridItem>
                   <Select
-                    placeholder="Sort by"
+                    placeholder="Urutkan berdasarkan"
                     value={sortBy}
                     onChange={(e) => handleSortChange(e.target.value)}
                   >
-                    <option value="priority">Priority Score (Recommended)</option>
-                    <option value="createdAt">Application Date</option>
-                    <option value="distance">Distance to Campus</option>
-                    <option value="tenantName">Tenant Name</option>
-                    <option value="amount">Total Amount</option>
+                    <option value="priority">Skor Prioritas (Rekomendasi)</option>
+                    <option value="createdAt">Tanggal Pengajuan</option>
+                    <option value="distance">Jarak ke Kampus</option>
+                    <option value="tenantName">Nama Penyewa</option>
+                    <option value="amount">Jumlah Total</option>
                   </Select>
                 </GridItem>
 
@@ -955,7 +929,7 @@ const BookingManagement = () => {
                 
                 <GridItem>
                   <HStack spacing={2}>
-                    <Text fontSize="sm" color="gray.600">Items per page:</Text>
+                    <Text fontSize="sm" color="gray.600">Item per halaman:</Text>
                     <Select
                       width="100px"
                       value={pagination.limit}
@@ -970,31 +944,6 @@ const BookingManagement = () => {
                   </HStack>
                 </GridItem>
               </Grid>
-
-              {/* Distance Range Slider */}
-              <Box>
-                <Text fontSize="sm" fontWeight="medium" mb={2}>
-                  Distance Range: {distanceRange[0]}km - {distanceRange[1]}km
-                </Text>
-                <RangeSlider
-                  aria-label={['min', 'max']}
-                  value={distanceRange}
-                  onChange={setDistanceRange}
-                  min={0}
-                  max={500}
-                  step={1}
-                >
-                  <RangeSliderTrack>
-                    <RangeSliderFilledTrack />
-                  </RangeSliderTrack>
-                  <RangeSliderThumb index={0} />
-                  <RangeSliderThumb index={1} />
-                </RangeSlider>
-                <HStack justify="space-between" mt={1}>
-                  <Text fontSize="xs" color="gray.500">0km</Text>
-                  <Text fontSize="xs" color="gray.500">50km</Text>
-                </HStack>
-              </Box>
             </VStack>
           </CardBody>
         </Card>
@@ -1006,8 +955,8 @@ const BookingManagement = () => {
               <Center p={8}>
                 <VStack>
                   <FiFileText size={48} color="gray.300" />
-                  <Text fontSize="lg" color="gray.500">No bookings found</Text>
-                  <Text color="gray.400">Try adjusting your search filters</Text>
+                  <Text fontSize="lg" color="gray.500">Tidak ada booking ditemukan</Text>
+                  <Text color="gray.400">Coba sesuaikan filter pencarian Anda</Text>
                 </VStack>
               </Center>
             ) : (
@@ -1015,18 +964,19 @@ const BookingManagement = () => {
                 <Table variant="simple">
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th>Booking ID</Th>
-                      <Th>Tenant</Th>
-                      <Th>Distance to Campus</Th>
-                      <Th>Room</Th>
-                      <Th>Application Date</Th>
-                      <Th>Move-in Date</Th>
+                      <Th>ID Booking</Th>
+                      <Th>Penyewa</Th>
+                      <Th>Jarak ke Kampus</Th>
+                      <Th>Kamar</Th>
+                      <Th>Tanggal Pengajuan</Th>
+                      <Th>Tanggal Masuk</Th>
                       <Th>Status</Th>
-                      <Th>Priority</Th>
-                      <Th>Total Amount</Th>
-                      <Th>Actions</Th>
+                      <Th>Prioritas</Th>
+                      <Th>Total</Th>
+                      <Th>Aksi</Th>
                     </Tr>
-                  </Thead>                  <Tbody>
+                  </Thead>
+                  <Tbody>
                     {bookings.map((booking) => {
                       const distance = booking.tenant?.distanceToCampus || 0;
                       const priorityData = getPriorityLabel(booking);
@@ -1052,11 +1002,16 @@ const BookingManagement = () => {
                                   <Text fontSize="xs" color="gray.500">
                                     NIM: {booking.tenant?.nim}
                                   </Text>
-                                  {booking.tenant?.isAfirmasi && (
-                                    <Badge colorScheme="purple" size="xs">
-                                      Afirmasi
-                                    </Badge>
-                                  )}
+                                  <Text fontSize="xs" color="gray.500">
+                                    Jurusan: {booking.tenant?.jurusan || '-'}
+                                  </Text>
+                                  <HStack spacing={1}>
+                                    {booking.tenant?.isAfirmasi && (
+                                      <Badge colorScheme="purple" size="xs">
+                                        Afirmasi
+                                      </Badge>
+                                    )}
+                                  </HStack>
                                 </HStack>
                               </VStack>
                             </HStack>
@@ -1071,7 +1026,11 @@ const BookingManagement = () => {
                                 colorScheme={getDistanceColor(distance)}
                                 size="sm"
                               >
-                                {getDistanceLabel(distance)}
+                                {getDistanceLabel(distance).replace('Very Far (Highest Priority)', 'Sangat Jauh (Prioritas Tertinggi)')
+                                  .replace('Extremely Far (Very High Priority)', 'Ekstrem Jauh (Prioritas Sangat Tinggi)')
+                                  .replace('Far (High Priority)', 'Jauh (Prioritas Tinggi)')
+                                  .replace('Medium (Medium Priority)', 'Sedang (Prioritas Sedang)')
+                                  .replace('Close (Low Priority)', 'Dekat (Prioritas Rendah)')}
                               </Badge>
                             </VStack>
                           </Td>
@@ -1084,7 +1043,7 @@ const BookingManagement = () => {
                           <Td>
                             <HStack>
                               <FiCalendar />
-                              <Text>{new Date(booking.createdAt).toLocaleDateString()}</Text>
+                              <Text>{new Date(booking.createdAt).toLocaleDateString('id-ID')}</Text>
                             </HStack>
                           </Td>
                           <Td>
@@ -1092,33 +1051,48 @@ const BookingManagement = () => {
                               {booking.checkInDate ? (
                                 <>
                                   <FiCalendar />
-                                  <Text>{new Date(booking.checkInDate).toLocaleDateString()}</Text>
+                                  <Text>{new Date(booking.checkInDate).toLocaleDateString('id-ID')}</Text>
                                 </>
                               ) : (
-                                <Text color="gray.500">TBD</Text>
+                                <Text color="gray.500">Belum Ditentukan</Text>
                               )}
                             </HStack>
                           </Td>
                           <Td>
                             <Badge 
                               colorScheme={getStatusColor(booking.status)}
-                              leftIcon={getStatusIcon(booking.status)}
                             >
-                              {booking.status}
+                              {getStatusIcon(booking.status) && (
+                                <Box as="span" mr={1} display="inline-flex" alignItems="center">
+                                  {getStatusIcon(booking.status)}
+                                </Box>
+                              )}
+                              {booking.status === 'pending' && 'Menunggu'}
+                              {booking.status === 'approved' && 'Disetujui'}
+                              {booking.status === 'rejected' && 'Ditolak'}
+                              {booking.status === 'active' && 'Aktif'}
+                              {booking.status === 'completed' && 'Selesai'}
+                              {booking.status === 'cancelled' && 'Dibatalkan'}
+                              {!['pending','approved','rejected','active','completed','cancelled'].includes(booking.status) && booking.status}
                             </Badge>
-                          </Td>                          <Td>
+                          </Td>
+                          <Td>
                             <VStack align="start" spacing={1}>
                               <HStack>
                                 <Text fontWeight="bold" fontSize="lg" color={`${priorityData.color}.500`}>
                                   {priorityData.score}
                                 </Text>
-                                <Text fontSize="xs" color="gray.500">pts</Text>
+                                <Text fontSize="xs" color="gray.500">poin</Text>
                               </HStack>
                               <Badge 
                                 colorScheme={priorityData.color}
                                 size="sm"
                               >
-                                {priorityData.level}
+                                {priorityData.level === 'Very High' && 'Sangat Tinggi'}
+                                {priorityData.level === 'High' && 'Tinggi'}
+                                {priorityData.level === 'Medium' && 'Sedang'}
+                                {priorityData.level === 'Low' && 'Rendah'}
+                                {!['Very High','High','Medium','Low'].includes(priorityData.level) && priorityData.level}
                               </Badge>
                               <HStack spacing={1} fontSize="xs">
                                 <Text color="gray.500">
@@ -1136,7 +1110,7 @@ const BookingManagement = () => {
                           <Td>
                             <HStack>
                               <FiDollarSign />
-                              <Text>Rp {booking.totalAmount?.toLocaleString()}</Text>
+                              <Text>Rp {booking.totalAmount?.toLocaleString('id-ID')}</Text>
                             </HStack>
                           </Td>
                           <Td>
@@ -1145,13 +1119,14 @@ const BookingManagement = () => {
                                 as={IconButton}
                                 icon={<FiMoreVertical />}
                                 variant="ghost"
-                                size="sm"                              />
+                                size="sm"
+                              />
                               <MenuList>
                                 <MenuItem 
                                   icon={<FiEye />}
                                   onClick={() => handleViewBooking(booking)}
                                 >
-                                  View Details
+                                  Lihat Detail
                                 </MenuItem>
                                 {booking.status === 'pending' && canApprove && (
                                   <>
@@ -1160,14 +1135,14 @@ const BookingManagement = () => {
                                       color="green.500"
                                       onClick={() => handleApproveBooking(booking.bookingId)}
                                     >
-                                      Approve Booking
+                                      Setujui Booking
                                     </MenuItem>
                                     <MenuItem 
                                       icon={<FiX />}
                                       color="red.500"
-                                      onClick={() => handleRejectBooking(booking.bookingId, 'Admin decision')}
+                                      onClick={() => handleRejectBooking(booking.bookingId, 'Keputusan Admin')}
                                     >
-                                      Reject Booking
+                                      Tolak Booking
                                     </MenuItem>
                                   </>
                                 )}
@@ -1177,7 +1152,7 @@ const BookingManagement = () => {
                                     color="orange.500"
                                     isDisabled
                                   >
-                                    Only Wakil Direktorat Can Approve
+                                    Hanya Wakil Direktorat yang Bisa Menyetujui
                                   </MenuItem>
                                 )}
                               </MenuList>
@@ -1190,26 +1165,9 @@ const BookingManagement = () => {
                 </Table>
               </Box>
             )}
-            
-            {/* Pagination */}
-            {!loading && bookings.length > 0 && (
-              <Box mt={4} display="flex" justifyContent="space-between" alignItems="center">
-                <Text fontSize="sm" color="gray.600">
-                  Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} bookings
-                </Text>
-                <Pagination
-                  currentPage={pagination.page}
-                  totalPages={pagination.totalPages}
-                  onPageChange={handlePageChange}
-                />
-              </Box>
-            )}
           </CardBody>
         </Card>
 
-        {/* Remove old pagination component */}
-
-        {/* Modal */}
         <BookingDetailModal
           isOpen={isDetailOpen}
           onClose={onDetailClose}

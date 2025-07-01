@@ -40,6 +40,13 @@ import {
 import { useAuth } from '../../context/authContext';
 import issueService from '../../services/issueService';
 
+const STATUS_LABELS_ID = {
+  open: 'Terbuka',
+  in_progress: 'Sedang Dikerjakan', 
+  resolved: 'Terselesaikan',
+  closed: 'Ditutup'
+};
+
 const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
   const { user } = useAuth();
   const [statusNotes, setStatusNotes] = useState(''); // Changed from progressNotes to statusNotes
@@ -78,20 +85,20 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
 
   const getStatusDisplay = (status) => {
     switch (status) {
-      case 'open': return { label: 'Open', color: 'orange', icon: FiPlay };
-      case 'in_progress': return { label: 'In Progress', color: 'blue', icon: FiPlay };
-      case 'resolved': return { label: 'Resolved', color: 'green', icon: FiCheck };
-      case 'closed': return { label: 'Closed', color: 'gray', icon: FiCheckCircle };
-      default: return { label: 'Unknown', color: 'gray', icon: FiPlay };
+      case 'open': return { label: 'Terbuka', color: 'orange', icon: FiPlay };
+      case 'in_progress': return { label: 'Sedang Dikerjakan', color: 'blue', icon: FiPlay };
+      case 'resolved': return { label: 'Terselesaikan', color: 'green', icon: FiCheck };
+      case 'closed': return { label: 'Ditutup', color: 'gray', icon: FiCheckCircle };
+      default: return { label: 'Tidak Diketahui', color: 'gray', icon: FiPlay };
     }
   };
 
   const getActionText = (currentStatus) => {
     switch (currentStatus) {
-      case 'open': return 'Start Working';
-      case 'in_progress': return 'Mark as Resolved';
-      case 'resolved': return 'Close Issue';
-      default: return 'Update Status';
+      case 'open': return 'Mulai Kerjakan';
+      case 'in_progress': return 'Tandai Terselesaikan';
+      case 'resolved': return 'Tutup Isu';
+      default: return 'Perbarui Status';
     }
   };
   const isImageRequired = () => {
@@ -102,20 +109,20 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
   const getImageLabel = () => {
     const nextStatus = getNextStatus(currentStatus);
     switch (nextStatus) {
-      case 'in_progress': return 'Progress Image (Optional)';
-      case 'resolved': return 'Completion Image (Required)';
-      case 'closed': return 'Feedback Image (Optional)';
-      default: return 'Status Image';
+      case 'in_progress': return 'Gambar Progres (Opsional)';
+      case 'resolved': return 'Gambar Penyelesaian (Wajib)';
+      case 'closed': return 'Gambar Feedback (Opsional)';
+      default: return 'Gambar Status';
     }
   };
 
   const getImageDescription = () => {
     const nextStatus = getNextStatus(currentStatus);
     switch (nextStatus) {
-      case 'in_progress': return 'Upload an image showing work in progress (optional)';
-      case 'resolved': return 'Upload an image showing the completed work/fix (required)';
-      case 'closed': return 'Upload an image for final verification (optional)';
-      default: return 'Upload an image for this status update';
+      case 'in_progress': return 'Unggah gambar yang menunjukkan pekerjaan sedang berlangsung (opsional)';
+      case 'resolved': return 'Unggah gambar yang menunjukkan pekerjaan telah selesai (wajib)';
+      case 'closed': return 'Unggah gambar untuk verifikasi final (opsional)';
+      default: return 'Unggah gambar untuk pembaruan status ini';
     }
   };
 
@@ -125,8 +132,8 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       // Validate file type
       if (!file.type.startsWith('image/')) {
         toast({
-          title: 'Error',
-          description: 'Please select an image file',
+          title: 'Kesalahan',
+          description: 'Silakan pilih file gambar',
           status: 'error',
           duration: 3000,
           isClosable: true,
@@ -137,14 +144,16 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       // Validate file size (max 5MB)
       if (file.size > 5 * 1024 * 1024) {
         toast({
-          title: 'Error',
-          description: 'Image size must be less than 5MB',
+          title: 'Kesalahan',
+          description: 'Ukuran gambar harus kurang dari 5MB',
           status: 'error',
           duration: 3000,
           isClosable: true,
         });
         return;
-      }      setStatusImage(file);
+      }
+
+      setStatusImage(file);
       
       // Create preview
       const reader = new FileReader();
@@ -161,20 +170,13 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
 
   const handleStatusUpdate = async () => {
     const nextStatus = getNextStatus(currentStatus);
-    if (!nextStatus) return;    // Validation
+    if (!nextStatus) return;
+
+    // Validation
     if (nextStatus === 'in_progress' && !statusNotes.trim()) {
       toast({
-        title: 'Progress Notes Required',
-        description: 'Please add notes about what you will work on',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }if (nextStatus === 'resolved' && !statusImage) {
-      toast({
-        title: 'Completion Image Required',
-        description: 'Please upload an image showing the completed work',
+        title: 'Catatan Progres Diperlukan',
+        description: 'Silakan tambahkan catatan tentang apa yang akan dikerjakan',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -182,7 +184,20 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       return;
     }
 
-    setLoading(true);    try {
+    if (nextStatus === 'resolved' && !statusImage) {
+      toast({
+        title: 'Gambar Penyelesaian Diperlukan',
+        description: 'Silakan unggah gambar yang menunjukkan pekerjaan telah selesai',
+        status: 'warning',
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
       // Debug: Log user object and user ID
       console.log('User object:', user);
       console.log('User ID for update:', user?.id || user?.userId || 1);
@@ -193,21 +208,26 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       // Ensure we have a valid numeric user ID
       if (!userId || isNaN(parseInt(userId))) {
         toast({
-          title: 'Authentication Error',
-          description: 'Unable to identify current user. Please log in again.',
+          title: 'Kesalahan Otentikasi',
+          description: 'Tidak dapat mengidentifikasi pengguna saat ini. Silakan login kembali.',
           status: 'error',
           duration: 3000,
           isClosable: true,
         });
         return;
       }
-        // Prepare update data
+
+      // Prepare update data
       const updateData = {
         status: nextStatus,
-        notes: statusNotes || `Status updated to ${nextStatus}`,
+        notes: statusNotes || `Status diperbarui menjadi ${STATUS_LABELS_ID[nextStatus]}`,
         updatedBy: parseInt(userId), // Ensure it's an integer
-      };// Update issue status FIRST
-      await issueService.updateIssueStatus(issue.issueId || issue.issue_id, updateData);      // Upload status image if provided
+      };
+
+      // Update issue status FIRST
+      await issueService.updateIssueStatus(issue.issueId || issue.issue_id, updateData);
+
+      // Upload status image if provided
       if (statusImage) {
         console.log('Starting image upload for status:', nextStatus);
         console.log('Image file:', statusImage);
@@ -238,8 +258,8 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
         } catch (uploadError) {
           console.error('Image upload failed:', uploadError);
           toast({
-            title: 'Image Upload Failed',
-            description: 'Status updated successfully, but failed to upload status image. You can try uploading it again.',
+            title: 'Gagal Mengunggah Gambar',
+            description: 'Status berhasil diperbarui, tetapi gagal mengunggah gambar status. Anda dapat mencoba mengunggahnya lagi.',
             status: 'warning',
             duration: 5000,
             isClosable: true,
@@ -249,8 +269,8 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
       }
 
       toast({
-        title: 'Success',
-        description: `Issue status updated to ${getStatusDisplay(nextStatus).label}`,
+        title: 'Berhasil',
+        description: `Status isu berhasil diperbarui menjadi ${getStatusDisplay(nextStatus).label}`,
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -261,8 +281,8 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
     } catch (error) {
       console.error('Error updating issue status:', error);
       toast({
-        title: 'Error',
-        description: 'Failed to update issue status',
+        title: 'Kesalahan',
+        description: 'Gagal memperbarui status isu',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -285,7 +305,7 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
         <ModalHeader>
           <HStack spacing={3}>
             <currentStatusInfo.icon />
-            <Text>Update Issue Status</Text>
+            <Text>Perbarui Status Isu</Text>
           </HStack>
         </ModalHeader>
         <ModalCloseButton />
@@ -296,12 +316,12 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
             <Card>
               <CardBody>
                 <VStack spacing={3} align="stretch">
-                  <Heading size="sm">Issue #{issue.issueId || issue.issue_id}</Heading>
+                  <Heading size="sm">Isu #{issue.issueId || issue.issue_id}</Heading>
                   <Text fontSize="sm" color="gray.600">
                     {issue.description}
                   </Text>
                   <Text fontSize="xs" color="gray.500">
-                    Reported by: {issue.reporterName || 'Unknown'}
+                    Dilaporkan oleh: {issue.reporterName || 'Tidak diketahui'}
                   </Text>
                 </VStack>
               </CardBody>
@@ -309,7 +329,8 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
 
             {/* Status Flow Progress */}
             <Box>
-              <Text fontWeight="medium" mb={3}>Status Flow</Text>              <HStack spacing={4}>
+              <Text fontWeight="medium" mb={3}>Alur Status</Text>
+              <HStack spacing={4}>
                 {['open', 'in_progress', 'resolved', 'closed'].map((status, index) => {
                   const statusInfo = getStatusDisplay(status);
                   const isCurrent = status === currentStatus;
@@ -352,25 +373,29 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
             {nextStatus && (
               <VStack spacing={4} align="stretch">
                 <Text fontWeight="medium">
-                  Moving from {currentStatusInfo.label} to {nextStatusInfo.label}
-                </Text>                {/* Status Notes */}
+                  Mengubah dari {currentStatusInfo.label} ke {nextStatusInfo.label}
+                </Text>
+                
+                {/* Status Notes */}
                 <FormControl isRequired={nextStatus === 'in_progress'}>
                   <FormLabel>
-                    {nextStatus === 'in_progress' ? 'Work Plan' : 
-                     nextStatus === 'resolved' ? 'Resolution Notes' : 
-                     'Update Notes'}
+                    {nextStatus === 'in_progress' ? 'Rencana Kerja' : 
+                     nextStatus === 'resolved' ? 'Catatan Penyelesaian' : 
+                     'Catatan Pembaruan'}
                   </FormLabel>
                   <Textarea
                     value={statusNotes}
                     onChange={(e) => setStatusNotes(e.target.value)}
                     placeholder={
-                      nextStatus === 'in_progress' ? 'Describe what work will be done...' :
-                      nextStatus === 'resolved' ? 'Describe the work completed...' :
-                      'Add any final notes...'
+                      nextStatus === 'in_progress' ? 'Jelaskan pekerjaan yang akan dilakukan...' :
+                      nextStatus === 'resolved' ? 'Jelaskan pekerjaan yang telah diselesaikan...' :
+                      'Tambahkan catatan final...'
                     }
                     rows={3}
                   />
-                </FormControl>{/* Status Image Upload - for all status transitions */}
+                </FormControl>
+
+                {/* Status Image Upload - for all status transitions */}
                 {nextStatus && (
                   <FormControl isRequired={isImageRequired()}>
                     <FormLabel>{getImageLabel()}</FormLabel>
@@ -396,7 +421,7 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                           cursor="pointer"
                           w="full"
                         >
-                          {isImageRequired() ? 'Upload Required Image' : 'Upload Optional Image'}
+                          {isImageRequired() ? 'Unggah Gambar Wajib' : 'Unggah Gambar Opsional'}
                         </Button>
                       </Box>
                     ) : (
@@ -404,7 +429,7 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                         <AspectRatio ratio={16/9} maxW="300px">
                           <Image
                             src={statusImagePreview}
-                            alt={`${nextStatus} image`}
+                            alt={`Gambar ${nextStatus}`}
                             objectFit="cover"
                             borderRadius="md"
                             border="2px solid"
@@ -425,12 +450,14 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                   </FormControl>
                 )}
               </VStack>
-            )}            {!nextStatus && (
+            )}
+
+            {!nextStatus && (
               <Alert status="info">
                 <AlertIcon />
                 {currentStatus === 'closed' ? 
-                  'This issue is already closed.' : 
-                  `This issue is in "${currentStatus}" status. No further status updates available.`
+                  'Isu ini sudah ditutup.' : 
+                  `Isu ini dalam status "${STATUS_LABELS_ID[currentStatus]}". Tidak ada pembaruan status lebih lanjut yang tersedia.`
                 }
               </Alert>
             )}
@@ -440,7 +467,7 @@ const SimpleIssueStatusModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
         <ModalFooter>
           <HStack spacing={3}>
             <Button variant="ghost" onClick={onClose}>
-              Cancel
+              Batal
             </Button>
             {nextStatus && (
               <Button

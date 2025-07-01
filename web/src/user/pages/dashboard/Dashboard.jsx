@@ -200,36 +200,37 @@ const Dashboard = () => {
         {/* Page Header */}
         <Box>
           <Heading size="lg" mb={1}>
-            Dashboard
+            Dasbor
           </Heading>
           <Text color="gray.600" fontSize="sm">
-            Welcome back! Here's what's happening with your Rusunawa system today.
+            Selamat datang! Berikut adalah ringkasan terbaru sistem Rusunawa Anda hari ini.
           </Text>
-        </Box>        {/* Key Metrics */}
+        </Box>
+        {/* Key Metrics */}
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
           <StatCard
-            title="Total Tenants"
+            title="Total Penghuni"
             value={dashboardData?.totalTenants || '0'}
             icon={FiUsers}
             colorScheme="blue"
             isLoading={loading}
           />
           <StatCard
-            title="Available Rooms"
+            title="Kamar Tersedia"
             value={dashboardData?.availableRooms || '0'}
             icon={FiBuilding}
             colorScheme="green"
             isLoading={loading}
           />
           <StatCard
-            title="Active Bookings"
+            title="Booking Aktif"
             value={dashboardData?.activeBookings || '0'}
             icon={FiCalendar}
             colorScheme="orange"
             isLoading={loading}
           />
           <StatCard
-            title="Monthly Revenue"
+            title="Pendapatan Bulanan"
             value={`Rp ${(dashboardData?.monthlyRevenue || 0).toLocaleString('id-ID')}`}
             icon={FiDollarSign}
             colorScheme="purple"
@@ -258,7 +259,7 @@ const Dashboard = () => {
             isLoading={loading}
           />
           <StatCard
-            title="Mahasiswa Regular"
+            title="Mahasiswa Reguler"
             value={dashboardData?.tenants?.filter(t => 
               (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && !t.isAfirmasi
             ).length || '0'}
@@ -289,7 +290,7 @@ const Dashboard = () => {
             isLoading={loading}
           />
           <StatCard
-            title="Avg. Jarak ke Kampus"
+            title="Rata-rata Jarak ke Kampus"
             value={`${(dashboardData?.tenants?.reduce((sum, t) => sum + (t.distanceToCampus || 0), 0) / Math.max(1, dashboardData?.tenants?.length || 1)).toFixed(1)} km`}
             icon={FiMapPin}
             colorScheme="orange"
@@ -303,7 +304,7 @@ const Dashboard = () => {
             isLoading={loading}
           />
           <StatCard
-            title="Booking Success Rate"
+            title="Rasio Booking Berhasil"
             value={`${(((dashboardData?.completedBookings || 0) / Math.max(1, dashboardData?.totalBookings || 1)) * 100).toFixed(1)}%`}
             icon={FiTrendingUp}
             colorScheme="purple"
@@ -314,7 +315,7 @@ const Dashboard = () => {
         {/* Analytics Charts */}
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
           {/* Tenant Type Distribution */}
-          <ChartCard title="Tipe Penyewa" isLoading={loading}>
+          <ChartCard title="Distribusi Tipe Penyewa" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -342,7 +343,7 @@ const Dashboard = () => {
           </ChartCard>
 
           {/* Room Classification Distribution */}
-          <ChartCard title="Klasifikasi Ruangan" isLoading={loading}>
+          <ChartCard title="Distribusi Klasifikasi Kamar" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -366,8 +367,9 @@ const Dashboard = () => {
                 <Tooltip formatter={(value, name) => [value, name]} />
                 <Legend />
               </PieChart>            </ResponsiveContainer>
-          </ChartCard>          {/* Enhanced: Mahasiswa by Program & Afirmasi Status */}
-          <ChartCard title="Mahasiswa by Program & Afirmasi" isLoading={loading}>
+          </ChartCard>
+          {/* Enhanced: Mahasiswa by Program & Afirmasi Status */}
+          <ChartCard title="Mahasiswa per Program & Afirmasi" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={(() => {
@@ -375,7 +377,7 @@ const Dashboard = () => {
                   dashboardData?.tenants?.filter(t => 
                     t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
                   ).forEach(student => {
-                    const jurusan = student.jurusan || 'Unknown';
+                    const jurusan = student.jurusan || 'Tidak Diketahui';
                     if (!mahasiswaByJurusan[jurusan]) {
                       mahasiswaByJurusan[jurusan] = { afirmasi: 0, regular: 0 };
                     }
@@ -385,7 +387,6 @@ const Dashboard = () => {
                       mahasiswaByJurusan[jurusan].regular++;
                     }
                   });
-                  
                   return Object.entries(mahasiswaByJurusan)
                     .map(([jurusan, counts]) => ({
                       jurusan: jurusan.length > 15 ? jurusan.substring(0, 15) + '...' : jurusan,
@@ -408,12 +409,12 @@ const Dashboard = () => {
                 />
                 <YAxis fontSize={10} />
                 <Tooltip 
-                  formatter={(value, name) => [value, name === 'afirmasi' ? 'Afirmasi' : 'Regular']}
+                  formatter={(value, name) => [value, name === 'afirmasi' ? 'Afirmasi' : 'Reguler']}
                   labelFormatter={(label) => `Program: ${label}`}
                 />
                 <Legend />
                 <Bar dataKey="afirmasi" stackId="a" fill="#F56500" name="Afirmasi" />
-                <Bar dataKey="regular" stackId="a" fill="#3182CE" name="Regular" />
+                <Bar dataKey="regular" stackId="a" fill="#3182CE" name="Reguler" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
@@ -501,12 +502,12 @@ const Dashboard = () => {
         {/* Payment & Revenue Analytics */}
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={4}>
           {/* Payment Method Distribution */}
-          <ChartCard title="Metode Pembayaran" isLoading={loading}>
+          <ChartCard title="Distribusi Metode Pembayaran" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={Object.entries(dashboardData?.paymentMethodDistribution || {}).map(([key, value]) => ({
-                    name: key === 'manual' ? 'Manual Transfer' : key === 'midtrans' ? 'Midtrans Gateway' : key,
+                    name: key === 'manual' ? 'Transfer Manual' : key === 'midtrans' ? 'Midtrans Gateway' : key,
                     value,
                     percentage: ((value / (Object.values(dashboardData?.paymentMethodDistribution || {}).reduce((a, b) => a + b, 1))) * 100).toFixed(1)
                   }))}
@@ -528,7 +529,7 @@ const Dashboard = () => {
             </ResponsiveContainer>          </ChartCard>
 
           {/* NEW: Room Occupancy Rate Trend */}
-          <ChartCard title="Tingkat Hunian Ruangan" isLoading={loading}>
+          <ChartCard title="Tingkat Hunian Kamar" isLoading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={[
@@ -550,7 +551,7 @@ const Dashboard = () => {
                 <YAxis fontSize={10} />
                 <Tooltip 
                   formatter={(value, name, props) => [
-                    `${value} ruangan (${props.payload.percentage}%)`, 
+                    `${value} kamar (${props.payload.percentage}%)`, 
                     'Jumlah'
                   ]}
                 />
@@ -568,7 +569,7 @@ const Dashboard = () => {
                     type: 'Mahasiswa',
                     revenue: (dashboardData?.tenants?.filter(t => 
                       t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
-                    ).length || 0) * 800000, // Assuming average monthly rent
+                    ).length || 0) * 800000, // Asumsi rata-rata sewa bulanan
                     tenants: dashboardData?.tenants?.filter(t => 
                       t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
                     ).length || 0
@@ -577,7 +578,7 @@ const Dashboard = () => {
                     type: 'Non-Mahasiswa',
                     revenue: (dashboardData?.tenants?.filter(t => 
                       t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
-                    ).length || 0) * 1000000, // Higher rate for non-students
+                    ).length || 0) * 1000000, // Tarif lebih tinggi untuk non-mahasiswa
                     tenants: dashboardData?.tenants?.filter(t => 
                       t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
                     ).length || 0
@@ -587,7 +588,7 @@ const Dashboard = () => {
               >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="type" fontSize={10} />
-                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} fontSize={10} />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}Jt`} fontSize={10} />
                 <Tooltip 
                   formatter={(value, name, props) => [
                     `Rp ${value.toLocaleString('id-ID')} (${props.payload.tenants} penyewa)`,
@@ -608,8 +609,8 @@ const Dashboard = () => {
               >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="month" fontSize={10} />
-                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}M`} fontSize={10} />
-                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Revenue']} />
+                <YAxis tickFormatter={(value) => `Rp ${(value / 1000000).toFixed(1)}Jt`} fontSize={10} />
+                <Tooltip formatter={(value) => [`Rp ${value.toLocaleString('id-ID')}`, 'Pendapatan']} />
                 <Bar dataKey="revenue" fill="#4299E1" />
               </BarChart>
             </ResponsiveContainer>
@@ -618,7 +619,7 @@ const Dashboard = () => {
         <Grid templateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap={4}>
           {/* System Status */}
           <Card bg={cardBg}>            <CardHeader pb={2}>
-              <Heading size="sm">System Status</Heading>
+              <Heading size="sm">Status Sistem</Heading>
             </CardHeader>
             <CardBody pt={0}>
               {loading ? (
@@ -632,10 +633,10 @@ const Dashboard = () => {
                     <Icon as={FiUsers} w={8} h={8} color="blue.500" />
                     <VStack spacing={0}>
                       <Text fontSize="sm" fontWeight="semibold">
-                        Tenant System
+                        Sistem Penghuni
                       </Text>
                       <Badge colorScheme="green" size="sm">
-                        {dashboardData?.totalTenants || 0} Active
+                        {dashboardData?.totalTenants || 0} Aktif
                       </Badge>
                     </VStack>
                   </VStack>
@@ -643,10 +644,10 @@ const Dashboard = () => {
                     <Icon as={FiBuilding} w={8} h={8} color="purple.500" />
                     <VStack spacing={0}>
                       <Text fontSize="sm" fontWeight="semibold">
-                        Room Management
+                        Manajemen Kamar
                       </Text>
                       <Badge colorScheme="green" size="sm">
-                        {dashboardData?.availableRooms || 0} Available
+                        {dashboardData?.availableRooms || 0} Tersedia
                       </Badge>
                     </VStack>
                   </VStack>
@@ -654,10 +655,10 @@ const Dashboard = () => {
                     <Icon as={FiCalendar} w={8} h={8} color="orange.500" />
                     <VStack spacing={0}>
                       <Text fontSize="sm" fontWeight="semibold">
-                        Booking System
+                        Sistem Booking
                       </Text>
                       <Badge colorScheme="green" size="sm">
-                        {dashboardData?.activeBookings || 0} Active
+                        {dashboardData?.activeBookings || 0} Aktif
                       </Badge>
                     </VStack>
                   </VStack>
@@ -668,7 +669,7 @@ const Dashboard = () => {
                         Payment Gateway
                       </Text>
                       <Badge colorScheme="green" size="sm">
-                        {Object.keys(dashboardData?.paymentMethodDistribution || {}).length} Methods
+                        {Object.keys(dashboardData?.paymentMethodDistribution || {}).length} Metode
                       </Badge>
                     </VStack>
                   </VStack>
@@ -679,7 +680,7 @@ const Dashboard = () => {
 
           {/* Quick Statistics */}
           <Card bg={cardBg}>            <CardHeader pb={2}>
-              <Heading size="sm">Quick Statistics</Heading>
+              <Heading size="sm">Statistik Cepat</Heading>
             </CardHeader>
             <CardBody pt={0}>
               {loading ? (
@@ -693,7 +694,7 @@ const Dashboard = () => {
                   <HStack justify="space-between">
                     <HStack>
                       <Icon as={FiDollarSign} color="green.500" />
-                      <Text fontSize="sm">Total Revenue</Text>
+                      <Text fontSize="sm">Total Pendapatan</Text>
                     </HStack>
                     <Badge colorScheme="green">
                       Rp {(dashboardData?.totalRevenue || 0).toLocaleString('id-ID')}
@@ -702,7 +703,7 @@ const Dashboard = () => {
                   <HStack justify="space-between">
                     <HStack>
                       <Icon as={FiFileText} color="blue.500" />
-                      <Text fontSize="sm">Documents Pending</Text>
+                      <Text fontSize="sm">Dokumen Pending</Text>
                     </HStack>
                     <Badge colorScheme="orange">
                       {dashboardData?.documentStats?.pending || 0}
@@ -711,7 +712,7 @@ const Dashboard = () => {
                   <HStack justify="space-between">
                     <HStack>
                       <Icon as={FiMapPin} color="green.500" />
-                      <Text fontSize="sm">Nearby Tenants (&lt;5km)</Text>
+                      <Text fontSize="sm">Penghuni Dekat (&lt;5km)</Text>
                     </HStack>
                     <Badge colorScheme="green">
                       {dashboardData?.distanceRanges?.['Sangat Dekat (< 5km)'] || 0}
@@ -720,7 +721,7 @@ const Dashboard = () => {
                   <HStack justify="space-between">
                     <HStack>
                       <Icon as={FiUsers} color="purple.500" />
-                      <Text fontSize="sm">Verified Tenants</Text>
+                      <Text fontSize="sm">Penghuni Terverifikasi</Text>
                     </HStack>
                     <Badge colorScheme="purple">
                       {dashboardData?.tenants?.filter(t => t.isVerified).length || 0}
@@ -729,7 +730,7 @@ const Dashboard = () => {
                   <HStack justify="space-between">
                     <HStack>
                       <Icon as={FiCalendar} color="orange.500" />
-                      <Text fontSize="sm">Approved Bookings</Text>
+                      <Text fontSize="sm">Booking Disetujui</Text>
                     </HStack>
                     <Badge colorScheme="blue">
                       {dashboardData?.bookingStatusDistribution?.approved || 0}

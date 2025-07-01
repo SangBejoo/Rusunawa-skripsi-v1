@@ -36,7 +36,13 @@ import {
   StatLabel,
   StatNumber,
   StatHelpText,
-  Progress
+  Progress,
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogContent,
+  AlertDialogOverlay,
 } from '@chakra-ui/react';
 import { Pagination } from '../../components/common/Pagination';
 import {
@@ -92,6 +98,9 @@ const RoomManagement = () => {
   } = useDisclosure();
 
   const toast = useToast();
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [roomIdToDelete, setRoomIdToDelete] = useState(null);
+  const cancelRef = React.useRef();
 
   useEffect(() => {
     fetchRooms();
@@ -250,27 +259,38 @@ const RoomManagement = () => {
     onDetailClose();
   };
 
-  const handleDeleteRoom = async (roomId) => {
-    if (window.confirm('Are you sure you want to delete this room?')) {
-      try {
-        await roomService.deleteRoom(roomId);
-        toast({
-          title: 'Success',
-          description: 'Room deleted successfully',
-          status: 'success',
-          duration: 3000,
-          isClosable: true,
-        });
-        fetchRooms();
-      } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to delete room',
-          status: 'error',
-          duration: 3000,
-          isClosable: true,
-        });
-      }
+  const openDeleteDialog = (roomId) => {
+    setRoomIdToDelete(roomId);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const closeDeleteDialog = () => {
+    setIsDeleteDialogOpen(false);
+    setRoomIdToDelete(null);
+  };
+
+  const handleDeleteRoom = async () => {
+    if (!roomIdToDelete) return;
+    try {
+      await roomService.deleteRoom(roomIdToDelete);
+      toast({
+        title: 'Success',
+        description: 'Room deleted successfully',
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+      fetchRooms();
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to delete room',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      closeDeleteDialog();
     }
   };
 
@@ -330,19 +350,30 @@ const RoomManagement = () => {
 
   const getClassificationLabel = (classification) => {
     switch (classification?.name) {
-      case 'laki_laki': return 'Male';
-      case 'perempuan': return 'Female';
-      case 'ruang_rapat': return 'Meeting Room'; 
-      default: return classification?.name || 'Mixed';
+      case 'laki_laki': return 'Laki-laki';
+      case 'perempuan': return 'Perempuan';
+      case 'ruang_rapat': return 'Ruang Rapat'; 
+      default: return classification?.name || 'Campuran';
     }
   };
 
   const getRentalTypeLabel = (rentalType) => {
     switch (rentalType?.name) {
-      case 'harian': return 'Daily';
-      case 'mingguan': return 'Weekly';
-      case 'bulanan': return 'Monthly';
-      default: return rentalType?.name || 'Standard';
+      case 'harian': return 'Harian';
+      case 'mingguan': return 'Mingguan';
+      case 'bulanan': return 'Bulanan';
+      default: return rentalType?.name || 'Standar';
+    }
+  };
+
+  const getOccupancyStatusLabel = (status) => {
+    switch (status) {
+      case 'available': return 'Tersedia';
+      case 'partial': return 'Sebagian Terisi';
+      case 'full': return 'Penuh';
+      case 'maintenance': return 'Perawatan';
+      case 'reserved': return 'Dipesan';
+      default: return status;
     }
   };
 
@@ -367,8 +398,8 @@ const RoomManagement = () => {
         {/* Header */}
         <Flex justify="space-between" align="center" mb={8}>
           <VStack align="start" spacing={1}>
-            <Text fontSize="3xl" fontWeight="bold" color="gray.800">Room Management</Text>
-            <Text color="gray.600" fontSize="lg">Manage rooms, availability, and occupancy across all properties</Text>
+            <Text fontSize="3xl" fontWeight="bold" color="gray.800">Manajemen Kamar</Text>
+            <Text color="gray.600" fontSize="lg">Kelola kamar, ketersediaan, dan hunian di seluruh properti</Text>
           </VStack>
           <Button 
             leftIcon={<FiPlus />} 
@@ -379,7 +410,7 @@ const RoomManagement = () => {
             _hover={{ shadow: "lg", transform: "translateY(-1px)" }}
             transition="all 0.2s"
           >
-            Add New Room
+            Tambah Kamar Baru
           </Button>
         </Flex>
 
@@ -389,14 +420,14 @@ const RoomManagement = () => {
             <CardBody>
               <Stat>
                 <HStack justify="space-between" mb={2}>
-                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Total Rooms</StatLabel>
+                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Total Kamar</StatLabel>
                   <Box p={2} bg="blue.50" rounded="lg">
                     <FiHome color="blue.500" size={20} />
                   </Box>
                 </HStack>
                 <StatNumber fontSize="3xl" fontWeight="bold" color="gray.800">{stats.total}</StatNumber>
                 <StatHelpText color="gray.500" fontSize="sm">
-                  All rooms in the system
+                  Semua kamar dalam sistem
                 </StatHelpText>
               </Stat>
             </CardBody>
@@ -406,14 +437,14 @@ const RoomManagement = () => {
             <CardBody>
               <Stat>
                 <HStack justify="space-between" mb={2}>
-                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Available</StatLabel>
+                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Tersedia</StatLabel>
                   <Box p={2} bg="green.50" rounded="lg">
                     <FiMapPin color="green.500" size={20} />
                   </Box>
                 </HStack>
                 <StatNumber fontSize="3xl" fontWeight="bold" color="green.600">{stats.available}</StatNumber>
                 <StatHelpText color="gray.500" fontSize="sm">
-                  Ready for new bookings
+                  Siap untuk pemesanan baru
                 </StatHelpText>
               </Stat>
             </CardBody>
@@ -423,31 +454,14 @@ const RoomManagement = () => {
             <CardBody>
               <Stat>
                 <HStack justify="space-between" mb={2}>
-                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Occupied</StatLabel>
+                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Dihuni</StatLabel>
                   <Box p={2} bg="blue.50" rounded="lg">
                     <FiUsers color="blue.500" size={20} />
                   </Box>
                 </HStack>
                 <StatNumber fontSize="3xl" fontWeight="bold" color="blue.600">{stats.occupied}</StatNumber>
                 <StatHelpText color="gray.500" fontSize="sm">
-                  Currently occupied
-                </StatHelpText>
-              </Stat>
-            </CardBody>
-          </Card>
-
-          <Card shadow="md" _hover={{ shadow: "lg" }} transition="all 0.2s">
-            <CardBody>
-              <Stat>
-                <HStack justify="space-between" mb={2}>
-                  <StatLabel fontSize="sm" color="gray.600" fontWeight="medium">Maintenance</StatLabel>
-                  <Box p={2} bg="orange.50" rounded="lg">
-                    <FiEdit color="orange.500" size={20} />
-                  </Box>
-                </HStack>
-                <StatNumber fontSize="3xl" fontWeight="bold" color="orange.600">{stats.maintenance}</StatNumber>
-                <StatHelpText color="gray.500" fontSize="sm">
-                  Under maintenance
+                  Sedang dihuni
                 </StatHelpText>
               </Stat>
             </CardBody>
@@ -459,7 +473,7 @@ const RoomManagement = () => {
           <CardBody>
             <VStack spacing={6}>
               <HStack justify="space-between" w="full">
-                <Text fontSize="lg" fontWeight="semibold" color="gray.700">Filter & Search</Text>
+                <Text fontSize="lg" fontWeight="semibold" color="gray.700">Filter & Pencarian</Text>
                 <Button 
                   size="sm" 
                   variant="ghost" 
@@ -470,20 +484,20 @@ const RoomManagement = () => {
                     setPagination(prev => ({ ...prev, page: 1 }));
                   }}
                 >
-                  Clear All
+                  Hapus Semua
                 </Button>
               </HStack>
               
               <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={4} w="full">
                 <GridItem>
                   <VStack align="start" spacing={2}>
-                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Search Rooms</Text>
+                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Cari Kamar</Text>
                     <InputGroup>
                       <InputLeftElement pointerEvents="none">
                         <FiSearch color="gray.400" />
                       </InputLeftElement>
                       <Input
-                        placeholder="Search by room name or number..."
+                        placeholder="Cari berdasarkan nama atau nomor kamar..."
                         value={searchTerm}
                         onChange={handleSearchChange}
                         bg="white"
@@ -495,42 +509,41 @@ const RoomManagement = () => {
 
                 <GridItem>
                   <VStack align="start" spacing={2}>
-                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Availability Status</Text>
+                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Status Ketersediaan</Text>
                     <Select
-                      placeholder="All statuses"
+                      placeholder="Semua status"
                       value={statusFilter}
                       onChange={handleStatusFilterChange}
                       bg="white"
                       _focus={{ borderColor: "blue.400", boxShadow: "0 0 0 1px blue.400" }}
                     >
-                      <option value="available">Available</option>
-                      <option value="occupied">Occupied</option>
-                      <option value="maintenance">Maintenance</option>
-                      <option value="reserved">Reserved</option>
+                      <option value="available">Tersedia</option>
+                      <option value="occupied">Dihuni</option>
+                      <option value="reserved">Dipesan</option>
                     </Select>
                   </VStack>
                 </GridItem>
 
                 <GridItem>
                   <VStack align="start" spacing={2}>
-                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Room Type</Text>
+                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Tipe Kamar</Text>
                     <Select
-                      placeholder="All types"
+                      placeholder="Semua tipe"
                       value={typeFilter}
                       onChange={handleTypeFilterChange}
                       bg="white"
                       _focus={{ borderColor: "blue.400", boxShadow: "0 0 0 1px blue.400" }}
                     >
-                      <option value="laki_laki">Male Room</option>
-                      <option value="perempuan">Female Room</option>
-                      <option value="ruang_rapat">Meeting Room</option>
+                      <option value="laki_laki">Kamar Laki-laki</option>
+                      <option value="perempuan">Kamar Perempuan</option>
+                      <option value="ruang_rapat">Ruang Rapat</option>
                     </Select>
                   </VStack>
                 </GridItem>
 
                 <GridItem>
                   <VStack align="start" spacing={2}>
-                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Items per page</Text>
+                    <Text fontSize="sm" fontWeight="medium" color="gray.600">Item per halaman</Text>
                     <HStack>
                       <Select
                         width="120px"
@@ -539,11 +552,11 @@ const RoomManagement = () => {
                         bg="white"
                         _focus={{ borderColor: "blue.400", boxShadow: "0 0 0 1px blue.400" }}
                       >
-                        <option value="5">5 items</option>
-                        <option value="10">10 items</option>
-                        <option value="15">15 items</option>
-                        <option value="20">20 items</option>
-                        <option value="25">25 items</option>
+                        <option value="5">5 item</option>
+                        <option value="10">10 item</option>
+                        <option value="15">15 item</option>
+                        <option value="20">20 item</option>
+                        <option value="25">25 item</option>
                       </Select>
                     </HStack>
                   </VStack>
@@ -560,7 +573,7 @@ const RoomManagement = () => {
               {loading ? (
                 <VStack p={8} spacing={4}>
                   <Spinner size="xl" color="blue.500" />
-                  <Text color="gray.600">Loading rooms...</Text>
+                  <Text color="gray.600">Memuat kamar...</Text>
                 </VStack>
               ) : rooms.length === 0 ? (
                 <Center p={12}>
@@ -569,11 +582,11 @@ const RoomManagement = () => {
                       <FiHome size={48} color="gray.400" />
                     </Box>
                     <VStack spacing={2}>
-                      <Text fontSize="xl" fontWeight="semibold" color="gray.700">No rooms found</Text>
+                      <Text fontSize="xl" fontWeight="semibold" color="gray.700">Tidak ada kamar ditemukan</Text>
                       <Text color="gray.500" textAlign="center">
                         {searchTerm || statusFilter || typeFilter ? 
-                          'Try adjusting your search filters or clear them to see all rooms' :
-                          'No rooms have been added to the system yet'
+                          'Coba ubah filter pencarian Anda atau hapus filter untuk melihat semua kamar' :
+                          'Belum ada kamar yang ditambahkan ke sistem'
                         }
                       </Text>
                       {!searchTerm && !statusFilter && !typeFilter && (
@@ -584,7 +597,7 @@ const RoomManagement = () => {
                           onClick={onCreateOpen}
                           mt={4}
                         >
-                          Add First Room
+                          Tambah Kamar Pertama
                         </Button>
                       )}
                     </VStack>
@@ -596,12 +609,12 @@ const RoomManagement = () => {
                     <Table variant="simple">
                       <Thead bg="gray.50">
                         <Tr>
-                          <Th fontWeight="semibold" color="gray.700">Room Number</Th>
-                          <Th fontWeight="semibold" color="gray.700">Type</Th>
-                          <Th fontWeight="semibold" color="gray.700">Capacity</Th>
+                          <Th fontWeight="semibold" color="gray.700">Nomor Kamar</Th>
+                          <Th fontWeight="semibold" color="gray.700">Tipe</Th>
+                          <Th fontWeight="semibold" color="gray.700">Kapasitas</Th>
                           <Th fontWeight="semibold" color="gray.700">Status</Th>
-                          <Th fontWeight="semibold" color="gray.700">Occupancy</Th>
-                          <Th fontWeight="semibold" color="gray.700">Actions</Th>
+                          <Th fontWeight="semibold" color="gray.700">Hunian</Th>
+                          <Th fontWeight="semibold" color="gray.700">Aksi</Th>
                         </Tr>
                       </Thead>
                       <Tbody>
@@ -609,7 +622,7 @@ const RoomManagement = () => {
                         <Tr key={room.roomId} _hover={{ bg: 'gray.50' }} transition="all 0.2s">
                           <Td>
                             <VStack align="start" spacing={1}>
-                              <Text fontWeight="semibold" color="gray.800">Room {room.name}</Text>
+                              <Text fontWeight="semibold" color="gray.800">Kamar {room.name}</Text>
                               <Text fontSize="sm" color="gray.500">ID: {room.roomId}</Text>
                             </VStack>
                           </Td>
@@ -630,7 +643,7 @@ const RoomManagement = () => {
                             <HStack>
                               <FiUsers color="gray.500" />
                               <Text fontWeight="medium">{room.capacity}</Text>
-                              <Text fontSize="sm" color="gray.500">people</Text>
+                              <Text fontSize="sm" color="gray.500">orang</Text>
                             </HStack>
                           </Td>
                           <Td>
@@ -641,7 +654,7 @@ const RoomManagement = () => {
                               py={1}
                               rounded="full"
                             >
-                              {getOccupancyStatus(room).status}
+                              {getOccupancyStatusLabel(getOccupancyStatus(room).status)}
                             </Badge>
                           </Td>
                           <Td>
@@ -650,7 +663,7 @@ const RoomManagement = () => {
                                 <Text fontWeight="medium">
                                   {room.occupants ? (Array.isArray(room.occupants) ? room.occupants.length : 1) : 0}
                                 </Text>
-                                <Text color="gray.500">of {room.capacity}</Text>
+                                <Text color="gray.500">dari {room.capacity}</Text>
                               </HStack>
                               <Progress 
                                 value={((room.occupants ? (Array.isArray(room.occupants) ? room.occupants.length : 1) : 0) / room.capacity) * 100}
@@ -675,20 +688,14 @@ const RoomManagement = () => {
                                   icon={<FiEye />}
                                   onClick={() => handleViewRoom(room)}
                                 >
-                                  View Details
-                                </MenuItem>
-                                <MenuItem 
-                                  icon={<FiEdit />}
-                                  onClick={() => {/* TODO: Implement edit */}}
-                                >
-                                  Edit Room
+                                  Lihat Detail
                                 </MenuItem>
                                 <MenuItem 
                                   icon={<FiTrash2 />}
                                   color="red.500"
-                                  onClick={() => handleDeleteRoom(room.roomId)}
+                                  onClick={() => openDeleteDialog(room.roomId)}
                                 >
-                                  Delete Room
+                                  Hapus Kamar
                                 </MenuItem>
                               </MenuList>
                             </Menu>
@@ -704,10 +711,10 @@ const RoomManagement = () => {
                   <Flex justify="space-between" align="center">
                     <VStack align="start" spacing={1}>
                       <Text fontSize="sm" color="gray.600" fontWeight="medium">
-                        Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} rooms
+                        Menampilkan {((pagination.page - 1) * pagination.limit) + 1} sampai {Math.min(pagination.page * pagination.limit, pagination.total)} dari {pagination.total} kamar
                       </Text>
                       <Text fontSize="xs" color="gray.500">
-                        Page {pagination.page} of {pagination.totalPages}
+                        Halaman {pagination.page} dari {pagination.totalPages}
                       </Text>
                     </VStack>
                     <Pagination
@@ -734,6 +741,31 @@ const RoomManagement = () => {
             onClose={onCreateClose}
             onRoomCreated={onRoomCreated}
           />
+
+          <AlertDialog
+            isOpen={isDeleteDialogOpen}
+            leastDestructiveRef={cancelRef}
+            onClose={closeDeleteDialog}
+          >
+            <AlertDialogOverlay>
+              <AlertDialogContent>
+                <AlertDialogHeader fontSize="lg" fontWeight="bold">
+                  Hapus Kamar
+                </AlertDialogHeader>
+                <AlertDialogBody>
+                  Apakah Anda yakin ingin menghapus kamar ini? Tindakan ini tidak dapat dibatalkan.
+                </AlertDialogBody>
+                <AlertDialogFooter>
+                  <Button ref={cancelRef} onClick={closeDeleteDialog}>
+                    Batal
+                  </Button>
+                  <Button colorScheme="red" onClick={handleDeleteRoom} ml={3}>
+                    Hapus
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialogOverlay>
+          </AlertDialog>
         </>
       </Box>
     </AdminLayout>

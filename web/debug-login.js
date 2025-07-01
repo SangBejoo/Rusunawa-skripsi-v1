@@ -4,7 +4,7 @@
 console.log('Testing Rusunawa Login API...');
 
 // Test 1: Check if API is reachable
-fetch('http://localhost:8001/v1/auth/login', {
+fetch('https://qtd9x9cp-8001.asse.devtunnels.ms/v1/auth/login', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -36,7 +36,7 @@ fetch('http://localhost:8001/v1/auth/login', {
 
 // Test 2: Check current API configuration
 console.log('Frontend API Configuration:');
-console.log('API_BASE_URL:', process?.env?.REACT_APP_API_BASE_URL || 'http://localhost:8001');
+console.log('API_BASE_URL:', process?.env?.REACT_APP_API_BASE_URL || 'https://qtd9x9cp-8001.asse.devtunnels.ms');
 console.log('API_VERSION:', process?.env?.REACT_APP_VERSION || 'v1');
 
 // Test 3: Check if token exists in localStorage

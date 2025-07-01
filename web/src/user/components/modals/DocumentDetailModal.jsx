@@ -304,13 +304,18 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
         <ModalHeader>
           <HStack>
             <FiFileText />
-            <Text>Document Details - {document.filename}</Text>
+            <Text>Detail Dokumen - {document.filename}</Text>
             <Badge colorScheme={getStatusColor(document.status)} ml={2}>
-              {document.status}
+              {document.status === 'pending' && 'Menunggu'}
+              {document.status === 'verified' && 'Terverifikasi'}
+              {document.status === 'rejected' && 'Ditolak'}
+              {document.status === 'expired' && 'Kedaluwarsa'}
+              {document.status === 'under_review' && 'Dalam Review'}
+              {!['pending','verified','rejected','expired','under_review'].includes(document.status) && document.status}
             </Badge>
             {isExpired(document.expiry_date) && (
               <Badge colorScheme="red" ml={1}>
-                EXPIRED
+                KEDALUWARSA
               </Badge>
             )}
           </HStack>
@@ -329,11 +334,11 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Document Information</StatLabel>
+                      <StatLabel>Informasi Dokumen</StatLabel>
                       <StatNumber fontSize="lg">{document.filename}</StatNumber>
                       <StatHelpText>
                         <Badge colorScheme={getDocumentTypeColor(document.document_type)}>
-                          {document.document_type?.replace('_', ' ')}
+                          {document.document_type?.replace('_', ' ').replace('id card', 'KTP').replace('student id', 'Kartu Mahasiswa').replace('transcript', 'Transkrip').replace('financial statement', 'Surat Keterangan Penghasilan').replace('guarantee letter', 'Surat Jaminan').replace('health certificate', 'Surat Kesehatan')}
                         </Badge>
                       </StatHelpText>
                     </Stat>
@@ -343,7 +348,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>File Details</StatLabel>
+                      <StatLabel>Detail File</StatLabel>
                       <StatNumber fontSize="lg">
                         {(document.file_size / 1024 / 1024).toFixed(2)} MB
                       </StatNumber>
@@ -357,12 +362,12 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Upload Date</StatLabel>
+                      <StatLabel>Tanggal Upload</StatLabel>
                       <StatNumber fontSize="lg">
-                        {new Date(document.uploaded_at).toLocaleDateString()}
+                        {new Date(document.uploaded_at).toLocaleDateString('id-ID')}
                       </StatNumber>
                       <StatHelpText>
-                        {new Date(document.uploaded_at).toLocaleTimeString()}
+                        {new Date(document.uploaded_at).toLocaleTimeString('id-ID')}
                       </StatHelpText>
                     </Stat>
                   </CardBody>
@@ -371,20 +376,20 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                 <Card>
                   <CardBody>
                     <Stat>
-                      <StatLabel>Expiry Date</StatLabel>
+                      <StatLabel>Tanggal Kedaluwarsa</StatLabel>
                       <StatNumber 
                         fontSize="lg"
                         color={isExpired(document.expiry_date) ? 'red.500' : 'inherit'}
                       >
                         {document.expiry_date 
-                          ? new Date(document.expiry_date).toLocaleDateString()
-                          : 'No expiry'
+                          ? new Date(document.expiry_date).toLocaleDateString('id-ID')
+                          : 'Tidak ada kedaluwarsa'
                         }
                       </StatNumber>
                       <StatHelpText>
                         {document.expiry_date && (
                           <Text color={isExpired(document.expiry_date) ? 'red.500' : 'green.500'}>
-                            {isExpired(document.expiry_date) ? 'Expired' : 'Valid'}
+                            {isExpired(document.expiry_date) ? 'Kedaluwarsa' : 'Berlaku'}
                           </Text>
                         )}
                       </StatHelpText>
@@ -397,14 +402,14 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
               {document.status === 'pending' && (
                 <Card>
                   <CardHeader>
-                    <Heading size="md">Document Verification</Heading>
+                    <Heading size="md">Verifikasi Dokumen</Heading>
                   </CardHeader>
                   <CardBody>
                     <VStack spacing={4} align="stretch">
                       <FormControl>
-                        <FormLabel>Verification Notes</FormLabel>
+                        <FormLabel>Catatan Verifikasi</FormLabel>
                         <Textarea
-                          placeholder="Add verification notes (optional)..."
+                          placeholder="Tambahkan catatan verifikasi (opsional)..."
                           value={verificationNotes}
                           onChange={(e) => setVerificationNotes(e.target.value)}
                           rows={3}
@@ -417,21 +422,21 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                           colorScheme="green"
                           onClick={handleVerifyDocument}
                         >
-                          Verify Document
+                          Setujui Dokumen
                         </Button>
                         <Button
                           leftIcon={<FiX />}
                           colorScheme="red"
                           variant="outline"
                         >
-                          Reject Document
+                          Tolak Dokumen
                         </Button>
                       </HStack>
 
                       <FormControl>
-                        <FormLabel>Rejection Reason (if rejecting)</FormLabel>
+                        <FormLabel>Alasan Penolakan (jika menolak)</FormLabel>
                         <Textarea
-                          placeholder="Provide reason for rejection..."
+                          placeholder="Masukkan alasan penolakan..."
                           value={rejectionReason}
                           onChange={(e) => setRejectionReason(e.target.value)}
                           rows={3}
@@ -443,7 +448,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                           onClick={handleRejectDocument}
                           isDisabled={!rejectionReason.trim()}
                         >
-                          Confirm Rejection
+                          Konfirmasi Penolakan
                         </Button>
                       </FormControl>
                     </VStack>
@@ -454,10 +459,10 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
               {/* Detailed Information Tabs */}
               <Tabs index={activeTab} onChange={setActiveTab}>
                 <TabList>
-                  <Tab>Document Preview</Tab>
-                  <Tab>Tenant Information</Tab>
-                  <Tab>Verification History</Tab>
-                  <Tab>Comments & Notes</Tab>
+                  <Tab>Pratinjau Dokumen</Tab>
+                  <Tab>Informasi Penyewa</Tab>
+                  <Tab>Riwayat Verifikasi</Tab>
+                  <Tab>Komentar & Catatan</Tab>
                 </TabList>
 
                 <TabPanels>
@@ -466,7 +471,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                     <Card>
                       <CardHeader>
                         <Flex justify="space-between" align="center">
-                          <Heading size="md">Document Preview</Heading>
+                          <Heading size="md">Pratinjau Dokumen</Heading>
                           <HStack>
                             {isImageFile(document.filename) && (
                               <>
@@ -474,19 +479,19 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                                   icon={<FiZoomIn />}
                                   size="sm"
                                   onClick={() => handleImageZoom('in')}
-                                  title="Zoom In"
+                                  title="Perbesar"
                                 />
                                 <IconButton
                                   icon={<FiZoomIn style={{ transform: 'scaleX(-1)' }} />}
                                   size="sm"
                                   onClick={() => handleImageZoom('out')}
-                                  title="Zoom Out"
+                                  title="Perkecil"
                                 />
                                 <IconButton
                                   icon={<FiRotateCw />}
                                   size="sm"
                                   onClick={handleImageRotate}
-                                  title="Rotate"
+                                  title="Putar"
                                 />
                               </>
                             )}
@@ -494,13 +499,13 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                               icon={<FiDownload />}
                               size="sm"
                               onClick={() => window.open(document.file_url, '_blank')}
-                              title="Download"
+                              title="Unduh"
                             />
                             <IconButton
                               icon={<FiPrinter />}
                               size="sm"
                               onClick={() => window.print()}
-                              title="Print"
+                              title="Cetak"
                             />
                           </HStack>
                         </Flex>
@@ -547,13 +552,13 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                             <VStack spacing={4} py={8}>
                               <FiFile size={64} color="gray.400" />
                               <Text color="gray.500">
-                                Preview not available for this file type
+                                Pratinjau tidak tersedia untuk tipe file ini
                               </Text>
                               <Button
                                 leftIcon={<FiDownload />}
                                 onClick={() => window.open(document.file_url, '_blank')}
                               >
-                                Download to View
+                                Unduh untuk Melihat
                               </Button>
                             </VStack>
                           )}
@@ -590,7 +595,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
 
                           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                             <VStack align="start" spacing={3}>
-                              <Text fontWeight="bold">Contact Information</Text>
+                              <Text fontWeight="bold">Informasi Kontak</Text>
                               <HStack>
                                 <FiMail />
                                 <Text>{document.tenant_email}</Text>
@@ -602,10 +607,10 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                             </VStack>
 
                             <VStack align="start" spacing={3}>
-                              <Text fontWeight="bold">Current Status</Text>
-                              <Text>Room: {documentDetails?.current_room || 'Not assigned'}</Text>
+                              <Text fontWeight="bold">Status Saat Ini</Text>
+                              <Text>Kamar: {documentDetails?.current_room || 'Belum ditempatkan'}</Text>
                               <Text>
-                                Registration Status: {documentDetails?.registration_status}
+                                Status Registrasi: {documentDetails?.registration_status}
                               </Text>
                             </VStack>
                           </SimpleGrid>
@@ -620,18 +625,18 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                       <Center py={8}>
                         <VStack>
                           <FiClock size={48} color="gray.300" />
-                          <Text color="gray.500">No verification history</Text>
+                          <Text color="gray.500">Belum ada riwayat verifikasi</Text>
                         </VStack>
                       </Center>
                     ) : (
                       <Table variant="simple">
                         <Thead>
                           <Tr>
-                            <Th>Date</Th>
-                            <Th>Action</Th>
+                            <Th>Tanggal</Th>
+                            <Th>Aksi</Th>
                             <Th>Reviewer</Th>
                             <Th>Status</Th>
-                            <Th>Notes</Th>
+                            <Th>Catatan</Th>
                           </Tr>
                         </Thead>
                         <Tbody>
@@ -658,12 +663,12 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                     <VStack spacing={4} align="stretch">
                       <Card>
                         <CardHeader>
-                          <Heading size="md">Add Comment</Heading>
+                          <Heading size="md">Tambah Komentar</Heading>
                         </CardHeader>
                         <CardBody>
                           <VStack spacing={3} align="stretch">
                             <Textarea
-                              placeholder="Add a comment or note about this document..."
+                              placeholder="Tambahkan komentar atau catatan tentang dokumen ini..."
                               value={newComment}
                               onChange={(e) => setNewComment(e.target.value)}
                               rows={3}
@@ -676,7 +681,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                                 onClick={handleAddComment}
                                 isDisabled={!newComment.trim()}
                               >
-                                Add Comment
+                                Tambah Komentar
                               </Button>
                             </HStack>
                           </VStack>
@@ -687,7 +692,7 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
                         <Center py={8}>
                           <VStack>
                             <FiMessageSquare size={48} color="gray.300" />
-                            <Text color="gray.500">No comments yet</Text>
+                            <Text color="gray.500">Belum ada komentar</Text>
                           </VStack>
                         </Center>
                       ) : (
@@ -729,13 +734,13 @@ const DocumentDetailModal = ({ isOpen, onClose, document, onDocumentUpdated }) =
 
         <ModalFooter>
           <Button variant="ghost" mr={3} onClick={onClose}>
-            Close
+            Tutup
           </Button>
           <Button 
             colorScheme="blue" 
             onClick={() => window.open(document.file_url, '_blank')}
           >
-            Open in New Tab
+            Buka di Tab Baru
           </Button>
         </ModalFooter>
       </ModalContent>

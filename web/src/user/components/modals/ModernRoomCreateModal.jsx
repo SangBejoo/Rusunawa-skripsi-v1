@@ -55,6 +55,13 @@ import roomService from '../../services/roomService';
 import ImageUploadPreview from '../common/ImageUploadPreview';
 import AmenityManager from '../common/AmenityManager';
 
+const CLASSIFICATION_LABELS_ID = {
+  1: { name: 'perempuan', display_name: 'Kamar Perempuan', description: 'Kamar untuk penyewa perempuan' },
+  2: { name: 'laki_laki', display_name: 'Kamar Laki-laki', description: 'Kamar untuk penyewa laki-laki' },
+  3: { name: 'VIP', display_name: 'Kamar VIP', description: 'Kamar premium untuk semua gender' },
+  4: { name: 'ruang_rapat', display_name: 'Ruang Rapat', description: 'Ruang konferensi/rapat' }
+};
+
 const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const [loading, setLoading] = useState(false);  
   
@@ -71,10 +78,10 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const toast = useToast();
 
   const steps = [
-    { title: 'Basic Info', description: 'Room details', icon: FiHome },
-    { title: 'Amenities', description: 'Room features', icon: FiUsers },
-    { title: 'Images', description: 'Photo gallery', icon: FiCamera },
-    { title: 'Review', description: 'Final check', icon: FiCheck }
+    { title: 'Info Dasar', description: 'Detail kamar', icon: FiHome },
+    { title: 'Fasilitas', description: 'Fitur kamar', icon: FiUsers },
+    { title: 'Gambar', description: 'Galeri foto', icon: FiCamera },
+    { title: 'Tinjauan', description: 'Periksa final', icon: FiCheck }
   ];
 
   const { activeStep, setActiveStep } = useSteps({
@@ -105,18 +112,18 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     try {
       // Dynamic rate system - only gender-based room classifications
       const predefinedClassifications = [
-        { id: 1, name: 'perempuan', display_name: 'Female Room', description: 'Room for female tenants' },
-        { id: 2, name: 'laki_laki', display_name: 'Male Room', description: 'Room for male tenants' },
-        { id: 3, name: 'VIP', display_name: 'VIP Room', description: 'Premium room for any gender' },
-        { id: 4, name: 'ruang_rapat', display_name: 'Meeting Room', description: 'Conference/meeting room' }
-      ];
+        CLASSIFICATION_LABELS_ID[1],
+        CLASSIFICATION_LABELS_ID[2],
+        CLASSIFICATION_LABELS_ID[3],
+        CLASSIFICATION_LABELS_ID[4]
+      ].map((item, index) => ({ id: index + 1, ...item }));
       
       setClassifications(predefinedClassifications);
     } catch (error) {
       console.error('Error setting predefined data:', error);
       toast({
-        title: 'Error',
-        description: 'Failed to load form data',
+        title: 'Kesalahan',
+        description: 'Gagal memuat data formulir',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -127,8 +134,8 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
   const handleSubmit = async () => {
     if (!formData.name || !formData.classification_id) {
       toast({
-        title: 'Validation Error',
-        description: 'Please fill in all required fields (Name and Room Type)',
+        title: 'Kesalahan Validasi',
+        description: 'Harap isi semua kolom yang diperlukan (Nama dan Tipe Kamar)',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -140,8 +147,8 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
     try {
       const response = await roomService.createRoom(formData);
       toast({
-        title: 'Success',
-        description: 'Room created successfully',
+        title: 'Berhasil',
+        description: 'Kamar berhasil dibuat',
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -150,8 +157,8 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
       onClose();
     } catch (error) {
       toast({
-        title: 'Error',
-        description: error.message || 'Failed to create room',
+        title: 'Kesalahan',
+        description: error.message || 'Gagal membuat kamar',
         status: 'error',
         duration: 5000,
         isClosable: true,
@@ -207,18 +214,18 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
         <CardBody>
           <VStack spacing={4}>
             <FormControl isRequired>
-              <FormLabel>Room Name</FormLabel>
+              <FormLabel>Nama Kamar</FormLabel>
               <Input
-                placeholder="e.g., Room A-101"
+                placeholder="contoh: Kamar A-101"
                 value={formData.name}
                 onChange={(e) => updateFormData('name', e.target.value)}
               />
             </FormControl>
 
             <FormControl>
-              <FormLabel>Description</FormLabel>
+              <FormLabel>Deskripsi</FormLabel>
               <Textarea
-                placeholder="Brief description of the room"
+                placeholder="Deskripsi singkat tentang kamar"
                 value={formData.description}
                 onChange={(e) => updateFormData('description', e.target.value)}
                 rows={3}
@@ -226,9 +233,9 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
             </FormControl>
 
             <FormControl isRequired>
-              <FormLabel>Room Type</FormLabel>
+              <FormLabel>Tipe Kamar</FormLabel>
               <Select
-                placeholder="Select room type"
+                placeholder="Pilih tipe kamar"
                 value={formData.classification_id}
                 onChange={(e) => updateFormData('classification_id', e.target.value)}
               >
@@ -239,12 +246,12 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 ))}
               </Select>
               <Text fontSize="sm" color="gray.500" mt={1}>
-                Choose the room type. Rates will be calculated dynamically at booking time.
+                Pilih tipe kamar. Tarif akan dihitung secara dinamis saat waktu booking.
               </Text>
             </FormControl>
 
             <FormControl isRequired>
-              <FormLabel>Capacity</FormLabel>
+              <FormLabel>Kapasitas</FormLabel>
               <NumberInput
                 value={formData.capacity}
                 onChange={(value) => updateFormData('capacity', parseInt(value) || 4)}
@@ -258,14 +265,14 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                 </NumberInputStepper>
               </NumberInput>
               <Text fontSize="sm" color="gray.500" mt={1}>
-                Maximum 4 people per room
+                Maksimal 4 orang per kamar
               </Text>
             </FormControl>
 
             <Alert status="info">
               <AlertIcon />
               <Text fontSize="sm">
-                Room rates are calculated dynamically based on tenant type and room classification at booking time.
+                Tarif kamar dihitung secara dinamis berdasarkan tipe penyewa dan klasifikasi kamar saat waktu booking.
               </Text>
             </Alert>
           </VStack>
@@ -304,17 +311,17 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
       <Card w="full">
         <CardBody>
           <VStack align="stretch" spacing={4}>
-            <Heading size="md">Review Room Details</Heading>
+            <Heading size="md">Tinjau Detail Kamar</Heading>
             
             <Box>
-              <Text fontWeight="semibold" mb={2}>Basic Information</Text>
+              <Text fontWeight="semibold" mb={2}>Informasi Dasar</Text>
               <VStack align="start" spacing={1} bg="gray.50" p={3} rounded="md">
-                <HStack><Text fontWeight="medium">Name:</Text><Text>{formData.name}</Text></HStack>
-                <HStack><Text fontWeight="medium">Type:</Text><Text>{classifications.find(c => c.id === parseInt(formData.classification_id))?.display_name}</Text></HStack>
-                <HStack><Text fontWeight="medium">Capacity:</Text><Text>{formData.capacity} person(s)</Text></HStack>
+                <HStack><Text fontWeight="medium">Nama:</Text><Text>{formData.name}</Text></HStack>
+                <HStack><Text fontWeight="medium">Tipe:</Text><Text>{classifications.find(c => c.id === parseInt(formData.classification_id))?.display_name}</Text></HStack>
+                <HStack><Text fontWeight="medium">Kapasitas:</Text><Text>{formData.capacity} orang</Text></HStack>
                 {formData.description && (
                   <Box>
-                    <Text fontWeight="medium">Description:</Text>
+                    <Text fontWeight="medium">Deskripsi:</Text>
                     <Text fontSize="sm" color="gray.600">{formData.description}</Text>
                   </Box>
                 )}
@@ -322,7 +329,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                   <Alert status="info" size="sm">
                     <AlertIcon />
                     <Text fontSize="sm">
-                      Rates will be calculated dynamically based on tenant type at booking time.
+                      Tarif akan dihitung secara dinamis berdasarkan tipe penyewa saat waktu booking.
                     </Text>
                   </Alert>
                 </Box>
@@ -330,7 +337,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
             </Box>
 
             <Box>
-              <Text fontWeight="semibold" mb={2}>Amenities ({formData.amenities.length})</Text>
+              <Text fontWeight="semibold" mb={2}>Fasilitas ({formData.amenities.length})</Text>
               {formData.amenities.length > 0 ? (
                 <Flex wrap="wrap" gap={2}>
                   {formData.amenities.map((amenity, index) => (
@@ -345,18 +352,18 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                   ))}
                 </Flex>
               ) : (
-                <Text fontSize="sm" color="gray.500">No amenities added</Text>
+                <Text fontSize="sm" color="gray.500">Tidak ada fasilitas ditambahkan</Text>
               )}
             </Box>
 
             <Box>
-              <Text fontWeight="semibold" mb={2}>Images ({formData.images.length})</Text>
+              <Text fontWeight="semibold" mb={2}>Gambar ({formData.images.length})</Text>
               {formData.images.length > 0 ? (
                 <Text fontSize="sm" color="green.600">
-                  {formData.images.length} image(s) ready for upload
+                  {formData.images.length} gambar siap untuk diunggah
                 </Text>
               ) : (
-                <Text fontSize="sm" color="gray.500">No images added</Text>
+                <Text fontSize="sm" color="gray.500">Tidak ada gambar ditambahkan</Text>
               )}
             </Box>
           </VStack>
@@ -386,7 +393,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
       <ModalContent maxH="90vh">
         <ModalHeader>
           <VStack align="stretch" spacing={4}>
-            <Text>Create New Room</Text>
+            <Text>Buat Kamar Baru</Text>
             
             {/* Step Indicator */}
             <Box>
@@ -428,12 +435,12 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
               isDisabled={activeStep === 0}
               variant="outline"
             >
-              Previous
+              Sebelumnya
             </Button>
 
             <HStack spacing={3}>
               <Button variant="outline" onClick={onClose}>
-                Cancel
+                Batal
               </Button>
               
               {activeStep === steps.length - 1 ? (
@@ -441,9 +448,9 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                   colorScheme="blue"
                   onClick={handleSubmit}
                   isLoading={loading}
-                  loadingText="Creating..."
+                  loadingText="Membuat..."
                 >
-                  Create Room
+                  Buat Kamar
                 </Button>
               ) : (
                 <Button
@@ -452,7 +459,7 @@ const ModernRoomCreateModal = ({ isOpen, onClose, onRoomCreated }) => {
                   onClick={nextStep}
                   isDisabled={!canProceedToNextStep()}
                 >
-                  Next
+                  Selanjutnya
                 </Button>
               )}
             </HStack>

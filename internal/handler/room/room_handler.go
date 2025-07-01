@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
@@ -825,4 +826,40 @@ func (h *roomHandler) CalculateBookingCost(ctx context.Context, req *base.Calcul
 	}
 
 	return calculation.ToProto(), nil
+}
+
+// DeleteRoom deletes a room
+func (h *roomHandler) DeleteRoom(ctx context.Context, req *base.DeleteRoomRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.DeleteRoom", "handler")
+	defer span.End()
+
+	roomID := int(req.RoomId)
+	if roomID <= 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "Invalid room ID")
+	}
+
+	err := h.roomUsecase.DeleteRoom(ctx, roomID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		errMsg := err.Error()
+
+		// Check for specific error types
+		if errMsg == "room not found" {
+			return nil, status.Errorf(codes.NotFound, "Room not found")
+		}
+
+		// Check if it's a validation error (room has tenants or bookings)
+		if strings.Contains(errMsg, "cannot delete room") ||
+			strings.Contains(errMsg, "active tenant") ||
+			strings.Contains(errMsg, "referenced in bookings") {
+			return nil, status.Errorf(codes.FailedPrecondition, "%s", errMsg)
+		}
+
+		return nil, status.Errorf(codes.Internal, "Failed to delete room: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: fmt.Sprintf("Room %d deleted successfully", roomID),
+	}, nil
 }

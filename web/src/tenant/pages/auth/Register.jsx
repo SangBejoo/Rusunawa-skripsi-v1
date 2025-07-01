@@ -387,7 +387,24 @@ const Register = () => {
       }
     } catch (err) {
       console.error('Registration error:', err);
-      setServerError(err.message || "An unexpected error occurred. Please try again.");
+      // Check for duplicate email error from backend
+      const backendMsg = err?.response?.data?.message || err?.message || '';
+      if (
+        backendMsg.includes('duplicate key value') ||
+        backendMsg.includes('already exists') ||
+        backendMsg.toLowerCase().includes('email')
+      ) {
+        toast({
+          title: 'Registrasi Gagal',
+          description: 'Email sudah terdaftar, silakan gunakan email lain.',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+        setServerError('Email sudah terdaftar, silakan gunakan email lain.');
+      } else {
+        setServerError(backendMsg || 'An unexpected error occurred. Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }

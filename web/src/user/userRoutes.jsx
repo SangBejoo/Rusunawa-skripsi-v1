@@ -22,6 +22,9 @@ import IssueManagement from './pages/issues/IssueManagement';
 // Settings
 import Settings from './pages/settings/Settings';
 
+// Testing & UAT
+import PengujianUAT from '../pengujian/PengujianUAT';
+
 // System Test (Development only)
 // import SystemTest from './pages/system/SystemTest';
 import RoomImageDemo from './pages/demo/RoomImageDemo';
@@ -214,6 +217,32 @@ const UserRoutes = () => {
           element={
             <ProtectedRoute>
               <Settings />            </ProtectedRoute>
+          }
+        />
+
+        {/* Testing & UAT */}
+        <Route
+          path="/admin/testing"
+          element={
+            <ProtectedRoute>
+              <PengujianUAT />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/pengujian"
+          element={
+            <ProtectedRoute>
+              <PengujianUAT />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/uat"
+          element={
+            <ProtectedRoute>
+              <PengujianUAT />
+            </ProtectedRoute>
           }
         />
 
