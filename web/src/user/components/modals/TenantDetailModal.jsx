@@ -500,8 +500,8 @@ const TenantDetailModal = ({ isOpen, onClose, tenant, onUpdate }) => {
                               <HStack>
                                 <Icon as={FiUser} color="gray.500" />
                                 <Text fontSize="sm" color="gray.600" minW="80px">Tipe:</Text>
-                                <Badge colorScheme={(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'blue' : 'purple'}>
-                                  {(tenantData?.tenantType?.name || tenant.type) === 'mahasiswa' ? 'Mahasiswa' : 'Non-Mahasiswa'}
+                                <Badge colorScheme={(tenantData?.tenantType?.name || tenant?.tenantType?.name) === 'mahasiswa' ? 'blue' : 'purple'}>
+                                  {(tenantData?.tenantType?.name || tenant?.tenantType?.name) === 'mahasiswa' ? 'Mahasiswa' : 'Non-Mahasiswa'}
                                 </Badge>
                               </HStack>
                               {/* Always show NIM if available */}

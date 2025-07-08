@@ -55,6 +55,11 @@ const Login = () => {
         [name]: ''
       }));
     }
+    
+    // Clear login error when user starts typing
+    if (loginError) {
+      setLoginError('');
+    }
   };
 
   const validateForm = () => {
@@ -62,8 +67,8 @@ const Login = () => {
     
     if (!formData.email) {
       newErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Email is invalid';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      newErrors.email = 'Please enter a valid email address';
     }
     
     if (!formData.password) {
@@ -78,7 +83,8 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
+    
+    // Frontend validation first
     if (!validateForm()) {
       return;
     }
@@ -89,14 +95,62 @@ const Login = () => {
     try {
       const result = await login(formData.email, formData.password);
       if (result.success) {
+        toast({
+          title: 'Login successful',
+          description: 'Welcome back!',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
         navigate('/admin/dashboard');
       } else if (result.error) {
-        setLoginError(result.error);
+        // Enhanced error handling for backend responses
+        let errorMessage = 'Invalid email or password';
+        
+        if (result.error.includes('invalid email or password')) {
+          errorMessage = 'Invalid email or password. Please check your credentials.';
+        } else if (result.error.includes('Login failed')) {
+          errorMessage = 'Login failed. Please verify your email and password.';
+        } else {
+          errorMessage = result.error;
+        }
+        
+        setLoginError(errorMessage);
+        toast({
+          title: 'Login Failed',
+          description: errorMessage,
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
       } else {
         setLoginError('Login failed. Please try again.');
       }
     } catch (error) {
-      setLoginError(error.message || 'Login failed. Please try again.');
+      console.error('Login error:', error);
+      
+      // Handle different types of errors
+      let errorMessage = 'An error occurred. Please try again.';
+      
+      if (error.response && error.response.data) {
+        const responseData = error.response.data;
+        if (responseData.message && responseData.message.includes('invalid email or password')) {
+          errorMessage = 'Invalid email or password. Please check your credentials.';
+        } else if (responseData.message) {
+          errorMessage = responseData.message;
+        }
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      setLoginError(errorMessage);
+      toast({
+        title: 'Login Error',
+        description: errorMessage,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     } finally {
       setIsLoading(false);
     }

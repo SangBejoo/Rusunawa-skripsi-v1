@@ -327,28 +327,20 @@ const EnhancedDashboard = () => {
       <CardBody>
         <Heading size="md" mb={4}>Notifications</Heading>
         
-        {notifications.length === 0 ? (
-          <Text color="gray.500" textAlign="center" py={8}>
-            No new notifications
-          </Text>
-        ) : (
-          <VStack spacing={3} align="stretch">
-            {notifications.slice(0, 5).map((notification) => (
-              <Alert
-                key={notification.id}
-                status={notification.type === 'error' ? 'error' : 'info'}
-                variant="left-accent"
-                size="sm"
-              >
-                <AlertIcon />
-                <Box>
-                  <Text fontWeight="medium">{notification.title}</Text>
-                  <Text fontSize="sm">{notification.message}</Text>
-                </Box>
-              </Alert>
-            ))}
-          </VStack>
-        )}
+        <Alert
+          status="info"
+          variant="left-accent"
+          borderRadius="md"
+        >
+          <AlertIcon />
+          <Box>
+            <Text fontWeight="medium">🚧 Under Development</Text>
+            <Text fontSize="sm" color="gray.600">
+              The notification system is currently being developed. 
+              Stay tuned for updates on your bookings, payments, and important announcements.
+            </Text>
+          </Box>
+        </Alert>
       </CardBody>
     </Card>
   );

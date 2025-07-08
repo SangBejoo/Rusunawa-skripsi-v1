@@ -28,6 +28,7 @@ import EnhancedBookingsList from './pages/bookings/EnhancedBookingsList';
 
 // Profile pages
 import Profile from './pages/profile/Profile';
+import EditProfile from './pages/profile/EditProfile';
 import Documents from './pages/profile/Documents';
 import UploadDocument from './pages/profile/UploadDocument';
 
@@ -90,6 +91,12 @@ const TenantRoutes = () => {
       <Route path="/profile" element={
         <ProtectedRoute>
           <Profile />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/profile/edit" element={
+        <ProtectedRoute>
+          <EditProfile />
         </ProtectedRoute>
       } />
 

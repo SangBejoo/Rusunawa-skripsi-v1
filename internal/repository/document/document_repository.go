@@ -423,7 +423,7 @@ func (r *DocumentRepository) GetAllDocuments(ctx context.Context, filter *Docume
 			td.status, td.notes, td.approved_by, td.approved_at,
 			td.uploaded_at, td.created_at, td.updated_at,
 			dt.name as doc_type_name,
-			tu.full_name as tenant_name, t.nim, tu.email as tenant_email,
+			tu.full_name as tenant_name, COALESCE(t.nim, '') as nim, tu.email as tenant_email,
 			u.full_name as approver_name, u.email as approver_email
 		FROM tenant_documents td
 		JOIN document_types dt ON td.doc_type_id = dt.doc_type_id
@@ -560,12 +560,13 @@ func (r *DocumentRepository) GetAllDocuments(ctx context.Context, filter *Docume
 			DocTypeID: doc.DocTypeID,
 			Name:      docTypeName,
 		} // Set tenant information
-		doc.Tenant = &entity.Tenant{
+		tenant := &entity.Tenant{
 			ID:    int(doc.TenantID),
 			Name:  tenantName,
-			NIM:   tenantNim,
 			Email: tenantEmail,
-		} // Set approver information if exists
+		}
+		tenant.SetNIMValue(tenantNim)
+		doc.Tenant = tenant // Set approver information if exists
 		if doc.ApprovedBy.Valid && approverName.Valid && approverEmail.Valid {
 			doc.Approver = &entity.User{
 				ID:    int(doc.ApprovedBy.Int64),

@@ -251,7 +251,20 @@ const ReportIssuePage = () => {
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
-      if (!validateForm()) {
+    
+    // Check if tenant has active bookings - this is now a requirement
+    if (!activeBookings || activeBookings.length === 0) {
+      toast({
+        title: 'No Active Booking',
+        description: 'You must have an active room booking to report maintenance issues.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+      return;
+    }
+    
+    if (!validateForm()) {
       toast({
         title: 'Please fix the errors in the form',
         status: 'error',
@@ -283,13 +296,19 @@ const ReportIssuePage = () => {
       const issueData = {
         tenantId: tenant?.tenantId || tenant?.id || 0,
         reportedByUserId: tenant?.userId || tenant?.id || 0,
-        // Include booking ID if a booking is selected
+        // Include booking ID - now required since we enforce active bookings
         bookingId: selectedBooking ? (
           selectedBooking.bookingId || 
           selectedBooking.booking_id || 
           selectedBooking.id ||
           null
-        ) : null,
+        ) : (
+          // If no booking selected but active bookings exist, use the first one
+          activeBookings[0]?.bookingId || 
+          activeBookings[0]?.booking_id || 
+          activeBookings[0]?.id ||
+          null
+        ),
         // Combine title and description with location info
         description: `${formData.title}\n\n${formData.description}\n\nLocation: ${formData.location}${formData.contactPhone ? `\nContact: ${formData.contactPhone}` : ''}`,
         category: formData.category || 'general',
@@ -528,26 +547,33 @@ const ReportIssuePage = () => {
                 </VStack>
               ) : (
                 <VStack spacing={4} align="stretch">
-                  <Alert status="info" borderRadius="md">
+                  <Alert status="warning" borderRadius="md">
                     <FaInfoCircle />
                     <Box ml={2}>
                       <Text fontWeight="medium">No Active Booking Found</Text>
                       <Text fontSize="sm">
-                        You don't have any current bookings, but you can still report maintenance issues.
-                        This is perfect for reporting problems in common areas or general facility issues.
+                        You must have an active booking to report maintenance issues. 
+                        Please make a room booking first before reporting any issues.
                       </Text>
                     </Box>
                   </Alert>
                   
-                  <Box p={4} bg="gray.50" borderRadius="md">
+                  <Box p={4} bg="red.50" borderRadius="md" borderWidth="1px" borderColor="red.200">
                     <VStack align="start" spacing={2}>
-                      <Text fontWeight="medium">✅ You can still report issues for:</Text>
+                      <Text fontWeight="medium" color="red.700">❌ Issue reporting is only available for tenants with active bookings</Text>
                       <VStack align="start" spacing={1} pl={4}>
-                        <Text fontSize="sm">• Common areas (lobby, hallways, parking)</Text>
-                        <Text fontSize="sm">• General facility problems</Text>
-                        <Text fontSize="sm">• Urgent safety concerns</Text>
-                        <Text fontSize="sm">• Issues from previous bookings</Text>
+                        <Text fontSize="sm" color="red.600">• You need to have a confirmed or active room booking</Text>
+                        <Text fontSize="sm" color="red.600">• Issues must be related to your occupied or reserved room</Text>
+                        <Text fontSize="sm" color="red.600">• This ensures we can provide proper and timely assistance</Text>
                       </VStack>
+                      <Button 
+                        colorScheme="blue" 
+                        size="sm" 
+                        mt={2}
+                        onClick={() => navigate('/tenant/rooms')}
+                      >
+                        Browse Available Rooms
+                      </Button>
                     </VStack>
                   </Box>
                 </VStack>
@@ -555,194 +581,225 @@ const ReportIssuePage = () => {
             </CardBody>
           </Card>
 
-          {/* Main Form */}
-          <form onSubmit={handleSubmit}>
-            <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={8}>
-              {/* Left Column - Form Fields */}
-              <GridItem>
-                <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
-                  <CardHeader>
-                    <Heading size="md">Issue Details</Heading>
-                  </CardHeader>
-                  <CardBody>
-                    <VStack spacing={6} align="stretch">
-                      {/* Title */}
-                      <FormControl isRequired isInvalid={errors.title}>
-                        <FormLabel>Issue Title</FormLabel>
-                        <Input
-                          name="title"
-                          value={formData.title}
-                          onChange={handleInputChange}
-                          placeholder="Brief description of the issue"
-                        />
-                        {errors.title && (
-                          <Text color="red.500" fontSize="sm">{errors.title}</Text>
-                        )}
-                      </FormControl>
-
-                      {/* Description */}
-                      <FormControl isRequired isInvalid={errors.description}>
-                        <FormLabel>Detailed Description</FormLabel>
-                        <Textarea
-                          name="description"
-                          value={formData.description}
-                          onChange={handleInputChange}
-                          placeholder="Please describe the issue in detail. Include when it started, what you've tried, etc."
-                          rows={4}
-                        />
-                        {errors.description && (
-                          <Text color="red.500" fontSize="sm">{errors.description}</Text>
-                        )}
-                      </FormControl>
-
-                      {/* Location */}
-                      <FormControl isRequired isInvalid={errors.location}>
-                        <FormLabel>Location</FormLabel>
-                        <Input
-                          name="location"
-                          value={formData.location}
-                          onChange={handleInputChange}
-                          placeholder="e.g., Room 101, Bathroom, Kitchen"
-                        />
-                        {errors.location && (
-                          <Text color="red.500" fontSize="sm">{errors.location}</Text>
-                        )}
-                      </FormControl>
-
-                      {/* Contact Phone */}
-                      <FormControl>
-                        <FormLabel>Contact Phone (Optional)</FormLabel>
-                        <Input
-                          name="contactPhone"
-                          value={formData.contactPhone}
-                          onChange={handleInputChange}
-                          placeholder="Alternative contact number"
-                        />
-                      </FormControl>
-                        {/* Multi-Image Upload */}
-                      <FormControl>
-                        <FormLabel>Upload Evidence Images</FormLabel>
-                        <MultiImageUpload
-                          images={selectedImages}
-                          onImagesChange={handleImagesChange}
-                          maxImages={5}                          title="Upload Evidence Images"
-                          description="Drag and drop images here, or click to select files"
-                          contextDescription="Issue evidence photo"
-                          required={false}
-                          showPreview={true}
-                          allowReorder={true}
-                        />
-                        <Text fontSize="xs" color="gray.500" mt={2}>
-                          Upload up to 5 images to help us understand the issue better. The first image will be used as the primary evidence.
-                        </Text>
-                      </FormControl>
-                    </VStack>
-                  </CardBody>
-                </Card>
-              </GridItem>
-
-              {/* Right Column - Category and Priority */}
-              <GridItem>
-                <VStack spacing={6} align="stretch">
-                  {/* Category Selection */}
+          {/* Main Form - Only show if user has active bookings */}
+          {!loadingBookings && activeBookings.length > 0 ? (
+            <form onSubmit={handleSubmit}>
+              <Grid templateColumns={{ base: '1fr', lg: '2fr 1fr' }} gap={8}>
+                {/* Left Column - Form Fields */}
+                <GridItem>
                   <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
                     <CardHeader>
-                      <Heading size="md">Category</Heading>
+                      <Heading size="md">Issue Details</Heading>
                     </CardHeader>
                     <CardBody>
-                      <FormControl isRequired isInvalid={errors.category}>
-                        <VStack spacing={3} align="stretch">
-                          {categories.map((cat) => (
-                            <Box
-                              key={cat.value}
-                              p={3}
-                              borderWidth="1px"
-                              borderRadius="md"
-                              borderColor={formData.category === cat.value ? `${cat.color}.300` : borderColor}
-                              bg={formData.category === cat.value ? `${cat.color}.50` : 'transparent'}
-                              cursor="pointer"
-                              onClick={() => setFormData(prev => ({ ...prev, category: cat.value }))}
-                              _hover={{ borderColor: `${cat.color}.300` }}
-                            >
-                              <HStack>
-                                <Icon as={cat.icon} color={`${cat.color}.500`} />
-                                <Text fontWeight="medium">{cat.label}</Text>
-                              </HStack>
-                            </Box>
-                          ))}
-                        </VStack>
-                        {errors.category && (
-                          <Text color="red.500" fontSize="sm" mt={2}>{errors.category}</Text>
-                        )}
-                      </FormControl>
-                    </CardBody>
-                  </Card>
+                      <VStack spacing={6} align="stretch">
+                        {/* Title */}
+                        <FormControl isRequired isInvalid={errors.title}>
+                          <FormLabel>Issue Title</FormLabel>
+                          <Input
+                            name="title"
+                            value={formData.title}
+                            onChange={handleInputChange}
+                            placeholder="Brief description of the issue"
+                          />
+                          {errors.title && (
+                            <Text color="red.500" fontSize="sm">{errors.title}</Text>
+                          )}
+                        </FormControl>
 
-                  {/* Priority Selection */}
-                  <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
-                    <CardHeader>
-                      <Heading size="md">Priority Level</Heading>
-                    </CardHeader>
-                    <CardBody>
-                      <FormControl>
-                        <RadioGroup
-                          value={formData.priority}
-                          onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
-                        >
-                          <Stack spacing={4}>
-                            {priorities.map((priority) => (
-                              <Box
-                                key={priority.value}
-                                p={3}
-                                borderWidth="1px"
-                                borderRadius="md"
-                                borderColor={formData.priority === priority.value ? `${priority.color}.300` : borderColor}
-                                bg={formData.priority === priority.value ? `${priority.color}.50` : 'transparent'}
-                              >
-                                <Radio value={priority.value} colorScheme={priority.color}>
-                                  <VStack align="start" spacing={1}>
-                                    <Text fontWeight="medium">{priority.label}</Text>
-                                    <Text fontSize="sm" color="gray.600">{priority.description}</Text>
-                                  </VStack>
-                                </Radio>
-                              </Box>
-                            ))}
-                          </Stack>
-                        </RadioGroup>
-                      </FormControl>
-                    </CardBody>
-                  </Card>
+                        {/* Description */}
+                        <FormControl isRequired isInvalid={errors.description}>
+                          <FormLabel>Detailed Description</FormLabel>
+                          <Textarea
+                            name="description"
+                            value={formData.description}
+                            onChange={handleInputChange}
+                            placeholder="Please describe the issue in detail. Include when it started, what you've tried, etc."
+                            rows={4}
+                          />
+                          {errors.description && (
+                            <Text color="red.500" fontSize="sm">{errors.description}</Text>
+                          )}
+                        </FormControl>
 
-                  {/* Submit Button with Progress */}
-                  <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
-                    <CardBody>
-                      <VStack spacing={4}>
-                        {isSubmitting && (
-                          <Box w="100%">
-                            <Text fontSize="sm" mb={2}>
-                              Uploading... {uploadProgress}%
-                            </Text>
-                            <Progress value={uploadProgress} colorScheme="blue" />
-                          </Box>
-                        )}
-                        <Button
-                          type="submit"
-                          colorScheme="blue"
-                          size="lg"
-                          width="100%"
-                          isLoading={isSubmitting}
-                          loadingText="Submitting..."
-                          leftIcon={<FaUpload />}
-                        >
-                          Submit Issue Report
-                        </Button>
+                        {/* Location */}
+                        <FormControl isRequired isInvalid={errors.location}>
+                          <FormLabel>Location</FormLabel>
+                          <Input
+                            name="location"
+                            value={formData.location}
+                            onChange={handleInputChange}
+                            placeholder="e.g., Room 101, Bathroom, Kitchen"
+                          />
+                          {errors.location && (
+                            <Text color="red.500" fontSize="sm">{errors.location}</Text>
+                          )}
+                        </FormControl>
+
+                        {/* Contact Phone */}
+                        <FormControl>
+                          <FormLabel>Contact Phone (Optional)</FormLabel>
+                          <Input
+                            name="contactPhone"
+                            value={formData.contactPhone}
+                            onChange={handleInputChange}
+                            placeholder="Alternative contact number"
+                          />
+                        </FormControl>
+                          {/* Multi-Image Upload */}
+                        <FormControl>
+                          <FormLabel>Upload Evidence Images</FormLabel>
+                          <MultiImageUpload
+                            images={selectedImages}
+                            onImagesChange={handleImagesChange}
+                            maxImages={5}                            title="Upload Evidence Images"
+                            description="Drag and drop images here, or click to select files"
+                            contextDescription="Issue evidence photo"
+                            required={false}
+                            showPreview={true}
+                            allowReorder={true}
+                          />
+                          <Text fontSize="xs" color="gray.500" mt={2}>
+                            Upload up to 5 images to help us understand the issue better. The first image will be used as the primary evidence.
+                          </Text>
+                        </FormControl>
                       </VStack>
                     </CardBody>
                   </Card>
+                </GridItem>
+
+                {/* Right Column - Category and Priority */}
+                <GridItem>
+                  <VStack spacing={6} align="stretch">
+                    {/* Category Selection */}
+                    <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+                      <CardHeader>
+                        <Heading size="md">Category</Heading>
+                      </CardHeader>
+                      <CardBody>
+                        <FormControl isRequired isInvalid={errors.category}>
+                          <VStack spacing={3} align="stretch">
+                            {categories.map((cat) => (
+                              <Box
+                                key={cat.value}
+                                p={3}
+                                borderWidth="1px"
+                                borderRadius="md"
+                                borderColor={formData.category === cat.value ? `${cat.color}.300` : borderColor}
+                                bg={formData.category === cat.value ? `${cat.color}.50` : 'transparent'}
+                                cursor="pointer"
+                                onClick={() => setFormData(prev => ({ ...prev, category: cat.value }))}
+                                _hover={{ borderColor: `${cat.color}.300` }}
+                              >
+                                <HStack>
+                                  <Icon as={cat.icon} color={`${cat.color}.500`} />
+                                  <Text fontWeight="medium">{cat.label}</Text>
+                                </HStack>
+                              </Box>
+                            ))}
+                          </VStack>
+                          {errors.category && (
+                            <Text color="red.500" fontSize="sm" mt={2}>{errors.category}</Text>
+                          )}
+                        </FormControl>
+                      </CardBody>
+                    </Card>
+
+                    {/* Priority Selection */}
+                    <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+                      <CardHeader>
+                        <Heading size="md">Priority Level</Heading>
+                      </CardHeader>
+                      <CardBody>
+                        <FormControl>
+                          <RadioGroup
+                            value={formData.priority}
+                            onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
+                          >
+                            <Stack spacing={4}>
+                              {priorities.map((priority) => (
+                                <Box
+                                  key={priority.value}
+                                  p={3}
+                                  borderWidth="1px"
+                                  borderRadius="md"
+                                  borderColor={formData.priority === priority.value ? `${priority.color}.300` : borderColor}
+                                  bg={formData.priority === priority.value ? `${priority.color}.50` : 'transparent'}
+                                >
+                                  <Radio value={priority.value} colorScheme={priority.color}>
+                                    <VStack align="start" spacing={1}>
+                                      <Text fontWeight="medium">{priority.label}</Text>
+                                      <Text fontSize="sm" color="gray.600">{priority.description}</Text>
+                                    </VStack>
+                                  </Radio>
+                                </Box>
+                              ))}
+                            </Stack>
+                          </RadioGroup>
+                        </FormControl>
+                      </CardBody>
+                    </Card>
+
+                    {/* Submit Button with Progress */}
+                    <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+                      <CardBody>
+                        <VStack spacing={4}>
+                          {isSubmitting && (
+                            <Box w="100%">
+                              <Text fontSize="sm" mb={2}>
+                                Uploading... {uploadProgress}%
+                              </Text>
+                              <Progress value={uploadProgress} colorScheme="blue" />
+                            </Box>
+                          )}
+                          <Button
+                            type="submit"
+                            colorScheme="blue"
+                            size="lg"
+                            width="100%"
+                            isLoading={isSubmitting}
+                            loadingText="Submitting..."
+                            leftIcon={<FaUpload />}
+                          >
+                            Submit Issue Report
+                          </Button>
+                        </VStack>
+                      </CardBody>
+                    </Card>
+                  </VStack>
+                </GridItem>
+              </Grid>
+            </form>
+          ) : !loadingBookings && activeBookings.length === 0 ? (
+            <Card bg={cardBg} borderWidth="1px" borderColor="red.200">
+              <CardBody>
+                <VStack spacing={4} py={8}>
+                  <Icon as={FaExclamationTriangle} boxSize={12} color="red.500" />
+                  <Heading size="lg" color="red.700">No Active Booking Required</Heading>
+                  <Text textAlign="center" color="red.600" maxW="md">
+                    You need to have an active room booking to submit maintenance issues. 
+                    This ensures we can provide proper assistance and respond to your specific room.
+                  </Text>
+                  <VStack spacing={2} mt={4}>
+                    <Button 
+                      colorScheme="blue" 
+                      size="lg"
+                      onClick={() => navigate('/tenant/rooms')}
+                    >
+                      Browse Available Rooms
+                    </Button>
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
+                      onClick={() => navigate('/tenant/bookings')}
+                    >
+                      View My Bookings
+                    </Button>
+                  </VStack>
                 </VStack>
-              </GridItem>
-            </Grid>
-          </form>
+              </CardBody>
+            </Card>
+          ) : null}
         </VStack>
       </Container>
     </TenantLayout>

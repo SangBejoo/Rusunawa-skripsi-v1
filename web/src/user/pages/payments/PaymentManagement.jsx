@@ -104,6 +104,7 @@ const PaymentManagement = () => {
   // STATE MANAGEMENT
   // ===================================================================
   const [payments, setPayments] = useState([]);
+  const [allPayments, setAllPayments] = useState([]); // For stats calculation
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedPayment, setSelectedPayment] = useState(null);
@@ -203,13 +204,17 @@ const PaymentManagement = () => {
   // DATA FETCHING
   // ===================================================================
   useEffect(() => {
-    fetchPayments();
+    fetchAllPayments(); // Fetch all payments for stats
+  }, [filters.dateRange]); // Refresh when date range changes (time-based analysis)
+
+  useEffect(() => {
+    fetchPayments(); // Fetch filtered payments for display
   }, [filters, pagination.page]);
 
-  // Separate useEffect for stats calculation after payments are loaded
+  // Calculate stats from ALL payments (not filtered)
   useEffect(() => {
-    if (payments.length > 0) {
-      const calculatedStats = payments.reduce((acc, payment) => {
+    if (allPayments.length > 0) {
+      const calculatedStats = allPayments.reduce((acc, payment) => {
         const amount = payment.amount || 0;
         
         acc.total_count++;
@@ -259,20 +264,104 @@ const PaymentManagement = () => {
         rejected_count: 0
       });
     }
-  }, [payments]);
+  }, [allPayments]);
+
+  const fetchAllPayments = async () => {
+    try {
+      // For all payments (stats), apply only date filtering if present
+      const params = {};
+      
+      // Apply date range to all payments if selected (for time-based analysis)
+      if (filters.dateRange) {
+        const dateRanges = calculateDateRange(filters.dateRange);
+        if (dateRanges.startDate) params.start_date = dateRanges.startDate;
+        if (dateRanges.endDate) params.end_date = dateRanges.endDate;
+      }
+      
+      console.log('Fetching all payments for stats with params:', params);
+      const response = await paymentService.getPayments(params);
+      console.log('All payments for stats:', response);
+      
+      // Check for API error response
+      if (response.status && response.status.status === 'error') {
+        throw new Error(response.status.message || 'Failed to fetch all payments');
+      }
+      
+      // Extract all payments for stats calculation
+      const allPaymentsList = response?.payments || [];
+      setAllPayments(allPaymentsList);
+      
+    } catch (err) {
+      console.error('Error fetching all payments:', err);
+      // Don't set error state here as it might affect the main display
+      setAllPayments([]);
+    }
+  };
+
+  // Helper function to calculate date ranges
+  const calculateDateRange = (range) => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    
+    switch (range) {
+      case 'today':
+        return {
+          startDate: today.toISOString().split('T')[0],
+          endDate: today.toISOString().split('T')[0]
+        };
+      case 'yesterday':
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        return {
+          startDate: yesterday.toISOString().split('T')[0],
+          endDate: yesterday.toISOString().split('T')[0]
+        };
+      case '7days':
+        const sevenDaysAgo = new Date(today);
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+        return {
+          startDate: sevenDaysAgo.toISOString().split('T')[0],
+          endDate: today.toISOString().split('T')[0]
+        };
+      case '30days':
+        const thirtyDaysAgo = new Date(today);
+        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+        return {
+          startDate: thirtyDaysAgo.toISOString().split('T')[0],
+          endDate: today.toISOString().split('T')[0]
+        };
+      case '90days':
+        const ninetyDaysAgo = new Date(today);
+        ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+        return {
+          startDate: ninetyDaysAgo.toISOString().split('T')[0],
+          endDate: today.toISOString().split('T')[0]
+        };
+      default:
+        return { startDate: null, endDate: null };
+    }
+  };
 
   const fetchPayments = async () => {
     try {
       setLoading(true);
       
-      // Simplify the parameters to avoid SQL parameter mismatch
+      // Build parameters for filtered payments
       const params = {};
       
       // Only add parameters if they have values
       if (filters.search) params.search = filters.search;
       if (filters.status) params.status = filters.status;
       if (filters.paymentMethod) params.payment_method = filters.paymentMethod;
-      if (filters.dateRange) params.date_range = filters.dateRange;
+      
+      // Handle date range with actual dates instead of string
+      if (filters.dateRange) {
+        const dateRanges = calculateDateRange(filters.dateRange);
+        if (dateRanges.startDate) params.start_date = dateRanges.startDate;
+        if (dateRanges.endDate) params.end_date = dateRanges.endDate;
+      }
+      
+      // Pagination and sorting
       if (pagination.page > 1) params.page = pagination.page;
       if (pagination.limit !== 10) params.limit = pagination.limit;
       if (filters.sortBy !== 'createdAt') params.sort_by = filters.sortBy;
@@ -423,6 +512,7 @@ const PaymentManagement = () => {
               position: 'top',
             });
             await fetchPayments();
+            await fetchAllPayments(); // Also refresh stats
             verifyModal.onClose();
             detailsModal.onClose();
             setVerificationReason('');
@@ -443,6 +533,7 @@ const PaymentManagement = () => {
       
       // Refresh data
       await fetchPayments();
+      await fetchAllPayments(); // Also refresh stats
       
       // Close modals and reset
       verifyModal.onClose();
@@ -493,6 +584,7 @@ const PaymentManagement = () => {
       
       // Refresh data
       await fetchPayments();
+      await fetchAllPayments(); // Also refresh stats
       
       // Close modal and reset
       rejectModal.onClose();
@@ -586,9 +678,11 @@ const PaymentManagement = () => {
     switch (status?.toLowerCase()) {
       case 'verified': return 'green';
       case 'pending': return 'yellow';
-      case 'rejected': return 'red';
-      case 'cancelled': return 'orange';
+      case 'failed': return 'red';
+      case 'refunded': return 'orange';
       case 'expired': return 'gray';
+      case 'rejected': return 'red'; // Legacy fallback
+      case 'cancelled': return 'orange'; // Legacy fallback
       default: return 'gray';
     }
   };
@@ -597,9 +691,11 @@ const PaymentManagement = () => {
     switch (status?.toLowerCase()) {
       case 'verified': return FiCheckCircle;
       case 'pending': return FiClock;
-      case 'rejected': return FiXCircle;
-      case 'cancelled': return FiAlertCircle;
+      case 'failed': return FiXCircle;
+      case 'refunded': return FiAlertCircle;
       case 'expired': return FiLock;
+      case 'rejected': return FiXCircle; // Legacy fallback
+      case 'cancelled': return FiAlertCircle; // Legacy fallback
       default: return FiFileText;
     }
   };
@@ -769,8 +865,8 @@ const PaymentManagement = () => {
               >
                 <option value="verified">Verified</option>
                 <option value="pending">Pending</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="failed">Failed</option>
+                <option value="refunded">Refunded</option>
                 <option value="expired">Expired</option>
               </Select>
 

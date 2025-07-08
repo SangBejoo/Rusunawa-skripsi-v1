@@ -252,7 +252,7 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 		SELECT t.tenant_id, t.user_id, COALESCE(u.email, ''), COALESCE(u.full_name, '') as name, 
 		       t.type_id, COALESCE(tt.name, 'unknown') as tenant_type, tt.type_id,
 		       COALESCE(t.gender, 'U'), COALESCE(t.phone, ''), COALESCE(t.address, ''), 
-		       COALESCE(t.nim, ''), COALESCE(t.is_afirmasi, false), COALESCE(t.jurusan, ''),
+		       t.nim, COALESCE(t.is_afirmasi, false), COALESCE(t.jurusan, ''),
 		       COALESCE(t.home_latitude, 0), COALESCE(t.home_longitude, 0), 
 		       COALESCE(t.distance_to_campus, 0),
 		       t.created_at, t.updated_at, u.role_id, COALESCE(r.name, 'user') as role_name, 
@@ -306,7 +306,7 @@ func (r *BookingRepository) loadTenantDetails(ctx context.Context, booking *enti
 			Gender:           "U",
 			Phone:            "",
 			Address:          "",
-			NIM:              "",
+			NIM:              sql.NullString{String: "", Valid: false},
 			IsAfirmasi:       false, // NEW: Default isAfirmasi
 			Jurusan:          "",    // NEW: Default jurusan
 			HomeLatitude:     0,
@@ -738,7 +738,7 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 				Gender:           "U",
 				Phone:            "",
 				Address:          "",
-				NIM:              "",
+				NIM:              sql.NullString{String: "", Valid: false},
 				IsAfirmasi:       false, // NEW: Default isAfirmasi
 				Jurusan:          "",    // NEW: Default jurusan
 				HomeLatitude:     0,
@@ -976,7 +976,7 @@ func (r *BookingRepository) GetByTenantID(ctx context.Context, tenantID string, 
 				Gender:           "U",
 				Phone:            "",
 				Address:          "",
-				NIM:              "",
+				NIM:              sql.NullString{String: "", Valid: false},
 				IsAfirmasi:       false, // NEW: Default isAfirmasi
 				Jurusan:          "",    // NEW: Default jurusan
 				HomeLatitude:     0,

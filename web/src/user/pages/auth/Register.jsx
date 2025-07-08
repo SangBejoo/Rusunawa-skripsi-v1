@@ -55,6 +55,20 @@ const Register = () => {
         [name]: ''
       }));
     }
+    
+    // Real-time validation for specific fields
+    if (name === 'email' && value) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(value)) {
+        setErrors(prev => ({ ...prev, email: 'Please enter a valid email address' }));
+      }
+    }
+    
+    if (name === 'confirmPassword' && value) {
+      if (formData.password !== value) {
+        setErrors(prev => ({ ...prev, confirmPassword: 'Passwords do not match' }));
+      }
+    }
   };
 
   const validateForm = () => {
@@ -68,14 +82,18 @@ const Register = () => {
     
     if (!formData.email) {
       newErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Email is invalid';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      newErrors.email = 'Please enter a valid email address';
     }
     
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (formData.password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
+    } else if (!/\d/.test(formData.password)) {
+      newErrors.password = 'Password must contain at least one number';
+    } else if (!/[!@#$%^&*(),.?":{}|<>]/.test(formData.password)) {
+      newErrors.password = 'Password must contain at least one special character';
     }
     
     if (!formData.confirmPassword) {
@@ -185,7 +203,6 @@ const Register = () => {
                     >
                       <option value="admin">Admin</option>
                       <option value="wakil_direktorat">Wakil Direktorat</option>
-                      <option value="super_admin">Super Admin</option>
                     </Select>
                     <FormErrorMessage>{errors.role}</FormErrorMessage>
                   </FormControl>

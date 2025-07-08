@@ -179,6 +179,18 @@ const tenantService = {
     } catch (error) {
       throw new Error(error.message || 'Failed to fetch tenant invoices');
     }
+  },
+
+  /**
+   * Get tenant types
+   */
+  getTenantTypes: async () => {
+    try {
+      const response = await api.get('/tenant-types');
+      return response.data;
+    } catch (error) {
+      throw new Error(error.message || 'Failed to fetch tenant types');
+    }
   }
 };
 

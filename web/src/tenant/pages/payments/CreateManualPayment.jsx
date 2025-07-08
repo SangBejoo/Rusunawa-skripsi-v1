@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTenantAuth } from '../../context/tenantAuthContext';
+import { API_URL } from '../../utils/apiConfig';
 import axios from 'axios';
 import paymentService from '../../services/paymentService';
 
@@ -63,7 +64,7 @@ const CreateManualPayment = () => {
       // Fetch booking data if available
       if (bookingId) {
         const bookingResponse = await axios.get(
-          `http://localhost:8001/v1/bookings/${bookingId}`,
+          `${API_URL}/bookings/${bookingId}`,
           apiConfig
         );
         setBookingData(bookingResponse.data.booking);
@@ -81,7 +82,7 @@ const CreateManualPayment = () => {
       // Fetch invoice data if available and not from booking
       if (invoiceId && !bookingId) {
         const invoiceResponse = await axios.get(
-          `http://localhost:8001/v1/invoices/${invoiceId}`,
+          `${API_URL}/invoices/${invoiceId}`,
           apiConfig
         );
         setInvoiceData(invoiceResponse.data.invoice);
@@ -292,7 +293,7 @@ const CreateManualPayment = () => {
       console.log('Submitting manual payment with data:', formData);
       
       const response = await axios.post(
-        'http://localhost:8001/v1/payments/manual',
+        `${API_URL}/payments/manual`,
         formData,
         apiConfig
       );

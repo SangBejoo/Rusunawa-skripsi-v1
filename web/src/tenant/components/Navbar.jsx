@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -20,7 +20,6 @@ import {
   MenuList,
   MenuItem,
   MenuDivider,
-  Badge,
   Image
 } from '@chakra-ui/react';
 import { 
@@ -44,15 +43,6 @@ const NavBar = () => {
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
-  
-  // Notifications state (could be connected to a real notifications system)
-  const [notifications] = useState([
-    { id: 1, message: 'Your booking has been approved', isRead: false },
-    { id: 2, message: 'Payment received for your latest booking', isRead: true }
-  ]);
-  
-  // Check if there are unread notifications
-  const hasUnreadNotifications = notifications.some(n => !n.isRead);
   
   // Handle logout
   const handleLogout = () => {
@@ -182,58 +172,34 @@ const NavBar = () => {
         >
           {isAuthenticated ? (
             <>
-              {/* Notifications */}
+              {/* Notifications - Under Development */}
               <Menu>
                 <MenuButton
                   as={IconButton}
                   size={'sm'}
                   variant={'ghost'}
                   aria-label={'Notifications'}
-                  icon={
-                    <>
-                      <BellIcon w={5} h={5} />
-                      {hasUnreadNotifications && (
-                        <Badge
-                          colorScheme="red"
-                          position="absolute"
-                          top="0"
-                          right="0"
-                          borderRadius="full"
-                          boxSize="2"
-                        />
-                      )}
-                    </>
-                  }
+                  icon={<BellIcon w={5} h={5} />}
                   position="relative"
                 />
                 <MenuList>
-                  <MenuItem fontWeight="bold" color="brand.500">
+                  <MenuItem fontWeight="bold" color="brand.500" isDisabled>
                     Notifications
                   </MenuItem>
                   <MenuDivider />
-                  {notifications.length > 0 ? (
-                    notifications.map((notification) => (
-                      <MenuItem key={notification.id}>
-                        <Flex align="center">
-                          {!notification.isRead && (
-                            <Box
-                              w="2"
-                              h="2"
-                              borderRadius="full"
-                              bg="brand.500"
-                              mr={2}
-                            />
-                          )}
-                          <Text>{notification.message}</Text>
-                        </Flex>
-                      </MenuItem>
-                    ))
-                  ) : (
-                    <MenuItem>No notifications</MenuItem>
-                  )}
+                  <MenuItem isDisabled>
+                    <Box textAlign="center" py={4}>
+                      <Text fontSize="sm" color="gray.500" fontWeight="medium">
+                        🚧 Under Development
+                      </Text>
+                      <Text fontSize="xs" color="gray.400" mt={1}>
+                        Notification system is coming soon
+                      </Text>
+                    </Box>
+                  </MenuItem>
                   <MenuDivider />
-                  <MenuItem fontWeight="semibold" color="blue.500">
-                    View all notifications
+                  <MenuItem isDisabled fontWeight="semibold" color="gray.400">
+                    Feature coming soon
                   </MenuItem>
                 </MenuList>
               </Menu>

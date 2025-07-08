@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -18,27 +19,27 @@ type TenantRelatedData struct {
 
 // Tenant represents a tenant entity in the system
 type Tenant struct {
-	ID                int       `db:"tenant_id" json:"id"`
-	UserID            int       `db:"user_id" json:"user_id"`
-	TypeID            int       `db:"type_id" json:"type_id"`
-	Email             string    `db:"email" json:"email"`             // From users table
-	Name              string    `db:"name" json:"name"`               // From users table (full_name)
-	TenantType        string    `db:"tenant_type" json:"tenant_type"` // mahasiswa, non_mahasiswa
-	Gender            string    `db:"gender" json:"gender"`           // 'L' or 'P'
-	Phone             string    `db:"phone" json:"phone"`
-	Address           string    `db:"address" json:"address"`
-	HomeLatitude      float64   `db:"home_latitude" json:"home_latitude"`
-	HomeLongitude     float64   `db:"home_longitude" json:"home_longitude"`
-	DistanceToCampus  float64   `db:"distance_to_campus" json:"distance_to_campus"`
-	NIM               string    `db:"nim" json:"nim"`                 // Student ID number
-	IsAfirmasi        bool      `db:"is_afirmasi" json:"is_afirmasi"` // Whether student is afirmasi (only for mahasiswa)
-	Jurusan           string    `db:"jurusan" json:"jurusan"`         // Student's major/department (only for mahasiswa)
-	Password          string    `db:"password" json:"-"`              // Hashed password, not returned in API responses
-	IsVerified        bool      `db:"is_verified" json:"is_verified"` // Whether the email is verified
-	VerificationToken string    `db:"verification_token" json:"-"`    // Email verification token
-	TokenExpiresAt    time.Time `db:"token_expires_at" json:"-"`      // When the verification token expires
-	CreatedAt         time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt         time.Time `db:"updated_at" json:"updated_at"`
+	ID                int            `db:"tenant_id" json:"id"`
+	UserID            int            `db:"user_id" json:"user_id"`
+	TypeID            int            `db:"type_id" json:"type_id"`
+	Email             string         `db:"email" json:"email"`             // From users table
+	Name              string         `db:"name" json:"name"`               // From users table (full_name)
+	TenantType        string         `db:"tenant_type" json:"tenant_type"` // mahasiswa, non_mahasiswa
+	Gender            string         `db:"gender" json:"gender"`           // 'L' or 'P'
+	Phone             string         `db:"phone" json:"phone"`
+	Address           string         `db:"address" json:"address"`
+	HomeLatitude      float64        `db:"home_latitude" json:"home_latitude"`
+	HomeLongitude     float64        `db:"home_longitude" json:"home_longitude"`
+	DistanceToCampus  float64        `db:"distance_to_campus" json:"distance_to_campus"`
+	NIM               sql.NullString `db:"nim" json:"nim"`                 // Student ID number (nullable for non-mahasiswa)
+	IsAfirmasi        bool           `db:"is_afirmasi" json:"is_afirmasi"` // Whether student is afirmasi (only for mahasiswa)
+	Jurusan           string         `db:"jurusan" json:"jurusan"`         // Student's major/department (only for mahasiswa)
+	Password          string         `db:"password" json:"-"`              // Hashed password, not returned in API responses
+	IsVerified        bool           `db:"is_verified" json:"is_verified"` // Whether the email is verified
+	VerificationToken string         `db:"verification_token" json:"-"`    // Email verification token
+	TokenExpiresAt    time.Time      `db:"token_expires_at" json:"-"`      // When the verification token expires
+	CreatedAt         time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt         time.Time      `db:"updated_at" json:"updated_at"`
 
 	// User-related fields (added)
 	RoleID        int       `db:"role_id" json:"role_id"`
@@ -51,6 +52,29 @@ type Tenant struct {
 
 	// CurrentRoomAssignment holds the tenant's current room assignment (populated separately)
 	CurrentRoomAssignment *RoomAssignment `json:"current_room_assignment,omitempty"`
+}
+
+// Helper methods for NIM handling
+// GetNIMValue returns the NIM value as a string, empty string if NULL
+func (t *Tenant) GetNIMValue() string {
+	if t.NIM.Valid {
+		return t.NIM.String
+	}
+	return ""
+}
+
+// SetNIMValue sets the NIM value from a string
+func (t *Tenant) SetNIMValue(nim string) {
+	if nim == "" {
+		t.NIM = sql.NullString{String: "", Valid: false}
+	} else {
+		t.NIM = sql.NullString{String: nim, Valid: true}
+	}
+}
+
+// HasNIM returns true if the tenant has a valid NIM (typically mahasiswa)
+func (t *Tenant) HasNIM() bool {
+	return t.NIM.Valid && t.NIM.String != ""
 }
 
 // ToProto converts a Tenant entity to a Tenant proto message
@@ -123,7 +147,7 @@ func (t *Tenant) ToProto() *base.Tenant {
 		Address:      t.Address,
 		HomeLatitude: t.HomeLatitude, HomeLongitude: t.HomeLongitude,
 		DistanceToCampus: t.DistanceToCampus,
-		Nim:              t.NIM,
+		Nim:              t.GetNIMValue(),
 		IsAfirmasi:       t.IsAfirmasi,
 		Jurusan:          t.Jurusan,
 		CreatedAt:        timestamppb.New(createdAt),
@@ -191,7 +215,7 @@ func (t *Tenant) FromProto(proto *base.Tenant) {
 	t.HomeLatitude = proto.HomeLatitude
 	t.HomeLongitude = proto.HomeLongitude
 	t.DistanceToCampus = proto.DistanceToCampus
-	t.NIM = proto.Nim
+	t.SetNIMValue(proto.Nim)
 	t.IsAfirmasi = proto.IsAfirmasi
 	t.Jurusan = proto.Jurusan
 

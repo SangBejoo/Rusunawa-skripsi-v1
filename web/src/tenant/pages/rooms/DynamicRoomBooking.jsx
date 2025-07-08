@@ -29,6 +29,8 @@ import { useTenantAuth } from '../../context/tenantAuthContext';
 import bookingService from '../../services/bookingService';
 import roomService from '../../services/roomService';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import TenantLayout from '../../components/layout/TenantLayout';
+import DocumentVerificationGuard from '../../components/verification/DocumentVerificationGuard';
 
 const DynamicRoomBooking = () => {
   const { roomId } = useParams();
@@ -318,45 +320,51 @@ const DynamicRoomBooking = () => {
 
   if (loading) {
     return (
-      <Container maxW="4xl" py={8}>
-        <Center>
-          <VStack spacing={4}>
-            <Spinner size="xl" color="blue.500" />
-            <Text>Loading room details...</Text>
-          </VStack>
-        </Center>
-      </Container>
+      <TenantLayout>
+        <Container maxW="4xl" py={8}>
+          <Center>
+            <VStack spacing={4}>
+              <Spinner size="xl" color="blue.500" />
+              <Text>Loading room details...</Text>
+            </VStack>
+          </Center>
+        </Container>
+      </TenantLayout>
     );
   }
 
   if (!room) {
     return (
-      <Container maxW="4xl" py={8}>
-        <Alert status="error">
-          <AlertIcon />
-          Room not found
-        </Alert>
-      </Container>
+      <TenantLayout>
+        <Container maxW="4xl" py={8}>
+          <Alert status="error">
+            <AlertIcon />
+            Room not found
+          </Alert>
+        </Container>
+      </TenantLayout>
     );
   }
 
   return (
-    <Container maxW="6xl" py={8}>
-      <VStack spacing={8} align="stretch">
-        {/* Header */}
-        <Box>
-          <Button
-            leftIcon={<ChevronLeftIcon />}
-            variant="ghost"
-            colorScheme="blue"
-            onClick={() => navigate(-1)}
-            mb={4}
-          >
-            Back to Room Details
-          </Button>
-          <Heading size="xl" color="gray.900" mb={2}>Book Room</Heading>
-          <Text color="gray.600">Complete your booking for {room.name}</Text>
-        </Box>
+    <TenantLayout>
+      <DocumentVerificationGuard>
+        <Container maxW="6xl" py={8}>
+          <VStack spacing={8} align="stretch">
+            {/* Header */}
+            <Box>
+              <Button
+                leftIcon={<ChevronLeftIcon />}
+                variant="ghost"
+                colorScheme="blue"
+                onClick={() => navigate(-1)}
+                mb={4}
+              >
+                Back to Room Details
+              </Button>
+              <Heading size="xl" color="gray.900" mb={2}>Book Room</Heading>
+              <Text color="gray.600">Complete your booking for {room.name}</Text>
+            </Box>
 
         <Grid templateColumns={{ base: "1fr", lg: "1fr 1fr" }} gap={8}>
           {/* Room Info Card */}
@@ -657,6 +665,8 @@ const DynamicRoomBooking = () => {
         </Grid>
       </VStack>
     </Container>
+      </DocumentVerificationGuard>
+    </TenantLayout>
   );
 };
 

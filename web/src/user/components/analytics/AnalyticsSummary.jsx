@@ -17,7 +17,9 @@ import {
   StatLabel,
   StatNumber,
   StatHelpText,
-  StatArrow
+  StatArrow,
+  Badge,
+  Tooltip
 } from '@chakra-ui/react';
 import { FiTrendingUp, FiUsers, FiDollarSign, FiHome } from 'react-icons/fi';
 
@@ -101,6 +103,17 @@ const AnalyticsSummary = ({
   const totalRooms = data.overall?.totalRooms || 0;
   const availableRooms = data.overall?.availableRooms || 0;
   const occupancyRate = totalRooms > 0 ? ((totalRooms - availableRooms) / totalRooms * 100) : 0;
+  const isCalculatedFromInvoices = data.monthly?.isCalculatedFromInvoices || false;
+
+  console.log('AnalyticsSummary - Room calculation:', {
+    totalRooms,
+    availableRooms,
+    occupiedRooms: totalRooms - availableRooms,
+    occupancyRate: occupancyRate.toFixed(1),
+    monthlyRevenue,
+    isCalculatedFromInvoices,
+    rawData: data.overall
+  });
 
   return (
     <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
@@ -118,7 +131,16 @@ const AnalyticsSummary = ({
             <VStack spacing={3} p={4} bg={greenBg} borderRadius="md">
               <HStack w="full" justify="space-between">
                 <Icon as={FiDollarSign} w={6} h={6} color="green.500" />
-                <Text fontSize="xs" color={textColor}>PENDAPATAN</Text>
+                <HStack spacing={2}>
+                  <Text fontSize="xs" color={textColor}>PENDAPATAN</Text>
+                  {isCalculatedFromInvoices && (
+                    <Tooltip label="Data diperbaiki dari invoice real" hasArrow>
+                      <Badge size="sm" colorScheme="green" variant="solid" fontSize="xs">
+                        ✓ Akurat
+                      </Badge>
+                    </Tooltip>
+                  )}
+                </HStack>
               </HStack>
               <Stat>
                 <StatLabel fontSize="sm">Pendapatan Bulanan</StatLabel>
@@ -132,6 +154,11 @@ const AnalyticsSummary = ({
                 <StatHelpText mb={0}>
                   <StatArrow type={monthlyGrowth >= 0 ? 'increase' : 'decrease'} />
                   {Math.abs(monthlyGrowth).toFixed(1)}% dibanding bulan lalu
+                  {isCalculatedFromInvoices && (
+                    <Text as="span" fontSize="xs" color="green.600" ml={1}>
+                      (dari invoice)
+                    </Text>
+                  )}
                 </StatHelpText>
               </Stat>
             </VStack>

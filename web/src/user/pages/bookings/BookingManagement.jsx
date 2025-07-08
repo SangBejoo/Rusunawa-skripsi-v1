@@ -94,6 +94,7 @@ const BookingManagement = () => {
   // STATE MANAGEMENT
   // ===================================================================
   const [bookings, setBookings] = useState([]);
+  const [allBookings, setAllBookings] = useState([]); // Store all bookings for client-side filtering
   const [issues, setIssues] = useState([]); // Add issues state
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -180,42 +181,67 @@ const BookingManagement = () => {
   // ===================================================================
   // LIFECYCLE & DATA FETCHING
   // ===================================================================
+  // Load initial data only once
   useEffect(() => {
     fetchBookings();
-  }, [pagination.page, pagination.limit, searchTerm, statusFilter, dateFilter, distanceFilter, sortBy, sortOrder]);
+  }, []); // Only run once on component mount
+
+  // Apply client-side filters whenever filter states change or allBookings changes
+  useEffect(() => {
+    if (allBookings.length > 0) {
+      const filteredBookings = applyClientSideFilters(allBookings);
+      const paginatedBookings = paginateBookings(filteredBookings);
+      setBookings(paginatedBookings);
+      
+      // Update pagination info
+      setPagination(prev => ({
+        ...prev,
+        total: filteredBookings.length,
+        totalPages: Math.ceil(filteredBookings.length / prev.limit),
+        page: 1 // Reset to first page when filters change
+      }));
+    }
+  }, [searchTerm, statusFilter, dateFilter, distanceFilter, sortBy, sortOrder, allBookings]);
+
+  // Apply pagination when page or limit changes
+  useEffect(() => {
+    if (allBookings.length > 0) {
+      const filteredBookings = applyClientSideFilters(allBookings);
+      const paginatedBookings = paginateBookings(filteredBookings);
+      setBookings(paginatedBookings);
+    }
+  }, [pagination.page, pagination.limit]);
 
   const fetchBookings = async () => {
     try {
       setLoading(true);
       
-      // Build API parameters including pagination and filters
+      // Fetch all bookings for client-side filtering (since backend filters may not work properly)
       const params = {
-        page: pagination.page,
-        limit: pagination.limit,
-        search: searchTerm,
-        status: statusFilter,
-        date: dateFilter,
-        distance: distanceFilter,
-        sort_by: sortBy,
-        sort_order: sortOrder
+        page: 1,
+        limit: 100, // Fetch more records for client-side filtering
+        sort_by: 'createdAt',
+        sort_order: 'desc'
       };
-      
-      // Remove empty params
-      Object.keys(params).forEach(key => {
-        if (!params[key]) delete params[key];
-      });
       
       const response = await bookingService.getBookings(params);
       const fetchedBookings = response.bookings || [];
-      const totalCount = response.totalCount || response.total || fetchedBookings.length;
       
-      setBookings(fetchedBookings);
+      // Store all bookings for client-side filtering
+      setAllBookings(fetchedBookings);
+      
+      // Apply client-side filtering
+      const filteredBookings = applyClientSideFilters(fetchedBookings);
+      
+      // Apply pagination to filtered results
+      const paginatedBookings = paginateBookings(filteredBookings);
+      setBookings(paginatedBookings);
       
       // Update pagination info
       setPagination(prev => ({
         ...prev,
-        total: totalCount,
-        totalPages: Math.ceil(totalCount / prev.limit)
+        total: filteredBookings.length,
+        totalPages: Math.ceil(filteredBookings.length / prev.limit)
       }));
       
       // Fetch stats separately for all bookings (not just current page)
@@ -231,6 +257,97 @@ const BookingManagement = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Client-side filtering function since backend filters aren't working reliably
+  const applyClientSideFilters = (bookingsToFilter = allBookings) => {
+    let filtered = [...bookingsToFilter];
+    
+    // Apply search filter
+    const searchQuery = searchTerm.toLowerCase().trim();
+    if (searchQuery) {
+      filtered = filtered.filter(booking => {
+        const tenantName = booking.tenant?.user?.fullName?.toLowerCase() || '';
+        const tenantEmail = booking.tenant?.user?.email?.toLowerCase() || '';
+        const roomName = booking.room?.name?.toLowerCase() || '';
+        const bookingId = String(booking.bookingId || '').toLowerCase();
+        const status = booking.status?.toLowerCase() || '';
+        
+        return tenantName.includes(searchQuery) ||
+               tenantEmail.includes(searchQuery) ||
+               roomName.includes(searchQuery) ||
+               bookingId.includes(searchQuery) ||
+               status.includes(searchQuery);
+      });
+    }
+    
+    // Apply status filter
+    if (statusFilter) {
+      filtered = filtered.filter(booking => booking.status === statusFilter);
+    }
+    
+    // Apply distance filter
+    if (distanceFilter && distanceFilter !== 'all') {
+      filtered = filtered.filter(booking => {
+        const distance = booking.tenant?.distanceToCampus || 0;
+        switch (distanceFilter) {
+          case 'close':
+            return distance <= 5;
+          case 'medium':
+            return distance > 5 && distance <= 15;
+          case 'far':
+            return distance > 15;
+          default:
+            return true;
+        }
+      });
+    }
+    
+    // Apply sorting
+    filtered.sort((a, b) => {
+      let aValue, bValue;
+      
+      switch (sortBy) {
+        case 'priority':
+          aValue = calculatePriorityScore(a);
+          bValue = calculatePriorityScore(b);
+          break;
+        case 'createdAt':
+          aValue = new Date(a.createdAt || 0);
+          bValue = new Date(b.createdAt || 0);
+          break;
+        case 'distance':
+          aValue = a.tenant?.distanceToCampus || 0;
+          bValue = b.tenant?.distanceToCampus || 0;
+          break;
+        case 'tenantName':
+          aValue = (a.tenant?.user?.fullName || '').toLowerCase();
+          bValue = (b.tenant?.user?.fullName || '').toLowerCase();
+          break;
+        case 'amount':
+          aValue = parseFloat(a.totalAmount || 0);
+          bValue = parseFloat(b.totalAmount || 0);
+          break;
+        default:
+          return 0;
+      }
+      
+      if (sortOrder === 'desc') {
+        return aValue > bValue ? -1 : aValue < bValue ? 1 : 0;
+      } else {
+        return aValue < bValue ? -1 : aValue > bValue ? 1 : 0;
+      }
+    });
+    
+    console.log(`Applied filters - ${filtered.length} bookings remain from ${bookingsToFilter.length}`);
+    return filtered;
+  };
+
+  // Client-side pagination function
+  const paginateBookings = (filteredBookings) => {
+    const startIndex = (pagination.page - 1) * pagination.limit;
+    const endIndex = startIndex + pagination.limit;
+    return filteredBookings.slice(startIndex, endIndex);
   };
 
   const fetchBookingStats = async () => {
@@ -884,7 +1001,6 @@ const BookingManagement = () => {
                     <option value="pending">Menunggu</option>
                     <option value="approved">Disetujui</option>
                     <option value="rejected">Ditolak</option>
-                    <option value="active">Aktif</option>
                     <option value="completed">Selesai</option>
                     <option value="cancelled">Dibatalkan</option>
                   </Select>
@@ -956,7 +1072,30 @@ const BookingManagement = () => {
                 <VStack>
                   <FiFileText size={48} color="gray.300" />
                   <Text fontSize="lg" color="gray.500">Tidak ada booking ditemukan</Text>
-                  <Text color="gray.400">Coba sesuaikan filter pencarian Anda</Text>
+                  <Text color="gray.400">
+                    {allBookings.length === 0 
+                      ? "Belum ada booking yang terdaftar dalam sistem."
+                      : "Tidak ada booking yang sesuai dengan filter yang dipilih. Coba ubah atau hapus beberapa filter."
+                    }
+                  </Text>
+                  {allBookings.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      colorScheme="blue"
+                      mt={2}
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('');
+                        setDateFilter('');
+                        setDistanceFilter('all');
+                        setSortBy('priority');
+                        setSortOrder('desc');
+                      }}
+                    >
+                      Hapus Semua Filter
+                    </Button>
+                  )}
                 </VStack>
               </Center>
             ) : (

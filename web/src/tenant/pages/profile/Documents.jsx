@@ -21,11 +21,17 @@ import {
   Progress,
   Badge,
   Divider,
+  Alert,
+  AlertIcon,
+  AlertTitle,
+  AlertDescription,
 } from '@chakra-ui/react';
 import { FaUpload, FaFilePdf, FaFileImage } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import DocumentCard from '../../components/document/DocumentCard';
 import DocumentViewer from '../../components/document/DocumentViewer';
+import ProfileCompletionStatus from '../../components/profile/ProfileCompletionStatus';
+import { useDocumentVerification } from '../../hooks/useDocumentVerification';
 import documentService from '../../services/documentService';
 import tenantAuthService from '../../services/tenantAuthService';
 
@@ -34,6 +40,62 @@ const Documents = () => {
   const [selectedDocument, setSelectedDocument] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { verificationStatus: bookingVerificationStatus } = useDocumentVerification();
+  
+  // Booking eligibility banner component
+  const BookingEligibilityBanner = () => {
+    if (bookingVerificationStatus.canBook) {
+      return (
+        <Alert status="success" variant="subtle" borderRadius="lg">
+          <AlertIcon />
+          <Box>
+            <AlertTitle>Ready to Book! 🎉</AlertTitle>
+            <AlertDescription>
+              Your documents are verified. You can now book rooms. 
+              <Button 
+                as={RouterLink} 
+                to="/tenant/rooms" 
+                ml={2} 
+                size="sm" 
+                colorScheme="green" 
+                variant="outline"
+              >
+                Browse Rooms
+              </Button>
+            </AlertDescription>
+          </Box>
+        </Alert>
+      );
+    }
+    
+    return (
+      <Alert 
+        status={bookingVerificationStatus.statusType === 'warning' ? 'warning' : 'error'} 
+        variant="subtle" 
+        borderRadius="lg"
+      >
+        <AlertIcon />
+        <Box>
+          <AlertTitle>Document Verification Required</AlertTitle>
+          <AlertDescription>
+            {bookingVerificationStatus.message}
+            {!bookingVerificationStatus.hasDocuments && (
+              <Button 
+                as={RouterLink} 
+                to="/tenant/documents/upload" 
+                ml={2} 
+                size="sm" 
+                colorScheme="orange" 
+                variant="outline"
+              >
+                Upload Now
+              </Button>
+            )}
+          </AlertDescription>
+        </Box>
+      </Alert>
+    );
+  };
   
   // Colors
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -144,6 +206,12 @@ const Documents = () => {
               Upload New Document
             </Button>
           </HStack>
+          
+          {/* Booking Eligibility Banner */}
+          <BookingEligibilityBanner />
+          
+          {/* Profile Completion Status */}
+          <ProfileCompletionStatus />
           
           {/* Verification status card */}
           <Box 

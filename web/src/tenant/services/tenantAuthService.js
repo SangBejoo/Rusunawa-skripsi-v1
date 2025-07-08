@@ -313,6 +313,76 @@ const tenantAuthService = {
   },
 
   /**
+   * Check if a NIM is already registered (client-side check using existing data)
+   * @param {string} nim - The NIM to check
+   * @returns {Promise<Object>} Availability status
+   */
+  checkNIMAvailability: async (nim) => {
+    try {
+      // Since the API endpoint doesn't exist, we'll use the existing tenant list endpoint
+      const response = await axios.get(`${API_BASE_URL}/v1/tenants`);
+      
+      if (response.data && response.data.tenants) {
+        const existingNIMs = response.data.tenants
+          .filter(tenant => tenant.nim) // Only check tenants that have NIM
+          .map(tenant => tenant.nim.toLowerCase()); // Convert to lowercase for comparison
+        
+        const isAvailable = !existingNIMs.includes(nim.toLowerCase());
+        
+        return {
+          available: isAvailable,
+          message: isAvailable ? 'NIM available' : 'NIM already registered'
+        };
+      }
+      
+      // If no data, assume available
+      return { available: true, message: 'Unable to verify, assuming available' };
+    } catch (error) {
+      console.error('Error checking NIM availability:', error);
+      // If there's an error, assume it's available to not block registration
+      return {
+        available: true,
+        message: 'Unable to check availability, proceeding with registration'
+      };
+    }
+  },
+
+  /**
+   * Check if an email is already registered (client-side check using existing data)
+   * @param {string} email - The email to check
+   * @returns {Promise<Object>} Availability status
+   */
+  checkEmailAvailability: async (email) => {
+    try {
+      // Since the API endpoint doesn't exist, we'll use the existing tenant list endpoint
+      const response = await axios.get(`${API_BASE_URL}/v1/tenants`);
+      
+      if (response.data && response.data.tenants) {
+        const existingEmails = response.data.tenants
+          .filter(tenant => tenant.user && tenant.user.email) // Only check tenants that have email
+          .map(tenant => tenant.user.email.toLowerCase()); // Convert to lowercase for comparison
+        
+        const isAvailable = !existingEmails.includes(email.toLowerCase());
+        
+        return {
+          available: isAvailable,
+          message: isAvailable ? 'Email available' : 'Email already registered'
+        };
+      }
+      
+      // If no data, assume available
+      return { available: true, message: 'Unable to verify, assuming available' };
+    } catch (error) {
+      console.error('Error checking email availability:', error);
+      // If there's an error, assume it's available to not block registration
+      return {
+        available: true,
+        message: 'Unable to check availability, proceeding with registration'
+      };
+    }
+  },
+
+  /**
    * Check if a tenant's email is verified directly from the server
    * @param {number} tenantId - The tenant ID to check
    * @returns {Promise<Object>} Verification status

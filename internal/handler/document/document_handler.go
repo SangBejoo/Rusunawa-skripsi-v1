@@ -695,7 +695,7 @@ func convertEntityDocumentToListItem(doc *entity.Document) *base.DocumentListIte
 			Gender:   doc.Tenant.Gender,
 			Phone:    doc.Tenant.Phone,
 			Address:  doc.Tenant.Address,
-			Nim:      doc.Tenant.NIM,
+			Nim:      doc.Tenant.GetNIMValue(),
 		}
 	}
 

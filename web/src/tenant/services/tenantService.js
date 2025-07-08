@@ -142,6 +142,127 @@ const tenantService = {
       throw error.response?.data || { message: 'Failed to fetch tenant details' };
     }
   },
+  
+  /**
+   * Update tenant location (home coordinates)
+   * @param {Object} locationData - The location data {home_latitude, home_longitude, tenant_id}
+   * @returns {Promise<Object>} The updated location response
+   */
+  updateLocation: async (locationData) => {
+    try {
+      const tenant = tenantAuthService.getCurrentTenant();
+      if (!tenant) {
+        throw new Error('No authenticated tenant found');
+      }
+      
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      // Ensure tenant_id is included in the payload
+      const payload = {
+        ...locationData,
+        tenant_id: tenant.tenantId
+      };
+      
+      const response = await axios.put(
+        `${API_URL}/${tenant.tenantId}/location`,
+        payload,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error updating tenant location:', error);
+      throw error.response?.data || { message: 'Failed to update location information' };
+    }
+  },
+
+  /**
+   * Update tenant NIM (student ID number)
+   * @param {Object} nimData - The NIM data {nim, tenant_id}
+   * @returns {Promise<Object>} The updated NIM response
+   */
+  updateNIM: async (nimData) => {
+    try {
+      const tenant = tenantAuthService.getCurrentTenant();
+      if (!tenant) {
+        throw new Error('No authenticated tenant found');
+      }
+      
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      // Ensure tenant_id is included in the payload
+      const payload = {
+        ...nimData,
+        tenant_id: tenant.tenantId
+      };
+      
+      const response = await axios.put(
+        `${API_URL}/${tenant.tenantId}/nim`,
+        payload,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error updating tenant NIM:', error);
+      throw error.response?.data || { message: 'Failed to update NIM information' };
+    }
+  },
+
+  /**
+   * Update complete tenant profile (comprehensive update)
+   * @param {Object} profileData - Complete profile data
+   * @returns {Promise<Object>} The updated profile response
+   */
+  updateCompleteProfile: async (profileData) => {
+    try {
+      const tenant = tenantAuthService.getCurrentTenant();
+      if (!tenant) {
+        throw new Error('No authenticated tenant found');
+      }
+      
+      const token = tenantAuthService.getToken();
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      // Ensure tenant_id is included if needed
+      const payload = {
+        ...profileData,
+        tenant_id: tenant.tenantId
+      };
+      
+      const response = await axios.put(
+        `${API_URL}/${tenant.tenantId}`,
+        payload,
+        config
+      );
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error updating complete profile:', error);
+      throw error.response?.data || { message: 'Failed to update profile information' };
+    }
+  },
+
+  /**
+   * Get tenant types for profile form (hardcoded from database)
+   * @returns {Promise<Object>} The tenant types
+   */
+  getTenantTypes: async () => {
+    try {
+      // Hardcoded tenant types based on database
+      const tenantTypes = [
+        { typeId: 1, name: 'mahasiswa' },
+        { typeId: 2, name: 'non_mahasiswa' }
+      ];
+      
+      return { tenantTypes };
+    } catch (error) {
+      console.error('Error getting tenant types:', error);
+      throw { message: 'Failed to get tenant types' };
+    }
+  },
 };
 
 export default tenantService;

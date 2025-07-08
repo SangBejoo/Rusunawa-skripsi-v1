@@ -122,6 +122,22 @@ export const TenantAuthProvider = ({ children }) => {
     }
   };
 
+  // Refresh tenant data function
+  const refreshTenant = async () => {
+    try {
+      const token = localStorage.getItem('tenant_token');
+      if (!token) return;
+
+      const response = await tenantAuthService.verifyToken({ token });
+      if (response.valid && response.tenant) {
+        setTenant(response.tenant);
+        return response.tenant;
+      }
+    } catch (error) {
+      console.error('Error refreshing tenant data:', error);
+    }
+  };
+
   // Provide all auth-related values to children
   const contextValue = {
     tenant,
@@ -130,7 +146,8 @@ export const TenantAuthProvider = ({ children }) => {
     error,
     login,
     logout,
-    register
+    register,
+    refreshTenant
   };
 
   return (

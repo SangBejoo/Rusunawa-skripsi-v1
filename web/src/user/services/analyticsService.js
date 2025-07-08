@@ -51,14 +51,14 @@ const analyticsService = {
         data: response.data,
         analytics: {
           date: date || new Date().toISOString().split('T')[0],
-          dailyRevenue: response.data.total_revenue || 0,
-          dailyBookings: response.data.total_bookings || 0,
-          dailyPayments: (response.data.pending_payments || 0) + (response.data.verified_payments || 0),
-          totalRooms: response.data.total_rooms || 0,
-          activeBookings: response.data.active_bookings || 0,
-          availableRooms: response.data.available_rooms || 0,
-          pendingPayments: response.data.pending_payments || 0,
-          verifiedPayments: response.data.verified_payments || 0
+          dailyRevenue: response.data.dailyRevenue || 0,
+          dailyBookings: response.data.dailyBookings || 0,
+          dailyPayments: response.data.dailyPayments || 0,
+          totalRooms: response.data.totalRooms || 0,
+          activeBookings: response.data.activeBookings || 0,
+          availableRooms: response.data.availableRooms || 0,
+          pendingPayments: response.data.pendingPayments || 0,
+          verifiedPayments: response.data.verifiedPayments || 0
         }
       };
     } catch (error) {
@@ -152,24 +152,104 @@ const analyticsService = {
     try {
       console.log('Fetching comprehensive dashboard analytics...');
       
-      // Fetch all analytics data in parallel
-      const [overallMetrics, dailyAnalytics, monthlyAnalytics, revenueByMethod] = await Promise.all([
+      // Fetch all analytics data in parallel, including invoices for accurate calculation
+      const [overallMetrics, dailyAnalytics, monthlyAnalytics, revenueByMethod, invoicesData] = await Promise.all([
         analyticsService.getOverallMetrics(),
         analyticsService.getDailyAnalytics(),
         analyticsService.getMonthlyAnalytics(),
-        analyticsService.getRevenueByMethod()
+        analyticsService.getRevenueByMethod(),
+        analyticsService.getInvoicesData()
       ]);
 
       console.log('Analytics data fetched:', {
         overall: overallMetrics.success,
         daily: dailyAnalytics.success,
         monthly: monthlyAnalytics.success,
-        revenue: revenueByMethod.success
+        revenue: revenueByMethod.success,
+        invoices: invoicesData.success,
+        overallData: overallMetrics.success ? overallMetrics.metrics : null,
+        monthlyData: monthlyAnalytics.success ? monthlyAnalytics.analytics : null,
+        dailyData: dailyAnalytics.success ? dailyAnalytics.analytics : null,
+        invoicesCount: invoicesData.success ? invoicesData.invoices.length : 0
       });
+
+      // Calculate accurate monthly revenue from invoices if available
+      let enhancedMonthlyAnalytics = monthlyAnalytics.success ? monthlyAnalytics.analytics : {
+        monthlyRevenue: 0,
+        monthlyBookings: 0,
+        monthlyPayments: 0
+      };
+
+      if (invoicesData.success && invoicesData.invoices.length > 0) {
+        const currentDate = new Date();
+        const calculatedMonthly = analyticsService.calculateMonthlyRevenueFromInvoices(
+          invoicesData.invoices,
+          currentDate.getFullYear(),
+          currentDate.getMonth() + 1
+        );
+        
+        console.log('Calculated vs API monthly revenue:', {
+          apiRevenue: enhancedMonthlyAnalytics.monthlyRevenue,
+          calculatedRevenue: calculatedMonthly.monthlyRevenue,
+          paidInvoicesThisMonth: calculatedMonthly.paidInvoices,
+          unpaidInvoicesThisMonth: calculatedMonthly.unpaidInvoices,
+          totalInvoicesProcessed: invoicesData.invoices.length,
+          using: calculatedMonthly.monthlyRevenue > enhancedMonthlyAnalytics.monthlyRevenue ? 'calculated (invoices)' : 'api',
+          month: `${calculatedMonthly.year}-${calculatedMonthly.month.toString().padStart(2, '0')}`
+        });
+        
+        // Use calculated revenue if it's higher than API (API might be wrong)
+        if (calculatedMonthly.monthlyRevenue > enhancedMonthlyAnalytics.monthlyRevenue) {
+          enhancedMonthlyAnalytics = {
+            ...enhancedMonthlyAnalytics,
+            monthlyRevenue: calculatedMonthly.monthlyRevenue,
+            monthlyPayments: calculatedMonthly.monthlyPayments,
+            isCalculatedFromInvoices: true
+          };
+        }
+      }
 
       // Check if critical data failed
       if (!overallMetrics.success) {
         console.warn('Overall metrics failed, using fallback data');
+      }
+
+      // Try to get accurate room occupancy from dashboard service if analytics seems wrong
+      let enhancedOverallMetrics = overallMetrics.success ? overallMetrics.metrics : {
+        totalRevenue: 0,
+        totalBookings: 0,
+        totalRooms: 0,
+        activeBookings: 0,
+        availableRooms: 0,
+        pendingPayments: 0,
+        verifiedPayments: 0
+      };
+
+      // If all rooms are showing as available but we have revenue/bookings, 
+      // the API might be wrong - get real room data
+      if (enhancedOverallMetrics.availableRooms === enhancedOverallMetrics.totalRooms && 
+          enhancedOverallMetrics.totalRooms > 0 && 
+          (enhancedOverallMetrics.totalRevenue > 0 || enhancedOverallMetrics.activeBookings > 0)) {
+        
+        console.log('Analytics API shows all rooms available but has revenue/bookings - checking real room data');
+        
+        try {
+          // Import dashboard service dynamically to avoid circular dependency
+          const dashboardService = (await import('./dashboardService')).default;
+          const realRoomData = await dashboardService.getDashboardData();
+          
+          if (realRoomData.totalRooms > 0) {
+            console.log('Using real room occupancy data from dashboard service');
+            enhancedOverallMetrics = {
+              ...enhancedOverallMetrics,
+              totalRooms: realRoomData.totalRooms,
+              availableRooms: realRoomData.availableRooms,
+              // Keep other metrics from analytics API
+            };
+          }
+        } catch (error) {
+          console.warn('Failed to get real room data, using analytics API data:', error);
+        }
       }
 
       // Calculate additional derived metrics
@@ -181,13 +261,13 @@ const analyticsService = {
       );
 
       // Calculate month-over-month growth
-      const currentRevenue = monthlyAnalytics.success ? monthlyAnalytics.analytics.monthlyRevenue : 0;
+      const currentRevenue = enhancedMonthlyAnalytics.monthlyRevenue;
       const lastRevenue = lastMonthAnalytics.success ? lastMonthAnalytics.analytics.monthlyRevenue : 0;
       const monthlyGrowth = lastRevenue > 0 
         ? ((currentRevenue - lastRevenue) / lastRevenue * 100).toFixed(1)
         : 0;
 
-      const currentBookings = monthlyAnalytics.success ? monthlyAnalytics.analytics.monthlyBookings : 0;
+      const currentBookings = enhancedMonthlyAnalytics.monthlyBookings;
       const lastBookings = lastMonthAnalytics.success ? lastMonthAnalytics.analytics.monthlyBookings : 0;
       const bookingsGrowth = lastBookings > 0 
         ? ((currentBookings - lastBookings) / lastBookings * 100).toFixed(1)
@@ -195,25 +275,13 @@ const analyticsService = {
 
       return {
         success: true,
-        overall: overallMetrics.success ? overallMetrics.metrics : {
-          totalRevenue: 0,
-          totalBookings: 0,
-          totalRooms: 0,
-          activeBookings: 0,
-          availableRooms: 0,
-          pendingPayments: 0,
-          verifiedPayments: 0
-        },
+        overall: enhancedOverallMetrics,
         daily: dailyAnalytics.success ? dailyAnalytics.analytics : {
           dailyRevenue: 0,
           dailyBookings: 0,
           dailyPayments: 0
         },
-        monthly: monthlyAnalytics.success ? monthlyAnalytics.analytics : {
-          monthlyRevenue: 0,
-          monthlyBookings: 0,
-          monthlyPayments: 0
-        },
+        monthly: enhancedMonthlyAnalytics,
         revenueByMethod: revenueByMethod.success ? revenueByMethod.revenue : [],
         trends: {
           monthlyGrowth: parseFloat(monthlyGrowth),
@@ -365,7 +433,7 @@ const analyticsService = {
         throw new Error('Failed to fetch analytics data for export');
       }
 
-      // Prepare export data
+      // Prepare export data with enhanced metrics
       const exportData = {
         exportDate: new Date().toISOString(),
         period: params.period || 'current',
@@ -373,7 +441,19 @@ const analyticsService = {
         daily: dashboardData.daily,
         monthly: dashboardData.monthly,
         revenueByMethod: dashboardData.revenueByMethod,
-        trends: dashboardData.trends
+        trends: dashboardData.trends,
+        // Add calculated metrics for better export
+        calculatedMetrics: {
+          occupancyRate: dashboardData.overall.totalRooms > 0 
+            ? ((dashboardData.overall.totalRooms - dashboardData.overall.availableRooms) / dashboardData.overall.totalRooms * 100).toFixed(1)
+            : 0,
+          revenuePerRoom: dashboardData.overall.totalRooms > 0 
+            ? (dashboardData.overall.totalRevenue / dashboardData.overall.totalRooms).toFixed(0)
+            : 0,
+          averageBookingValue: dashboardData.overall.totalBookings > 0 
+            ? (dashboardData.overall.totalRevenue / dashboardData.overall.totalBookings).toFixed(0)
+            : 0
+        }
       };
 
       switch (type.toLowerCase()) {
@@ -865,6 +945,121 @@ const analyticsService = {
       return {
         success: false,
         error: error.message || 'Failed to create comprehensive export'
+      };
+    }
+  },
+
+  /**
+   * Get invoices data for accurate revenue calculation
+   * @returns {Promise<Object>} Invoices data
+   */
+  getInvoicesData: async () => {
+    try {
+      const response = await api.get('/invoices');
+      return {
+        success: true,
+        data: response.data,
+        invoices: response.data.invoices || []
+      };
+    } catch (error) {
+      console.error('Get invoices data error:', error);
+      return {
+        success: false,
+        error: error.response?.data?.status?.message || error.message || 'Failed to fetch invoices',
+        invoices: []
+      };
+    }
+  },
+
+  /**
+   * Calculate accurate monthly revenue from invoices
+   * @param {Array} invoices - Array of invoice objects
+   * @param {number} year - Target year
+   * @param {number} month - Target month (1-12)
+   * @returns {Object} Calculated monthly revenue data
+   */
+  calculateMonthlyRevenueFromInvoices: (invoices, year = null, month = null) => {
+    const targetYear = year || new Date().getFullYear();
+    const targetMonth = month || (new Date().getMonth() + 1);
+    
+    console.log(`Calculating monthly revenue for ${targetYear}-${targetMonth} from ${invoices.length} invoices`);
+    
+    let monthlyRevenue = 0;
+    let monthlyPayments = 0;
+    let paidInvoices = 0;
+    let unpaidInvoices = 0;
+    
+    invoices.forEach(invoice => {
+      const createdDate = new Date(invoice.createdAt);
+      const paidDate = invoice.paidAt ? new Date(invoice.paidAt) : null;
+      
+      // Check if invoice was created in the target month
+      if (createdDate.getFullYear() === targetYear && 
+          (createdDate.getMonth() + 1) === targetMonth) {
+        
+        // Count all invoices created in the month
+        monthlyPayments++;
+        
+        // Only count revenue from paid invoices
+        if (invoice.status === 'paid' && paidDate) {
+          monthlyRevenue += invoice.amount || invoice.totalAmount || 0;
+          paidInvoices++;
+          console.log(`Paid invoice ${invoice.invoiceId}: Rp ${invoice.amount} on ${paidDate.toISOString()}`);
+        } else {
+          unpaidInvoices++;
+          console.log(`Unpaid invoice ${invoice.invoiceId}: Rp ${invoice.amount} (status: ${invoice.status})`);
+        }
+      }
+    });
+    
+    console.log(`Monthly calculation result: Rp ${monthlyRevenue} from ${paidInvoices} paid invoices, ${unpaidInvoices} unpaid`);
+    
+    return {
+      monthlyRevenue,
+      monthlyPayments,
+      paidInvoices,
+      unpaidInvoices,
+      year: targetYear,
+      month: targetMonth
+    };
+  },
+
+  /**
+   * Get detailed revenue report from invoices
+   * @param {number} year - Target year
+   * @param {number} month - Target month (1-12)
+   * @returns {Promise<Object>} Detailed revenue report
+   */
+  getDetailedRevenueReport: async (year = null, month = null) => {
+    try {
+      // Get invoices data
+      const invoicesData = await analyticsService.getInvoicesData();
+      
+      if (!invoicesData.success) {
+        throw new Error(invoicesData.error);
+      }
+
+      // Calculate monthly revenue from invoices
+      const monthlyRevenue = analyticsService.calculateMonthlyRevenueFromInvoices(invoicesData.invoices, year, month);
+      
+      return {
+        success: true,
+        data: monthlyRevenue,
+        report: {
+          year: monthlyRevenue.year,
+          month: monthlyRevenue.month,
+          totalRevenue: monthlyRevenue.monthlyRevenue,
+          totalInvoices: monthlyRevenue.monthlyPayments,
+          paidInvoices: monthlyRevenue.paidInvoices,
+          unpaidInvoices: monthlyRevenue.unpaidInvoices
+        }
+      };
+    } catch (error) {
+      console.error('Get detailed revenue report error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to generate detailed revenue report',
+        report: null
       };
     }
   }

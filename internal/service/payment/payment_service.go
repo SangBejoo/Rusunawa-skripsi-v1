@@ -473,6 +473,13 @@ func (s *PaymentService) HandleMidtransCallback(ctx context.Context, callbackDat
 		if callbackData.TransactionStatus == "capture" || callbackData.TransactionStatus == "settlement" {
 			now := time.Now()
 			payment.PaymentDate = &now
+			payment.VerifiedAt = &now
+			// FIXED: Consistent auto-verification for new Midtrans payments
+			systemUserID := 1 // Use system user ID for tracking
+			payment.VerifiedBy = systemUserID
+			payment.VerifiedByUserID = &systemUserID
+			payment.VerifiedByRole = "midtrans"
+			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 
 		// Save payment to database
@@ -488,6 +495,13 @@ func (s *PaymentService) HandleMidtransCallback(ctx context.Context, callbackDat
 		if callbackData.TransactionStatus == "capture" || callbackData.TransactionStatus == "settlement" {
 			now := time.Now()
 			payment.PaymentDate = &now
+			payment.VerifiedAt = &now
+			// FIXED: Consistent auto-verification for Midtrans payments
+			systemUserID := 1 // Use system user ID for tracking
+			payment.VerifiedBy = systemUserID
+			payment.VerifiedByUserID = &systemUserID
+			payment.VerifiedByRole = "midtrans"
+			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 
 		// Update payment in database

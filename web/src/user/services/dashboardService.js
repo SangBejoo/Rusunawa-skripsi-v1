@@ -78,21 +78,120 @@ const dashboardService = {
       const rooms = roomsResponse.rooms || [];
       const payments = paymentsResponse.payments || [];
 
-      // Calculate basic metrics
-      const totalTenants = tenants.length;
+      // Enhanced debugging for tenant counting
+      console.log('=== TENANT COUNT DEBUGGING ===');
+      console.log('Raw tenants response:', tenantsResponse);
+      console.log('Tenants array length:', tenants.length);
+      console.log('API totalCount field:', tenantsResponse.totalCount);
+      console.log('Individual tenant IDs and status:', tenants.map(t => ({
+        id: t.tenantId || t.tenant_id || t.id,
+        name: t.user?.fullName || t.fullName || t.name,
+        status: t.status || t.computed_status || 'no_status',
+        type: t.tenantType?.name || t.type,
+        active: t.status === 'active' || t.computed_status === 'active'
+      })));
+      
+      // Check for data quality issues
+      const duplicateNames = tenants.reduce((acc, tenant) => {
+        const name = tenant.user?.fullName || tenant.name;
+        acc[name] = (acc[name] || 0) + 1;
+        return acc;
+      }, {});
+      const duplicatesFound = Object.entries(duplicateNames).filter(([name, count]) => count > 1);
+      if (duplicatesFound.length > 0) {
+        console.warn('⚠️ DUPLICATE TENANTS IN SERVICE:', duplicatesFound);
+      }
+      
+      // Use API's totalCount if available (most accurate), otherwise use array length
+      const totalTenants = tenantsResponse.totalCount || tenants.length;
+      console.log('Total tenants calculated:', totalTenants, '(API totalCount:', tenantsResponse.totalCount, ', array length:', tenants.length, ')');
+      
+      // Enhanced tenant type breakdown with detailed logging
+      const mahasiswaTenants = tenants.filter(t => 
+        t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+      );
+      const nonMahasiswaTenants = tenants.filter(t => 
+        t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
+      );
+      const unknownTypeTenants = tenants.filter(t => 
+        !t.tenantType?.name && !t.type
+      );
+      
+      console.log(`Tenant breakdown: ${mahasiswaTenants.length} mahasiswa, ${nonMahasiswaTenants.length} non-mahasiswa, ${unknownTypeTenants.length} unknown type`);
+      console.log('Mahasiswa tenants:', mahasiswaTenants.map(t => ({ id: t.tenantId || t.id, name: t.user?.fullName || t.name })));
+      console.log('Non-mahasiswa tenants:', nonMahasiswaTenants.map(t => ({ id: t.tenantId || t.id, name: t.user?.fullName || t.name })));
+      console.log('Unknown type tenants:', unknownTypeTenants.map(t => ({ id: t.tenantId || t.id, name: t.user?.fullName || t.name, type: t.tenantType, rawType: t.type })));
+      console.log('=== END TENANT DEBUGGING ===');
+      
       const totalRooms = rooms.length;
       const activeBookings = bookings.filter(booking => 
         booking.status === 'approved' || booking.status === 'confirmed'
-      ).length;      // Calculate available rooms - improved logic
-      // If room has currentRoomAssignment in tenants, it's occupied
-      const occupiedRoomIds = new Set();
-      tenants.forEach(tenant => {
-        if (tenant.currentRoomAssignment) {
-          occupiedRoomIds.add(tenant.currentRoomAssignment.roomId);
+      ).length;      // Calculate available rooms - capacity-based logic with proper occupant counting
+      // A room is "available" if it has available slots (not at full capacity)
+      let availableRooms = 0;
+      let occupiedRooms = 0;
+      let totalOccupants = 0;
+      let totalCapacity = 0;
+      
+      const currentDate = new Date();
+      
+      rooms.forEach(room => {
+        const capacity = room.capacity || 4;
+        totalCapacity += capacity;
+        
+        let actualOccupants = 0;
+        
+        // Count occupants from room.occupants array (primary method)
+        if (room.occupants && Array.isArray(room.occupants)) {
+          // Count approved occupants
+          actualOccupants = room.occupants.filter(occupant => 
+            occupant.status === 'approved' || occupant.status === 'checked_in'
+          ).length;
+          console.log(`Room ${room.roomId} (${room.name}): ${actualOccupants} occupants from room.occupants array`);
+        }
+        
+        // Fallback: Count from tenants with currentRoomAssignment
+        if (actualOccupants === 0) {
+          actualOccupants = tenants.filter(tenant => 
+            tenant.currentRoomAssignment?.roomId === room.roomId &&
+            // Since status is often empty, include all tenants unless explicitly inactive
+            (tenant.status === 'active' || tenant.computed_status === 'active' || (!tenant.status && !tenant.computed_status))
+          ).length;
+          console.log(`Room ${room.roomId} (${room.name}): ${actualOccupants} occupants from tenant.currentRoomAssignment`);
+        }
+        
+        // Fallback: Count from tenants data if room ID matches
+        if (actualOccupants === 0) {
+          actualOccupants = tenants.filter(tenant => {
+            // Check various possible tenant-room relationships
+            const hasRoomId = tenant.roomId === room.roomId;
+            const hasCurrentRoom = tenant.current_room?.roomId === room.roomId;
+            // Since status is often empty, include all tenants unless explicitly inactive
+            const isActiveOrUnknown = tenant.computed_status === 'active' || tenant.status === 'active' || (!tenant.status && !tenant.computed_status);
+            
+            return (hasRoomId || hasCurrentRoom) && isActiveOrUnknown;
+          }).length;
+          console.log(`Room ${room.roomId} (${room.name}): ${actualOccupants} occupants from tenant fallback methods`);
+        }
+        
+        totalOccupants += actualOccupants;
+        
+        // Room classification based on occupancy
+        if (actualOccupants === 0) {
+          availableRooms++;
+          console.log(`Room ${room.roomId} (${room.name}): AVAILABLE (0/${capacity})`);
+        } else if (actualOccupants >= capacity) {
+          occupiedRooms++;
+          console.log(`Room ${room.roomId} (${room.name}): FULLY OCCUPIED (${actualOccupants}/${capacity})`);
+        } else {
+          // Partially occupied rooms are counted as occupied
+          occupiedRooms++;
+          console.log(`Room ${room.roomId} (${room.name}): PARTIALLY OCCUPIED (${actualOccupants}/${capacity})`);
         }
       });
       
-      const availableRooms = rooms.filter(room => !occupiedRoomIds.has(room.roomId)).length;// Calculate revenue metrics
+      console.log(`Dashboard Summary: ${totalOccupants}/${totalCapacity} occupants, ${occupiedRooms} occupied rooms, ${availableRooms} available rooms`);
+      console.log(`Occupancy Rate: ${(totalOccupants / totalCapacity * 100).toFixed(1)}%`);// Calculate revenue metrics
       const totalRevenue = payments.reduce((sum, payment) => {
         if (payment.status === 'verified' || payment.status === 'paid' || payment.status === 'completed') {
           return sum + (payment.amount || 0);
@@ -101,10 +200,10 @@ const dashboardService = {
       }, 0);
 
       // Current month revenue
-      const currentDate = new Date();
+      // Use the currentDate already declared above
       const currentMonth = currentDate.getMonth();
       const currentYear = currentDate.getFullYear();
-        const monthlyRevenue = payments.reduce((sum, payment) => {
+      const monthlyRevenue = payments.reduce((sum, payment) => {
         if (payment.status === 'verified' || payment.status === 'paid' || payment.status === 'completed') {
           const paymentDate = new Date(payment.paidAt || payment.createdAt);
           if (paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear) {
@@ -240,10 +339,14 @@ const dashboardService = {
         return sum + (tenant.documents?.filter(doc => doc.status === 'approved').length || 0);
       }, 0);
 
-      return {        // Basic metrics
+      return {
+        // Basic metrics
         totalTenants,
         totalRooms,
         availableRooms,
+        occupiedRooms,
+        totalOccupants,
+        totalCapacity,
         activeBookings,
         totalRevenue,
         monthlyRevenue,

@@ -40,6 +40,7 @@ import {
   MdEventAvailable
 } from 'react-icons/md';
 import TenantLayout from '../../components/layout/TenantLayout';
+import DocumentVerificationButton from '../../components/verification/DocumentVerificationButton';
 import roomService from '../../services/roomService';
 import bookingService from '../../services/bookingService';
 import tenantAuthService from '../../services/tenantAuthService';
@@ -1126,16 +1127,28 @@ const RoomDetail = () => {
                 )}
 
                 {/* Main booking button */}
-                <Button
-                  colorScheme="blue"
-                  size="lg"
-                  w="full"
-                  onClick={handleBookNow}
-                  isLoading={checkingAvailability}
-                  leftIcon={<Icon as={MdEventAvailable} />}
-                >
-                  {isAuthenticated ? 'Book This Room' : 'Login to Book'}
-                </Button>
+                {isAuthenticated ? (
+                  <DocumentVerificationButton
+                    colorScheme="blue"
+                    size="lg"
+                    width="full"
+                    onClick={handleBookNow}
+                    isLoading={checkingAvailability}
+                    leftIcon={<Icon as={MdEventAvailable} />}
+                  >
+                    Book This Room
+                  </DocumentVerificationButton>
+                ) : (
+                  <Button
+                    colorScheme="blue"
+                    size="lg"
+                    w="full"
+                    onClick={() => navigate('/tenant/login')}
+                    leftIcon={<Icon as={MdEventAvailable} />}
+                  >
+                    Login to Book
+                  </Button>
+                )}
 
                 {!isAuthenticated && (
                   <Text textAlign="center" fontSize="sm" color="gray.500">

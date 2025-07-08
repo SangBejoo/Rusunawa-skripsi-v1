@@ -75,8 +75,8 @@ func (r *TenantRepository) Create(ctx context.Context, tenant *entity.Tenant) er
 
 	// Handle NIM - set to NULL if empty (for non-mahasiswa)
 	var nimValue interface{}
-	if tenant.NIM != "" {
-		nimValue = tenant.NIM
+	if tenant.HasNIM() {
+		nimValue = tenant.GetNIMValue()
 	} else {
 		nimValue = nil
 	}
@@ -219,9 +219,7 @@ func (r *TenantRepository) GetByID(ctx context.Context, id int) (*entity.Tenant,
 	}
 
 	// Assign values from nullable types
-	if nim.Valid {
-		tenant.NIM = nim.String
-	}
+	tenant.NIM = nim // nim is already sql.NullString
 	if jurusan.Valid {
 		tenant.Jurusan = jurusan.String
 	}
@@ -302,9 +300,7 @@ func (r *TenantRepository) GetByEmail(ctx context.Context, email string) (*entit
 		return nil, err
 	}
 	// Assign values from nullable types
-	if nim.Valid {
-		tenant.NIM = nim.String
-	}
+	tenant.NIM = nim // nim is already sql.NullString
 	if jurusan.Valid {
 		tenant.Jurusan = jurusan.String
 	}
@@ -641,13 +637,8 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 		// Store role information
 		tenant.RoleID = roleID
 		tenant.RoleName = roleName
-		// Convert NullString to string
-		if nim.Valid {
-			tenant.NIM = nim.String
-		} else {
-			tenant.NIM = "" // Use an empty string when NULL
-		}
-
+		// Assign nullable values directly
+		tenant.NIM = nim // nim is already sql.NullString
 		if jurusan.Valid {
 			tenant.Jurusan = jurusan.String
 		} else {
@@ -821,9 +812,7 @@ func (r *TenantRepository) GetTenantByNIM(ctx context.Context, nimValue string) 
 	}
 
 	// Handle nullable fields
-	if nim.Valid {
-		tenant.NIM = nim.String
-	}
+	tenant.NIM = nim // nim is already sql.NullString
 	if isAfirmasi.Valid {
 		tenant.IsAfirmasi = isAfirmasi.Bool
 	}

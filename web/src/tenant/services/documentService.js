@@ -238,7 +238,61 @@ const documentService = {
       console.error('Error creating blob URL:', error);
       return '';
     }
-  }
+  },
+
+  /**
+   * Check if tenant can book rooms (all documents approved)
+   * @returns {Promise<Object>} The verification status
+   */
+  checkBookingEligibility: async () => {
+    try {
+      const token = tenantAuthService.getToken();
+      const tenant = tenantAuthService.getCurrentTenant();
+      
+      if (!token || !tenant?.tenantId) {
+        throw new Error('No authenticated tenant found');
+      }
+
+      const documentsResponse = await documentService.getTenantDocuments();
+      const documents = documentsResponse.documents || [];
+      
+      const approvedDocuments = documents.filter(doc => doc.status === 'approved');
+      const pendingDocuments = documents.filter(doc => doc.status === 'pending');
+      const rejectedDocuments = documents.filter(doc => doc.status === 'rejected');
+      
+      const canBook = documents.length > 0 && approvedDocuments.length === documents.length;
+      
+      return {
+        canBook,
+        hasDocuments: documents.length > 0,
+        totalDocuments: documents.length,
+        approvedDocuments: approvedDocuments.length,
+        pendingDocuments: pendingDocuments.length,
+        rejectedDocuments: rejectedDocuments.length,
+        documents,
+        message: canBook 
+          ? 'All documents verified. You can book rooms!' 
+          : !documents.length 
+            ? 'No documents uploaded. Please upload at least one document.'
+            : rejectedDocuments.length > 0
+              ? 'Some documents are rejected. Please re-upload.'
+              : 'Documents pending approval. Please wait.'
+      };
+    } catch (error) {
+      console.error('Error checking booking eligibility:', error);
+      return {
+        canBook: false,
+        hasDocuments: false,
+        totalDocuments: 0,
+        approvedDocuments: 0,
+        pendingDocuments: 0,
+        rejectedDocuments: 0,
+        documents: [],
+        message: 'Unable to verify document status',
+        error: error.message
+      };
+    }
+  },
 };
 
 export default documentService;

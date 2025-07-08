@@ -128,15 +128,23 @@ const RoomManagement = () => {
         }
       }
       
-      // Only count approved and currently staying occupants
-      const approvedOccupants = occupants.filter(occ => 
-        occ.status === 'approved' && 
-        (!occ.checkOut || new Date(occ.checkOut) > now)
-      );
+      // Filter for currently active bookings
+      const activeOccupants = occupants.filter(occ => {
+        const checkIn = new Date(occ.checkIn);
+        const checkOut = new Date(occ.checkOut);
+        const isCurrentlyActive = checkIn <= now && now <= checkOut;
+        const isApproved = occ.status === 'approved' || occ.status === 'checked_in';
+        
+        return isCurrentlyActive && isApproved;
+      });
       
-      console.log(`Room ${room.roomId}: capacity=${capacity}, occupants=${occupants.length}, approved=${approvedOccupants.length}`);
+      // Count unique tenants (in case same tenant has multiple bookings)
+      const uniqueTenantIds = new Set(activeOccupants.map(occ => occ.tenantId));
+      const actualOccupants = uniqueTenantIds.size;
       
-      if (approvedOccupants.length >= capacity) {
+      console.log(`Room ${room.roomId}: capacity=${capacity}, total_occupants=${occupants.length}, active_occupants=${activeOccupants.length}, unique_tenants=${actualOccupants}`);
+      
+      if (actualOccupants >= capacity) {
         occupied++;
       } else {
         available++;

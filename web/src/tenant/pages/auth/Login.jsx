@@ -103,11 +103,50 @@ const Login = () => {
     const { name, value, checked } = e.target;
     const val = name === 'rememberMe' ? checked : value;
     setFormData(prev => ({ ...prev, [name]: val }));
+    
+    // Clear specific field errors when user starts typing
+    if (errors[name]) {
+      setErrors(prev => ({ ...prev, [name]: '' }));
+    }
+    
+    // Clear general error message when user starts typing
+    if (error) {
+      setError('');
+    }
   };
+
+  // Frontend validation function
+  const validateForm = () => {
+    const newErrors = {};
+    
+    // Email validation
+    if (!formData.email) {
+      newErrors.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      newErrors.email = 'Please enter a valid email address';
+    }
+    
+    // Password validation
+    if (!formData.password) {
+      newErrors.password = 'Password is required';
+    } else if (formData.password.length < 6) {
+      newErrors.password = 'Password must be at least 6 characters';
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
     // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
-      setError('');
+    setError('');
+    
+    // Frontend validation first
+    if (!validateForm()) {
+      return;
+    }
+    
     setIsLoading(true);
     
     try {
@@ -135,11 +174,54 @@ const Login = () => {
           }
         });
       } else {
-        setError(result.error || 'Invalid email or password');
+        // Enhanced error handling for backend responses
+        let errorMessage = 'Invalid email or password';
+        
+        if (result.error) {
+          // Check if it's a backend JSON error response
+          if (result.error.includes('invalid email or password')) {
+            errorMessage = 'Invalid email or password. Please check your credentials.';
+          } else if (result.error.includes('Login failed')) {
+            errorMessage = 'Login failed. Please verify your email and password.';
+          } else {
+            errorMessage = result.error;
+          }
+        }
+        
+        setError(errorMessage);
+        toast({
+          title: 'Login Failed',
+          description: errorMessage,
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
       }
     } catch (err) {
-      setError('An error occurred. Please try again.');
       console.error('Login error:', err);
+      
+      // Handle different types of errors
+      let errorMessage = 'An error occurred. Please try again.';
+      
+      if (err.response && err.response.data) {
+        const responseData = err.response.data;
+        if (responseData.message && responseData.message.includes('invalid email or password')) {
+          errorMessage = 'Invalid email or password. Please check your credentials.';
+        } else if (responseData.message) {
+          errorMessage = responseData.message;
+        }
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+      
+      setError(errorMessage);
+      toast({
+        title: 'Login Error',
+        description: errorMessage,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     } finally {
       setIsLoading(false);
     }
@@ -214,6 +296,19 @@ const Login = () => {
                         <AlertTitle>Email verified!</AlertTitle>
                         <AlertDescription>
                           Your email has been verified. You can now login to your account.
+                        </AlertDescription>
+                      </Box>
+                    </Alert>
+                  )}
+                  
+                  {/* Login error message */}
+                  {error && (
+                    <Alert status="error" borderRadius="md">
+                      <AlertIcon />
+                      <Box>
+                        <AlertTitle>Login Failed!</AlertTitle>
+                        <AlertDescription>
+                          {error}
                         </AlertDescription>
                       </Box>
                     </Alert>

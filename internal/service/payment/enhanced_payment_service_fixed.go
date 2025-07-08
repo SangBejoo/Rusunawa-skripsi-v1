@@ -626,8 +626,12 @@ func (s *EnhancedPaymentService) updatePaymentFromCallback(ctx context.Context, 
 	if newStatus == entity.PaymentVerified && oldStatus != entity.PaymentVerified {
 		payment.PaymentDate = &callback.TransactionTime
 		payment.VerifiedAt = &callback.TransactionTime
-		systemUserID := 1
+		// FIXED: Use consistent system verification tracking
+		systemUserID := 1 // Use system user ID instead of 0
 		payment.VerifiedBy = systemUserID
+		payment.VerifiedByUserID = &systemUserID
+		payment.VerifiedByRole = "midtrans"
+		payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 	}
 
 	// Reset verification info for failed/cancelled payments

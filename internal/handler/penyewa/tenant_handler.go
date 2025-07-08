@@ -79,6 +79,8 @@ func (h *tenantHandler) UpdateTenant(ctx context.Context, req *base.UpdateTenant
 		tenantType,
 		req.Gender,
 		int(req.TypeId), // Added the missing int argument
+		req.IsAfirmasi,  // Added affirmation status
+		req.Jurusan,     // Added jurusan field
 	)
 
 	if err != nil {

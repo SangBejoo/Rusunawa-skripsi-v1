@@ -169,7 +169,67 @@ const Dashboard = () => {
       try {
         setLoading(true);
         const data = await dashboardService.getDashboardData();
-        setDashboardData(data);
+        
+        // Add detailed logging for tenant count debugging
+        console.log('Dashboard - Raw API tenant data:', data?.tenants?.length);
+        console.log('Dashboard - API totalCount:', data?.totalTenants);
+        console.log('Dashboard - Tenant breakdown:', {
+          totalTenants: data?.totalTenants,
+          actualTenantArrayLength: data?.tenants?.length,
+          mahasiswa: data?.tenants?.filter(t => 
+            t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa'
+          ).length,
+          nonMahasiswa: data?.tenants?.filter(t => 
+            t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
+          ).length,
+          tenantsWithTypes: data?.tenants?.map(t => ({
+            id: t.tenantId || t.tenant_id,
+            name: t.user?.fullName || t.name,
+            type: t.tenantType?.name || t.type,
+            status: t.status || t.computed_status
+          }))
+        });
+        
+        // Check for data quality issues
+        const tenants = data?.tenants || [];
+        const duplicateNames = tenants.reduce((acc, tenant) => {
+          const name = tenant.user?.fullName || tenant.name;
+          acc[name] = (acc[name] || 0) + 1;
+          return acc;
+        }, {});
+        
+        const duplicatesFound = Object.entries(duplicateNames).filter(([name, count]) => count > 1);
+        if (duplicatesFound.length > 0) {
+          console.warn('⚠️ DUPLICATE TENANTS DETECTED:', duplicatesFound);
+        }
+        
+        // Check for missing status fields
+        const tenantsWithoutStatus = tenants.filter(t => !t.status && !t.computed_status);
+        if (tenantsWithoutStatus.length > 0) {
+          console.warn('⚠️ TENANTS WITHOUT STATUS:', tenantsWithoutStatus.length);
+        }
+        
+        // Always use the actual tenant array length as the authoritative count
+        const actualCount = tenants.length;
+        const apiCount = data?.totalTenants || 0;
+        
+        // Use the higher of the two counts (most inclusive)
+        const finalCount = Math.max(actualCount, apiCount);
+        
+        console.log(`📊 Tenant Count Analysis: Array=${actualCount}, API=${apiCount}, Using=${finalCount}`);
+        
+        const correctedData = {
+          ...data,
+          totalTenants: finalCount,
+          dataQualityIssues: {
+            duplicates: duplicatesFound,
+            missingStatus: tenantsWithoutStatus.length,
+            countMismatch: actualCount !== apiCount
+          }
+        };
+        
+        console.log(`✅ Final tenant count: ${finalCount} (${duplicatesFound.length} duplicates detected)`);
+        setDashboardData(correctedData);
         setError(null);
       } catch (err) {
         setError(err.message);
@@ -195,7 +255,8 @@ const Dashboard = () => {
     );
   }
 
-  return (    <AdminLayout>
+  return (
+    <AdminLayout>
       <VStack spacing={4} align="stretch">
         {/* Page Header */}
         <Box>
@@ -206,6 +267,9 @@ const Dashboard = () => {
             Selamat datang! Berikut adalah ringkasan terbaru sistem Rusunawa Anda hari ini.
           </Text>
         </Box>
+
+
+
         {/* Key Metrics */}
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
           <StatCard
@@ -217,7 +281,7 @@ const Dashboard = () => {
           />
           <StatCard
             title="Kamar Tersedia"
-            value={dashboardData?.availableRooms || '0'}
+            value={`${dashboardData?.availableRooms || '0'} / ${dashboardData?.totalRooms || '0'}`}
             icon={FiBuilding}
             colorScheme="green"
             isLoading={loading}
@@ -268,13 +332,11 @@ const Dashboard = () => {
             isLoading={loading}
           />
           <StatCard
-            title="Total Jurusan"
-            value={new Set(
-              dashboardData?.tenants?.filter(t => 
-                (t.tenantType?.name === 'mahasiswa' || t.type === 'mahasiswa') && t.jurusan
-              ).map(t => t.jurusan) || []
-            ).size || '0'}
-            icon={FiFileText}
+            title="Total Non-Mahasiswa"
+            value={dashboardData?.tenants?.filter(t => 
+              t.tenantType?.name === 'non_mahasiswa' || t.type === 'non_mahasiswa'
+            ).length || '0'}
+            icon={FiUsers}
             colorScheme="purple"
             isLoading={loading}
           />
@@ -284,7 +346,7 @@ const Dashboard = () => {
         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4}>
           <StatCard
             title="Tingkat Hunian"
-            value={`${(((dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0)) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)}%`}
+            value={`${((dashboardData?.totalOccupants || 0) / Math.max(1, dashboardData?.totalCapacity || 1) * 100).toFixed(1)}%`}
             icon={FiBuilding}
             colorScheme="green"
             isLoading={loading}
@@ -535,13 +597,17 @@ const Dashboard = () => {
                 data={[
                   {
                     category: 'Terisi',
-                    jumlah: (dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0),
-                    percentage: (((dashboardData?.totalRooms || 0) - (dashboardData?.availableRooms || 0)) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)
+                    jumlah: dashboardData?.occupiedRooms || 0,
+                    percentage: ((dashboardData?.occupiedRooms || 0) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1),
+                    occupants: dashboardData?.totalOccupants || 0,
+                    capacity: dashboardData?.totalCapacity || 0
                   },
                   {
                     category: 'Kosong',
                     jumlah: dashboardData?.availableRooms || 0,
-                    percentage: ((dashboardData?.availableRooms || 0) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1)
+                    percentage: ((dashboardData?.availableRooms || 0) / Math.max(1, dashboardData?.totalRooms || 1) * 100).toFixed(1),
+                    occupants: 0,
+                    capacity: (dashboardData?.availableRooms || 0) * 4 // Assuming avg capacity 4
                   }
                 ]}
                 margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
@@ -550,10 +616,19 @@ const Dashboard = () => {
                 <XAxis dataKey="category" fontSize={10} />
                 <YAxis fontSize={10} />
                 <Tooltip 
-                  formatter={(value, name, props) => [
-                    `${value} kamar (${props.payload.percentage}%)`, 
-                    'Jumlah'
-                  ]}
+                  formatter={(value, name, props) => {
+                    const { occupants, capacity } = props.payload;
+                    if (props.payload.category === 'Terisi') {
+                      return [
+                        `${value} kamar (${props.payload.percentage}%) - ${occupants}/${capacity} penghuni`, 
+                        'Jumlah'
+                      ];
+                    }
+                    return [
+                      `${value} kamar (${props.payload.percentage}%)`, 
+                      'Jumlah'
+                    ];
+                  }}
                 />
                 <Bar dataKey="jumlah" fill="#38A169" />
               </BarChart>

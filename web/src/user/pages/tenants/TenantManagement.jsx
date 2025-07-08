@@ -51,6 +51,7 @@ import {
   FiDownload,
   FiMapPin,
   FiUser,
+  FiUsers,
   FiPhone,
   FiMail,
   FiHome,
@@ -60,23 +61,29 @@ import {
 } from 'react-icons/fi';
 import AdminLayout from '../../components/layout/AdminLayout';
 import TenantDetailModal from '../../components/modals/TenantDetailModal';
+import TenantEditModal from '../../components/modals/TenantEditModal';
 import tenantService from '../../services/tenantService';
 import roomService from '../../services/roomService';
 
 const TenantManagement = () => {
   const [tenants, setTenants] = useState([]);
+  const [allTenants, setAllTenants] = useState([]); // Store all tenants for client-side filtering
   const [rooms, setRooms] = useState([]);
   const [invoicesData, setInvoicesData] = useState({}); // Store invoice data by tenant ID
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedTenant, setSelectedTenant] = useState(null);
-  const [tenantsEnhanced, setTenantsEnhanced] = useState(false);const [filters, setFilters] = useState({
+  const [selectedTenantForEdit, setSelectedTenantForEdit] = useState(null);
+  const [tenantsEnhanced, setTenantsEnhanced] = useState(false);
+  const [searchTerm, setSearchTerm] = useState(''); // Separate search term for debouncing
+
+  const [filters, setFilters] = useState({
     search: '',
     type: '',
     status: '',
     gender: '',
     distanceRange: '',
-    sortBy: 'distance_to_campus',
+    sortBy: 'distanceToCampus',
     sortOrder: 'asc'
   });
   const [pagination, setPagination] = useState({
@@ -86,15 +93,43 @@ const TenantManagement = () => {
   });
 
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const toast = useToast();  useEffect(() => {
-    // First fetch rooms, then tenants, then invoices
+  const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
+  const toast = useToast();
+
+  // Debounce search input
+  useEffect(() => {
+    const delayedSearch = setTimeout(() => {
+      setFilters(prev => ({ ...prev, search: searchTerm }));
+      setPagination(prev => ({ ...prev, page: 1 }));
+    }, 500); // 500ms delay
+
+    return () => clearTimeout(delayedSearch);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    // Load initial data only once
     const loadData = async () => {
       await fetchRooms();
       await fetchTenants();
       await fetchAllInvoices();
     };
     loadData();
-  }, [filters, pagination.page]);  // Re-process tenants when rooms or invoices data changes
+  }, []); // Only run once on component mount
+
+  useEffect(() => {
+    // Apply client-side filters whenever filters change or allTenants changes
+    if (allTenants.length > 0) {
+      const filteredTenants = applyClientSideFilters(allTenants);
+      setTenants(filteredTenants);
+      
+      // Update pagination
+      setPagination(prev => ({
+        ...prev,
+        total: filteredTenants.length,
+        page: 1 // Reset to first page when filters change
+      }));
+    }
+  }, [filters, searchTerm, allTenants]);  // Re-process tenants when rooms or invoices data changes
   useEffect(() => {
     if (rooms.length > 0 && tenants.length > 0 && !tenantsEnhanced) {
       console.log('Rooms and tenants loaded, enhancing data...');
@@ -169,7 +204,7 @@ const TenantManagement = () => {
           type: assignedRoom.classification?.name || 'Standard',
           occupant_details: occupantDetails
         } : null,
-        computed_status: assignedRoom ? 'active' : (tenant.status || 'inactive'),
+        computed_status: assignedRoom ? 'active' : 'non active',
         // Add invoice-based financial data
         financial_summary: {
           total_paid: totalPaid,
@@ -184,28 +219,70 @@ const TenantManagement = () => {
     setTenants(enhancedTenants);
     console.log('Enhanced tenants with room info and financial data:', enhancedTenants?.[0]);
   };
-  const fetchTenants = async () => {
+  const fetchTenants = async (forceRefresh = false) => {
     try {
-      setLoading(true);      const params = {
-        page: pagination.page,
-        limit: pagination.limit,
-        search: filters.search,
-        type: filters.type,
-        status: filters.status,
-        gender: filters.gender,
-        distance_range: filters.distanceRange,
-        sort_by: filters.sortBy,
-        sort_order: filters.sortOrder
-      };      const response = await tenantService.getTenants(params);
-      console.log('Tenants API response:', response);      // Handle response structure - extract tenants array properly
+      setLoading(true);
+      
+      // Since backend filters aren't working properly, we'll fetch all tenants
+      // and do client-side filtering for better user experience
+      const params = {
+        page: 1, // Always fetch page 1 for client-side filtering
+        limit: 100, // Fetch more records for client-side filtering
+        sortBy: 'distanceToCampus',
+        sortOrder: 'asc'
+      };
+      
+      // Add timestamp to prevent caching when force refresh is requested
+      if (forceRefresh) {
+        params._t = Date.now();
+      }
+      
+      console.log('Fetching all tenants for client-side filtering', forceRefresh ? '(forced refresh)' : '');
+      
+      const response = await tenantService.getTenants(params);
+      console.log('Tenants API response:', response);
+      
+      // Handle response structure - extract tenants array properly
       const tenantsList = response?.tenants || response?.data?.tenants || [];
-        // Store basic tenant data first
-      setTenants(tenantsList);
+      console.log('Extracted tenants list:', tenantsList.length, 'tenants');
+      
+      // Map API response to frontend expected format
+      const mappedTenants = tenantsList.map(tenant => ({
+        ...tenant,
+        // Map API fields to frontend expected fields for compatibility
+        tenant_id: tenant.tenantId,
+        name: tenant.user?.fullName,
+        email: tenant.user?.email,
+        type: tenant.tenantType?.name,
+        // Determine computed status: active if has approved booking, non active otherwise
+        computed_status: tenant.bookings?.some(booking => booking.bookingStatus === 'approved') ? 'active' : 'non active',
+        // Create financial summary from statistics
+        financial_summary: {
+          total_paid: tenant.statistics?.totalAmountPaid || 0,
+          outstanding_balance: tenant.statistics?.outstandingAmount || 0,
+          total_invoices: tenant.statistics?.totalBookings || 0
+        },
+        // Map current room assignment
+        current_room: tenant.currentRoomAssignment ? {
+          number: tenant.currentRoomAssignment.roomName || `Room ${tenant.currentRoomAssignment.roomId}`,
+          type: 'Standard'
+        } : null
+      }));
+      
+      console.log('Mapped tenants with affirmasi status:', mappedTenants.filter(t => t.tenantId === 9).map(t => ({
+        tenantId: t.tenantId,
+        name: t.name,
+        isAfirmasi: t.isAfirmasi,
+        jurusan: t.jurusan
+      })));
+      
+      // Store all tenants without filtering for client-side processing
+      setAllTenants(mappedTenants);
       setTenantsEnhanced(false); // Reset enhancement flag
       
       // Fetch invoices for the loaded tenants
-      if (tenantsList.length > 0) {
-        await fetchInvoicesForTenants(tenantsList);
+      if (mappedTenants.length > 0) {
+        await fetchInvoicesForTenants(mappedTenants);
       }
       
       // If rooms are already loaded, enhance the data immediately
@@ -216,9 +293,13 @@ const TenantManagement = () => {
         }, 100);
       }
       
+      // Apply initial filtering
+      const filteredTenants = applyClientSideFilters(mappedTenants);
+      setTenants(filteredTenants);
+      
       setPagination(prev => ({
         ...prev,
-        total: response.total || response?.data?.total || 0
+        total: filteredTenants.length
       }));
       setError(null);
     } catch (err) {
@@ -329,7 +410,7 @@ const TenantManagement = () => {
           type: assignedRoom.classification?.name || 'Standard',
           occupant_details: occupantDetails
         } : null,
-        computed_status: assignedRoom ? 'active' : (tenantDetails.status || 'inactive'),        documents: documentsResponse.status === 'fulfilled' ? 
+        computed_status: assignedRoom ? 'active' : 'non active',        documents: documentsResponse.status === 'fulfilled' ? 
           (documentsResponse.value?.documents || documentsResponse.value?.data?.documents || []) : [],
         payments: paymentsResponse.status === 'fulfilled' ? 
           (paymentsResponse.value?.payments || paymentsResponse.value?.data?.payments || []) : [],
@@ -380,6 +461,55 @@ const TenantManagement = () => {
     }
   };
 
+  // Handle edit tenant
+  const handleEditTenant = async (tenantId) => {
+    try {
+      console.log('Opening edit modal for tenant ID:', tenantId);
+      
+      // Fetch tenant details for editing
+      const tenantResponse = await tenantService.getTenantById(tenantId);
+      const tenantDetails = tenantResponse?.tenant || tenantResponse;
+      
+      console.log('Fetched tenant details for editing:', tenantDetails);
+      
+      setSelectedTenantForEdit(tenantDetails);
+      onEditOpen();
+    } catch (err) {
+      console.error('Error fetching tenant for edit:', err);
+      toast({
+        title: 'Error',
+        description: 'Gagal memuat data penyewa untuk diedit',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    }
+  };
+
+  // Handle tenant update from edit modal
+  const handleTenantUpdated = async () => {
+    // Refresh the tenants list after successful update
+    console.log('Refreshing tenant data after update...');
+    
+    // Clear existing data first to force a clean reload
+    setAllTenants([]);
+    setTenants([]);
+    
+    // Force refresh with timestamp to prevent caching
+    await fetchTenants(true);
+    
+    // Also refresh room data to ensure everything is up to date
+    if (rooms.length > 0) {
+      console.log('Enhancing tenant data after update...');
+      setTimeout(() => {
+        enhanceTenantData();
+        setTenantsEnhanced(true);
+      }, 200);
+    }
+    
+    console.log('Tenant data refresh completed');
+  };
+
   const handleDeleteTenant = async (tenantId) => {
     if (window.confirm('Are you sure you want to delete this tenant?')) {
       try {
@@ -410,9 +540,11 @@ const TenantManagement = () => {
       alert('No tenant data to export.');
       return;
     }
-    // Define CSV headers
+    // Define professional CSV headers
     const headers = [
-      'ID', 'Name', 'Email', 'Phone', 'Type', 'Status', 'Room', 'Total Payments', 'Outstanding Balance'
+      'ID Penyewa', 'Nama Lengkap', 'Email', 'Nomor HP', 'Tipe Penyewa', 'Jenis Kelamin', 'Alamat', 'NIM', 'Jurusan',
+      'Status Verifikasi', 'Status Penyewa', 'Nama Kamar', 'Tanggal Registrasi', 'Total Booking', 'Booking Aktif', 'Booking Selesai',
+      'Total Pembayaran', 'Tagihan Belum Lunas', 'Rata-rata Pembayaran Bulanan', 'Jarak ke Kampus (km)', 'Tanggal Terakhir Pembayaran'
     ];
     // Map tenants to CSV rows
     const rows = tenants.map(tenant => [
@@ -421,10 +553,22 @@ const TenantManagement = () => {
       tenant.email || tenant.user?.email || '',
       tenant.phone || '',
       tenant.type || tenant.tenantType?.name || '',
+      tenant.gender === 'L' ? 'Laki-laki' : tenant.gender === 'P' ? 'Perempuan' : '',
+      tenant.address || '',
+      tenant.nim || '',
+      tenant.jurusan || '',
+      tenant.isVerified ? 'Terverifikasi' : 'Belum',
       tenant.computed_status || tenant.status || '',
-      tenant.current_room?.number || '',
-      tenant.financial_summary?.total_paid || 0,
-      tenant.financial_summary?.outstanding_balance || 0
+      tenant.current_room?.number || tenant.currentRoomAssignment?.roomName || '',
+      tenant.statistics?.registrationDate || tenant.createdAt || '',
+      tenant.statistics?.totalBookings || '',
+      tenant.statistics?.activeBookings || '',
+      tenant.statistics?.completedBookings || '',
+      tenant.statistics?.totalAmountPaid || tenant.financial_summary?.total_paid || 0,
+      tenant.statistics?.outstandingAmount || tenant.financial_summary?.outstanding_balance || 0,
+      tenant.statistics?.averageMonthlyPayment || '',
+      tenant.distanceToCampus || '',
+      tenant.statistics?.lastPaymentDate || ''
     ]);
     // Build CSV string
     const csvContent = [headers, ...rows]
@@ -445,9 +589,10 @@ const TenantManagement = () => {
   const getStatusColor = (status) => {
     switch (status) {
       case 'active': return 'green';
-      case 'inactive': return 'gray';
-      case 'pending': return 'yellow';
-      case 'suspended': return 'red';
+      case 'non active': return 'gray';
+      case 'inactive': return 'gray'; // Legacy fallback
+      case 'pending': return 'yellow'; // Legacy fallback
+      case 'suspended': return 'red'; // Legacy fallback
       default: return 'gray';
     }
   };
@@ -460,8 +605,9 @@ const TenantManagement = () => {
   };
 
   const getDistanceColor = (distance) => {
-    if (!distance) return 'gray';
+    if (!distance || distance === 0) return 'gray';
     const dist = parseFloat(distance);
+    if (isNaN(dist)) return 'gray';
     if (dist > 20) return 'green';  // Far distances are now high priority (green)
     if (dist > 10) return 'yellow'; // Medium-far distances are medium priority
     if (dist > 5) return 'orange';  // Medium-close distances are lower priority
@@ -469,18 +615,154 @@ const TenantManagement = () => {
   };
 
   const getDistanceCategory = (distance) => {
-    if (!distance) return 'Unknown';
+    if (!distance || distance === 0) return 'Jarak Tidak Diketahui';
     const dist = parseFloat(distance);
-    if (dist > 20) return 'Far - High Priority';
-    if (dist > 10) return 'Medium Distance - Medium Priority';
-    if (dist > 5) return 'Close - Low Priority';
-    return 'Very Close - Lowest Priority';
+    if (isNaN(dist)) return 'Data Jarak Tidak Valid';
+    if (dist > 20) return 'Jauh - Prioritas Tinggi';
+    if (dist > 10) return 'Sedang - Prioritas Menengah';
+    if (dist > 5) return 'Dekat - Prioritas Rendah';
+    return 'Sangat Dekat - Prioritas Terendah';
   };
 
   const formatDistance = (distance) => {
-    if (!distance) return 'N/A';
+    if (!distance || distance === 0) return 'Tidak diketahui';
     const dist = parseFloat(distance);
+    if (isNaN(dist)) return 'Tidak valid';
     return `${dist.toFixed(1)} km`;
+  };
+
+  // Client-side filtering function since backend filters aren't working
+  const applyClientSideFilters = (tenantsToFilter = allTenants) => {
+    let filtered = [...tenantsToFilter];
+    
+    // Apply search filter
+    const searchQuery = (filters.search || searchTerm || '').toLowerCase().trim();
+    if (searchQuery) {
+      filtered = filtered.filter(tenant => {
+        const name = (tenant.name || tenant.user?.fullName || '').toLowerCase();
+        const email = (tenant.email || tenant.user?.email || '').toLowerCase();
+        const nim = (tenant.nim || '').toLowerCase();
+        const phone = (tenant.phone || '').toLowerCase();
+        
+        return name.includes(searchQuery) || 
+               email.includes(searchQuery) || 
+               nim.includes(searchQuery) || 
+               phone.includes(searchQuery);
+      });
+    }
+    
+    // Apply type filter
+    if (filters.type) {
+      filtered = filtered.filter(tenant => {
+        const tenantType = tenant.type || tenant.tenantType?.name;
+        return tenantType === filters.type;
+      });
+    }
+    
+    // Apply gender filter
+    if (filters.gender) {
+      const targetGender = filters.gender === 'male' ? 'L' : 'P';
+      filtered = filtered.filter(tenant => tenant.gender === targetGender);
+    }
+    
+    // Apply status filter (based on computed status)
+    if (filters.status) {
+      filtered = filtered.filter(tenant => {
+        const status = tenant.computed_status || 
+                      (tenant.currentRoomAssignment ? 'active' : 
+                       (tenant.isVerified ? 'inactive' : 'pending'));
+        return status === filters.status;
+      });
+    }
+    
+    // Apply distance range filter
+    if (filters.distanceRange) {
+      filtered = filtered.filter(tenant => {
+        const distance = parseFloat(tenant.distanceToCampus || 0);
+        
+        switch (filters.distanceRange) {
+          case '0-5':
+            return distance >= 0 && distance <= 5;
+          case '5-10':
+            return distance > 5 && distance <= 10;
+          case '10-20':
+            return distance > 10 && distance <= 20;
+          case '20-50':
+            return distance > 20 && distance <= 50;
+          case '50+':
+            return distance > 50;
+          default:
+            return true;
+        }
+      });
+    }
+    
+    // Apply sorting
+    const sortBy = filters.sortBy || 'distanceToCampus';
+    const sortOrder = filters.sortOrder || 'asc';
+    
+    console.log(`Applying sort: ${sortBy} ${sortOrder} to ${filtered.length} tenants`);
+    
+    filtered.sort((a, b) => {
+      let aValue, bValue;
+      
+      switch (sortBy) {
+        case 'distanceToCampus':
+        case 'distance_to_campus':
+          aValue = parseFloat(a.distanceToCampus || 0);
+          bValue = parseFloat(b.distanceToCampus || 0);
+          break;
+        case 'name':
+          aValue = (a.name || a.user?.fullName || '').toLowerCase();
+          bValue = (b.name || b.user?.fullName || '').toLowerCase();
+          break;
+        case 'created_at':
+        case 'createdAt':
+          aValue = new Date(a.createdAt || 0);
+          bValue = new Date(b.createdAt || 0);
+          break;
+        case 'status':
+          aValue = a.computed_status || 'non active';
+          bValue = b.computed_status || 'non active';
+          break;
+        default:
+          return 0;
+      }
+      
+      // For distance sorting, handle special cases
+      if (sortBy === 'distanceToCampus' || sortBy === 'distance_to_campus') {
+        // Handle null/undefined values - put them at the end
+        if (aValue === 0 && bValue === 0) return 0;
+        if (aValue === 0) return sortOrder === 'asc' ? 1 : -1;
+        if (bValue === 0) return sortOrder === 'asc' ? -1 : 1;
+      }
+      
+      if (sortOrder === 'desc') {
+        return aValue > bValue ? -1 : aValue < bValue ? 1 : 0;
+      } else {
+        return aValue < bValue ? -1 : aValue > bValue ? 1 : 0;
+      }
+    });
+    
+    console.log(`After sorting by ${sortBy} ${sortOrder}:`, 
+      filtered.slice(0, 5).map(t => ({
+        name: t.name || t.user?.fullName,
+        distance: t.distanceToCampus,
+        status: t.computed_status
+      }))
+    );
+    
+    console.log(`Applied filters - ${filtered.length} tenants remain from ${tenantsToFilter.length}`);
+    console.log('Active filters:', { searchQuery, ...filters });
+    
+    return filtered;
+  };
+
+  // Get paginated tenants for display
+  const getPaginatedTenants = () => {
+    const startIndex = (pagination.page - 1) * pagination.limit;
+    const endIndex = startIndex + pagination.limit;
+    return tenants.slice(startIndex, endIndex);
   };
 
   if (error) {
@@ -502,7 +784,11 @@ const TenantManagement = () => {
           <VStack align="flex-start" spacing={1}>
             <Heading size="lg">Manajemen Penghuni</Heading>
             <Text color="gray.600">
-              Kelola seluruh penghuni dan informasi mereka - diurutkan berdasarkan jarak ke kampus
+              Kelola seluruh penghuni dan informasi mereka - saat ini diurutkan berdasarkan {
+                filters.sortBy === 'distanceToCampus' 
+                  ? `jarak ke kampus (${filters.sortOrder === 'asc' ? 'terdekat ke terjauh' : 'terjauh ke terdekat'})`
+                  : `${filters.sortBy} (${filters.sortOrder === 'asc' ? 'naik' : 'turun'})`
+              }
             </Text>
           </VStack>
           <HStack spacing={3}>
@@ -512,23 +798,81 @@ const TenantManagement = () => {
             {/* Removed Add Tenant button */}
           </HStack>
         </Flex>
-        {/* Filters */}
+        {/* Unified Filters Section */}
         <Card>
           <CardBody>
             <VStack spacing={4}>
-              {/* Primary Distance Filter */}
+              {/* Search and Basic Filters */}
               <Box w="full">
-                <Text fontWeight="semibold" mb={2} color="blue.600">
+                <Text fontWeight="semibold" mb={3} color="blue.600">
+                  <Icon as={FiSearch} mr={2} />
+                  Pencarian dan Filter Penyewa
+                </Text>
+                <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4} mb={4}>
+                  <InputGroup>
+                    <InputLeftElement pointerEvents="none">
+                      <FiSearch color="gray.400" />
+                    </InputLeftElement>
+                    <Input
+                      placeholder="Cari nama, email, NIM..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                  </InputGroup>
+                  <Select
+                    placeholder="Semua Tipe"
+                    value={filters.type}
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, type: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                  >
+                    <option value="mahasiswa">Mahasiswa</option>
+                    <option value="non_mahasiswa">Non-Mahasiswa</option>
+                  </Select>
+                  <Select
+                    placeholder="Semua Status"
+                    value={filters.status}
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, status: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                  >
+                    <option value="active">Aktif</option>
+                    <option value="non active">Tidak Aktif</option>
+                  </Select>
+                  <Select
+                    placeholder="Semua Gender"
+                    value={filters.gender}
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, gender: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                  >
+                    <option value="male">Laki-laki</option>
+                    <option value="female">Perempuan</option>
+                  </Select>
+                </Grid>
+              </Box>
+              
+              <Divider />
+              
+              {/* Distance Filter and Sorting */}
+              <Box w="full">
+                <Text fontWeight="semibold" mb={3} color="purple.600">
                   <Icon as={FiMapPin} mr={2} />
-                  Filter Jarak ke Kampus
+                  Filter Jarak ke Kampus & Pengurutan
                 </Text>
                 <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={4}>
                   <Select
                     placeholder="Semua Jarak"
                     value={filters.distanceRange}
-                    onChange={(e) => setFilters(prev => ({ ...prev, distanceRange: e.target.value }))}
-                    borderColor="blue.300"
-                    _focus={{ borderColor: "blue.500" }}
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, distanceRange: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                    borderColor="purple.300"
+                    _focus={{ borderColor: "purple.500" }}
                   >
                     <option value="0-5">0-5 km (Sangat Dekat)</option>
                     <option value="5-10">5-10 km (Dekat)</option>
@@ -538,66 +882,98 @@ const TenantManagement = () => {
                   </Select>
                   <Select
                     value={filters.sortBy}
-                    onChange={(e) => setFilters(prev => ({ ...prev, sortBy: e.target.value }))}
-                    borderColor="blue.300"
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, sortBy: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                    borderColor="purple.300"
                   >
-                    <option value="distance_to_campus">Urutkan berdasarkan Jarak</option>
+                    <option value="distanceToCampus">Urutkan berdasarkan Jarak</option>
                     <option value="name">Urutkan berdasarkan Nama</option>
                     <option value="created_at">Urutkan berdasarkan Tanggal Gabung</option>
                     <option value="status">Urutkan berdasarkan Status</option>
                   </Select>
                   <Select
                     value={filters.sortOrder}
-                    onChange={(e) => setFilters(prev => ({ ...prev, sortOrder: e.target.value }))}
-                    borderColor="blue.300"
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, sortOrder: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                    borderColor="purple.300"
                   >
-                    <option value="asc">Naik</option>
-                    <option value="desc">Turun</option>
+                    {filters.sortBy === 'distanceToCampus' ? (
+                      <>
+                        <option value="asc">Terdekat ke Terjauh (Prioritas Tinggi dulu)</option>
+                        <option value="desc">Terjauh ke Terdekat (Jarak Jauh dulu)</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="asc">Naik (A-Z, Lama ke Baru)</option>
+                        <option value="desc">Turun (Z-A, Baru ke Lama)</option>
+                      </>
+                    )}
                   </Select>
                 </Grid>
               </Box>
-              <Divider />
-              {/* Secondary Filters */}
+              
+              {/* Clear Filters Button & Active Filters Summary */}
               <Box w="full">
-                <Text fontWeight="semibold" mb={2} color="gray.600">Filter Tambahan</Text>
-                <Grid templateColumns={{ base: '1fr', md: 'repeat(4, 1fr)' }} gap={4}>
-                  <InputGroup>
-                    <InputLeftElement pointerEvents="none">
-                      <FiSearch color="gray.400" />
-                    </InputLeftElement>
-                    <Input
-                      placeholder="Cari nama, email, NIM..."
-                      value={filters.search}
-                      onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
-                    />
-                  </InputGroup>
-                  <Select
-                    placeholder="Semua Tipe"
-                    value={filters.type}
-                    onChange={(e) => setFilters(prev => ({ ...prev, type: e.target.value }))}
+                <HStack justify="space-between" align="center" wrap="wrap" spacing={4}>
+                  <Button
+                    leftIcon={<FiFilter />}
+                    variant="outline"
+                    colorScheme="gray"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setFilters({
+                        search: '',
+                        type: '',
+                        status: '',
+                        gender: '',
+                        distanceRange: '',
+                        sortBy: 'distanceToCampus',
+                        sortOrder: 'asc'
+                      });
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
                   >
-                    <option value="mahasiswa">Mahasiswa</option>
-                    <option value="non_mahasiswa">Non-Mahasiswa</option>
-                  </Select>
-                  <Select
-                    placeholder="Semua Status"
-                    value={filters.status}
-                    onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
-                  >
-                    <option value="active">Aktif</option>
-                    <option value="inactive">Tidak Aktif</option>
-                    <option value="pending">Menunggu</option>
-                    <option value="suspended">Ditangguhkan</option>
-                  </Select>
-                  <Select
-                    placeholder="Semua Gender"
-                    value={filters.gender}
-                    onChange={(e) => setFilters(prev => ({ ...prev, gender: e.target.value }))}
-                  >
-                    <option value="male">Laki-laki</option>
-                    <option value="female">Perempuan</option>
-                  </Select>
-                </Grid>
+                    Reset Semua Filter
+                  </Button>
+                  
+                  {/* Active Filters Summary */}
+                  <HStack spacing={2} flex="1" justify="flex-end" wrap="wrap">
+                    {(searchTerm || filters.search) && (
+                      <Badge colorScheme="blue" variant="subtle">
+                        Pencarian: {searchTerm || filters.search}
+                      </Badge>
+                    )}
+                    {filters.type && (
+                      <Badge colorScheme="green" variant="subtle">
+                        Tipe: {filters.type === 'mahasiswa' ? 'Mahasiswa' : 'Non-Mahasiswa'}
+                      </Badge>
+                    )}
+                    {filters.status && (
+                      <Badge colorScheme="orange" variant="subtle">
+                        Status: {filters.status}
+                      </Badge>
+                    )}
+                    {filters.gender && (
+                      <Badge colorScheme="purple" variant="subtle">
+                        Gender: {filters.gender === 'male' ? 'Laki-laki' : 'Perempuan'}
+                      </Badge>
+                    )}
+                    {filters.distanceRange && (
+                      <Badge colorScheme="teal" variant="subtle">
+                        Jarak: {filters.distanceRange} km
+                      </Badge>
+                    )}
+                    {filters.sortBy !== 'distanceToCampus' && (
+                      <Badge colorScheme="gray" variant="subtle">
+                        Urut: {filters.sortBy}
+                      </Badge>
+                    )}
+                  </HStack>
+                </HStack>
               </Box>
             </VStack>
           </CardBody>
@@ -616,6 +992,11 @@ const TenantManagement = () => {
                       <HStack spacing={1}>
                         <Icon as={FiMapPin} />
                         <Text>Jarak ke Kampus</Text>
+                        {filters.sortBy === 'distanceToCampus' && (
+                          <Badge size="sm" colorScheme="purple" variant="outline">
+                            {filters.sortOrder === 'asc' ? '↑ Terdekat dulu' : '↓ Terjauh dulu'}
+                          </Badge>
+                        )}
                       </HStack>
                     </Th>
                     <Th>Kamar</Th>
@@ -626,8 +1007,22 @@ const TenantManagement = () => {
                 </Thead>
                 {/* Table Body */}
                 <Tbody>
-                  {tenants.length > 0 ? (
-                    tenants.map((tenant) => (
+                  {loading ? (
+                    // Loading skeleton
+                    Array.from({ length: 5 }).map((_, index) => (
+                      <Tr key={`skeleton-${index}`}>
+                        <Td><Skeleton height="40px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                        <Td><Skeleton height="20px" /></Td>
+                      </Tr>
+                    ))
+                  ) : tenants.length > 0 ? (
+                    getPaginatedTenants().map((tenant) => (
                       <Tr key={tenant.tenant_id || tenant.tenantId}>
                         <Td>
                           <HStack spacing={3}>
@@ -688,17 +1083,22 @@ const TenantManagement = () => {
                           </VStack>
                         </Td>
                         <Td>
-                          <HStack spacing={2}>
-                            <Icon as={FiMapPin} color={`${getDistanceColor(tenant.distanceToCampus)}.500`} />
-                            <Badge 
-                              colorScheme={getDistanceColor(tenant.distanceToCampus)}
-                              variant="subtle"
-                              fontSize="xs"
-                              px={2}
-                            >
-                              {formatDistance(tenant.distanceToCampus)}
-                            </Badge>
-                          </HStack>
+                          <VStack spacing={1} align="flex-start">
+                            <HStack spacing={2}>
+                              <Icon as={FiMapPin} color={`${getDistanceColor(tenant.distanceToCampus)}.500`} />
+                              <Badge 
+                                colorScheme={getDistanceColor(tenant.distanceToCampus)}
+                                variant="subtle"
+                                fontSize="xs"
+                                px={2}
+                              >
+                                {formatDistance(tenant.distanceToCampus)}
+                              </Badge>
+                            </HStack>
+                            <Text fontSize="xs" color="gray.500">
+                              {getDistanceCategory(tenant.distanceToCampus)}
+                            </Text>
+                          </VStack>
                         </Td>
                         <Td>
                           {tenant.current_room ? (
@@ -764,7 +1164,13 @@ const TenantManagement = () => {
                               >
                                 Lihat Detail
                               </MenuItem>
-                              {/* Edit and Delete actions removed as requested */}
+                              <MenuItem
+                                icon={<FiEdit />}
+                                onClick={() => handleEditTenant(tenant.tenant_id || tenant.tenantId)}
+                                color="blue.600"
+                              >
+                                Edit Data Penyewa
+                              </MenuItem>
                             </MenuList>
                           </Menu>
                         </Td>
@@ -772,21 +1178,90 @@ const TenantManagement = () => {
                     ))
                   ) : (
                     <Tr>
-                      <Td colSpan={7} textAlign="center" py={8}>
-                        <Text color="gray.500">Tidak ada penghuni ditemukan</Text>
+                      <Td colSpan={8} textAlign="center" py={8}>
+                        <VStack spacing={3}>
+                          <Text color="gray.500" fontSize="lg">
+                            {allTenants.length > 0 ? 'Tidak ada penghuni yang sesuai dengan filter' : 'Tidak ada penghuni ditemukan'}
+                          </Text>
+                          {allTenants.length > 0 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSearchTerm('');
+                                setFilters({
+                                  search: '',
+                                  type: '',
+                                  status: '',
+                                  gender: '',
+                                  distanceRange: '',
+                                  sortBy: 'distanceToCampus',
+                                  sortOrder: 'asc'
+                                });
+                              }}
+                            >
+                              Reset Filter
+                            </Button>
+                          )}
+                        </VStack>
                       </Td>
                     </Tr>
                   )}
                 </Tbody>
               </Table>
             </Box>
+            
+            {/* Empty State */}
+            {!loading && tenants.length === 0 && (
+              <VStack spacing={4} py={12} px={6} textAlign="center">
+                <Icon as={FiUsers} size="48px" color="gray.400" />
+                <VStack spacing={2}>
+                  <Text fontSize="lg" fontWeight="semibold" color="gray.600">
+                    Tidak ada penghuni ditemukan
+                  </Text>
+                  <Text fontSize="sm" color="gray.500" maxW="md">
+                    {allTenants.length === 0 
+                      ? "Belum ada data penghuni yang terdaftar."
+                      : "Tidak ada penghuni yang sesuai dengan filter yang dipilih. Coba ubah atau hapus beberapa filter."
+                    }
+                  </Text>
+                </VStack>
+                {allTenants.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    colorScheme="purple"
+                    onClick={() => {
+                      setFilters({
+                        search: '',
+                        type: '',
+                        status: '',
+                        gender: '',
+                        distanceRange: '',
+                        sortBy: 'distance_to_campus',
+                        sortOrder: 'asc'
+                      });
+                      setSearchTerm('');
+                    }}
+                  >
+                    Hapus Semua Filter
+                  </Button>
+                )}
+              </VStack>
+            )}
+            
             {/* Pagination */}
             {!loading && tenants.length > 0 && (
               <Flex justify="space-between" align="center" p={4} borderTop="1px" borderColor="gray.200">
                 <Text fontSize="sm" color="gray.600">
-                  Menampilkan {((pagination.page - 1) * pagination.limit) + 1} sampai{' '}
-                  {Math.min(pagination.page * pagination.limit, pagination.total)} dari{' '}
-                  {pagination.total} hasil
+                  Menampilkan {tenants.length > 0 ? ((pagination.page - 1) * pagination.limit) + 1 : 0} sampai{' '}
+                  {Math.min(pagination.page * pagination.limit, tenants.length)} dari{' '}
+                  {tenants.length} hasil
+                  {tenants.length !== allTenants.length && (
+                    <Text as="span" color="blue.600" ml={2}>
+                      (difilter dari {allTenants.length} total penghuni)
+                    </Text>
+                  )}
                 </Text>
                 <HStack spacing={2}>
                   <Button
@@ -800,7 +1275,7 @@ const TenantManagement = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    isDisabled={pagination.page * pagination.limit >= pagination.total}
+                    isDisabled={pagination.page * pagination.limit >= tenants.length}
                     onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
                   >
                     Berikutnya
@@ -816,6 +1291,14 @@ const TenantManagement = () => {
           onClose={onClose}
           tenant={selectedTenant}
           onUpdate={handleUpdateTenant}
+        />
+        
+        {/* Tenant Edit Modal */}
+        <TenantEditModal
+          isOpen={isEditOpen}
+          onClose={onEditClose}
+          tenant={selectedTenantForEdit}
+          onUpdate={handleTenantUpdated}
         />
       </VStack>
     </AdminLayout>

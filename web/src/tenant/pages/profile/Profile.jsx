@@ -371,6 +371,20 @@ const Profile = () => {
                         <Text>{tenant.gender === 'L' ? 'Male' : tenant.gender === 'P' ? 'Female' : 'Not provided'}</Text>
                       </Box>
                       
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaIdCard} color="brand.500" />
+                          <Text fontWeight="medium">Tenant Type</Text>
+                        </HStack>
+                        <Badge 
+                          colorScheme={tenant.tenantType?.name === 'mahasiswa' ? 'blue' : 'purple'}
+                          variant="solid"
+                        >
+                          {tenant.tenantType?.name === 'mahasiswa' ? 'Student (Mahasiswa)' : 'Non-Student (Non-Mahasiswa)'}
+                        </Badge>
+                      </Box>
+                      
+                      {/* Student ID - Only for Students */}
                       {tenant.tenantType?.name === 'mahasiswa' && (
                         <Box>
                           <HStack spacing={4} mb={4}>
@@ -381,12 +395,82 @@ const Profile = () => {
                         </Box>
                       )}
                       
+                      {/* Department - Show for all, but indicate if applicable */}
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaBookmark} color="brand.500" />
+                          <Text fontWeight="medium">Department (Jurusan)</Text>
+                        </HStack>
+                        <HStack>
+                          <Text>
+                            {tenant.jurusan || 'Not provided'}
+                          </Text>
+                          {tenant.tenantType?.name !== 'mahasiswa' && tenant.jurusan && (
+                            <Badge size="sm" colorScheme="blue" variant="outline">
+                              Former/Alumni
+                            </Badge>
+                          )}
+                        </HStack>
+                      </Box>
+                      
+                      {/* Affirmative Action Status - Show for all */}
+                      <Box>
+                        <HStack spacing={4} mb={4}>
+                          <Icon as={FaUser} color="brand.500" />
+                          <Text fontWeight="medium">Affirmative Action Status</Text>
+                        </HStack>
+                        <VStack align="start" spacing={2}>
+                          <HStack>
+                            <Badge 
+                              colorScheme={tenant.isAfirmasi ? 'green' : 'gray'}
+                              variant={tenant.isAfirmasi ? 'solid' : 'outline'}
+                            >
+                              {tenant.isAfirmasi ? 'Afirmasi Program' : 'Regular Program'}
+                            </Badge>
+                            {tenant.tenantType?.name !== 'mahasiswa' && tenant.isAfirmasi && (
+                              <Badge size="sm" colorScheme="orange" variant="outline">
+                                Historical
+                              </Badge>
+                            )}
+                          </HStack>
+                          {tenant.isAfirmasi && (
+                            <Text fontSize="sm" color="green.600">
+                              ✓ {tenant.tenantType?.name === 'mahasiswa' ? 'Eligible for' : 'Previously eligible for'} affirmative action benefits
+                            </Text>
+                          )}
+                        </VStack>
+                      </Box>
+                      
+                      {/* Location Information - Show distance if available */}
+                      {(tenant.homeLatitude && tenant.homeLongitude && tenant.distanceToCampus) && (
+                        <Box>
+                          <HStack spacing={4} mb={4}>
+                            <Icon as={FaMapMarkerAlt} color="brand.500" />
+                            <Text fontWeight="medium">Distance to Campus</Text>
+                          </HStack>
+                          <HStack>
+                            <Badge colorScheme="blue" variant="solid">
+                              {tenant.distanceToCampus.toFixed(2)} km
+                            </Badge>
+                            <Text fontSize="sm" color="gray.600">
+                              from your home location
+                            </Text>
+                          </HStack>
+                        </Box>
+                      )}
+                      
+                      {/* Home Address */}
                       <Box>
                         <HStack spacing={4} mb={4}>
                           <Icon as={FaMapMarkerAlt} color="brand.500" />
-                          <Text fontWeight="medium">Address</Text>
+                          <Text fontWeight="medium">Home Address</Text>
                         </HStack>
                         <Text>{tenant.address || 'Not provided'}</Text>
+                        {(tenant.homeLatitude && tenant.homeLongitude) && (
+                          <Text fontSize="sm" color="gray.500" mt={1}>
+                            Coordinates: {tenant.homeLatitude.toFixed(6)}, {tenant.homeLongitude.toFixed(6)}
+                          </Text>
+                        )}
                       </Box>
                     </SimpleGrid>
                   </CardBody>

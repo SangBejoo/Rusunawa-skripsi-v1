@@ -22,7 +22,8 @@ import {
   TabList,
   TabPanel,
   TabPanels,
-  useToast
+  useToast,
+  Tooltip
 } from '@chakra-ui/react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
@@ -31,11 +32,13 @@ import {
   FaCheck,
   FaClock,
   FaTools,
-  FaCalendarAlt
+  FaCalendarAlt,
+  FaBed
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import issueService from '../../services/issueService';
+import bookingService from '../../services/bookingService';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 
 const IssuesPage = () => {
@@ -45,14 +48,19 @@ const IssuesPage = () => {
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  
+  // Booking-related state for checking if user can report issues
+  const [activeBookings, setActiveBookings] = useState([]);
+  const [loadingBookings, setLoadingBookings] = useState(true);
 
   // Color mode values
   const cardBg = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');  // Fetch tenant-specific issues from API
   useEffect(() => {
-    const fetchIssues = async () => {
+    const fetchData = async () => {
       if (!tenant?.tenantId) {
         setLoading(false);
+        setLoadingBookings(false);
         return;
       }
 
@@ -60,22 +68,40 @@ const IssuesPage = () => {
         setLoading(true);
         setError(null);
         
-        // Call the tenant-specific API endpoint
-        const response = await issueService.getTenantIssues(tenant.tenantId);
-        let issuesData = response.issues || response || [];
+        // Fetch both issues and bookings in parallel
+        const [issuesResponse, bookingsResponse] = await Promise.all([
+          issueService.getTenantIssues(tenant.tenantId),
+          bookingService.getTenantBookings(tenant.tenantId)
+        ]);
         
-        // Deduplicate issues by issueId (in case API returns duplicates)
+        // Process issues
+        let issuesData = issuesResponse.issues || issuesResponse || [];
         const uniqueIssues = issuesData.filter((issue, index, arr) => 
           arr.findIndex(i => i.issueId === issue.issueId) === index
         );
-        
         setIssues(uniqueIssues);
+        
+        // Process bookings to find active ones
+        if (bookingsResponse?.bookings) {
+          const now = new Date();
+          const activeBookings = bookingsResponse.bookings.filter(booking => {
+            const checkIn = new Date(booking.checkInDate || booking.check_in);
+            const checkOut = new Date(booking.checkOutDate || booking.check_out);
+            
+            return (
+              (booking.status === 'checked_in') ||
+              (booking.status === 'confirmed' && now >= checkIn && now <= checkOut) ||
+              (booking.status === 'approved' && checkIn <= new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000))
+            );
+          });
+          setActiveBookings(activeBookings);
+        }
         
       } catch (err) {
         setError(err.message || 'Failed to load your issues');
-        console.error('Error fetching tenant issues:', err);
+        console.error('Error fetching data:', err);
         toast({
-          title: 'Error Loading Issues',
+          title: 'Error Loading Data',
           description: err.message || 'Failed to load your issues',
           status: 'error',
           duration: 5000,
@@ -83,10 +109,11 @@ const IssuesPage = () => {
         });
       } finally {
         setLoading(false);
+        setLoadingBookings(false);
       }
     };
 
-    fetchIssues();
+    fetchData();
   }, [tenant?.tenantId, toast]);
 
   // Status color mapping
@@ -232,16 +259,66 @@ const IssuesPage = () => {
                 Report and track maintenance issues in your room
               </Text>
             </Box>
-            <Button
-              as={RouterLink}
-              to="/tenant/issues/report"
-              leftIcon={<FaPlus />}
-              colorScheme="blue"
-              size="lg"
-            >
-              Report New Issue
-            </Button>
+            
+            {/* Conditional Report Button */}
+            {loadingBookings ? (
+              <Spinner />
+            ) : activeBookings.length > 0 ? (
+              <Button
+                as={RouterLink}
+                to="/tenant/issues/report"
+                leftIcon={<FaPlus />}
+                colorScheme="blue"
+                size="lg"
+              >
+                Report New Issue
+              </Button>
+            ) : (
+              <VStack spacing={2} align="end">
+                <Tooltip 
+                  label="You need an active booking to report maintenance issues" 
+                  hasArrow
+                >
+                  <Button
+                    leftIcon={<FaPlus />}
+                    colorScheme="gray"
+                    size="lg"
+                    isDisabled
+                    cursor="not-allowed"
+                  >
+                    Report New Issue
+                  </Button>
+                </Tooltip>
+                <Text fontSize="xs" color="red.500" textAlign="center">
+                  Requires active booking
+                </Text>
+                <Button
+                  as={RouterLink}
+                  to="/tenant/rooms"
+                  leftIcon={<FaBed />}
+                  colorScheme="blue"
+                  variant="outline"
+                  size="sm"
+                >
+                  Browse Rooms
+                </Button>
+              </VStack>
+            )}
           </HStack>
+
+          {/* Active Booking Alert */}
+          {!loadingBookings && activeBookings.length === 0 && (
+            <Alert status="info" borderRadius="md">
+              <AlertIcon />
+              <Box>
+                <Text fontWeight="medium">No Active Booking Found</Text>
+                <Text fontSize="sm">
+                  You need to have an active room booking to report maintenance issues. 
+                  Make a booking first to access issue reporting.
+                </Text>
+              </Box>
+            </Alert>
+          )}
 
           {/* Stats */}
           <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4}>

@@ -157,7 +157,7 @@ func (d *Document) ToListItem() *DocumentListItem {
 	// Set tenant information if available
 	if d.Tenant != nil {
 		item.TenantName = d.Tenant.Name
-		item.TenantNIM = d.Tenant.NIM
+		item.TenantNIM = d.Tenant.GetNIMValue()
 		item.TenantEmail = d.Tenant.Email
 	}
 

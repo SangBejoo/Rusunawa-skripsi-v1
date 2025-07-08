@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, memo, useRef } from 'react';
 import { Box, Text, Spinner, HStack, useToast } from '@chakra-ui/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvent } from 'react-leaflet';
 import L from 'leaflet';
@@ -45,6 +45,25 @@ const MapClickHandler = ({ onMapClick }) => {
   return null;
 };
 
+// Component to handle map initialization and size invalidation
+const MapInitHandler = ({ mapRef }) => {
+  const map = useMapEvent('click', () => {
+    // This component will have access to the map instance
+  });
+  
+  useEffect(() => {
+    if (map && mapRef) {
+      mapRef.current = map;
+      // Invalidate size after a small delay to ensure container is rendered
+      setTimeout(() => {
+        map.invalidateSize();
+      }, 100);
+    }
+  }, [map, mapRef]);
+  
+  return null;
+};
+
 // Calculate Haversine distance between two points (in km)
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371; // Radius of the earth in km
@@ -59,14 +78,25 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
   return d.toFixed(2);
 };
 
-const LocationPicker = ({ value, onChange, addressValue, onAddressChange, triggerGeocode }) => {
+const LocationPicker = memo(({ value, onChange, addressValue, onAddressChange, triggerGeocode }) => {
   const [position, setPosition] = useState(value?.lat && value?.lng ? value : null);
   const [distance, setDistance] = useState(null);
   const [mapCenter, setMapCenter] = useState(CAMPUS_LOCATION);
   const [isLoadingAddress, setIsLoadingAddress] = useState(false);
   const [isLoadingCoordinates, setIsLoadingCoordinates] = useState(false);
-  const [isUpdatingFromCoordinates, setIsUpdatingFromCoordinates] = useState(false); // New state to prevent loops
+  const [isUpdatingFromCoordinates, setIsUpdatingFromCoordinates] = useState(false);
+  const [lastGeocodingTime, setLastGeocodingTime] = useState(0); // Add rate limiting
+  const [lastProcessedTrigger, setLastProcessedTrigger] = useState(0); // Track processed triggers
+  const currentAddressRef = useRef(addressValue); // Track current address
+  const onChangeRef = useRef(onChange); // Track onChange function
+  const mapRef = useRef(null); // Add ref for map instance
   const toast = useToast();
+
+  // Update refs whenever props change
+  useEffect(() => {
+    currentAddressRef.current = addressValue;
+    onChangeRef.current = onChange;
+  }, [addressValue, onChange]);
 
   // Debounce function to prevent too many API calls
   const debounce = (func, delay) => {
@@ -156,63 +186,98 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
   // Geocoding is only triggered manually via the triggerGeocode prop.
   // Effect to handle manual geocoding trigger
   useEffect(() => {
-    if (triggerGeocode && addressValue && addressValue.trim().length > 10) {
-      // Cancel any pending debounced calls and execute immediately for manual trigger
-      setIsLoadingCoordinates(true);
-      
-      forwardGeocode(addressValue.trim())
-        .then(coordinates => {
-          // Update position
-          setPosition(coordinates);
-          
-          // Calculate distance
-          const dist = calculateDistance(
-            CAMPUS_LOCATION.lat,
-            CAMPUS_LOCATION.lng,
-            coordinates.lat,
-            coordinates.lng
-          );
-          setDistance(dist);
-          
-          // Update map center to the new location
-          setMapCenter(coordinates);
-          
-          // Notify parent with coordinates
-          if (onChange) {
-            console.log("Sending geocoded coordinates to parent:", coordinates);
-            onChange(coordinates);
-          }
-        })        .catch(error => {
-          console.error('Failed to geocode address:', error);
-          // Show user-friendly error message
-          let title = 'Address Lookup Failed';
-          let description = error.message || 'Could not find coordinates for this address.';
-          
-          // Provide specific messages for common issues
-          if (error.message.includes('timed out after multiple attempts')) {
-            title = 'Service Temporarily Busy';
-            description = 'The address lookup service is experiencing high traffic. Please wait a moment and try again, or select your location on the map instead.';
-          } else if (error.message.includes('temporarily unavailable')) {
-            title = 'Service Unavailable';
-            description = 'The address lookup service is currently unavailable. Please try again later or select your location on the map.';
-          } else if (error.message.includes('more specific address')) {
-            title = 'Address Not Found';
-            description = 'Could not find coordinates for this address. Try entering a more detailed address (include city/district) or select the location on the map.';
-          }
-          
+    // Only proceed if we have a new trigger value that we haven't processed yet
+    if (triggerGeocode && triggerGeocode !== lastProcessedTrigger) {
+      const currentAddress = currentAddressRef.current;
+      if (currentAddress && currentAddress.trim().length > 10 && !isUpdatingFromCoordinates) {
+        // Rate limiting: prevent more than one geocoding request per 2 seconds
+        const now = Date.now();
+        if (now - lastGeocodingTime < 2000) {
           toast({
-            title,
-            description,
-            status: 'warning',
-            duration: 6000,
+            title: 'Please Wait',
+            description: 'Please wait a moment before making another address lookup request.',
+            status: 'info',
+            duration: 2000,
             isClosable: true,
           });
-        })
-        .finally(() => {
-          setIsLoadingCoordinates(false);
-        });
+          return;
+        }
+        
+        // Mark this trigger as processed
+        setLastProcessedTrigger(triggerGeocode);
+        setLastGeocodingTime(now);
+        setIsLoadingCoordinates(true);
+        
+        const geocodeAddress = async () => {
+          try {
+            const coordinates = await forwardGeocode(currentAddress.trim());
+            
+            // Update position
+            setPosition(coordinates);
+            
+            // Calculate distance
+            const dist = calculateDistance(
+              CAMPUS_LOCATION.lat,
+              CAMPUS_LOCATION.lng,
+              coordinates.lat,
+              coordinates.lng
+            );
+            setDistance(dist);
+            
+            // Update map center to the new location
+            setMapCenter(coordinates);
+            
+            // Notify parent with coordinates
+            if (onChangeRef.current) {
+              console.log("Sending geocoded coordinates to parent:", coordinates);
+              onChangeRef.current(coordinates);
+            }
+            
+            // Show success message
+            toast({
+              title: 'Location Found',
+              description: `Address geocoded successfully. Distance to campus: ${dist} km`,
+              status: 'success',
+              duration: 3000,
+              isClosable: true,
+            });
+          } catch (error) {
+            console.error('Failed to geocode address:', error);
+            // Show user-friendly error message
+            let title = 'Address Lookup Failed';
+            let description = error.message || 'Could not find coordinates for this address.';
+            
+            // Provide specific messages for common issues
+            if (error.message.includes('timed out after multiple attempts')) {
+              title = 'Service Temporarily Busy';
+              description = 'The address lookup service is experiencing high traffic. Please wait a moment and try again, or select your location on the map instead.';
+            } else if (error.message.includes('temporarily unavailable')) {
+              title = 'Service Unavailable';
+              description = 'The address lookup service is currently unavailable. Please try again later or select your location on the map.';
+            } else if (error.message.includes('more specific address')) {
+              title = 'Address Not Found';
+              description = 'Could not find coordinates for this address. Try entering a more detailed address (include city/district) or select the location on the map.';
+            }
+            
+            toast({
+              title,
+              description,
+              status: 'warning',
+              duration: 6000,
+              isClosable: true,
+            });
+          } finally {
+            setIsLoadingCoordinates(false);
+          }
+        };
+        
+        geocodeAddress();
+      } else if (triggerGeocode !== lastProcessedTrigger) {
+        // Mark trigger as processed even if we can't geocode
+        setLastProcessedTrigger(triggerGeocode);
+      }
     }
-  }, [triggerGeocode, addressValue, onChange]);
+  }, [triggerGeocode, isUpdatingFromCoordinates, toast, lastGeocodingTime, lastProcessedTrigger]);
 
   useEffect(() => {
     // If user provided coordinates initially, set those
@@ -245,8 +310,50 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
         }
       );
     }
-  }, [value]);  // Update the handleMapClick function to include reverse geocoding
-  const handleMapClick = async (e) => {
+  }, [value]);
+
+  // Effect to handle map resizing when component becomes visible
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (mapRef.current) {
+        mapRef.current.invalidateSize();
+      }
+    }, 300);
+    
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Effect to handle tab changes or container visibility changes
+  useEffect(() => {
+    const handleResize = () => {
+      if (mapRef.current) {
+        setTimeout(() => {
+          mapRef.current.invalidateSize();
+        }, 100);
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    
+    // Also trigger resize when component mounts or updates
+    const observer = new MutationObserver(() => {
+      handleResize();
+    });
+    
+    const mapElement = document.querySelector('.leaflet-container');
+    if (mapElement) {
+      observer.observe(mapElement.parentElement, { 
+        attributes: true, 
+        attributeFilter: ['style', 'class'] 
+      });
+    }
+    
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
+    };
+  }, []);  // Update the handleMapClick function to include reverse geocoding
+  const handleMapClick = useCallback(async (e) => {
     const newPos = {
       lat: e.latlng.lat,
       lng: e.latlng.lng
@@ -273,9 +380,9 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
       const address = await reverseGeocode(newPos.lat, newPos.lng);
       
       // Notify parent with full position object and address
-      if (onChange) {
+      if (onChangeRef.current) {
         console.log("Sending location and address to parent:", { position: newPos, address });
-        onChange(newPos, address);
+        onChangeRef.current(newPos, address);
       }
       
       // Also notify address change if callback provided
@@ -293,18 +400,18 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
       });
       
       // Still notify parent with coordinates even if address lookup fails
-      if (onChange) {
+      if (onChangeRef.current) {
         console.log("Sending location to parent (no address):", newPos);
-        onChange(newPos);
+        onChangeRef.current(newPos);
       }
-    }finally {
+    } finally {
       setIsLoadingAddress(false);
       // Reset flag after a delay to allow for address update to complete
       setTimeout(() => {
         setIsUpdatingFromCoordinates(false);
       }, 100);
     }
-  };  // Reverse geocoding function using Nominatim (OpenStreetMap)
+  }, [onAddressChange, toast]);  // Reverse geocoding function using Nominatim (OpenStreetMap)
   const reverseGeocode = async (lat, lng) => {
     try {
       // Create AbortController for timeout handling
@@ -370,11 +477,32 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
 
   return (
     <Box>
-      <Box height="400px" width="100%" borderRadius="md" overflow="hidden">
+      <Box 
+        height="400px" 
+        width="100%" 
+        borderRadius="md" 
+        overflow="hidden"
+        border="1px solid #e2e8f0"
+        position="relative"
+        bg="white"
+      >
         <MapContainer 
           center={mapCenter} 
           zoom={13} 
-          style={{ height: '100%', width: '100%' }}
+          style={{ 
+            height: '100%', 
+            width: '100%',
+            minHeight: '400px'
+          }}
+          whenCreated={mapInstance => {
+            if (mapRef.current !== mapInstance) {
+              mapRef.current = mapInstance;
+              // Invalidate size after container is fully rendered
+              setTimeout(() => {
+                mapInstance.invalidateSize();
+              }, 200);
+            }
+          }}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -413,6 +541,9 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
           
           {/* Map click handler */}
           <MapClickHandler onMapClick={handleMapClick} />
+          
+          {/* Map initialization handler */}
+          <MapInitHandler mapRef={mapRef} />
         </MapContainer>
       </Box>
         {distance && (
@@ -443,6 +574,6 @@ const LocationPicker = ({ value, onChange, addressValue, onAddressChange, trigge
       </Text>
     </Box>
   );
-};
+});
 
 export default LocationPicker;

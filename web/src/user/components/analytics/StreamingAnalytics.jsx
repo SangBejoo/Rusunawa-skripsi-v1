@@ -44,7 +44,7 @@ const StreamingAnalytics = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
 
   // WebSocket base URL - adjust according to your backend setup
-  const WS_BASE_URL = process.env.REACT_APP_WS_URL || 'ws://localhost:8001';
+  const WS_BASE_URL = process.env.REACT_APP_WS_URL || 'wss://qtd9x9cp-8001.asse.devtunnels.ms';
 
   // Auto-scroll to bottom when new content arrives
   useEffect(() => {

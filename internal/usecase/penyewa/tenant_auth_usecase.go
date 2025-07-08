@@ -159,7 +159,7 @@ func (u *TenantAuthUsecase) TenantRegister(ctx context.Context, data *entity.Ten
 		Password:      string(hashedPassword),
 		HomeLatitude:  data.HomeLatitude,
 		HomeLongitude: data.HomeLongitude,
-		NIM:           data.NIM,
+		NIM:           sql.NullString{String: data.NIM, Valid: data.NIM != ""},
 		IsAfirmasi:    data.IsAfirmasi,
 		Jurusan:       data.Jurusan,
 		IsVerified:    false, // Set to false until email is verified

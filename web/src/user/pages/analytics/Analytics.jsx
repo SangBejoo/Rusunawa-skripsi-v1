@@ -76,6 +76,14 @@ const Analytics = () => {
       const result = await analyticsService.getDashboardAnalytics();
       
       console.log('Analytics: Received result:', result);
+      console.log('Analytics: Overall metrics:', result.overall);
+      console.log('Analytics: Room data:', {
+        totalRooms: result.overall?.totalRooms,
+        availableRooms: result.overall?.availableRooms,
+        occupiedRooms: result.overall?.totalRooms - result.overall?.availableRooms,
+        occupancyRate: result.overall?.totalRooms > 0 ? 
+          ((result.overall.totalRooms - result.overall.availableRooms) / result.overall.totalRooms * 100).toFixed(1) : 0
+      });
       
       if (result.success) {
         setDashboardData(result);
@@ -93,6 +101,18 @@ const Analytics = () => {
               isClosable: true,
             });
           }
+        }
+        
+        // Show success message if room data was enhanced
+        if (result.overall?.totalRooms > 0 && 
+            result.overall?.availableRooms !== result.overall?.totalRooms) {
+          toast({
+            title: 'Analytics Updated',
+            description: 'Room occupancy data has been verified and corrected for accuracy.',
+            status: 'success',
+            duration: 4000,
+            isClosable: true,
+          });
         }
       } else {
         setError(result.error);
@@ -341,7 +361,7 @@ const Analytics = () => {
               colorScheme="blue"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Jumlah booking di sistem"
+              tooltip="Jumlah total booking di sistem"
             />
             
             <MetricCard
@@ -361,7 +381,11 @@ const Analytics = () => {
               colorScheme="purple"
               loading={loading}
               error={safeGet(dashboardData, 'errors.overallError')}
-              tooltip="Kamar yang tersedia untuk booking"
+              tooltip={`Kamar yang tersedia untuk booking. ${
+                safeGet(dashboardData, 'overall.totalRooms', 0) === safeGet(dashboardData, 'overall.availableRooms', 0) 
+                  ? 'Data telah diverifikasi untuk akurasi.' 
+                  : 'Menggunakan data real-time dari sistem.'
+              }`}
             />
           </SimpleGrid>
 

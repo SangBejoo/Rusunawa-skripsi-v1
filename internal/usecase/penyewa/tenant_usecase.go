@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -53,7 +54,7 @@ func (u *TenantUsecase) GetTenants(ctx context.Context, page, limit int) ([]*ent
 }
 
 // UpdateTenant updates tenant information
-func (u *TenantUsecase) UpdateTenant(ctx context.Context, id int, name, email, password, phone, address, tenantType, gender string, typeID int) (*entity.Tenant, error) {
+func (u *TenantUsecase) UpdateTenant(ctx context.Context, id int, name, email, password, phone, address, tenantType, gender string, typeID int, isAfirmasi bool, jurusan string) (*entity.Tenant, error) {
 	tenant, err := u.tenantRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errors.New("tenant not found")
@@ -93,6 +94,18 @@ func (u *TenantUsecase) UpdateTenant(ctx context.Context, id int, name, email, p
 
 	if gender != "" {
 		tenant.Gender = gender
+	}
+
+	// Update academic fields (for mahasiswa)
+	if tenantType == "mahasiswa" {
+		tenant.IsAfirmasi = isAfirmasi
+		if jurusan != "" {
+			tenant.Jurusan = jurusan
+		}
+	} else {
+		// Clear academic fields for non-mahasiswa
+		tenant.IsAfirmasi = false
+		tenant.Jurusan = ""
 	}
 
 	if password != "" {
@@ -215,7 +228,7 @@ func (u *TenantUsecase) CreateTenant(ctx context.Context, data *entity.TenantReg
 		Gender:        data.Gender,
 		Phone:         data.Phone,
 		Address:       data.Address,
-		NIM:           data.NIM,
+		NIM:           sql.NullString{String: data.NIM, Valid: data.NIM != ""},
 		IsAfirmasi:    data.IsAfirmasi,
 		Jurusan:       data.Jurusan,
 		HomeLatitude:  data.HomeLatitude,

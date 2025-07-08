@@ -78,15 +78,26 @@ export const calculateRoomOccupancy = (room) => {
   }
   
   const capacity = room.capacity || 4;
-  const activeOccupants = room.occupants.filter(occupant => 
-    occupant.status === 'approved' || occupant.status === 'checked_in'
-  );
+  const currentDate = new Date();
   
-  const occupied_slots = activeOccupants.length;
+  // Filter for currently active bookings and approved status
+  const activeOccupants = room.occupants.filter(occupant => {
+    const checkIn = new Date(occupant.checkIn);
+    const checkOut = new Date(occupant.checkOut);
+    const isCurrentlyActive = checkIn <= currentDate && currentDate <= checkOut;
+    const isApproved = occupant.status === 'approved' || occupant.status === 'checked_in';
+    
+    return isCurrentlyActive && isApproved;
+  });
+  
+  // Count unique tenants (in case same tenant has multiple overlapping bookings)
+  const uniqueTenantIds = new Set(activeOccupants.map(occ => occ.tenantId));
+  const occupied_slots = uniqueTenantIds.size;
+  
   const available_slots = Math.max(0, capacity - occupied_slots);
   const occupancy_percentage = capacity > 0 ? (occupied_slots / capacity) * 100 : 0;
   const is_fully_booked = occupied_slots >= capacity;
-  
+
   let status = 'available';
   if (is_fully_booked) {
     status = 'fully_booked';

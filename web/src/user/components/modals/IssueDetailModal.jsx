@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_URL } from '../../utils/apiConfig';
 import {
   Modal,
   ModalOverlay,
@@ -109,7 +110,7 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
     try {
       setLoading(true);
       // Use the direct API call to get complete issue details from /v1/issues/{issueId}
-      const response = await fetch(`http://localhost:8001/v1/issues/${issueId}`, {
+      const response = await fetch(`${API_URL}/issues/${issueId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -165,7 +166,7 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
   const handleImagePreview = async (attachmentId) => {
     try {
       // Use the correct endpoint that returns actual image bytes
-      const response = await fetch(`http://localhost:8001/v1/issue-attachments/${attachmentId}`);
+      const response = await fetch(`${API_URL}/issue-attachments/${attachmentId}`);
       
       if (!response.ok) {
         throw new Error('Failed to fetch image');
@@ -204,7 +205,7 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
   const handleMainImagePreview = async () => {
     try {
       // Fetch the main issue image from the legacy issue_images table
-      const response = await fetch(`http://localhost:8001/v1/issues/${issueDetails?.issueId}/image`);
+      const response = await fetch(`${API_URL}/issues/${issueDetails?.issueId}/image`);
       
       if (!response.ok) {
         throw new Error('Failed to fetch main issue image');

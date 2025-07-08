@@ -88,6 +88,7 @@ const DocumentManagement = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [error, setError] = useState(null);
   
   // Pagination state  
   const [pagination, setPagination] = useState({
@@ -153,13 +154,29 @@ const DocumentManagement = () => {
         throw new Error(response.status.message);
       }
     } catch (error) {
-      toast({
-        title: 'Error fetching documents',
-        description: error.message,
-        status: 'error',
-        duration: 3000,
-        isClosable: true
-      });
+      console.error('Document fetch error:', error);
+      
+      // Handle specific NIM NULL error
+      if (error.message?.includes('converting NULL to string is unsupported') && 
+          error.message?.includes('nim')) {
+        toast({
+          title: 'Database Configuration Issue',
+          description: 'Unable to load documents due to NIM field handling for non-mahasiswa tenants. Please contact system administrator.',
+          status: 'error',
+          duration: 8000,
+          isClosable: true,
+        });
+        setError('NIM field database issue: Non-mahasiswa tenants have NULL NIM values that need proper backend handling.');
+      } else {
+        toast({
+          title: 'Error fetching documents',
+          description: error.message,
+          status: 'error',
+          duration: 3000,
+          isClosable: true,
+        });
+        setError(error.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -383,6 +400,34 @@ const DocumentManagement = () => {
             <Heading size="lg" mb={2}>Manajemen Dokumen</Heading>
             <Text color="gray.600">Kelola dan review dokumen penyewa</Text>
           </Box>
+
+          {/* Error Display for Database Issues */}
+          {error && error.includes('NIM field database issue') && (
+            <Alert status="error" borderRadius="md">
+              <AlertIcon />
+              <Box>
+                <Text fontWeight="bold">Database Configuration Issue</Text>
+                <Text fontSize="sm">
+                  The documents cannot be loaded because non-mahasiswa tenants have NULL NIM values. 
+                  This requires backend code changes to handle nullable NIM fields properly.
+                </Text>
+                <Text fontSize="xs" color="gray.600" mt={2}>
+                  <strong>Technical Details:</strong> Backend needs to use sql.NullString or COALESCE for NIM field scanning.
+                </Text>
+              </Box>
+            </Alert>
+          )}
+
+          {/* General Error Display */}
+          {error && !error.includes('NIM field database issue') && (
+            <Alert status="error" borderRadius="md">
+              <AlertIcon />
+              <Box>
+                <Text fontWeight="bold">Error Loading Documents</Text>
+                <Text fontSize="sm">{error}</Text>
+              </Box>
+            </Alert>
+          )}
 
           {/* Filters */}
           <Card>

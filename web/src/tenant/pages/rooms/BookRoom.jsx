@@ -16,6 +16,7 @@ import {
   FaMoneyBillWave, FaClock, FaMapMarkerAlt, FaUsers, FaTag
 } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
+import DocumentVerificationGuard from '../../components/verification/DocumentVerificationGuard';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import roomService from '../../services/roomService';
 import bookingService from '../../services/bookingService';
@@ -620,20 +621,21 @@ const BookRoom = () => {
 
   return (
     <TenantLayout>
-      <Container maxW="container.lg" py={8}>
-        <Stepper index={activeStep} mb={8}>
-          {steps.map((step, index) => (
-            <Step key={index}>
-              <StepIndicator>
-                <StepStatus complete={<StepIcon />} incomplete={<StepNumber />} active={<StepNumber />} />
-              </StepIndicator>
-              <Box flexShrink='0'>
-                <StepTitle>{step.title}</StepTitle>
-                <StepDescription>{step.description}</StepDescription>
-              </Box>
-            </Step>
-          ))}
-        </Stepper>        {activeStep === 0 && room && (
+      <DocumentVerificationGuard>
+        <Container maxW="container.lg" py={8}>
+          <Stepper index={activeStep} mb={8}>
+            {steps.map((step, index) => (
+              <Step key={index}>
+                <StepIndicator>
+                  <StepStatus complete={<StepIcon />} incomplete={<StepNumber />} active={<StepNumber />} />
+                </StepIndicator>
+                <Box flexShrink='0'>
+                  <StepTitle>{step.title}</StepTitle>
+                  <StepDescription>{step.description}</StepDescription>
+                </Box>
+              </Step>
+            ))}
+          </Stepper>        {activeStep === 0 && room && (
           <Card>
             <CardHeader>
               <VStack align="start" spacing={3}>
@@ -1175,6 +1177,7 @@ const BookRoom = () => {
           </Card>
         )}
       </Container>
+      </DocumentVerificationGuard>
     </TenantLayout>
   );
 };

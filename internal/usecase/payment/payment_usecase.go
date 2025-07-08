@@ -647,10 +647,11 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 			now := time.Now()
 			payment.PaymentDate = &now
 			payment.VerifiedAt = &now
-			// Auto-verify Midtrans payments - set special values for automated verification
-			payment.VerifiedBy = 0              // 0 for system auto-verification
-			payment.VerifiedByUserID = nil      // NULL for system auto-verification
-			payment.VerifiedByRole = "midtrans" // Special role for Midtrans auto-verification
+			// FIXED: Consistent auto-verification for new Midtrans payments
+			systemUserID := 1 // Use system user ID for tracking
+			payment.VerifiedBy = systemUserID
+			payment.VerifiedByUserID = &systemUserID // Set for audit trail consistency
+			payment.VerifiedByRole = "midtrans"      // Special role for Midtrans auto-verification
 			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 
@@ -685,10 +686,11 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 			now := time.Now()
 			payment.PaymentDate = &now
 			payment.VerifiedAt = &now
-			// Auto-verify Midtrans payments - set special values for automated verification
-			payment.VerifiedBy = 0              // 0 for system auto-verification
-			payment.VerifiedByUserID = nil      // NULL for system auto-verification
-			payment.VerifiedByRole = "midtrans" // Special role for Midtrans auto-verification
+			// FIXED: Consistent auto-verification for Midtrans payments
+			systemUserID := 1 // Use system user ID for tracking
+			payment.VerifiedBy = systemUserID
+			payment.VerifiedByUserID = &systemUserID // Set for audit trail consistency
+			payment.VerifiedByRole = "midtrans"      // Special role for Midtrans auto-verification
 			payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 		}
 

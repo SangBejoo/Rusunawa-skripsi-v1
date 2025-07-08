@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -36,15 +36,27 @@ import {
   useSteps,
   Alert,
   AlertIcon,
+  AlertTitle,
+  AlertDescription,
   Image,
   IconButton,
   Spinner
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon, CheckCircleIcon, SearchIcon } from '@chakra-ui/icons';
+import { ViewIcon, ViewOffIcon, CheckCircleIcon, SearchIcon, WarningIcon } from '@chakra-ui/icons';
 import { FaUser, FaEnvelope, FaLock, FaIdCard, FaMapMarkerAlt, FaPhone, FaSchool, FaTransgender } from 'react-icons/fa';
 
 import tenantAuthService from '../../services/tenantAuthService';
-import { validateEmail, validatePassword, validateConfirmPassword, validateName, validatePhone, validateNIM } from '../../utils/validationUtils';
+import { 
+  validateEmail, 
+  validatePassword, 
+  validateConfirmPassword, 
+  validateName, 
+  validatePhone, 
+  validateNIM, 
+  validateEmailDomain,
+  validateNIMFormat,
+  validateAcademicEmail 
+} from '../../utils/validationUtils';
 import LocationPicker from '../../components/map/LocationPicker';
 import { useTenantAuth } from '../../context/tenantAuthContext';
 import rusunavaLogo from '../../../assets/images/rusunawa-logo.png';
@@ -126,13 +138,164 @@ const Register = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
+  // Real-time validation states
+  const [emailChecking, setEmailChecking] = useState(false);
+  const [nimChecking, setNimChecking] = useState(false);
+  const [emailAvailable, setEmailAvailable] = useState(null);
+  const [nimAvailable, setNimAvailable] = useState(null);
+  
+  // Cache for availability checks to prevent duplicate requests
+  const [availabilityCache, setAvailabilityCache] = useState({
+    emails: {},
+    nims: {}
+  });
+  
   // Geocoding trigger state
   const [geocodeTrigger, setGeocodeTrigger] = useState(0);
+  
+  // Ref to access current form data without causing re-renders
+  const formDataRef = useRef(formData);
+  
+  // Update ref whenever formData changes
+  useEffect(() => {
+    formDataRef.current = formData;
+  }, [formData]);
   
   // Colors
   const cardBg = useColorModeValue('white', 'gray.700');
   const labelColor = useColorModeValue('gray.700', 'gray.200');
-    // Handle form input changes
+
+  // Debounce utility function
+  const debounce = useCallback((func, wait) => {
+    let timeout;
+    return function executedFunction(...args) {
+      const later = () => {
+        clearTimeout(timeout);
+        func(...args);
+      };
+      clearTimeout(timeout);
+      timeout = setTimeout(later, wait);
+    };
+  }, []);
+
+  // Debounced email availability check
+  const checkEmailAvailability = useCallback(
+    debounce(async (email) => {
+      if (!email || !validateEmail(email)) {
+        setEmailAvailable(null);
+        return;
+      }
+      
+      // Check cache first
+      const emailLower = email.toLowerCase();
+      if (availabilityCache.emails[emailLower] !== undefined) {
+        setEmailAvailable(availabilityCache.emails[emailLower]);
+        return;
+      }
+      
+      setEmailChecking(true);
+      try {
+        const result = await tenantAuthService.checkEmailAvailability(email);
+        setEmailAvailable(result.available);
+        
+        // Cache the result
+        setAvailabilityCache(prev => ({
+          ...prev,
+          emails: { ...prev.emails, [emailLower]: result.available }
+        }));
+        
+        if (!result.available) {
+          setErrors(prev => ({ 
+            ...prev, 
+            email: 'Email sudah terdaftar. Silakan gunakan email lain.' 
+          }));
+        }
+      } catch (error) {
+        console.error('Error checking email availability:', error);
+        setEmailAvailable(null);
+      } finally {
+        setEmailChecking(false);
+      }
+    }, 1200), // Increased delay to 1.2 seconds to reduce API calls
+    [debounce, availabilityCache.emails]
+  );
+
+  // Debounced NIM availability check
+  const checkNIMAvailability = useCallback(
+    debounce(async (nim) => {
+      if (!nim || formData.typeId !== 1) {
+        setNimAvailable(null);
+        return;
+      }
+      
+      // Basic format validation first
+      const formatError = validateNIMFormat(nim, true);
+      if (formatError) {
+        setNimAvailable(null);
+        return;
+      }
+      
+      // Check cache first
+      const nimLower = nim.toLowerCase();
+      if (availabilityCache.nims[nimLower] !== undefined) {
+        setNimAvailable(availabilityCache.nims[nimLower]);
+        return;
+      }
+      
+      setNimChecking(true);
+      try {
+        const result = await tenantAuthService.checkNIMAvailability(nim);
+        setNimAvailable(result.available);
+        
+        // Cache the result
+        setAvailabilityCache(prev => ({
+          ...prev,
+          nims: { ...prev.nims, [nimLower]: result.available }
+        }));
+        
+        if (!result.available) {
+          setErrors(prev => ({ 
+            ...prev, 
+            nim: 'NIM sudah terdaftar. Silakan periksa kembali NIM Anda.' 
+          }));
+        }
+      } catch (error) {
+        console.error('Error checking NIM availability:', error);
+        setNimAvailable(null);
+      } finally {
+        setNimChecking(false);
+      }
+    }, 1200), // Increased delay to 1.2 seconds to reduce API calls
+    [debounce, formData.typeId, availabilityCache.nims]
+  );
+
+  // Handle location selection with optional address
+  const handleLocationSelect = useCallback((position, address = null) => {
+    // Use functional state update to avoid depending on formData
+    setFormData(prev => ({
+      ...prev,
+      homeLatitude: position?.lat || null,
+      homeLongitude: position?.lng || null,
+      // Only update address if provided from map selection
+      ...(address && { address })
+    }));
+    
+    // Clear location errors
+    setErrors(prev => ({ ...prev, location: '' }));
+    
+    // Show success message if address was auto-filled
+    if (address) {
+      toast({
+        title: 'Address Updated',
+        description: 'Address has been automatically updated based on your selected coordinates.',
+        status: 'info',
+        duration: 2000,
+        isClosable: true,
+      });
+    }
+  }, [toast]);
+
+  // Handle form input changes
   const handleChange = (e) => {
     const { name, value } = e.target;
       // Special handling for typeId change
@@ -150,6 +313,18 @@ const Register = () => {
           isCustomJurusan: false
         })
       }));
+      
+      // Clear NIM availability state when switching account types
+      setNimAvailable(null);
+      setNimChecking(false);
+      
+      // Clear NIM cache when switching to non-student
+      if (newTypeId !== 1) {
+        setAvailabilityCache(prev => ({
+          ...prev,
+          nims: {}
+        }));
+      }
     } else {
       setFormData(prev => ({ ...prev, [name]: value }));
     }
@@ -158,7 +333,49 @@ const Register = () => {
     if(errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
-  };  // Handle address field changes
+    
+    // Clear server error when user starts typing
+    if (serverError) {
+      setServerError('');
+    }
+    
+    // Real-time validation for specific fields
+    if (name === 'email' && value) {
+      const emailError = validateEmail(value);
+      const domainSuggestion = validateEmailDomain(value);
+      
+      if (emailError) {
+        setErrors(prev => ({ ...prev, email: emailError }));
+        setEmailAvailable(null);
+      } else if (domainSuggestion) {
+        setErrors(prev => ({ ...prev, email: domainSuggestion }));
+        setEmailAvailable(null);
+      } else {
+        // Trigger availability check for valid email
+        checkEmailAvailability(value);
+      }
+    }
+    
+    if (name === 'nim' && value && formData.typeId === 1) {
+      const nimError = validateNIMFormat(value, true);
+      if (nimError) {
+        setErrors(prev => ({ ...prev, nim: nimError }));
+        setNimAvailable(null);
+      } else {
+        // Trigger availability check for valid NIM
+        checkNIMAvailability(value);
+      }
+    }
+    
+    if (name === 'confirmPassword' && value) {
+      const confirmError = validateConfirmPassword(formData.password, value);
+      if (confirmError) {
+        setErrors(prev => ({ ...prev, confirmPassword: confirmError }));
+      }
+    }
+  };  // Debounce state for address input - REMOVED: Not needed anymore since we use manual geocoding only
+  
+  // Handle address field changes
   const handleAddressChange = (e) => {
     const address = e.target.value;
     setFormData(prev => ({ ...prev, address }));
@@ -177,19 +394,12 @@ const Register = () => {
       handleCheckCoordinates();
     }
   };
-  // Handle manual coordinate checking
-  const handleCheckCoordinates = () => {
-    if (formData.address && formData.address.trim().length > 10) {
-      // Trigger geocoding by incrementing the trigger counter
-      setGeocodeTrigger(prev => prev + 1);
-      toast({
-        title: 'Checking Coordinates',
-        description: 'Looking up coordinates for your address...',
-        status: 'info',
-        duration: 2000,
-        isClosable: true,
-      });
-    } else {
+  // Handle manual coordinate checking with validation
+  const handleCheckCoordinates = useCallback(() => {
+    // Get the current address from the ref to avoid dependency issues
+    const currentAddress = formDataRef.current.address;
+    
+    if (!currentAddress || currentAddress.trim().length < 10) {
       toast({
         title: 'Address Too Short',
         description: 'Please enter a more detailed address (at least 10 characters)',
@@ -197,40 +407,30 @@ const Register = () => {
         duration: 3000,
         isClosable: true,
       });
-    }
-  };
-
-  // Handle location selection with optional address
-  const handleLocationSelect = (position, address = null) => {
-    const newFormData = {
-      ...formData,
-      homeLatitude: position?.lat || null,
-      homeLongitude: position?.lng || null
-    };
-
-    // Always update address if provided from map selection
-    if (address) {
-      newFormData.address = address;
-    }
-
-    setFormData(newFormData);
-    
-    // Clear location errors
-    if (errors.location) {
-      setErrors(prev => ({ ...prev, location: '' }));
+      return;
     }
     
-    // Show success message if address was auto-filled
-    if (address) {
-      toast({
-        title: 'Address Updated',
-        description: 'Address has been automatically updated based on your selected coordinates.',
-        status: 'info',
-        duration: 2000,
-        isClosable: true,
-      });
-    }
-  };
+    // Trigger geocoding by incrementing the trigger counter
+    setGeocodeTrigger(prev => prev + 1);
+    toast({
+      title: 'Checking Coordinates',
+      description: 'Looking up coordinates for your address...',
+      status: 'info',
+      duration: 2000,
+      isClosable: true,
+    });
+  }, [toast]);
+
+  // Handle address changes from LocationPicker
+  const handleAddressChangeFromPicker = useCallback((address) => {
+    setFormData(prev => ({ ...prev, address }));
+  }, []);
+
+  // Memoize location picker value to prevent unnecessary re-renders
+  const locationPickerValue = useMemo(() => ({
+    lat: formData.homeLatitude, 
+    lng: formData.homeLongitude
+  }), [formData.homeLatitude, formData.homeLongitude]);
   
   // Validate current step
   const validateStep = () => {
@@ -245,6 +445,14 @@ const Register = () => {
         if (emailError) newErrors.email = emailError;
         if (passwordError) newErrors.password = passwordError;
         if (confirmError) newErrors.confirmPassword = confirmError;
+        
+        // Additional email domain check
+        if (!emailError) {
+          const domainSuggestion = validateEmailDomain(formData.email);
+          if (domainSuggestion && domainSuggestion.includes('Did you mean')) {
+            newErrors.email = domainSuggestion;
+          }
+        }
         break;
         
       case 1: // Personal
@@ -256,7 +464,7 @@ const Register = () => {
         if (!formData.gender) newErrors.gender = 'Gender is required';
           // NIM is required only for students
         if (formData.typeId === 1) {
-          const nimError = validateNIM(formData.nim);
+          const nimError = validateNIMFormat(formData.nim, true);
           if (nimError) newErrors.nim = nimError;
           
           // Jurusan is also required for students
@@ -387,24 +595,75 @@ const Register = () => {
       }
     } catch (err) {
       console.error('Registration error:', err);
-      // Check for duplicate email error from backend
-      const backendMsg = err?.response?.data?.message || err?.message || '';
-      if (
-        backendMsg.includes('duplicate key value') ||
-        backendMsg.includes('already exists') ||
-        backendMsg.toLowerCase().includes('email')
-      ) {
-        toast({
-          title: 'Registrasi Gagal',
-          description: 'Email sudah terdaftar, silakan gunakan email lain.',
-          status: 'error',
-          duration: 5000,
-          isClosable: true,
-        });
-        setServerError('Email sudah terdaftar, silakan gunakan email lain.');
-      } else {
-        setServerError(backendMsg || 'An unexpected error occurred. Please try again.');
+      
+      // Enhanced error handling for different types of backend errors
+      let errorMessage = 'Registration failed. Please try again.';
+      
+      if (err?.response?.data) {
+        const responseData = err.response.data;
+        
+        // Check for duplicate email error
+        if (responseData.message && (
+          responseData.message.includes('duplicate key value') ||
+          responseData.message.includes('already exists') ||
+          responseData.message.toLowerCase().includes('email sudah terdaftar') ||
+          responseData.message.toLowerCase().includes('email already registered')
+        )) {
+          errorMessage = 'Email sudah terdaftar. Silakan gunakan email lain atau login dengan akun yang sudah ada.';
+          setErrors(prev => ({ ...prev, email: 'Email ini sudah terdaftar' }));
+        }
+        // Check for duplicate NIM error - Enhanced detection
+        else if (responseData.message && (
+          responseData.message.includes('idx_tenants_nim_unique') ||
+          responseData.message.includes('duplicate key value violates unique constraint') ||
+          (responseData.message.toLowerCase().includes('nim') &&
+           (responseData.message.includes('duplicate') || responseData.message.includes('already exists')))
+        )) {
+          errorMessage = 'NIM sudah terdaftar dalam sistem. Silakan periksa kembali NIM Anda atau hubungi admin jika ini adalah kesalahan.';
+          setErrors(prev => ({ ...prev, nim: 'NIM ini sudah terdaftar' }));
+          
+          // Navigate back to step 1 (Personal info) to fix NIM
+          setActiveStep(1);
+          toast({
+            title: 'NIM Sudah Terdaftar',
+            description: 'Silakan periksa kembali NIM Anda pada halaman informasi personal.',
+            status: 'warning',
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+        // Check for invalid email format from backend
+        else if (responseData.message && responseData.message.toLowerCase().includes('invalid email')) {
+          errorMessage = 'Format email tidak valid. Silakan periksa kembali email Anda.';
+          setErrors(prev => ({ ...prev, email: 'Format email tidak valid' }));
+        }
+        // Check for password requirements from backend
+        else if (responseData.message && responseData.message.toLowerCase().includes('password')) {
+          errorMessage = 'Password tidak memenuhi persyaratan. Pastikan password minimal 8 karakter dengan angka dan karakter khusus.';
+          setErrors(prev => ({ ...prev, password: 'Password tidak memenuhi persyaratan' }));
+        }
+        // Check for invalid argument error (generic backend validation)
+        else if (responseData.message && responseData.message.includes('invalid argument')) {
+          errorMessage = 'Data yang dimasukkan tidak valid. Silakan periksa kembali semua informasi Anda.';
+        }
+        // Generic backend message
+        else if (responseData.message) {
+          errorMessage = responseData.message;
+        }
+      } else if (err.message) {
+        errorMessage = err.message;
       }
+      
+      // Show toast notification
+      toast({
+        title: 'Registrasi Gagal',
+        description: errorMessage,
+        status: 'error',
+        duration: 6000,
+        isClosable: true,
+      });
+      
+      setServerError(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -423,16 +682,45 @@ const Register = () => {
                   <Text>Email Address</Text>
                 </HStack>
               </FormLabel>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="youremail@example.com"
-                size="lg"
-              />
+              <InputGroup>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="youremail@example.com"
+                  size="lg"
+                />
+                <InputRightElement width="4.5rem" h="100%">
+                  {emailChecking && <Spinner size="sm" color="blue.500" />}
+                  {!emailChecking && emailAvailable === true && (
+                    <CheckCircleIcon color="green.500" />
+                  )}
+                  {!emailChecking && emailAvailable === false && (
+                    <WarningIcon color="red.500" />
+                  )}
+                </InputRightElement>
+              </InputGroup>
               <FormErrorMessage>{errors.email}</FormErrorMessage>
+              {!errors.email && emailAvailable === true && (
+                <Text fontSize="sm" color="green.600" mt={1}>
+                  ✓ Email tersedia
+                </Text>
+              )}
+              {!errors.email && emailAvailable === false && (
+                <Text fontSize="sm" color="red.600" mt={1}>
+                  ✗ Email sudah digunakan
+                </Text>
+              )}
+              {!errors.email && emailChecking && (
+                <Text fontSize="sm" color="blue.600" mt={1}>
+                  ⏳ Memeriksa ketersediaan email...
+                </Text>
+              )}
+              <Text fontSize="xs" color="gray.500" mt={1}>
+                Gunakan email aktif yang valid. Sistem akan memeriksa ketersediaan email secara otomatis dan mengirim kode verifikasi.
+              </Text>
             </FormControl>
             
             <FormControl isInvalid={!!errors.password}>
@@ -586,15 +874,44 @@ const Register = () => {
                       <Text>Student ID (NIM)</Text>
                     </HStack>
                   </FormLabel>
-                  <Input
-                    id="nim"
-                    name="nim"
-                    value={formData.nim}
-                    onChange={handleChange}
-                    placeholder="Your student ID number"
-                    size="lg"
-                  />
+                  <InputGroup>
+                    <Input
+                      id="nim"
+                      name="nim"
+                      value={formData.nim}
+                      onChange={handleChange}
+                      placeholder="Contoh: 2021123456, 2024987654"
+                      size="lg"
+                    />
+                    <InputRightElement width="4.5rem" h="100%">
+                      {nimChecking && <Spinner size="sm" color="blue.500" />}
+                      {!nimChecking && nimAvailable === true && (
+                        <CheckCircleIcon color="green.500" />
+                      )}
+                      {!nimChecking && nimAvailable === false && (
+                        <WarningIcon color="red.500" />
+                      )}
+                    </InputRightElement>
+                  </InputGroup>
                   <FormErrorMessage>{errors.nim}</FormErrorMessage>
+                  {!errors.nim && nimAvailable === true && (
+                    <Text fontSize="sm" color="green.600" mt={1}>
+                      ✓ NIM tersedia
+                    </Text>
+                  )}
+                  {!errors.nim && nimAvailable === false && (
+                    <Text fontSize="sm" color="red.600" mt={1}>
+                      ✗ NIM sudah digunakan
+                    </Text>
+                  )}
+                  {!errors.nim && nimChecking && (
+                    <Text fontSize="sm" color="blue.600" mt={1}>
+                      ⏳ Memeriksa ketersediaan NIM...
+                    </Text>
+                  )}
+                  <Text fontSize="xs" color="gray.500" mt={1}>
+                    Format NIM PNJ: Tahun masuk (2021, 2024, dll) + kode program. Sistem akan memeriksa ketersediaan NIM secara otomatis.
+                  </Text>
                 </FormControl>                <FormControl isInvalid={!!errors.jurusan}>
                   <FormLabel htmlFor="jurusan" color={labelColor}>
                     <HStack spacing={2}>
@@ -698,13 +1015,10 @@ const Register = () => {
               <Text fontSize="sm" color="gray.600" mb={2}>
                 Click on the map to select your home location
               </Text>              <LocationPicker
-                value={{
-                  lat: formData.homeLatitude, 
-                  lng: formData.homeLongitude
-                }}
+                value={locationPickerValue}
                 onChange={handleLocationSelect}
                 addressValue={formData.address}
-                onAddressChange={(address) => setFormData(prev => ({ ...prev, address }))}
+                onAddressChange={handleAddressChangeFromPicker}
                 triggerGeocode={geocodeTrigger}
               />
               <FormErrorMessage>{errors.location}</FormErrorMessage>
@@ -720,7 +1034,7 @@ const Register = () => {
                   value={formData.address}
                   onChange={handleAddressChange}
                   onKeyDown={handleAddressKeyDown}
-                  placeholder="Enter your full address or select on map"
+                  placeholder="Enter your full address (e.g., Jl. Raya Tambun, Tambun Selatan, Bekasi)"
                   size="lg"
                   flex={1}
                 />
@@ -736,7 +1050,8 @@ const Register = () => {
                 />
               </HStack>
               <Text fontSize="xs" color="gray.500" mt={1}>
-                Press Enter or click the search button to find coordinates for your address
+                Press Enter or click the search button to find coordinates for your address. 
+                For best results, include city/district name (e.g., "Tambun Selatan, Bekasi").
               </Text>
             </FormControl>
           </VStack>
@@ -897,6 +1212,19 @@ const Register = () => {
                   </Step>
                 ))}
               </Stepper>
+              
+              {/* Server Error Alert */}
+              {serverError && (
+                <Alert status="error" borderRadius="md" mb={4}>
+                  <AlertIcon />
+                  <Box>
+                    <AlertTitle>Registration Error!</AlertTitle>
+                    <AlertDescription>
+                      {serverError}
+                    </AlertDescription>
+                  </Box>
+                </Alert>
+              )}
               
               {/* Step content */}
               {renderStepContent()}
