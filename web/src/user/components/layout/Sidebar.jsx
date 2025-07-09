@@ -36,7 +36,7 @@ const LinkItems = [
   { name: 'Payments', icon: FiCreditCard, href: '/admin/payments' },
   { name: 'Documents', icon: FiFileText, href: '/admin/documents' },
   { name: 'Issues', icon: FiAlertCircle, href: '/admin/issues' },
-  { name: 'Settings', icon: FiSettings, href: '/admin/settings' },
+  { name: 'User Management', icon: FiSettings, href: '/admin/users' },
   { name: 'Testing & UAT', icon: FiCheckSquare, href: '/admin/testing' },
   { name: 'System Test', icon: FiTool, href: '/admin/system-test' },
 ];

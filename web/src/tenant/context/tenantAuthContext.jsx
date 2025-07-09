@@ -122,6 +122,23 @@ export const TenantAuthProvider = ({ children }) => {
     }
   };
 
+  // Request password reset function
+  const requestPasswordReset = async (email) => {
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      const response = await tenantAuthService.forgotPassword({ email });
+      return { success: true, message: response.message };
+    } catch (error) {
+      const errorMessage = error.message || 'Failed to request password reset. Please try again.';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Refresh tenant data function
   const refreshTenant = async () => {
     try {
@@ -147,6 +164,7 @@ export const TenantAuthProvider = ({ children }) => {
     login,
     logout,
     register,
+    requestPasswordReset,
     refreshTenant
   };
 

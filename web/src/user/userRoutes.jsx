@@ -5,7 +5,8 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 
 // Auth Pages
 import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
+import ForgotPassword from './pages/auth/ForgotPassword';
+import ResetPassword from './pages/auth/ResetPassword';
 
 // Dashboard & Analytics
 import Dashboard from './pages/dashboard/Dashboard';
@@ -18,9 +19,7 @@ import BookingManagement from './pages/bookings/BookingManagement';
 import PaymentManagement from './pages/payments/PaymentManagement';
 import DocumentManagement from './pages/documents/DocumentManagement';
 import IssueManagement from './pages/issues/IssueManagement';
-
-// Settings
-import Settings from './pages/settings/Settings';
+import UserManagement from './pages/users/UserManagement';
 
 // Testing & UAT
 import PengujianUAT from '../pengujian/PengujianUAT';
@@ -35,7 +34,8 @@ const UserRoutes = () => {
       <Routes>
         {/* Public Routes */}
         <Route path="/admin/login" element={<Login />} />
-        <Route path="/admin/register" element={<Register />} />
+        <Route path="/admin/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/reset-password" element={<ResetPassword />} />
           {/* Protected Routes */}
         <Route
           path="/admin/dashboard"
@@ -211,12 +211,13 @@ const UserRoutes = () => {
           }
         />
 
-        {/* Settings */}
+        {/* User Management */}
         <Route
-          path="/admin/settings"
+          path="/admin/users"
           element={
-            <ProtectedRoute>
-              <Settings />            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'wakil_direktorat', 'super_admin']}>
+              <UserManagement />
+            </ProtectedRoute>
           }
         />
 

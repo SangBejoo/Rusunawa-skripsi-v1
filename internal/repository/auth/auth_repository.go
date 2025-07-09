@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/google/uuid"
 )
 
 // AuthRepository handles database operations for authentication
@@ -22,9 +23,15 @@ func NewAuthRepository(db *sql.DB) *AuthRepository {
 	}
 }
 
+// generateSimpleResetToken creates a simple 6-digit password reset code
+func generateSimpleResetToken() string {
+	// Generate a random 6-digit number (100000-999999)
+	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
+}
+
 // CreatePasswordReset creates a password reset token for a user
 func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID int) (*entity.PasswordReset, error) {
-	token := uuid.New().String()
+	token := generateSimpleResetToken()         // Use simple 6-digit code instead of UUID
 	expiresAt := time.Now().Add(24 * time.Hour) // Token expires in 24 hours
 
 	reset := &entity.PasswordReset{

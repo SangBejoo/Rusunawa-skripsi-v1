@@ -2,6 +2,33 @@ import api from '../utils/apiClient';
 
 const userService = {
   /**
+   * Create new user using auth/register endpoint
+   * @param {Object} userData - User data to create
+   * @returns {Promise<Object>} The created user data
+   */
+  createUser: async (userData) => {
+    try {
+      // Transform the data to match the backend API format
+      const requestData = {
+        email: userData.email,
+        name: userData.fullName,  // fullName → name
+        password: userData.password,
+        role: userData.roleId === '1' ? 'admin' : 'wakil_direktorat'  // roleId → role string
+      };
+      
+      console.log('🔍 Original form data:', userData);
+      console.log('🔍 Transformed request data:', requestData);
+      
+      const response = await api.post('/auth/register', requestData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to create user:', error);
+      console.error('📋 Full error details:', error.response?.data);
+      throw new Error(error.message || 'Failed to create user');
+    }
+  },
+
+  /**
    * Get user by ID
    * @param {number} userId - The user ID
    * @returns {Promise<Object>} The user data
@@ -97,6 +124,53 @@ const userService = {
     } catch (error) {
       console.error('Failed to get users:', error);
       throw new Error(error.message || 'Failed to fetch users');
+    }
+  },
+
+
+
+  /**
+   * Update user (admin only)
+   * @param {number} userId - User ID to update
+   * @param {Object} userData - User data to update
+   * @returns {Promise<Object>} The updated user data
+   */
+  updateUser: async (userId, userData) => {
+    try {
+      const response = await api.put(`/users/${userId}`, userData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to update user:', error);
+      throw new Error(error.message || 'Failed to update user');
+    }
+  },
+
+  /**
+   * Delete user (admin only)
+   * @param {number} userId - User ID to delete
+   * @returns {Promise<Object>} Success response
+   */
+  deleteUser: async (userId) => {
+    try {
+      const response = await api.delete(`/users/${userId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to delete user:', error);
+      throw new Error(error.message || 'Failed to delete user');
+    }
+  },
+
+  /**
+   * Get available roles
+   * @returns {Promise<Object>} List of roles
+   */
+  getRoles: async () => {
+    try {
+      const response = await api.get('/roles');
+      return response.data;
+    } catch (error) {
+      console.error('Failed to get roles:', error);
+      throw new Error(error.message || 'Failed to fetch roles');
     }
   }
 };

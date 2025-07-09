@@ -143,8 +143,11 @@ func (r *UserRepository) List(ctx context.Context, page, limit int) ([]*entity.U
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 {
-		limit = 10
+	// If limit is 0 or negative, return all users (no pagination)
+	// If limit is positive, use it for pagination
+	applyLimit := limit > 0
+	if !applyLimit {
+		limit = 0 // Set to 0 for unlimited query
 	}
 	offset := (page - 1) * limit
 
@@ -155,16 +158,25 @@ func (r *UserRepository) List(ctx context.Context, page, limit int) ([]*entity.U
 		return nil, 0, countErr
 	}
 
-	// Get users with pagination
+	// Build query with optional LIMIT/OFFSET
 	query := `
         SELECT u.user_id, u.role_id, r.name, u.full_name, u.email, u.password_hash, u.created_at, u.updated_at
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
         ORDER BY u.created_at DESC
-        LIMIT $1 OFFSET $2
     `
 
-	rows, err := r.db.QueryContext(ctx, query, limit, offset)
+	var rows *sql.Rows
+	var err error
+
+	if applyLimit {
+		// Apply pagination
+		query += ` LIMIT $1 OFFSET $2`
+		rows, err = r.db.QueryContext(ctx, query, limit, offset)
+	} else {
+		// No pagination, return all users
+		rows, err = r.db.QueryContext(ctx, query)
+	}
 	if err != nil {
 		return nil, 0, err
 	}

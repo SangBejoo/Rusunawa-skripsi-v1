@@ -247,11 +247,8 @@ const Login = () => {
             <Link as={RouterLink} to="/admin/forgot-password" color="brand.500">
               Forgot your password?
             </Link>
-            <Text color="gray.600">
-              Don't have an account?{' '}
-              <Link as={RouterLink} to="/admin/register" color="brand.500" fontWeight="semibold">
-                Sign up
-              </Link>
+            <Text color="gray.600" fontSize="sm">
+              Contact your system administrator for account creation.
             </Text>
           </VStack>
         </VStack>

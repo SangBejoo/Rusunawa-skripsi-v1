@@ -53,7 +53,7 @@ const navigation = [
   { name: 'Payment Management', href: '/admin/payments', icon: FiDollarSign, badge: null },
   { name: 'Document Management', href: '/admin/documents', icon: FiFile, badge: null },
   { name: 'Issue Management', href: '/admin/issues', icon: FiAlertCircle, badge: null },
-  { name: 'Settings', href: '/admin/settings', icon: FiSettings, badge: null }
+  { name: 'User Management', href: '/admin/users', icon: FiSettings, badge: null }
 ];
 
 const SidebarContent = ({ onClose, ...rest }) => {

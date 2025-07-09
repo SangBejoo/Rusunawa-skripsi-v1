@@ -508,8 +508,13 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 {
-		limit = 10
+
+	// Allow unlimited fetch when limit = 0 (for dashboard stats)
+	// If limit is negative, use default of 10
+	// If limit is positive, use it for pagination
+	applyLimit := limit > 0
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
 	}
 
 	offset := (page - 1) * limit
@@ -551,19 +556,33 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		return nil, 0, err
 	}
 
-	// Get bookings with pagination
-	// Corrected query construction using placeholders that are part of the baseQuery and filterQuery strings
-	query := fmt.Sprintf(`
-		SELECT b.booking_id, b.tenant_id, b.room_id, b.rental_type_id, b.check_in, b.check_out, 
-		       b.total_amount, b.status, b.created_at, b.updated_at
-		%s %s
-		ORDER BY b.created_at DESC 
-		LIMIT $%d OFFSET $%d
-	`, baseQuery, filterQuery, len(args)+1, len(args)+2) // argIndex is now len(args) + 1 and len(args) + 2
+	// Get bookings with conditional pagination
+	var query string
+	var rows *sql.Rows
 
-	args = append(args, limit, offset)
+	if applyLimit {
+		// Apply pagination
+		query = fmt.Sprintf(`
+			SELECT b.booking_id, b.tenant_id, b.room_id, b.rental_type_id, b.check_in, b.check_out, 
+			       b.total_amount, b.status, b.created_at, b.updated_at
+			%s %s
+			ORDER BY b.created_at DESC 
+			LIMIT $%d OFFSET $%d
+		`, baseQuery, filterQuery, len(args)+1, len(args)+2)
 
-	rows, err := r.db.QueryContext(ctx, query, args...)
+		args = append(args, limit, offset)
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	} else {
+		// No pagination - return all bookings
+		query = fmt.Sprintf(`
+			SELECT b.booking_id, b.tenant_id, b.room_id, b.rental_type_id, b.check_in, b.check_out, 
+			       b.total_amount, b.status, b.created_at, b.updated_at
+			%s %s
+			ORDER BY b.created_at DESC
+		`, baseQuery, filterQuery)
+
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	}
 	if err != nil {
 		return nil, 0, err
 	}

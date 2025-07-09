@@ -362,7 +362,7 @@ const Login = () => {
                     <FormErrorMessage>{errors.password}</FormErrorMessage>
                   </FormControl>
                     <HStack justify="flex-end" width="100%">
-                    <Link as={RouterLink} to="/forgot-password" color="brand.500">
+                    <Link as={RouterLink} to="/tenant/forgot-password" color="brand.500">
                       Forgot password?
                     </Link>
                   </HStack>

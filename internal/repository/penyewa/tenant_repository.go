@@ -551,12 +551,15 @@ func (r *TenantRepository) UpdateVerificationStatus(ctx context.Context, tenantI
 }
 
 // List retrieves tenants with pagination
+// If limit is 0, returns all tenants (no pagination)
 func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity.Tenant, int, error) {
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 {
-		limit = 10
+
+	// Allow unlimited fetch when limit = 0 (for dashboard stats)
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
 	}
 
 	offset := (page - 1) * limit
@@ -568,33 +571,69 @@ func (r *TenantRepository) List(ctx context.Context, page, limit int) ([]*entity
 		return nil, 0, countErr
 	}
 	// Get tenants with pagination - include role information
-	query := `SELECT 
-				t.tenant_id, 
-				t.user_id, 
-				u.email, 
-				u.full_name as name, 
-				tt.name as tenant_type, 
-				t.gender, 
-				t.phone, 
-				t.address,
-				t.home_latitude,
-				t.home_longitude,
-				t.distance_to_campus,
-				t.nim,
-				t.is_afirmasi,
-				t.jurusan,
-				u.password_hash,
-				t.created_at, 
-				t.updated_at,
-				u.role_id,
-				r.name as role_name
-			FROM tenants t
-			JOIN users u ON t.user_id = u.user_id
-			JOIN tenant_types tt ON t.type_id = tt.type_id
-			JOIN roles r ON u.role_id = r.role_id
-			ORDER BY t.created_at DESC LIMIT $1 OFFSET $2`
+	var query string
+	var rows *sql.Rows
+	var err error
 
-	rows, err := r.db.QueryContext(ctx, query, limit, offset)
+	if limit == 0 {
+		// No pagination - return all tenants
+		query = `SELECT 
+					t.tenant_id, 
+					t.user_id, 
+					u.email, 
+					u.full_name as name, 
+					tt.name as tenant_type, 
+					t.gender, 
+					t.phone, 
+					t.address,
+					t.home_latitude,
+					t.home_longitude,
+					t.distance_to_campus,
+					t.nim,
+					t.is_afirmasi,
+					t.jurusan,
+					u.password_hash,
+					t.created_at, 
+					t.updated_at,
+					u.role_id,
+					r.name as role_name
+				FROM tenants t
+				JOIN users u ON t.user_id = u.user_id
+				JOIN tenant_types tt ON t.type_id = tt.type_id
+				JOIN roles r ON u.role_id = r.role_id
+				ORDER BY t.created_at DESC`
+
+		rows, err = r.db.QueryContext(ctx, query)
+	} else {
+		// Paginated query
+		query = `SELECT 
+					t.tenant_id, 
+					t.user_id, 
+					u.email, 
+					u.full_name as name, 
+					tt.name as tenant_type, 
+					t.gender, 
+					t.phone, 
+					t.address,
+					t.home_latitude,
+					t.home_longitude,
+					t.distance_to_campus,
+					t.nim,
+					t.is_afirmasi,
+					t.jurusan,
+					u.password_hash,
+					t.created_at, 
+					t.updated_at,
+					u.role_id,
+					r.name as role_name
+				FROM tenants t
+				JOIN users u ON t.user_id = u.user_id
+				JOIN tenant_types tt ON t.type_id = tt.type_id
+				JOIN roles r ON u.role_id = r.role_id
+				ORDER BY t.created_at DESC LIMIT $1 OFFSET $2`
+
+		rows, err = r.db.QueryContext(ctx, query, limit, offset)
+	}
 	if err != nil {
 		return nil, 0, err
 	}

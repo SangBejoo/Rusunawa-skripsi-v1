@@ -3,20 +3,25 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	authRepo "github.com/SangBejoo/Rusunawa/internal/repository/auth"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
+	"github.com/SangBejoo/Rusunawa/internal/util/email"
 	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"golang.org/x/crypto/bcrypt"
 )
 
 // AuthUsecase handles authentication business logic
 type AuthUsecase struct {
-	userRepo   *userRepo.UserRepository
-	authRepo   *authRepo.AuthRepository
-	jwtManager *jwt.JWTManager
+	userRepo     *userRepo.UserRepository
+	authRepo     *authRepo.AuthRepository
+	jwtManager   *jwt.JWTManager
+	emailService *email.EmailService
+	appConfig    *config.AppConfig
 }
 
 // NewAuthUsecase creates a new auth usecase instance
@@ -24,11 +29,15 @@ func NewAuthUsecase(
 	userRepository *userRepo.UserRepository,
 	authRepository *authRepo.AuthRepository,
 	jwtManager *jwt.JWTManager,
+	emailService *email.EmailService,
+	appConfig *config.AppConfig,
 ) *AuthUsecase {
 	return &AuthUsecase{
-		userRepo:   userRepository,
-		authRepo:   authRepository,
-		jwtManager: jwtManager,
+		userRepo:     userRepository,
+		authRepo:     authRepository,
+		jwtManager:   jwtManager,
+		emailService: emailService,
+		appConfig:    appConfig,
 	}
 }
 
@@ -111,14 +120,21 @@ func (u *AuthUsecase) ForgotPassword(ctx context.Context, email string) error {
 	}
 
 	// Create password reset token
-	_, err = u.authRepo.CreatePasswordReset(ctx, user.ID)
+	reset, err := u.authRepo.CreatePasswordReset(ctx, user.ID)
 	if err != nil {
 		return err
 	}
 
-	// Here you would typically send an email with the reset link
-	// This is just a placeholder - implement your email sending logic
-	// sendResetEmail(user.Email, reset.Token)
+	// Send password reset email
+	err = u.emailService.SendPasswordResetEmail(
+		user.Email,
+		user.Name,
+		reset.Token,
+		u.appConfig.Email.BaseURL,
+	)
+	if err != nil {
+		log.Printf("Error sending password reset email: %v", err)
+	}
 
 	return nil
 }

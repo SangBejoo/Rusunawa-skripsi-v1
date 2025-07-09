@@ -3,7 +3,6 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 
 // Auth Pages
 import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
 
 // Dashboard Pages
 import Dashboard from './pages/dashboard/Dashboard';
@@ -25,7 +24,6 @@ const AppRoutes = () => {
       
       {/* Auth Routes */}
       <Route path="/admin/login" element={<Login />} />
-      <Route path="/admin/register" element={<Register />} />
       
       {/* Dashboard Routes */}
       <Route path="/admin/dashboard" element={<Dashboard />} />

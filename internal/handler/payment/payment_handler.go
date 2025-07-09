@@ -68,10 +68,10 @@ func (h *PaymentGRPCHandler) GetPayments(ctx context.Context, req *proto.GetPaym
 		}, nil
 	}
 
-	// Convert payments to proto
+	// Convert payments to proto (without image content for list responses)
 	protoPayments := make([]*proto.Payment, 0, len(payments))
 	for _, payment := range payments {
-		protoPayments = append(protoPayments, payment.ToProto())
+		protoPayments = append(protoPayments, payment.ToProtoWithImageContent(false))
 	}
 
 	return &proto.GetPaymentsResponse{
@@ -96,10 +96,10 @@ func (h *PaymentGRPCHandler) GetTenantPayments(ctx context.Context, req *proto.G
 		}, nil
 	}
 
-	// Convert payments to proto
+	// Convert payments to proto (without image content for list responses)
 	protoPayments := make([]*proto.Payment, 0, len(payments))
 	for _, payment := range payments {
-		protoPayments = append(protoPayments, payment.ToProto())
+		protoPayments = append(protoPayments, payment.ToProtoWithImageContent(false))
 	}
 
 	return &proto.GetPaymentsResponse{

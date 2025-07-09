@@ -16,16 +16,20 @@ import {
   IconButton,
   Link as ChakraLink,
   useColorModeValue,
-  Flex
+  Flex,
+  PinInput,
+  PinInputField,
+  HStack
 } from '@chakra-ui/react';
-import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
+import { ViewIcon, ViewOffIcon, ArrowBackIcon } from '@chakra-ui/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import tenantAuthService from '../../services/tenantAuthService';
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+  const urlToken = searchParams.get('token');
   
+  const [token, setToken] = useState(urlToken || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -44,8 +48,8 @@ const ResetPassword = () => {
     e.preventDefault();
     setError('');
     
-    if (!token) {
-      setError('Invalid password reset link. Please request a new one.');
+    if (!token || token.length !== 6) {
+      setError('Please enter the 6-digit reset code from your email.');
       return;
     }
     
@@ -61,7 +65,10 @@ const ResetPassword = () => {
     
     setIsLoading(true);
     try {
-      await tenantAuthService.resetPassword(token, password);
+      await tenantAuthService.resetPassword({ 
+        token: token,
+        new_password: password 
+      });
       setIsSubmitted(true);
       
       // Redirect to login after 3 seconds
@@ -69,7 +76,7 @@ const ResetPassword = () => {
         navigate('/tenant/login');
       }, 3000);
     } catch (err) {
-      setError('Failed to reset password. This link may be expired or invalid.');
+      setError('Failed to reset password. The reset code may be expired or invalid.');
     } finally {
       setIsLoading(false);
     }
@@ -95,10 +102,14 @@ const ResetPassword = () => {
               Reset Password
             </Heading>
             
-            {!token && (
-              <Alert status="error" borderRadius="md">
+            <Text textAlign="center" color="gray.500">
+              Enter the 6-digit code sent to your email and create a new password.
+            </Text>
+            
+            {!urlToken && (
+              <Alert status="info" borderRadius="md">
                 <AlertIcon />
-                Invalid password reset link. Please request a new one.
+                Check your email for the 6-digit reset code.
               </Alert>
             )}
             
@@ -116,11 +127,7 @@ const ResetPassword = () => {
                 </Button>
               </Box>
             ) : (
-              <>
-                <Text textAlign="center">
-                  Please enter a new password for your account.
-                </Text>
-                
+              <>                
                 {error && (
                   <Alert status="error" borderRadius="md">
                     <AlertIcon />
@@ -130,6 +137,30 @@ const ResetPassword = () => {
                 
                 <form onSubmit={handleSubmit} style={{ width: '100%' }}>
                   <VStack spacing="5" align="flex-start">
+                    {!urlToken && (
+                      <FormControl isRequired>
+                        <FormLabel htmlFor="resetCode" textAlign="center">
+                          Enter 6-Digit Reset Code
+                        </FormLabel>
+                        <Box display="flex" justifyContent="center">
+                          <PinInput 
+                            value={token}
+                            onChange={setToken}
+                            size="lg"
+                            placeholder=""
+                            type="number"
+                          >
+                            <PinInputField />
+                            <PinInputField />
+                            <PinInputField />
+                            <PinInputField />
+                            <PinInputField />
+                            <PinInputField />
+                          </PinInput>
+                        </Box>
+                      </FormControl>
+                    )}
+                    
                     <FormControl isRequired>
                       <FormLabel htmlFor="password">New Password</FormLabel>
                       <InputGroup>
@@ -139,6 +170,7 @@ const ResetPassword = () => {
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           bg={inputBgColor}
+                          placeholder="Enter new password"
                         />
                         <InputRightElement>
                           <IconButton
@@ -159,6 +191,7 @@ const ResetPassword = () => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         bg={inputBgColor}
+                        placeholder="Confirm new password"
                       />
                     </FormControl>
                     
@@ -168,20 +201,34 @@ const ResetPassword = () => {
                       size="lg"
                       fontSize="md"
                       isLoading={isLoading}
+                      loadingText="Resetting Password..."
                       width="full"
-                      isDisabled={!token}
+                      isDisabled={!token || token.length !== 6}
                     >
                       Reset Password
                     </Button>
                   </VStack>
                 </form>
                 
-                <Text align="center">
-                  Remember your password?{' '}
-                  <ChakraLink as={Link} to="/tenant/login" color="brand.500">
-                    Sign in
+                <VStack spacing={3} pt={4}>
+                  <Text align="center">
+                    Remember your password?{' '}
+                    <ChakraLink as={Link} to="/tenant/login" color="brand.500">
+                      Sign in
+                    </ChakraLink>
+                  </Text>
+                  
+                  <ChakraLink 
+                    as={Link} 
+                    to="/tenant/forgot-password" 
+                    display="flex" 
+                    alignItems="center"
+                    color="gray.500"
+                    fontSize="sm"
+                  >
+                    <ArrowBackIcon mr={1} /> Need a new reset code?
                   </ChakraLink>
-                </Text>
+                </VStack>
               </>
             )}
           </VStack>

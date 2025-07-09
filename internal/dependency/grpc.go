@@ -100,7 +100,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	midtransClient := midtrans.NewMidtransClient(midtransConfig)
 
 	// Initialize usecases
-	authUc := authUsecase.NewAuthUsecase(userRepository, authRepository, jwtManager)
+	authUc := authUsecase.NewAuthUsecase(userRepository, authRepository, jwtManager, emailService, appConfig)
 	userUc := userUsecase.NewUserUsecase(userRepository)
 	tenantUc := tenantUsecase.NewTenantUsecase(
 		tenantRepository,

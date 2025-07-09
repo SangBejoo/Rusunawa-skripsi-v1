@@ -293,41 +293,17 @@ type MidtransTransaction struct {
 
 // ToProto converts a Payment entity to a Payment proto message
 func (p *Payment) ToProto() *base.Payment {
-	if p == nil {
-		return nil
-	}
-
-	protoPayment := &base.Payment{
-		PaymentId:      int32(p.ID),
-		BookingId:      int32(p.BookingID),
-		TenantId:       int32(p.TenantID),
-		InvoiceId:      int32(p.InvoiceID),
-		Amount:         p.Amount,
-		Status:         string(p.Status),
-		PaymentMethod:  string(p.PaymentMethod),
-		PaymentChannel: p.PaymentChannel,
-		TransactionId:  p.TransactionID,
-		// Remove PaymentUrl as it doesn't exist in proto
-		Notes:     p.Notes,
-		CreatedAt: timestamppb.New(p.CreatedAt),
-		UpdatedAt: timestamppb.New(p.UpdatedAt),
-	}
-
-	// Payment date field is named differently or doesn't exist in proto
-	if p.PaymentDate != nil {
-		protoPayment.PaidAt = timestamppb.New(*p.PaymentDate)
-	}
-
-	// Include payment proof with image data if available (simplified manual payment flow)
-	if p.Proof != nil {
-		protoPayment.PaymentProof = p.Proof.ToProto()
-	}
-
-	return protoPayment
+	return p.ToProtoWithImageContent(true)
 }
 
 // ToProto converts a PaymentProof entity to a PaymentProof proto message
 func (pp *PaymentProof) ToProto() *base.PaymentProof {
+	return pp.ToProtoWithImageContent(true)
+}
+
+// ToProtoWithImageContent converts a PaymentProof entity to a PaymentProof proto message
+// with optional image content inclusion (for performance optimization)
+func (pp *PaymentProof) ToProtoWithImageContent(includeImageContent bool) *base.PaymentProof {
 	if pp == nil {
 		return nil
 	}
@@ -350,15 +326,18 @@ func (pp *PaymentProof) ToProto() *base.PaymentProof {
 		protoProof.TransferDate = timestamppb.New(*pp.TransferDate)
 	}
 
-	// Include image content for preview if available (simplified manual payment flow)
-	if len(pp.ImageContent) > 0 {
-		protoProof.ImageContent = pp.ImageContent
-		// Always provide base64 content for web preview regardless of original encoding
-		protoProof.Base64Content = base64.StdEncoding.EncodeToString(pp.ImageContent)
-	} else if pp.Base64Thumbnail != "" {
-		// Fallback to thumbnail if main image content is not available
-		protoProof.Base64Content = pp.Base64Thumbnail
+	// Include image content only when requested (for single payment details, not lists)
+	if includeImageContent {
+		if len(pp.ImageContent) > 0 {
+			protoProof.ImageContent = pp.ImageContent
+			// Always provide base64 content for web preview regardless of original encoding
+			protoProof.Base64Content = base64.StdEncoding.EncodeToString(pp.ImageContent)
+		} else if pp.Base64Thumbnail != "" {
+			// Fallback to thumbnail if main image content is not available
+			protoProof.Base64Content = pp.Base64Thumbnail
+		}
 	}
+	// When includeImageContent is false, ImageContent and Base64Content will be empty (lightweight response)
 
 	return protoProof
 }
@@ -969,4 +948,39 @@ type PaymentWithProof struct {
 	HasImageProof bool                  `json:"has_image_proof"`
 	ThumbnailURL  string                `json:"thumbnail_url,omitempty"`
 	FullImageURL  string                `json:"full_image_url,omitempty"`
+}
+
+// ToProto converts a Payment entity to a Payment proto message
+// with optional image content inclusion for performance optimization
+func (p *Payment) ToProtoWithImageContent(includeImageContent bool) *base.Payment {
+	if p == nil {
+		return nil
+	}
+
+	protoPayment := &base.Payment{
+		PaymentId:      int32(p.ID),
+		BookingId:      int32(p.BookingID),
+		TenantId:       int32(p.TenantID),
+		InvoiceId:      int32(p.InvoiceID),
+		Amount:         p.Amount,
+		Status:         string(p.Status),
+		PaymentMethod:  string(p.PaymentMethod),
+		PaymentChannel: p.PaymentChannel,
+		TransactionId:  p.TransactionID,
+		Notes:          p.Notes,
+		CreatedAt:      timestamppb.New(p.CreatedAt),
+		UpdatedAt:      timestamppb.New(p.UpdatedAt),
+	}
+
+	// Payment date field
+	if p.PaymentDate != nil {
+		protoPayment.PaidAt = timestamppb.New(*p.PaymentDate)
+	}
+
+	// Include payment proof with conditional image content
+	if p.Proof != nil {
+		protoPayment.PaymentProof = p.Proof.ToProtoWithImageContent(includeImageContent)
+	}
+
+	return protoPayment
 }

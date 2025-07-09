@@ -150,15 +150,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (userData) => {
+  const forgotPassword = async (email) => {
     try {
       setIsLoading(true);
-      const response = await authService.register(userData);
+      const response = await authService.forgotPassword(email);
       
       if (response.success) {
         toast({
-          title: 'Registration Successful',
-          description: 'Account created successfully. Please login.',
+          title: 'Reset Email Sent',
+          description: 'If the email exists, a reset link has been sent with a 6-digit code.',
           status: 'success',
           duration: 5000,
           isClosable: true,
@@ -167,8 +167,8 @@ export const AuthProvider = ({ children }) => {
       }
     } catch (error) {
       toast({
-        title: 'Registration Failed',
-        description: error.message || 'Failed to create account',
+        title: 'Request Failed',
+        description: error.message || 'Failed to send reset email',
         status: 'error',
         duration: 5000,
         isClosable: true,
@@ -178,6 +178,36 @@ export const AuthProvider = ({ children }) => {
       setIsLoading(false);
     }
   };
+
+  const resetPassword = async (token, newPassword) => {
+    try {
+      setIsLoading(true);
+      const response = await authService.resetPassword(token, newPassword);
+      
+      if (response.success) {
+        toast({
+          title: 'Password Reset Successful',
+          description: 'Your password has been reset successfully. Please login with your new password.',
+          status: 'success',
+          duration: 5000,
+          isClosable: true,
+        });
+        return { success: true };
+      }
+    } catch (error) {
+      toast({
+        title: 'Reset Failed',
+        description: error.message || 'Failed to reset password',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+      return { success: false, error: error.message };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logout = () => {
     setUser(null);
     setIsAuthenticated(false);
@@ -201,7 +231,8 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated,
     isLoading,
     login,
-    register,
+    forgotPassword,
+    resetPassword,
     logout,
     updateUser
   };

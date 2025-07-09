@@ -186,7 +186,7 @@ const tenantAuthService = {
    * Reset tenant's password with a token
    * @param {Object} data - The password reset data
    * @param {string} data.token - The reset token
-   * @param {string} data.newPassword - The new password
+   * @param {string} data.new_password - The new password
    * @returns {Promise<Object>} The password reset response
    */
   resetPassword: async (data) => {

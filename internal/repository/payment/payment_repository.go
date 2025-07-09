@@ -122,6 +122,19 @@ func (r *PaymentRepositoryImpl) GetByID(ctx context.Context, id int) (*entity.Pa
 
 // GetAll retrieves all payments with pagination
 func (r *PaymentRepositoryImpl) GetAll(ctx context.Context, page, limit int) ([]entity.Payment, int, error) {
+	// Default pagination values
+	if page < 1 {
+		page = 1
+	}
+
+	// Allow unlimited fetch when limit = 0 (for dashboard stats)
+	// If limit is negative, use default of 10
+	// If limit is positive, use it for pagination
+	applyLimit := limit > 0
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
+	}
+
 	offset := (page - 1) * limit
 
 	// Get total count
@@ -131,18 +144,35 @@ func (r *PaymentRepositoryImpl) GetAll(ctx context.Context, page, limit int) ([]
 		return nil, 0, fmt.Errorf("error counting payments: %w", countErr)
 	}
 
-	// Get payments
-	query := `
-		SELECT 
-			payment_id, booking_id, tenant_id, invoice_id, amount, 
-			status, payment_method, payment_channel, transaction_id, payment_url, 
-			payment_date, verified_at, verified_by, notes, created_at, updated_at
-		FROM payments 
-		ORDER BY created_at DESC
-		LIMIT $1 OFFSET $2
-	`
+	// Get payments with conditional pagination
+	var query string
+	var rows *sql.Rows
+	var err error
 
-	rows, err := r.db.QueryContext(ctx, query, limit, offset)
+	if applyLimit {
+		// Apply pagination
+		query = `
+			SELECT 
+				payment_id, booking_id, tenant_id, invoice_id, amount, 
+				status, payment_method, payment_channel, transaction_id, payment_url, 
+				payment_date, verified_at, verified_by, notes, created_at, updated_at
+			FROM payments 
+			ORDER BY created_at DESC
+			LIMIT $1 OFFSET $2
+		`
+		rows, err = r.db.QueryContext(ctx, query, limit, offset)
+	} else {
+		// No pagination - return all payments
+		query = `
+			SELECT 
+				payment_id, booking_id, tenant_id, invoice_id, amount, 
+				status, payment_method, payment_channel, transaction_id, payment_url, 
+				payment_date, verified_at, verified_by, notes, created_at, updated_at
+			FROM payments 
+			ORDER BY created_at DESC
+		`
+		rows, err = r.db.QueryContext(ctx, query)
+	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("error querying payments: %w", err)
 	}

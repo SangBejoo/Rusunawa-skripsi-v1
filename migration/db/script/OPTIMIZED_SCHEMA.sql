@@ -116,6 +116,17 @@ CREATE TABLE users (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Password reset system for admin users
+CREATE TABLE password_resets (
+    reset_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    used_at TIMESTAMPTZ NULL
+);
+
 -- ============================================================================
 -- TENANT MANAGEMENT (Optimized)
 -- ============================================================================
@@ -174,6 +185,17 @@ CREATE TABLE tenant_email_verifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     
     CONSTRAINT unique_active_token UNIQUE (token, is_verified)
+);
+
+-- Password reset system for tenants
+CREATE TABLE tenant_password_resets (
+    reset_id SERIAL PRIMARY KEY,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id) ON DELETE CASCADE,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    used_at TIMESTAMPTZ NULL
 );
 
 -- ============================================================================
@@ -568,6 +590,16 @@ CREATE UNIQUE INDEX idx_tenants_nim_unique ON tenants(nim) WHERE nim IS NOT NULL
 CREATE INDEX idx_email_verifications_tenant_id ON tenant_email_verifications(tenant_id);
 CREATE INDEX idx_email_verifications_email ON tenant_email_verifications(email);
 CREATE INDEX idx_email_verifications_token ON tenant_email_verifications(token);
+
+-- Password reset indexes
+CREATE INDEX idx_password_resets_tenant_id ON tenant_password_resets(tenant_id);
+CREATE INDEX idx_password_resets_token ON tenant_password_resets(token);
+CREATE INDEX idx_password_resets_expires_at ON tenant_password_resets(expires_at);
+
+-- User password reset indexes
+CREATE INDEX idx_password_resets_user_id ON user_password_resets(user_id);
+CREATE INDEX idx_password_resets_token ON user_password_resets(token);
+CREATE INDEX idx_password_resets_expires_at ON user_password_resets(expires_at);
 
 -- Booking indexes
 CREATE INDEX idx_bookings_tenant_id ON bookings(tenant_id);

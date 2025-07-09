@@ -414,6 +414,19 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 
 // GetAllDocuments retrieves all documents with advanced filtering and sorting options
 func (r *DocumentRepository) GetAllDocuments(ctx context.Context, filter *DocumentFilter, page, limit int) ([]*entity.Document, int, error) {
+	// Default pagination values
+	if page < 1 {
+		page = 1
+	}
+
+	// Allow unlimited fetch when limit = 0 (for dashboard stats)
+	// If limit is negative, use default of 10
+	// If limit is positive, use it for pagination
+	applyLimit := limit > 0
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
+	}
+
 	// Calculate offset
 	offset := (page - 1) * limit // Build the base query with joins - simplified for document listing
 	baseQuery := `
@@ -525,12 +538,20 @@ func (r *DocumentRepository) GetAllDocuments(ctx context.Context, filter *Docume
 		return nil, 0, fmt.Errorf("failed to get document count: %w", err)
 	}
 
-	// Add pagination to main query
-	baseQuery += fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIndex, argIndex+1)
-	args = append(args, limit, offset)
+	// Add conditional pagination to main query
+	var finalQuery string
+	var rows *sql.Rows
 
-	// Execute main query
-	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
+	if applyLimit {
+		// Apply pagination
+		finalQuery = baseQuery + fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIndex, argIndex+1)
+		args = append(args, limit, offset)
+		rows, err = r.db.QueryContext(ctx, finalQuery, args...)
+	} else {
+		// No pagination - return all documents
+		finalQuery = baseQuery
+		rows, err = r.db.QueryContext(ctx, finalQuery, args...)
+	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get documents: %w", err)
 	}

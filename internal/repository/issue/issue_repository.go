@@ -218,8 +218,13 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 {
-		limit = 10
+
+	// Allow unlimited fetch when limit = 0 (for dashboard stats)
+	// If limit is negative, use default of 10
+	// If limit is positive, use it for pagination
+	applyLimit := limit > 0
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
 	}
 
 	offset := (page - 1) * limit
@@ -248,21 +253,39 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 	if err != nil {
 		return nil, 0, err
 	}
-	// Get issues with pagination
-	query := `
-		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
-		       i.status, i.reported_at, i.resolved_at,
-		       COALESCE(i.priority, 'medium') as priority,
-		       COALESCE(i.category, '') as category,
-		       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
-		       COALESCE(i.has_image_attachment, false) as has_image_attachment
-	` + baseQuery + filterQuery + `
-		ORDER BY i.reported_at DESC 
-		LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
+	// Get issues with conditional pagination
+	var query string
+	var rows *sql.Rows
 
-	args = append(args, limit, offset)
+	if applyLimit {
+		// Apply pagination
+		query = `
+			SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
+			       i.status, i.reported_at, i.resolved_at,
+			       COALESCE(i.priority, 'medium') as priority,
+			       COALESCE(i.category, '') as category,
+			       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+			       COALESCE(i.has_image_attachment, false) as has_image_attachment
+		` + baseQuery + filterQuery + `
+			ORDER BY i.reported_at DESC 
+			LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
 
-	rows, err := r.db.QueryContext(ctx, query, args...)
+		args = append(args, limit, offset)
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	} else {
+		// No pagination - return all issues
+		query = `
+			SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description, 
+			       i.status, i.reported_at, i.resolved_at,
+			       COALESCE(i.priority, 'medium') as priority,
+			       COALESCE(i.category, '') as category,
+			       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+			       COALESCE(i.has_image_attachment, false) as has_image_attachment
+		` + baseQuery + filterQuery + `
+			ORDER BY i.reported_at DESC`
+
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	}
 	if err != nil {
 		return nil, 0, err
 	}

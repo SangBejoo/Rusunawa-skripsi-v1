@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
-	"github.com/google/uuid"
 )
 
 type TenantAuthRepository struct {
@@ -20,11 +21,17 @@ func NewTenantAuthRepository(db *sql.DB) *TenantAuthRepository {
 	}
 }
 
+// generateSimpleResetToken creates a simple 6-digit password reset code
+func generateSimpleResetToken() string {
+	// Generate a random 6-digit number (100000-999999)
+	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
+}
+
 // CreatePasswordReset stores a password reset token for a tenant
 func (r *TenantAuthRepository) CreatePasswordReset(ctx context.Context, tenantID int) (*entity.TenantPasswordReset, error) {
 	reset := &entity.TenantPasswordReset{
 		TenantID:  tenantID,
-		Token:     uuid.New().String(),
+		Token:     generateSimpleResetToken(),     // Use simple 6-digit code instead of UUID
 		ExpiresAt: time.Now().Add(24 * time.Hour), // Token valid for 24 hours
 		Used:      false,
 	}

@@ -73,16 +73,20 @@ const ForgotPassword = () => {
               <Heading size="lg">Check Your Email</Heading>
               
               <Text>
-                We've sent a password reset link to <strong>{email}</strong>.
-                Please check your inbox and follow the instructions to reset your password.
+                We've sent a 6-digit reset code to <strong>{email}</strong>.
+                Please check your inbox and use the code to reset your password.
               </Text>
               
               <Alert status="info" borderRadius="md">
                 <AlertIcon />
-                If you don't see the email, check your spam folder or try again in a few minutes.
+                If you don't see the email, check your spam folder. The code expires in 24 hours.
               </Alert>
               
-              <Button as={Link} to="/tenant/login" leftIcon={<ArrowBackIcon />} colorScheme="brand" mt={4}>
+              <Button as={Link} to="/tenant/reset-password" colorScheme="brand" size="lg" mt={4}>
+                Enter Reset Code
+              </Button>
+              
+              <Button as={Link} to="/tenant/login" leftIcon={<ArrowBackIcon />} variant="outline" mt={2}>
                 Return to Login
               </Button>
             </VStack>
@@ -99,7 +103,7 @@ const ForgotPassword = () => {
           <VStack spacing={6} align="stretch">
             <Heading textAlign="center" size="lg">Forgot Your Password?</Heading>
             <Text textAlign="center" color="gray.500">
-              Enter your email address and we'll send you a link to reset your password.
+              Enter your email address and we'll send you a 6-digit reset code.
             </Text>
             
             {error && (
