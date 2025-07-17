@@ -2,6 +2,7 @@ import axios from 'axios';
 import { API_URL, getAuthHeader } from '../utils/apiConfig';
 import authService from './authService';
 import tenantAuthService from './tenantAuthService';
+import { paymentCache } from '../utils/apiCache';
 
 // Create a function to get config with auth headers
 const getConfig = () => {
@@ -253,11 +254,6 @@ const paymentService = {
   createManualPayment: async (paymentData) => {
     try {
       const config = getConfig();
-      console.log('=== PaymentService.createManualPayment ===');
-      console.log('API_URL:', API_URL);
-      console.log('Full endpoint:', `${API_URL}/payments/manual`);
-      console.log('Config:', config);
-      console.log('Payment data being sent:', JSON.stringify(paymentData, null, 2));
       
       const response = await axios.post(
         `${API_URL}/payments/manual`,
@@ -265,16 +261,11 @@ const paymentService = {
         config
       );
       
-      console.log('=== Manual payment API response ===');
-      console.log('Status:', response.status);
-      console.log('Response data:', response.data);
       return response.data;
     } catch (error) {
-      console.error('=== Manual payment API error ===');
-      console.error('Error status:', error.response?.status);
-      console.error('Error response:', error.response?.data);
-      console.error('Error message:', error.message);
-      console.error('Full error:', error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Manual payment error:', error.response?.data || error.message);
+      }
       throw error.response?.data || { message: 'Failed to create manual payment' };
     }
   },
@@ -307,17 +298,30 @@ const paymentService = {
   /**
    * Get payment by ID
    * @param {number} paymentId - The payment ID
+   * @param {Object} options - Include options for proof metadata
    * @returns {Promise<Object>} Payment data
    */
-  getPayment: async (paymentId) => {
+  getPayment: async (paymentId, options = {}) => {
     try {
-      const token = authService.getToken();
-      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const config = getConfig();
       
-      const response = await axios.get(`${API_URL}/payments/${paymentId}`, config);
+      // Add query parameters for including proof metadata and image content
+      const queryParams = new URLSearchParams();
+      queryParams.append('include_proof_metadata', 'true');
+      queryParams.append('include_image_content', 'true');
+      
+      if (options.includeImageContent !== false) {
+        queryParams.append('include_image_content', 'true');
+      }
+      
+      const url = `${API_URL}/payments/${paymentId}?${queryParams.toString()}`;
+      
+      const response = await axios.get(url, config);
       return response.data;
     } catch (error) {
-      console.error(`Error fetching payment ${paymentId}:`, error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error(`Error fetching payment ${paymentId}:`, error.message);
+      }
       throw error.response?.data || { message: 'Failed to fetch payment details' };
     }
   },
@@ -677,7 +681,12 @@ const paymentService = {
    */
   getTenantPaymentsWithProof: async (tenantId, params = {}) => {
     try {
-      console.log('Getting tenant payments with proof for tenant:', tenantId, 'with params:', params);
+      // Check cache first for non-real-time data
+      const cacheKey = `tenant-payments-proof-${tenantId}`;
+      const cached = paymentCache.get(cacheKey, params);
+      if (cached && !params.forceRefresh) {
+        return cached;
+      }
       
       const config = getConfig();
       const queryParams = new URLSearchParams();
@@ -701,15 +710,18 @@ const paymentService = {
       const response = await fetch(url, config);
       const data = await response.json();
       
-      console.log('Tenant payments with proof response:', data);
-      
       if (!response.ok) {
         throw new Error(data.message || 'Failed to get tenant payments with proof');
       }
       
+      // Cache for 1 minute
+      paymentCache.set(cacheKey, params, data, 60 * 1000);
+      
       return data;
     } catch (error) {
-      console.error('Error getting tenant payments with proof:', error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error getting tenant payments with proof:', error.message);
+      }
       throw error;
     }
   },

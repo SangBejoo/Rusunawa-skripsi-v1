@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_BASE_URL } from '../../config/apiConfig';
+import { API_BASE_URL } from '../utils/apiConfig';
 import tenantAuthService from './tenantAuthService';
 
 const API_URL = `${API_BASE_URL}/v1/rooms`;
@@ -15,13 +15,28 @@ const isCacheValid = (cacheEntry) => {
   return cacheEntry && (Date.now() - cacheEntry.timestamp) < CACHE_EXPIRY_MS;
 };
 
+const getCachedImages = (roomId) => {
+  const cacheKey = getCacheKey(roomId);
+  const cacheEntry = imageCache.get(cacheKey);
+  
+  if (isCacheValid(cacheEntry)) {
+    return cacheEntry.data;
+  }
+  
+  if (cacheEntry) {
+    // Remove expired cache entry
+    imageCache.delete(cacheKey);
+  }
+  
+  return null;
+};
+
 const setImageCache = (roomId, data) => {
   const cacheKey = getCacheKey(roomId);
   imageCache.set(cacheKey, {
     data: data,
     timestamp: Date.now()
   });
-  console.log(`💾 [Tenant] Cached images for room ${roomId}`);
 };
 
 const getImageCache = (roomId) => {
@@ -29,14 +44,12 @@ const getImageCache = (roomId) => {
   const cacheEntry = imageCache.get(cacheKey);
   
   if (isCacheValid(cacheEntry)) {
-    console.log(`⚡ [Tenant] Using cached images for room ${roomId}`);
     return cacheEntry.data;
   }
   
   if (cacheEntry) {
     // Remove expired cache entry
     imageCache.delete(cacheKey);
-    console.log(`🗑️ [Tenant] Removed expired cache for room ${roomId}`);
   }
   
   return null;
@@ -417,27 +430,12 @@ const roomService = {
         return cachedData;
       }
 
-      console.log(`🌐 [Tenant] Making API call to: /rooms/${roomId}/images`);
       const response = await axios.get(`${API_URL}/${roomId}/images`);
-      console.log('🔄 [Tenant] Raw API response:', response);
-      
       const data = response.data;
-      console.log('📊 [Tenant] Response data:', data);
       
       // Convert image data to displayable format
       if (data.images && data.images.length > 0) {
-        console.log(`🖼️ [Tenant] Processing ${data.images.length} images`);
-        
-        data.images = data.images.map((image, index) => {
-          console.log(`[Tenant] Processing image ${index + 1}:`, {
-            imageId: image.imageId,
-            imageName: image.imageName,
-            contentType: image.contentType,
-            fileSize: image.fileSize,
-            isPrimary: image.isPrimary,
-            hasImageData: !!image.imageData
-          });
-          
+        data.images = data.images.map((image) => {
           // Use imageData as the base64 data based on API response structure
           const imageUrl = image.imageData && typeof image.imageData === 'string' ? 
             `data:${image.contentType || 'image/png'};base64,${image.imageData}` : null;
@@ -450,9 +448,6 @@ const roomService = {
             originalImageData: image.imageData
           };
         });
-        console.log('✅ [Tenant] Images processed successfully');
-      } else {
-        console.log('ℹ️ [Tenant] No images found in response');
       }
       
       // Cache the processed data
@@ -473,7 +468,6 @@ const roomService = {
     try {
       // Validate roomId before making request
       if (!roomId || roomId === 'undefined' || isNaN(roomId)) {
-        console.warn(`❌ [Tenant] Invalid roomId provided to getPrimaryRoomImage: ${roomId}`);
         return null;
       }
 
@@ -482,14 +476,11 @@ const roomService = {
       if (imagesResponse.images && imagesResponse.images.length > 0) {
         // Find primary image or use first one
         const primaryImage = imagesResponse.images.find(img => img.isPrimary) || imagesResponse.images[0];
-        console.log(`🎯 [Tenant] Found primary image for room ${roomId}:`, primaryImage.imageName);
         return primaryImage;
       }
       
-      console.log(`ℹ️ [Tenant] No images found for room ${roomId}`);
       return null;
     } catch (error) {
-      console.error(`❌ [Tenant] Error getting primary image for room ${roomId}:`, error);
       return null; // Return null instead of throwing to allow graceful fallback
     }
   },
@@ -502,10 +493,14 @@ const roomService = {
     if (roomId) {
       const cacheKey = getCacheKey(roomId);
       imageCache.delete(cacheKey);
-      console.log(`🗑️ [Tenant] Cleared cache for room ${roomId}`);
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`Cache cleared for room ${roomId}`);
+      }
     } else {
       imageCache.clear();
-      console.log(`🗑️ [Tenant] Cleared all image cache`);
+      if (process.env.NODE_ENV === 'development') {
+        console.log('All image cache cleared');
+      }
     }
   },
   

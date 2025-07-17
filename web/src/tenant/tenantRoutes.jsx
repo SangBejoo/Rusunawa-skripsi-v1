@@ -1,6 +1,8 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useTenantAuth } from './context/tenantAuthContext';
+import LoadingSpinner from './components/common/LoadingSpinner';
+import AuthenticationWrapper from './components/auth/AuthenticationWrapper';
 
 // Landing page
 import Landing from './pages/Landing';
@@ -59,28 +61,37 @@ import InvoicesList from './pages/invoices/InvoicesList';
 import InvoiceDetail from './pages/invoices/InvoiceDetail';
 
 const TenantRoutes = () => {
-  const { isAuthenticated } = useTenantAuth();
+  const { isAuthenticated, isLoading } = useTenantAuth();
 
   // Protected route wrapper
   const ProtectedRoute = ({ children }) => {
-    return isAuthenticated ? children : <Navigate to="/tenant/login" replace />;
+    const location = useLocation();
+    
+    // Show loading while authentication is being checked
+    if (isLoading) {
+      return <LoadingSpinner message="Checking authentication..." />;
+    }
+    
+    // Redirect to login with current location if not authenticated
+    return isAuthenticated ? children : <Navigate to="/tenant/login" state={{ from: location }} replace />;
   };
 
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route path="/" element={<TenantHome />} />
-      <Route path="/rooms" element={<RoomsList />} />
-      <Route path="/rooms/listing" element={<RoomListing />} />
-      <Route path="/rooms/:roomId" element={<RoomDetail />} />
+    <AuthenticationWrapper>
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/" element={<TenantHome />} />
+        <Route path="/rooms" element={<RoomsList />} />
+        <Route path="/rooms/listing" element={<RoomListing />} />
+        <Route path="/rooms/:roomId" element={<RoomDetail />} />
 
-      {/* Auth Routes */}
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/email-verification" element={<EmailVerification />} />
-      <Route path="/verification-prompt" element={<VerificationPrompt />} />
+        {/* Auth Routes */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/email-verification" element={<EmailVerification />} />
+        <Route path="/verification-prompt" element={<VerificationPrompt />} />
 
       {/* Protected Routes */}      <Route path="/dashboard" element={
         <ProtectedRoute>
@@ -258,7 +269,8 @@ const TenantRoutes = () => {
 
       {/* Fallback Route */}
       <Route path="*" element={<Navigate to="/tenant" replace />} />
-    </Routes>
+      </Routes>
+    </AuthenticationWrapper>
   );
 };
 

@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -263,8 +264,11 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 		1, // Default to daily rental (rental_type_id = 1)
 		int(req.Capacity),
 		req.Description,
-		amenities, // Pass amenities to the usecase
-		images,    // Pass images to the usecase
+		int(req.BuildingId), // Add building_id parameter
+		int(req.FloorId),    // Add floor_id parameter
+		req.RoomNumber,      // Add room_number parameter
+		amenities,           // Pass amenities to the usecase
+		images,              // Pass images to the usecase
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
@@ -861,5 +865,597 @@ func (h *roomHandler) DeleteRoom(ctx context.Context, req *base.DeleteRoomReques
 	return &base.MessageStatusResponse{
 		Status:  "success",
 		Message: fmt.Sprintf("Room %d deleted successfully", roomID),
+	}, nil
+}
+
+// ============================================================================
+// ENHANCED ROOM SEARCH HANDLERS
+// ============================================================================
+
+// SearchRooms searches rooms with advanced filtering
+func (h *roomHandler) SearchRooms(ctx context.Context, req *base.SearchRoomsRequest) (*base.SearchRoomsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.SearchRooms", "handler")
+	defer span.End()
+
+	// Set default pagination
+	page := 1
+	limit := 20
+	sortBy := "created_at"
+	sortOrder := "desc"
+
+	if req.Page > 0 {
+		page = int(req.Page)
+	}
+	if req.Limit > 0 && req.Limit <= 100 {
+		limit = int(req.Limit)
+	}
+	if req.SortBy != "" {
+		sortBy = req.SortBy
+	}
+	if req.SortOrder != "" {
+		sortOrder = req.SortOrder
+	}
+
+	// Convert filter from proto to entity
+	filter := &entity.RoomSearchFilter{}
+	if req.Filter != nil {
+		filter.Classification = req.Filter.Classification
+
+		// Convert int32 to *int for building and floor IDs
+		if req.Filter.BuildingId > 0 {
+			buildingID := int(req.Filter.BuildingId)
+			filter.BuildingID = &buildingID
+		}
+		if req.Filter.FloorId > 0 {
+			floorID := int(req.Filter.FloorId)
+			filter.FloorID = &floorID
+		}
+
+		filter.MinCapacity = int(req.Filter.MinCapacity)
+		filter.MaxCapacity = int(req.Filter.MaxCapacity)
+
+		// Convert bool to *bool for availability
+		if req.Filter.IsAvailable {
+			isAvailable := req.Filter.IsAvailable
+			filter.IsAvailable = &isAvailable
+		}
+
+		filter.SearchQuery = req.Filter.SearchQuery
+	}
+
+	rooms, total, err := h.roomUsecase.SearchRooms(ctx, filter, page, limit, sortBy, sortOrder)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to search rooms: %v", err)
+	}
+
+	protoRooms := make([]*base.Room, len(rooms))
+	for i, room := range rooms {
+		protoRooms[i] = room.ToProto()
+	}
+
+	return &base.SearchRoomsResponse{
+		Rooms:      protoRooms,
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Rooms search completed successfully",
+		},
+	}, nil
+}
+
+// GetRoomsByBuilding retrieves rooms for a specific building
+func (h *roomHandler) GetRoomsByBuilding(ctx context.Context, req *base.GetRoomsByBuildingRequest) (*base.GetRoomsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomsByBuilding", "handler")
+	defer span.End()
+
+	buildingID := int(req.BuildingId)
+	if buildingID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID must be positive")
+	}
+
+	// Set default pagination
+	page := 1
+	limit := 20
+
+	if req.Page > 0 {
+		page = int(req.Page)
+	}
+	if req.Limit > 0 && req.Limit <= 100 {
+		limit = int(req.Limit)
+	}
+
+	var isAvailable *bool
+	if req.IsAvailable {
+		available := req.IsAvailable
+		isAvailable = &available
+	}
+
+	rooms, total, err := h.roomUsecase.GetRoomsByBuilding(ctx, buildingID, req.Classification, isAvailable, page, limit)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms by building: %v", err)
+	}
+
+	protoRooms := make([]*base.Room, len(rooms))
+	for i, room := range rooms {
+		protoRooms[i] = room.ToProto()
+	}
+
+	return &base.GetRoomsResponse{
+		Rooms:      protoRooms,
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Rooms retrieved by building successfully",
+		},
+	}, nil
+}
+
+// ============================================================================
+// BUILDING MANAGEMENT HANDLERS
+// ============================================================================
+
+// GetBuildings retrieves all buildings with optional filters
+func (h *roomHandler) GetBuildings(ctx context.Context, req *base.GetBuildingsRequest) (*base.GetBuildingsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetBuildings", "handler")
+	defer span.End()
+
+	page := 1
+	limit := 20
+
+	if req.Page > 0 {
+		page = int(req.Page)
+	}
+	if req.Limit > 0 && req.Limit <= 100 {
+		limit = int(req.Limit)
+	}
+
+	var isActive *bool
+	if req.IsActive {
+		isActive = &req.IsActive
+	}
+
+	buildings, total, err := h.roomUsecase.GetBuildings(ctx, req.GenderType, isActive, page, limit)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve buildings: %v", err)
+	}
+
+	protoBuildings := make([]*base.Building, len(buildings))
+	for i, building := range buildings {
+		protoBuildings[i] = building.ToProto()
+	}
+
+	return &base.GetBuildingsResponse{
+		Buildings:  protoBuildings,
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Buildings retrieved successfully",
+		},
+	}, nil
+}
+
+// GetBuilding retrieves a building by ID
+func (h *roomHandler) GetBuilding(ctx context.Context, req *base.GetBuildingRequest) (*base.GetBuildingResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetBuilding", "handler")
+	defer span.End()
+
+	if req.BuildingId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID is required")
+	}
+
+	building, err := h.roomUsecase.GetBuildingByID(ctx, int(req.BuildingId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+	}
+
+	return &base.GetBuildingResponse{
+		Building: building.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Building retrieved successfully",
+		},
+	}, nil
+}
+
+// CreateBuilding creates a new building
+func (h *roomHandler) CreateBuilding(ctx context.Context, req *base.CreateBuildingRequest) (*base.CreateBuildingResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CreateBuilding", "handler")
+	defer span.End()
+
+	// Validate required fields
+	if req.BuildingCode == "" {
+		return nil, status.Error(codes.InvalidArgument, "building code is required")
+	}
+	if req.BuildingName == "" {
+		return nil, status.Error(codes.InvalidArgument, "building name is required")
+	}
+	if req.GenderType == "" {
+		return nil, status.Error(codes.InvalidArgument, "gender type is required")
+	}
+	if req.TotalFloors <= 0 || req.TotalFloors > 10 {
+		return nil, status.Error(codes.InvalidArgument, "total floors must be between 1 and 10")
+	}
+
+	building := &entity.Building{
+		Code:        req.BuildingCode,
+		Name:        req.BuildingName,
+		GenderType:  req.GenderType,
+		Address:     sql.NullString{String: req.Address, Valid: req.Address != ""},
+		Description: sql.NullString{String: req.Description, Valid: req.Description != ""},
+		TotalFloors: int(req.TotalFloors),
+	}
+
+	createdBuilding, err := h.roomUsecase.CreateBuilding(ctx, building)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		if strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "duplicate") {
+			return nil, status.Errorf(codes.AlreadyExists, "Building with this code already exists: %v", err)
+		}
+		return nil, status.Errorf(codes.Internal, "Failed to create building: %v", err)
+	}
+
+	return &base.CreateBuildingResponse{
+		Building: createdBuilding.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Building created successfully",
+		},
+	}, nil
+}
+
+// UpdateBuilding updates an existing building
+func (h *roomHandler) UpdateBuilding(ctx context.Context, req *base.UpdateBuildingRequest) (*base.UpdateBuildingResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateBuilding", "handler")
+	defer span.End()
+
+	// Validate input
+	if req.BuildingId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID must be positive")
+	}
+	if req.BuildingCode == "" {
+		return nil, status.Error(codes.InvalidArgument, "building code is required")
+	}
+	if req.BuildingName == "" {
+		return nil, status.Error(codes.InvalidArgument, "building name is required")
+	}
+	if req.GenderType == "" {
+		return nil, status.Error(codes.InvalidArgument, "gender type is required")
+	}
+	if req.TotalFloors <= 0 || req.TotalFloors > 10 {
+		return nil, status.Error(codes.InvalidArgument, "total floors must be between 1 and 10")
+	}
+
+	building := &entity.Building{
+		ID:          int(req.BuildingId),
+		Code:        req.BuildingCode,
+		Name:        req.BuildingName,
+		GenderType:  req.GenderType,
+		Address:     sql.NullString{String: req.Address, Valid: req.Address != ""},
+		Description: sql.NullString{String: req.Description, Valid: req.Description != ""},
+		TotalFloors: int(req.TotalFloors),
+		IsActive:    req.IsActive,
+	}
+
+	updatedBuilding, err := h.roomUsecase.UpdateBuilding(ctx, building)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		if strings.Contains(err.Error(), "not found") {
+			return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+		}
+		if strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "duplicate") {
+			return nil, status.Errorf(codes.AlreadyExists, "Building with this code already exists: %v", err)
+		}
+		return nil, status.Errorf(codes.Internal, "Failed to update building: %v", err)
+	}
+
+	return &base.UpdateBuildingResponse{
+		Building: updatedBuilding.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Building updated successfully",
+		},
+	}, nil
+}
+
+// DeleteBuilding deletes a building
+func (h *roomHandler) DeleteBuilding(ctx context.Context, req *base.DeleteBuildingRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.DeleteBuilding", "handler")
+	defer span.End()
+
+	if req.BuildingId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID must be positive")
+	}
+
+	err := h.roomUsecase.DeleteBuilding(ctx, int(req.BuildingId))
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		if strings.Contains(err.Error(), "not found") {
+			return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+		}
+		if strings.Contains(err.Error(), "has rooms") {
+			return nil, status.Errorf(codes.FailedPrecondition, "Cannot delete building that has rooms: %v", err)
+		}
+		return nil, status.Errorf(codes.Internal, "Failed to delete building: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Building deleted successfully",
+	}, nil
+}
+
+// GetBuildingStats retrieves statistics for buildings
+func (h *roomHandler) GetBuildingStats(ctx context.Context, req *base.GetBuildingStatsRequest) (*base.GetBuildingStatsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetBuildingStats", "handler")
+	defer span.End()
+
+	var buildingID *int
+	if req.BuildingId > 0 {
+		id := int(req.BuildingId)
+		buildingID = &id
+	}
+
+	stats, err := h.roomUsecase.GetBuildingStats(ctx, buildingID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve building statistics: %v", err)
+	}
+
+	protoStats := make([]*base.BuildingStats, len(stats))
+	for i, stat := range stats {
+		protoStats[i] = stat.ToProto()
+	}
+
+	return &base.GetBuildingStatsResponse{
+		Stats: protoStats,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Building statistics retrieved successfully",
+		},
+	}, nil
+}
+
+// ============================================================================
+// FLOOR MANAGEMENT HANDLERS
+// ============================================================================
+
+// GetBuildingFloors retrieves floors for a specific building
+func (h *roomHandler) GetBuildingFloors(ctx context.Context, req *base.GetBuildingFloorsRequest) (*base.GetBuildingFloorsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetBuildingFloors", "handler")
+	defer span.End()
+
+	buildingID := int(req.BuildingId)
+	if buildingID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID must be positive")
+	}
+
+	floors, err := h.roomUsecase.GetFloorsByBuilding(ctx, buildingID, nil)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve building floors: %v", err)
+	}
+
+	protoFloors := make([]*base.BuildingFloor, len(floors))
+	for i, floor := range floors {
+		protoFloors[i] = floor.ToProto()
+	}
+
+	return &base.GetBuildingFloorsResponse{
+		Floors: protoFloors,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Building floors retrieved successfully",
+		},
+	}, nil
+}
+
+// GetFloor retrieves a floor by ID
+func (h *roomHandler) GetFloor(ctx context.Context, req *base.GetFloorRequest) (*base.GetFloorResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetFloor", "handler")
+	defer span.End()
+
+	floorID := int(req.FloorId)
+	if floorID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "floor ID must be positive")
+	}
+
+	floor, err := h.roomUsecase.GetFloorByID(ctx, floorID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.NotFound, "Floor not found: %v", err)
+	}
+
+	return &base.GetFloorResponse{
+		Floor: floor.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Floor retrieved successfully",
+		},
+	}, nil
+}
+
+// CreateFloor creates a new floor
+func (h *roomHandler) CreateFloor(ctx context.Context, req *base.CreateFloorRequest) (*base.CreateFloorResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.CreateFloor", "handler")
+	defer span.End()
+
+	// Validate input
+	if req.BuildingId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "building ID must be positive")
+	}
+	if req.FloorNumber <= 0 || req.FloorNumber > 10 {
+		return nil, status.Error(codes.InvalidArgument, "floor number must be between 1 and 10")
+	}
+	if strings.TrimSpace(req.FloorName) == "" {
+		return nil, status.Error(codes.InvalidArgument, "floor name cannot be empty")
+	}
+
+	floor := &entity.BuildingFloor{
+		BuildingID:  int(req.BuildingId),
+		FloorNumber: int(req.FloorNumber),
+		FloorName:   sql.NullString{String: strings.TrimSpace(req.FloorName), Valid: strings.TrimSpace(req.FloorName) != ""},
+		Description: sql.NullString{String: strings.TrimSpace(req.Description), Valid: strings.TrimSpace(req.Description) != ""},
+		IsAvailable: true, // Default to true since not specified in protobuf
+	}
+
+	createdFloor, err := h.roomUsecase.CreateFloor(ctx, floor)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to create floor: %v", err)
+	}
+
+	return &base.CreateFloorResponse{
+		Floor: createdFloor.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Floor created successfully",
+		},
+	}, nil
+}
+
+// UpdateFloor updates an existing floor
+func (h *roomHandler) UpdateFloor(ctx context.Context, req *base.UpdateFloorRequest) (*base.UpdateFloorResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.UpdateFloor", "handler")
+	defer span.End()
+
+	// Validate input
+	if req.FloorId <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "floor ID must be positive")
+	}
+	if req.FloorNumber <= 0 || req.FloorNumber > 10 {
+		return nil, status.Error(codes.InvalidArgument, "floor number must be between 1 and 10")
+	}
+	if strings.TrimSpace(req.FloorName) == "" {
+		return nil, status.Error(codes.InvalidArgument, "floor name cannot be empty")
+	}
+
+	floor := &entity.BuildingFloor{
+		ID:          int(req.FloorId),
+		FloorNumber: int(req.FloorNumber),
+		FloorName:   sql.NullString{String: strings.TrimSpace(req.FloorName), Valid: strings.TrimSpace(req.FloorName) != ""},
+		Description: sql.NullString{String: strings.TrimSpace(req.Description), Valid: strings.TrimSpace(req.Description) != ""},
+		IsAvailable: req.IsAvailable,
+	}
+
+	updatedFloor, err := h.roomUsecase.UpdateFloor(ctx, floor)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to update floor: %v", err)
+	}
+
+	return &base.UpdateFloorResponse{
+		Floor: updatedFloor.ToProto(),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Floor updated successfully",
+		},
+	}, nil
+}
+
+// DeleteFloor deletes a floor
+func (h *roomHandler) DeleteFloor(ctx context.Context, req *base.DeleteFloorRequest) (*base.MessageStatusResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.DeleteFloor", "handler")
+	defer span.End()
+
+	floorID := int(req.FloorId)
+	if floorID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "floor ID must be positive")
+	}
+
+	err := h.roomUsecase.DeleteFloor(ctx, floorID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to delete floor: %v", err)
+	}
+
+	return &base.MessageStatusResponse{
+		Status:  "success",
+		Message: "Floor deleted successfully",
+	}, nil
+}
+
+// GetFloorStats retrieves floor statistics
+func (h *roomHandler) GetFloorStats(ctx context.Context, req *base.GetFloorStatsRequest) (*base.GetFloorStatsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetFloorStats", "handler")
+	defer span.End()
+
+	var floorID *int
+	var buildingID *int
+
+	if req.FloorId > 0 {
+		id := int(req.FloorId)
+		floorID = &id
+	}
+	if req.BuildingId > 0 {
+		id := int(req.BuildingId)
+		buildingID = &id
+	}
+
+	stats, err := h.roomUsecase.GetFloorStats(ctx, floorID, buildingID)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve floor stats: %v", err)
+	}
+
+	protoStats := make([]*base.FloorStats, len(stats))
+	for i, stat := range stats {
+		protoStats[i] = stat.ToProto()
+	}
+
+	return &base.GetFloorStatsResponse{
+		Stats: protoStats,
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Floor stats retrieved successfully",
+		},
+	}, nil
+}
+
+// GetRoomsByFloor retrieves rooms for a specific floor
+func (h *roomHandler) GetRoomsByFloor(ctx context.Context, req *base.GetRoomsByFloorRequest) (*base.GetRoomsResponse, error) {
+	span, ctx := apm.StartSpan(ctx, "handler.GetRoomsByFloor", "handler")
+	defer span.End()
+
+	floorID := int(req.FloorId)
+	if floorID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "floor ID must be positive")
+	}
+
+	page := int(req.Page)
+	limit := int(req.Limit)
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 10
+	}
+
+	var isAvailable *bool
+	if req.IsAvailable {
+		isAvailable = &req.IsAvailable
+	}
+
+	rooms, total, err := h.roomUsecase.GetRoomsByFloor(ctx, floorID, req.Classification, isAvailable, page, limit)
+	if err != nil {
+		apm.CaptureError(ctx, err).Send()
+		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms by floor: %v", err)
+	}
+
+	protoRooms := make([]*base.Room, len(rooms))
+	for i, room := range rooms {
+		protoRooms[i] = room.ToProto()
+	}
+
+	return &base.GetRoomsResponse{
+		Rooms:      protoRooms,
+		TotalCount: int32(total),
+		Status: &base.MessageStatusResponse{
+			Status:  "success",
+			Message: "Rooms retrieved successfully",
+		},
 	}, nil
 }

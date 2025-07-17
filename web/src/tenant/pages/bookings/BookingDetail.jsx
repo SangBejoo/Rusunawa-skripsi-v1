@@ -169,6 +169,7 @@ const BookingDetail = () => {
         // Fetch booking details
         const bookingResponse = await bookingService.getBooking(bookingId);
         console.log('Booking response:', bookingResponse);
+        console.log('Booking approvals:', bookingResponse?.booking?.approvals);
         
         if (bookingResponse?.booking) {
           const booking = bookingResponse.booking;
@@ -477,6 +478,156 @@ const BookingDetail = () => {
                 <AlertDescription>Your booking has been approved. Please proceed with payment.</AlertDescription>
               </Box>
             </Alert>
+          )}
+
+          {booking.status === 'rejected' && (
+            <Alert status="error" mb={4} borderRadius="md">
+              <AlertIcon as={FaTimesCircle} />
+              <Box>
+                <AlertTitle>Booking Rejected</AlertTitle>
+                <AlertDescription>Unfortunately, your booking has been rejected by the administrator.</AlertDescription>
+              </Box>
+            </Alert>
+          )}
+
+          {/* Approval/Rejection Details */}
+          {(booking.status === 'approved' || booking.status === 'rejected') && (
+            <Card 
+              bg={booking.status === 'approved' ? 'green.50' : 'red.50'} 
+              borderWidth="2px" 
+              borderColor={booking.status === 'approved' ? 'green.200' : 'red.200'} 
+              mb={6}
+              _dark={{ 
+                bg: booking.status === 'approved' ? 'green.900' : 'red.900', 
+                borderColor: booking.status === 'approved' ? 'green.600' : 'red.600' 
+              }}
+            >
+              <CardHeader>
+                <HStack spacing={3}>
+                  {booking.status === 'approved' ? (
+                    <FaCheckCircle color="green" size={20} />
+                  ) : (
+                    <FaTimesCircle color="red" size={20} />
+                  )}
+                  <Heading 
+                    size="md" 
+                    color={booking.status === 'approved' ? 'green.600' : 'red.600'}
+                    _dark={{ color: booking.status === 'approved' ? 'green.300' : 'red.300' }}
+                  >
+                    {booking.status === 'approved' ? 'Approval Details' : 'Rejection Details'}
+                  </Heading>
+                </HStack>
+              </CardHeader>
+              <CardBody>
+                {booking.approvals && booking.approvals.length > 0 ? (
+                  <VStack spacing={4} align="stretch">
+                    {booking.approvals.map((approval, index) => (
+                      <Box 
+                        key={index} 
+                        p={4} 
+                        bg="white" 
+                        borderRadius="md" 
+                        shadow="sm" 
+                        _dark={{ bg: "gray.700" }}
+                      >
+                        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                          <VStack align="start" spacing={2}>
+                            <Text fontSize="sm" fontWeight="semibold" color="gray.600" _dark={{ color: "gray.300" }}>
+                              {approval.approved ? 'APPROVED BY' : 'REJECTED BY'}
+                            </Text>
+                            <VStack align="start" spacing={1}>
+                              <Text fontSize="md" fontWeight="bold">
+                                {approval.approver?.fullName || approval.approver?.full_name || 'Admin'}
+                              </Text>
+                              <Text fontSize="xs" color="gray.500" _dark={{ color: "gray.400" }}>
+                                {approval.approver?.role?.name === 'wakil_direktorat' ? 'Deputy Director' : 
+                                 approval.approver?.role?.name === 'super_admin' ? 'Super Admin' : 
+                                 approval.approver?.role?.name || 'Administrator'}
+                              </Text>
+                            </VStack>
+                          </VStack>
+                          
+                          <VStack align="start" spacing={2}>
+                            <Text fontSize="sm" fontWeight="semibold" color="gray.600" _dark={{ color: "gray.300" }}>
+                              DATE & TIME
+                            </Text>
+                            <VStack align="start" spacing={0}>
+                              <Text fontSize="md" fontWeight="bold">
+                                {new Date(approval.actedAt || approval.acted_at).toLocaleDateString('en-US', {
+                                  day: '2-digit',
+                                  month: 'long',
+                                  year: 'numeric'
+                                })}
+                              </Text>
+                              <Text fontSize="sm" color="gray.500" _dark={{ color: "gray.400" }}>
+                                {new Date(approval.actedAt || approval.acted_at).toLocaleTimeString('en-US')}
+                              </Text>
+                            </VStack>
+                          </VStack>
+                        </SimpleGrid>
+                        
+                        {approval.comments && (
+                          <Box mt={4}>
+                            <Text fontSize="sm" fontWeight="semibold" color="gray.600" _dark={{ color: "gray.300" }} mb={2}>
+                              {approval.approved ? 'APPROVAL NOTE' : 'REJECTION REASON'}
+                            </Text>
+                            <Box 
+                              p={3} 
+                              bg={booking.status === 'approved' ? 'green.100' : 'red.100'} 
+                              borderRadius="md" 
+                              borderLeft="4px solid" 
+                              borderLeftColor={booking.status === 'approved' ? 'green.400' : 'red.400'}
+                              _dark={{ 
+                                bg: booking.status === 'approved' ? 'green.800' : 'red.800',
+                                borderLeftColor: booking.status === 'approved' ? 'green.300' : 'red.300'
+                              }}
+                            >
+                              <Text fontSize="md" fontStyle="italic">
+                                "{approval.comments}"
+                              </Text>
+                            </Box>
+                          </Box>
+                        )}
+                      </Box>
+                    ))}
+                  </VStack>
+                ) : (
+                  // Fallback when no approvals data is available
+                  <VStack spacing={3} align="start">
+                    <HStack justify="space-between" w="100%">
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Status:
+                      </Text>
+                      <Text fontSize="sm" fontWeight="bold">
+                        {booking.status === 'approved' ? 'Approved' : 'Rejected'}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between" w="100%">
+                      <Text fontSize="sm" fontWeight="semibold">
+                        Last Updated:
+                      </Text>
+                      <Text fontSize="sm" fontWeight="bold">
+                        {new Date(booking.updatedAt || booking.updated_at).toLocaleDateString('en-US', {
+                          day: '2-digit',
+                          month: 'long',
+                          year: 'numeric'
+                        })} - {new Date(booking.updatedAt || booking.updated_at).toLocaleTimeString('en-US')}
+                      </Text>
+                    </HStack>
+                    
+                    {/* Debug info for tenant */}
+                    <Box p={2} bg="gray.100" borderRadius="md" fontSize="xs" color="gray.600" w="100%" _dark={{ bg: "gray.600", color: "gray.300" }}>
+                      <Text fontWeight="bold">Debug Info:</Text>
+                      <Text>Booking ID: {booking.bookingId || booking.booking_id}</Text>
+                      <Text>Status: {booking.status}</Text>
+                      <Text>Has approvals: {booking.approvals ? 'Yes' : 'No'}</Text>
+                      <Text>Approvals count: {booking.approvals ? booking.approvals.length : 'N/A'}</Text>
+                      <Text fontSize="xs">If you don't see detailed approval information, please contact support.</Text>
+                    </Box>
+                  </VStack>
+                )}
+              </CardBody>
+            </Card>
           )}
         </Box>
         

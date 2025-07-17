@@ -102,6 +102,9 @@ const EnhancedDocumentsPage = () => {
   // State management
   const [documents, setDocuments] = useState([]);
   const [filteredDocuments, setFilteredDocuments] = useState([]);
+  // Pagination state
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [documentTypes, setDocumentTypes] = useState([]);
   const [selectedDocument, setSelectedDocument] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -213,8 +216,14 @@ const EnhancedDocumentsPage = () => {
       filtered = filtered.filter(doc => doc.verification_status === filters.verificationStatus);
     }
 
+    // Reset page if filter changes
+    setPage(1);
     setFilteredDocuments(filtered);
   }, [documents, activeTab, filters]);
+
+  // Get paginated documents
+  const paginatedDocuments = filteredDocuments.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.ceil(filteredDocuments.length / pageSize);
 
   // Handle filter changes
   const handleFilterChange = (name, value) => {
@@ -690,10 +699,24 @@ const EnhancedDocumentsPage = () => {
                     </Card>
                   ) : (
                     <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={6}>
-                      {filteredDocuments.map(document => (
+                      {paginatedDocuments.map(document => (
                         <DocumentCard key={document.id} document={document} />
                       ))}
                     </Grid>
+                    {/* Pagination Controls */}
+                    {totalPages > 1 && (
+                      <Flex justify="center" mt={6} align="center" gap={4}>
+                        <Button onClick={() => setPage(page - 1)} isDisabled={page === 1} size="sm">Previous</Button>
+                        <Text fontSize="sm">Page {page} of {totalPages}</Text>
+                        <Button onClick={() => setPage(page + 1)} isDisabled={page === totalPages} size="sm">Next</Button>
+                        <Select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} width="70px" size="sm" ml={2}>
+                          {[10, 20, 30, 50].map(size => (
+                            <option key={size} value={size}>{size}</option>
+                          ))}
+                        </Select>
+                        <Text fontSize="xs" color="gray.500">per page</Text>
+                      </Flex>
+                    )}
                   )}
                 </TabPanel>
 

@@ -90,16 +90,34 @@ const EnhancedIssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated, curr
     setLoadingAttachments(true);
     try {
       console.log('Loading attachments for issue:', issueId);
+      console.log('Issue object:', issue);
+      console.log('Has image attachment check:', {
+        hasImageAttachment: issue.hasImageAttachment,
+        has_image_attachment: issue.has_image_attachment,
+        imageFileUrl: issue.imageFileUrl,
+        imageFileType: issue.imageFileType
+      });
       
       // Fetch attachments from new system (issue_attachments table)
       const attachmentsResponse = await issueService.getIssueAttachments(issueId);
       const attachmentsData = attachmentsResponse.attachments || [];
       
-      // Try to fetch legacy image (issue_images table) if issue has image attachment
+      // Try to fetch legacy image (issue_images table) 
+      // Check multiple conditions to ensure we catch the legacy image
       let legacyImage = null;
-      if (issue.hasImageAttachment || issue.has_image_attachment) {
+      const hasLegacyImage = issue.hasImageAttachment || 
+                            issue.has_image_attachment || 
+                            issue.imageFileUrl || 
+                            issue.imageFileType;
+      
+      console.log('Attempting to fetch legacy image, conditions met:', hasLegacyImage);
+      
+      if (hasLegacyImage) {
         try {
+          console.log('Fetching legacy image for issue:', issueId);
           const legacyImageResponse = await issueService.getIssueImage(issueId);
+          console.log('Legacy image response:', legacyImageResponse);
+          
           if (legacyImageResponse.content) {
             legacyImage = {
               attachmentId: `legacy_${issueId}`,
@@ -121,9 +139,75 @@ const EnhancedIssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated, curr
               attachment_type: 'report',
               is_primary: true
             };
+            console.log('Legacy image loaded successfully:', legacyImage);
+          } else {
+            console.log('Legacy image response has no content');
           }
         } catch (legacyError) {
           console.log('No legacy image found or error fetching:', legacyError);
+          // Even if metadata suggests there should be an image, try anyway
+          // This handles cases where metadata might be inconsistent
+          try {
+            console.log('Attempting fallback legacy image fetch...');
+            const fallbackResponse = await issueService.getIssueImage(issueId);
+            if (fallbackResponse && fallbackResponse.content) {
+              legacyImage = {
+                attachmentId: `legacy_${issueId}`,
+                issueId: issueId,
+                uploadedBy: issue.reportedBy || issue.reported_by,
+                fileName: `issue_${issueId}_report_image`,
+                fileType: fallbackResponse.fileType || 'image/jpeg',
+                fileSizeBytes: 0,
+                mimeType: fallbackResponse.fileType || 'image/jpeg',
+                attachmentType: 'report',
+                isPrimary: true,
+                uploadedAt: issue.reportedAt || issue.reported_at,
+                content: fallbackResponse.content,
+                contextDescription: 'Initial report evidence (legacy - fallback)',
+                id: `legacy_${issueId}`,
+                file_name: `issue_${issueId}_report_image`,
+                file_type: fallbackResponse.fileType || 'image/jpeg',
+                uploaded_at: issue.reportedAt || issue.reported_at,
+                attachment_type: 'report',
+                is_primary: true
+              };
+              console.log('Fallback legacy image loaded successfully');
+            }
+          } catch (fallbackError) {
+            console.log('Fallback legacy image fetch also failed:', fallbackError);
+          }
+        }
+      } else {
+        // Even if no metadata suggests an image exists, try anyway for all issues
+        // This ensures we don't miss images due to metadata inconsistencies
+        try {
+          console.log('No image metadata found, but trying anyway for issue:', issueId);
+          const legacyImageResponse = await issueService.getIssueImage(issueId);
+          if (legacyImageResponse && legacyImageResponse.content) {
+            legacyImage = {
+              attachmentId: `legacy_${issueId}`,
+              issueId: issueId,
+              uploadedBy: issue.reportedBy || issue.reported_by,
+              fileName: `issue_${issueId}_report_image`,
+              fileType: legacyImageResponse.fileType || 'image/jpeg',
+              fileSizeBytes: 0,
+              mimeType: legacyImageResponse.fileType || 'image/jpeg',
+              attachmentType: 'report',
+              isPrimary: true,
+              uploadedAt: issue.reportedAt || issue.reported_at,
+              content: legacyImageResponse.content,
+              contextDescription: 'Initial report evidence (found despite no metadata)',
+              id: `legacy_${issueId}`,
+              file_name: `issue_${issueId}_report_image`,
+              file_type: legacyImageResponse.fileType || 'image/jpeg',
+              uploaded_at: issue.reportedAt || issue.reported_at,
+              attachment_type: 'report',
+              is_primary: true
+            };
+            console.log('Legacy image found despite no metadata:', legacyImage);
+          }
+        } catch (noMetadataError) {
+          console.log('No legacy image found (no metadata):', noMetadataError);
         }
       }
 

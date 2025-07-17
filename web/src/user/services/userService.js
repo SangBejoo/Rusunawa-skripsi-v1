@@ -8,12 +8,25 @@ const userService = {
    */
   createUser: async (userData) => {
     try {
+      // Validate required fields on frontend
+      if (!userData.name && !userData.fullName) {
+        throw new Error('Name is required');
+      }
+      if (!userData.email) {
+        throw new Error('Email is required');
+      }
+      if (!userData.password) {
+        throw new Error('Password is required');
+      }
+      
       // Transform the data to match the backend API format
       const requestData = {
-        email: userData.email,
-        name: userData.fullName,  // fullName → name
+        email: userData.email.trim(),
+        name: (userData.name || userData.fullName).trim(),  // Handle both name and fullName
         password: userData.password,
-        role: userData.roleId === '1' ? 'admin' : 'wakil_direktorat'  // roleId → role string
+        role: userData.role || (userData.roleId === 1 || userData.roleId === '1' ? 'admin' : 
+              userData.roleId === 3 || userData.roleId === '3' ? 'super_admin' : 
+              userData.roleId === 4 || userData.roleId === '4' ? 'wakil_direktorat' : 'admin')  // Correct role mapping
       };
       
       console.log('🔍 Original form data:', userData);
@@ -137,10 +150,29 @@ const userService = {
    */
   updateUser: async (userId, userData) => {
     try {
-      const response = await api.put(`/users/${userId}`, userData);
+      // Transform frontend data to backend API format
+      const requestData = {
+        user_id: parseInt(userId),
+        email: userData.email?.trim(),
+        name: (userData.name || userData.fullName)?.trim(),
+        role: userData.role || (userData.roleId === 1 || userData.roleId === '1' ? 'admin' : 
+              userData.roleId === 3 || userData.roleId === '3' ? 'super_admin' : 
+              userData.roleId === 4 || userData.roleId === '4' ? 'wakil_direktorat' : 'admin')
+      };
+
+      // Only include password if provided (optional for updates)
+      if (userData.password && userData.password.trim()) {
+        requestData.password = userData.password.trim();
+      }
+
+      console.log('🔍 Original update data:', userData);
+      console.log('🔍 Transformed update request:', requestData);
+
+      const response = await api.put(`/users/${userId}`, requestData);
       return response.data;
     } catch (error) {
       console.error('Failed to update user:', error);
+      console.error('📋 Full error details:', error.response?.data);
       throw new Error(error.message || 'Failed to update user');
     }
   },

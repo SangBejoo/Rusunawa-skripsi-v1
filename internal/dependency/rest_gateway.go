@@ -160,8 +160,8 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 					<p>You can now access your booking and payment information.</p>
 					
 					<div style="margin-top: 30px;">
-						<a href="http://localhost:3000/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">View My Bookings</a>
-						<a href="http://localhost:3000/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">Payment History</a>
+						<a href="https://qtd9x9cp-3000.asse.devtunnels.ms/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">View My Bookings</a>
+						<a href="https://qtd9x9cp-3000.asse.devtunnels.ms/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">Payment History</a>
 					</div>
 					
 					<div style="margin-top: 20px; font-size: 14px; color: #666;">

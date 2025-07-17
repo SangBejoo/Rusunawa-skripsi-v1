@@ -156,7 +156,7 @@ const issueService = {  /**
         issueId: parseInt(issueId),
         status: status,
         notes: options.notes || '',
-        updatedBy: options.updatedBy || 1, // Default user ID
+        updatedBy: options.updatedBy || 1, // Default to System User
         progressPercentage: options.progressPercentage || 0
       };
 

@@ -79,6 +79,7 @@ import AdminLayout from '../../components/layout/AdminLayout';
 import bookingService from '../../services/bookingService';
 import issueService from '../../services/issueService';
 import BookingDetailModal from '../../components/modals/BookingDetailModal';
+import BookingRejectionModal from '../../components/modals/BookingRejectionModal';
 import { handleApiCall } from '../../utils/errorHandler';
 import { useAuth } from '../../context/authContext';
 import { canUserApproveBookings, getPermissionDeniedMessage, isRegularAdmin } from '../../utils/roleUtils';
@@ -109,7 +110,7 @@ const BookingManagement = () => {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    limit: 10,
+    limit: 10, // 10 items per page with pagination controls
     total: 0,
     totalPages: 0
   });
@@ -134,6 +135,14 @@ const BookingManagement = () => {
     onOpen: onDetailOpen, 
     onClose: onDetailClose 
   } = useDisclosure();
+
+  const { 
+    isOpen: isRejectionOpen, 
+    onOpen: onRejectionOpen, 
+    onClose: onRejectionClose 
+  } = useDisclosure();
+
+  const [bookingToReject, setBookingToReject] = useState(null);
 
   const toast = useToast();
 
@@ -665,6 +674,19 @@ const BookingManagement = () => {
         isClosable: true,
       });
     }
+  };
+
+  // Function to open rejection modal
+  const openRejectionModal = (booking) => {
+    setBookingToReject(booking);
+    onRejectionOpen();
+  };
+
+  // Function to handle rejection from modal
+  const handleRejectionFromModal = async (bookingId, reason) => {
+    await handleRejectBooking(bookingId, reason);
+    onRejectionClose();
+    setBookingToReject(null);
   };
 
   // Alternative simpler approval function using the utility
@@ -1279,7 +1301,7 @@ const BookingManagement = () => {
                                     <MenuItem 
                                       icon={<FiX />}
                                       color="red.500"
-                                      onClick={() => handleRejectBooking(booking.bookingId, 'Keputusan Admin')}
+                                      onClick={() => openRejectionModal(booking)}
                                     >
                                       Tolak Booking
                                     </MenuItem>
@@ -1305,6 +1327,94 @@ const BookingManagement = () => {
               </Box>
             )}
           </CardBody>
+          
+          {/* Pagination Controls */}
+          {bookings.length > 0 && (
+            <Box p={4} borderTop="1px" borderColor="gray.200">
+              <Flex justify="space-between" align="center" mb={4}>
+                <Text fontSize="sm" color="gray.600">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
+                  {pagination.total} entries
+                </Text>
+                
+                <HStack spacing={2}>
+                  <Text fontSize="sm" mr={2}>Items per page:</Text>
+                  <Select
+                    size="sm"
+                    width="80px"
+                    value={pagination.limit}
+                    onChange={(e) => setPagination(prev => ({ 
+                      ...prev, 
+                      limit: parseInt(e.target.value),
+                      page: 1 
+                    }))}
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </Select>
+                </HStack>
+              </Flex>
+              
+              <Flex justify="center" align="center">
+                <HStack spacing={2}>
+                  <Button
+                    size="sm"
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                    disabled={pagination.page === 1}
+                    leftIcon={<Text fontSize="sm">←</Text>}
+                  >
+                    Previous
+                  </Button>
+                  
+                  {/* Page numbers */}
+                  {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+                    .filter(page => 
+                      page === 1 || 
+                      page === pagination.totalPages || 
+                      Math.abs(page - pagination.page) <= 2
+                    )
+                    .map((page, index, array) => {
+                      if (index > 0 && array[index - 1] !== page - 1) {
+                        return [
+                          <Text key={`ellipsis-${page}`} color="gray.500">...</Text>,
+                          <Button
+                            key={page}
+                            size="sm"
+                            variant={pagination.page === page ? "solid" : "outline"}
+                            colorScheme={pagination.page === page ? "blue" : "gray"}
+                            onClick={() => setPagination(prev => ({ ...prev, page }))}
+                          >
+                            {page}
+                          </Button>
+                        ];
+                      }
+                      return (
+                        <Button
+                          key={page}
+                          size="sm"
+                          variant={pagination.page === page ? "solid" : "outline"}
+                          colorScheme={pagination.page === page ? "blue" : "gray"}
+                          onClick={() => setPagination(prev => ({ ...prev, page }))}
+                        >
+                          {page}
+                        </Button>
+                      );
+                    })}
+                  
+                  <Button
+                    size="sm"
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                    disabled={pagination.page === pagination.totalPages}
+                    rightIcon={<Text fontSize="sm">→</Text>}
+                  >
+                    Next
+                  </Button>
+                </HStack>
+              </Flex>
+            </Box>
+          )}
         </Card>
 
         <BookingDetailModal
@@ -1312,6 +1422,13 @@ const BookingManagement = () => {
           onClose={onDetailClose}
           booking={selectedBooking}
           onBookingUpdated={onBookingUpdated}
+        />
+
+        <BookingRejectionModal
+          isOpen={isRejectionOpen}
+          onClose={onRejectionClose}
+          booking={bookingToReject}
+          onRejected={handleRejectionFromModal}
         />
       </Box>
     </AdminLayout>

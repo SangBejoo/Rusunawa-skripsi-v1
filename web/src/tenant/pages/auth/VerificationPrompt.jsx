@@ -44,19 +44,24 @@ const VerificationPrompt = () => {
   useEffect(() => {
     // Only redirect if the user is authenticated AND we KNOW they're verified
     // AND they didn't just come from registration (don't interfere with registration flow)
-    if (isAuthenticated && tenant?.isVerified && !location.state?.fromRegistration) {
-      navigate('/tenant/dashboard');
+    // AND this is not a page refresh (check if we're specifically on verification prompt)
+    if (isAuthenticated && tenant?.isVerified && !location.state?.fromRegistration && location.pathname === '/tenant/verification-prompt') {
+      const from = location.state?.from?.pathname || '/tenant/dashboard';
+      navigate(from, { replace: true });
     }
-  }, [isAuthenticated, tenant, navigate, location.state]);
+  }, [isAuthenticated, tenant, navigate, location.state, location.pathname]);
     
   // Check if user is already verified via localStorage and redirect if necessary
   useEffect(() => {
     const isVerified = localStorage.getItem('email_verified') === 'true';
     
-    if (isVerified) {      // If already verified, redirect to login or dashboard
+    if (isVerified && location.pathname === '/tenant/verification-prompt') {
+      // If already verified, redirect to login or dashboard
       if (isAuthenticated) {
-        navigate('/tenant/dashboard');
-      } else {        navigate('/tenant/login', { 
+        const from = location.state?.from?.pathname || '/tenant/dashboard';
+        navigate(from, { replace: true });
+      } else {
+        navigate('/tenant/login', { 
           state: { 
             verificationSuccess: true,
             message: 'Your email has been verified. Please log in.'
@@ -64,7 +69,7 @@ const VerificationPrompt = () => {
         });
       }
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, location]);
   
   // Get the email from location state or tenant context
   useEffect(() => {

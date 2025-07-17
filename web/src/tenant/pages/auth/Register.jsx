@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -97,6 +97,7 @@ const steps = [
 
 const Register = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const { activeStep, setActiveStep } = useSteps({
     index: 0,
@@ -104,9 +105,16 @@ const Register = () => {
   });
   const { isAuthenticated } = useTenantAuth();
   
-  // If user is already authenticated, redirect to dashboard
-  if (isAuthenticated) {    navigate('/tenant/dashboard');
-  }
+  // If user is already authenticated, redirect to dashboard - but only on successful registration
+  useEffect(() => {
+    if (isAuthenticated && location.pathname === '/tenant/register') {
+      const isFromSuccessfulRegistration = sessionStorage.getItem('just_registered');
+      if (isFromSuccessfulRegistration) {
+        sessionStorage.removeItem('just_registered');
+        navigate('/tenant/dashboard', { replace: true });
+      }
+    }
+  }, [isAuthenticated, navigate, location.pathname]);
 
   // Form state
   const [formData, setFormData] = useState({

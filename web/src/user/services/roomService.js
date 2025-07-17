@@ -76,64 +76,109 @@ const roomService = {
    * Create new room
    */
   createRoom: async (roomData) => {
+    // Transform frontend data to backend format
+    const transformedData = {
+      name: roomData.name,
+      description: roomData.description || '',
+      capacity: roomData.capacity,
+      classification_id: parseInt(roomData.classification_id),
+      rental_type_id: parseInt(roomData.rental_type_id || 1), // Default to daily rental
+      building_id: parseInt(roomData.building_id),
+      floor_id: parseInt(roomData.floor_id),
+      room_number: roomData.room_number || '',
+      amenities: roomData.amenities?.map(amenity => ({
+        name: amenity.name,
+        custom_feature_name: amenity.custom_feature_name || '',
+        description: amenity.description || '',
+        quantity: amenity.quantity || 1
+      })) || [],
+      images: roomData.images?.map(image => ({
+        image_data: image.imageData ? image.imageData.split(',')[1] : '', // Remove data:image/... prefix
+        image_name: image.imageName,
+        content_type: image.contentType,
+        is_primary: image.isPrimary || false
+      })) || []
+    };
+
     try {
-      // Transform frontend data to backend format
-      const transformedData = {
-        name: roomData.name,
-        description: roomData.description || '',
-        capacity: roomData.capacity,
-        classification_id: parseInt(roomData.classification_id),
-        rental_type_id: parseInt(roomData.rental_type_id),
-        amenities: roomData.amenities?.map(amenity => ({
-          name: amenity.name,
-          custom_feature_name: amenity.custom_feature_name || '',
-          description: amenity.description || '',
-          quantity: amenity.quantity || 1
-        })) || [],
-        images: roomData.images?.map(image => ({
-          image_data: image.imageData ? image.imageData.split(',')[1] : '', // Remove data:image/... prefix
-          image_name: image.imageName,
-          content_type: image.contentType,
-          is_primary: image.isPrimary || false
-        })) || []
-      };
-      
       const response = await api.post('/rooms', transformedData);
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to create room');
+      // Enhanced error handling for user-friendly messages
+      const errorMessage = error.message || error.response?.data?.message || 'Failed to create room';
+      
+      // Handle specific error cases
+      if (errorMessage.includes('duplicate key value violates unique constraint "unique_room_name"')) {
+        throw new Error(`Nama kamar "${transformedData.name}" sudah digunakan. Silakan pilih nama kamar yang berbeda.`);
+      }
+      
+      if (errorMessage.includes('unique constraint')) {
+        throw new Error('Data yang Anda masukkan sudah ada di sistem. Silakan periksa kembali informasi kamar.');
+      }
+      
+      if (errorMessage.includes('foreign key constraint')) {
+        throw new Error('Data gedung atau lantai yang dipilih tidak valid. Silakan pilih ulang.');
+      }
+      
+      if (errorMessage.includes('validation')) {
+        throw new Error('Data yang dimasukkan tidak valid. Silakan periksa kembali semua field.');
+      }
+      
+      // Default friendly message
+      throw new Error(`Gagal membuat kamar: ${errorMessage}`);
     }
   },
   /**
    * Update room
    */
   updateRoom: async (roomId, roomData) => {
+    // Transform frontend data to backend format for updates
+    const transformedData = {
+      name: roomData.name,
+      description: roomData.description || '',
+      capacity: roomData.capacity,
+      classification_id: parseInt(roomData.classification_id),
+      rental_type_id: parseInt(roomData.rental_type_id),
+      amenities: roomData.amenities?.map(amenity => ({
+        name: amenity.name,
+        custom_feature_name: amenity.custom_feature_name || '',
+        description: amenity.description || '',
+        quantity: amenity.quantity || 1
+      })) || [],
+      images: roomData.images?.map(image => ({
+        image_data: image.imageData ? image.imageData.split(',')[1] : '', // Remove data:image/... prefix
+        image_name: image.imageName,
+        content_type: image.contentType,
+        is_primary: image.isPrimary || false
+      })) || []
+    };
+
     try {
-      // Transform frontend data to backend format for updates
-      const transformedData = {
-        name: roomData.name,
-        description: roomData.description || '',
-        capacity: roomData.capacity,
-        classification_id: parseInt(roomData.classification_id),
-        rental_type_id: parseInt(roomData.rental_type_id),
-        amenities: roomData.amenities?.map(amenity => ({
-          name: amenity.name,
-          custom_feature_name: amenity.custom_feature_name || '',
-          description: amenity.description || '',
-          quantity: amenity.quantity || 1
-        })) || [],
-        images: roomData.images?.map(image => ({
-          image_data: image.imageData ? image.imageData.split(',')[1] : '', // Remove data:image/... prefix
-          image_name: image.imageName,
-          content_type: image.contentType,
-          is_primary: image.isPrimary || false
-        })) || []
-      };
-      
       const response = await api.put(`/rooms/${roomId}`, transformedData);
       return response.data;
     } catch (error) {
-      throw new Error(error.message || 'Failed to update room');
+      // Enhanced error handling for user-friendly messages
+      const errorMessage = error.message || error.response?.data?.message || 'Failed to update room';
+      
+      // Handle specific error cases
+      if (errorMessage.includes('duplicate key value violates unique constraint "unique_room_name"')) {
+        throw new Error(`Nama kamar "${transformedData.name}" sudah digunakan. Silakan pilih nama kamar yang berbeda.`);
+      }
+      
+      if (errorMessage.includes('unique constraint')) {
+        throw new Error('Data yang Anda masukkan sudah ada di sistem. Silakan periksa kembali informasi kamar.');
+      }
+      
+      if (errorMessage.includes('foreign key constraint')) {
+        throw new Error('Data gedung atau lantai yang dipilih tidak valid. Silakan pilih ulang.');
+      }
+      
+      if (errorMessage.includes('validation')) {
+        throw new Error('Data yang dimasukkan tidak valid. Silakan periksa kembali semua field.');
+      }
+      
+      // Default friendly message
+      throw new Error(`Gagal memperbarui kamar: ${errorMessage}`);
     }
   },
 
@@ -747,6 +792,222 @@ const roomService = {
       cacheKeys: Array.from(imageCache.keys()),
       cacheExpiry: `${CACHE_EXPIRY_MS / 1000 / 60} minutes`
     };
+  },
+
+  // ============================================================================
+  // BUILDING MANAGEMENT APIS
+  // ============================================================================
+
+  /**
+   * Get all buildings with optional filtering
+   */
+  getBuildings: async (filters = {}) => {
+    try {
+      const params = new URLSearchParams();
+      
+      if (filters.genderType) params.append('gender_type', filters.genderType);
+      if (filters.isActive !== undefined) params.append('is_active', filters.isActive);
+      if (filters.page) params.append('page', filters.page);
+      if (filters.limit) params.append('limit', filters.limit);
+
+      const queryString = params.toString();
+      const response = await api.get(`/buildings${queryString ? `?${queryString}` : ''}`);
+      
+      return {
+        buildings: response.data.buildings || [],
+        totalCount: response.data.totalCount || 0,
+        status: response.data.status
+      };
+    } catch (error) {
+      console.error('Error fetching buildings:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch buildings');
+    }
+  },
+
+  /**
+   * Get building by ID
+   */
+  getBuildingById: async (buildingId) => {
+    try {
+      const response = await api.get(`/buildings/${buildingId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching building:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch building');
+    }
+  },
+
+  /**
+   * Create new building
+   */
+  createBuilding: async (buildingData) => {
+    try {
+      const response = await api.post('/buildings', buildingData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating building:', error);
+      throw new Error(error.response?.data?.message || 'Failed to create building');
+    }
+  },
+
+  /**
+   * Update building
+   */
+  updateBuilding: async (buildingId, buildingData) => {
+    try {
+      const response = await api.put(`/buildings/${buildingId}`, buildingData);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating building:', error);
+      throw new Error(error.response?.data?.message || 'Failed to update building');
+    }
+  },
+
+  /**
+   * Delete building
+   */
+  deleteBuilding: async (buildingId) => {
+    try {
+      const response = await api.delete(`/buildings/${buildingId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting building:', error);
+      throw new Error(error.response?.data?.message || 'Failed to delete building');
+    }
+  },
+
+  /**
+   * Get building statistics
+   */
+  getBuildingStats: async () => {
+    try {
+      const response = await api.get('/v1/buildings/stats');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching building stats:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch building statistics');
+    }
+  },
+
+  // ============================================================================
+  // FLOOR MANAGEMENT APIS
+  // ============================================================================
+
+  /**
+   * Get floors for a specific building
+   */
+  getBuildingFloors: async (buildingId) => {
+    try {
+      const response = await api.get(`/buildings/${buildingId}/floors`);
+      return {
+        floors: response.data.floors || [],
+        status: response.data.status
+      };
+    } catch (error) {
+      console.error('Error fetching building floors:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch building floors');
+    }
+  },
+
+  /**
+   * Get floor by ID
+   */
+  getFloorById: async (floorId) => {
+    try {
+      const response = await api.get(`/floors/${floorId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching floor:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch floor');
+    }
+  },
+
+  /**
+   * Create new floor
+   */
+  createFloor: async (floorData) => {
+    try {
+      if (!floorData.buildingId) {
+        throw new Error('Building ID is required to create a floor');
+      }
+      const response = await api.post(`/buildings/${floorData.buildingId}/floors`, floorData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating floor:', error);
+      throw new Error(error.response?.data?.message || 'Failed to create floor');
+    }
+  },
+
+  /**
+   * Update floor
+   */
+  updateFloor: async (floorId, floorData) => {
+    try {
+      const response = await api.put(`/floors/${floorId}`, floorData);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating floor:', error);
+      throw new Error(error.response?.data?.message || 'Failed to update floor');
+    }
+  },
+
+  /**
+   * Delete floor
+   */
+  deleteFloor: async (floorId) => {
+    try {
+      const response = await api.delete(`/floors/${floorId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting floor:', error);
+      throw new Error(error.response?.data?.message || 'Failed to delete floor');
+    }
+  },
+
+  /**
+   * Get floor statistics
+   */
+  getFloorStats: async (filters = {}) => {
+    try {
+      const params = new URLSearchParams();
+      
+      if (filters.floorId) params.append('floor_id', filters.floorId);
+      if (filters.buildingId) params.append('building_id', filters.buildingId);
+
+      const queryString = params.toString();
+      const response = await api.get(`/floors/stats${queryString ? `?${queryString}` : ''}`);
+      
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching floor stats:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch floor statistics');
+    }
+  },
+
+  /**
+   * Get rooms by floor
+   */
+  getRoomsByFloor: async (floorId, filters = {}) => {
+    try {
+      const params = new URLSearchParams();
+      
+      if (filters.classification) params.append('classification', filters.classification);
+      if (filters.isAvailable !== undefined) params.append('is_available', filters.isAvailable);
+      if (filters.page) params.append('page', filters.page);
+      if (filters.limit) params.append('limit', filters.limit);
+
+      const queryString = params.toString();
+      const response = await api.get(`/floors/${floorId}/rooms${queryString ? `?${queryString}` : ''}`);
+      
+      return {
+        rooms: response.data.rooms || [],
+        totalCount: response.data.totalCount || 0,
+        status: response.data.status
+      };
+    } catch (error) {
+      console.error('Error fetching rooms by floor:', error);
+      throw new Error(error.response?.data?.message || 'Failed to fetch rooms by floor');
+    }
   }
 
 };

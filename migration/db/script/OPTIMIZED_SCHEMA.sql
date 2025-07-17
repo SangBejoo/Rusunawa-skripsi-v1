@@ -230,7 +230,39 @@ CREATE TABLE tenant_documents (
 );
 
 -- ============================================================================
--- ROOM MANAGEMENT (Optimized)
+-- BUILDING AND FLOOR MANAGEMENT (Enhanced)
+-- ============================================================================
+
+-- Buildings table (Gedung management)
+CREATE TABLE buildings (
+    building_id SERIAL PRIMARY KEY,
+    building_code VARCHAR(10) UNIQUE NOT NULL, -- GP1, GL1, ADM, etc.
+    building_name VARCHAR(100) NOT NULL, -- "Gedung Perempuan Pusat 1"
+    gender_type VARCHAR(20) NOT NULL CHECK (gender_type IN ('perempuan', 'laki_laki', 'mixed')),
+    address TEXT,
+    description TEXT,
+    total_floors INTEGER NOT NULL DEFAULT 1 CHECK (total_floors >= 1 AND total_floors <= 10),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Floors table for detailed floor management
+CREATE TABLE building_floors (
+    floor_id SERIAL PRIMARY KEY,
+    building_id INTEGER NOT NULL REFERENCES buildings(building_id) ON DELETE CASCADE,
+    floor_number INTEGER NOT NULL CHECK (floor_number >= 1 AND floor_number <= 10),
+    floor_name VARCHAR(50), -- "Lantai 1", "Ground Floor", etc.
+    description TEXT,
+    total_rooms INTEGER DEFAULT 0,
+    is_available BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    
+    UNIQUE(building_id, floor_number) -- Prevent duplicate floor numbers per building
+);
+
+-- ============================================================================
+-- ROOM MANAGEMENT (Optimized with Building/Floor Integration)
 -- ============================================================================
 CREATE TABLE room_classifications (
     classification_id SERIAL PRIMARY KEY,
@@ -254,8 +286,13 @@ CREATE TABLE rental_types (
 
 CREATE TABLE rooms (
     room_id SERIAL PRIMARY KEY,
-    name TEXT NOT NULL,
+    name TEXT UNIQUE NOT NULL, -- Unique room names enforced
     classification_id INTEGER NOT NULL REFERENCES room_classifications(classification_id),
+    building_id INTEGER REFERENCES buildings(building_id), -- Building reference
+    floor_id INTEGER REFERENCES building_floors(floor_id), -- Floor reference  
+    room_number VARCHAR(10), -- Room number on floor (e.g., "01", "02", "A1")
+    full_room_code VARCHAR(20) UNIQUE, -- Generated code like "GP1-201" 
+    floor_number INTEGER, -- Denormalized for easy queries
     capacity INTEGER DEFAULT 4 CHECK (capacity >= 1 AND capacity <= 4), -- All rooms including ruang_rapat have capacity
     description TEXT,
     is_available BOOLEAN DEFAULT TRUE NOT NULL, -- Room availability status
@@ -586,6 +623,22 @@ CREATE INDEX idx_tenants_verification ON tenants(is_verified, verification_token
 -- NIM uniqueness for mahasiswa only (partial unique index ignores NULL values)
 CREATE UNIQUE INDEX idx_tenants_nim_unique ON tenants(nim) WHERE nim IS NOT NULL;
 
+-- Building and floor indexes
+CREATE INDEX idx_buildings_code ON buildings(building_code);
+CREATE INDEX idx_buildings_gender_type ON buildings(gender_type);
+CREATE INDEX idx_buildings_active ON buildings(is_active) WHERE is_active = TRUE;
+CREATE INDEX idx_building_floors_building_id ON building_floors(building_id);
+CREATE INDEX idx_building_floors_floor_number ON building_floors(floor_number);
+CREATE INDEX idx_building_floors_available ON building_floors(is_available) WHERE is_available = TRUE;
+
+-- Room indexes (enhanced with building/floor support)
+CREATE INDEX idx_rooms_building_id ON rooms(building_id);
+CREATE INDEX idx_rooms_floor_id ON rooms(floor_id);
+CREATE INDEX idx_rooms_classification_id ON rooms(classification_id);
+CREATE INDEX idx_rooms_available ON rooms(is_available) WHERE is_available = TRUE;
+CREATE INDEX idx_rooms_full_code ON rooms(full_room_code) WHERE full_room_code IS NOT NULL;
+CREATE INDEX idx_rooms_floor_number ON rooms(floor_number) WHERE floor_number IS NOT NULL;
+
 -- Email verification indexes
 CREATE INDEX idx_email_verifications_tenant_id ON tenant_email_verifications(tenant_id);
 CREATE INDEX idx_email_verifications_email ON tenant_email_verifications(email);
@@ -749,6 +802,61 @@ CREATE TRIGGER enforce_room_capacity
     BEFORE INSERT OR UPDATE OF classification_id, capacity ON rooms
     FOR EACH ROW 
     EXECUTE FUNCTION validate_room_capacity();
+
+-- ============================================================================
+-- ROOM CODE GENERATION TRIGGER
+-- ============================================================================
+-- Function to automatically generate room codes and sync building/floor info
+CREATE OR REPLACE FUNCTION generate_room_code()
+RETURNS TRIGGER AS $$
+DECLARE
+    building_code TEXT;
+    floor_num INTEGER;
+BEGIN
+    -- If building_id or floor_id is provided, auto-populate related fields
+    IF NEW.building_id IS NOT NULL THEN
+        SELECT b.building_code INTO building_code
+        FROM buildings b 
+        WHERE b.building_id = NEW.building_id;
+    END IF;
+    
+    IF NEW.floor_id IS NOT NULL THEN
+        SELECT bf.floor_number INTO floor_num
+        FROM building_floors bf 
+        WHERE bf.floor_id = NEW.floor_id;
+        
+        -- Auto-populate floor_number from floor_id
+        NEW.floor_number := floor_num;
+        
+        -- Auto-populate building_id if not provided
+        IF NEW.building_id IS NULL THEN
+            SELECT bf.building_id INTO NEW.building_id
+            FROM building_floors bf 
+            WHERE bf.floor_id = NEW.floor_id;
+            
+            -- Get building code for the room code
+            SELECT b.building_code INTO building_code
+            FROM buildings b 
+            WHERE b.building_id = NEW.building_id;
+        END IF;
+    END IF;
+    
+    -- Generate full_room_code if we have building and floor info
+    IF building_code IS NOT NULL AND floor_num IS NOT NULL AND NEW.room_number IS NOT NULL THEN
+        NEW.full_room_code := building_code || floor_num || '-' || LPAD(NEW.room_number, 2, '0');
+    ELSIF building_code IS NOT NULL AND NEW.room_number IS NOT NULL THEN
+        -- Fallback: just building + room number if no floor
+        NEW.full_room_code := building_code || '-' || LPAD(NEW.room_number, 2, '0');
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER generate_room_code_trigger
+    BEFORE INSERT OR UPDATE OF building_id, floor_id, room_number ON rooms
+    FOR EACH ROW 
+    EXECUTE FUNCTION generate_room_code();
 
 -- ============================================================================
 -- BACKWARD COMPATIBILITY SYNCHRONIZATION TRIGGERS
@@ -962,6 +1070,36 @@ INSERT INTO rental_types (name) VALUES
     ('harian'),
     ('bulanan')
 ON CONFLICT (name) DO NOTHING;
+
+-- Insert default buildings
+INSERT INTO buildings (building_code, building_name, gender_type, total_floors, description) VALUES
+    ('GP1', 'Gedung Perempuan Pusat 1', 'perempuan', 4, 'Gedung utama untuk mahasiswi perempuan dengan 4 lantai'),
+    ('GP2', 'Gedung Perempuan Pusat 2', 'perempuan', 3, 'Gedung kedua untuk mahasiswi perempuan dengan 3 lantai'),
+    ('GL1', 'Gedung Laki-laki Pusat 1', 'laki_laki', 4, 'Gedung utama untuk mahasiswa laki-laki dengan 4 lantai'),
+    ('GL2', 'Gedung Laki-laki Pusat 2', 'laki_laki', 3, 'Gedung kedua untuk mahasiswa laki-laki dengan 3 lantai'),
+    ('ADM', 'Gedung Administrasi', 'mixed', 2, 'Gedung administrasi dengan ruang rapat dan kantor')
+ON CONFLICT (building_code) DO NOTHING;
+
+-- Insert floors for each building
+INSERT INTO building_floors (building_id, floor_number, floor_name, description, total_rooms) 
+SELECT 
+    b.building_id,
+    floor_num,
+    CASE 
+        WHEN floor_num = 1 THEN 'Lantai Dasar'
+        ELSE 'Lantai ' || floor_num
+    END,
+    CASE 
+        WHEN floor_num = 1 THEN 'Lantai dasar dengan lobby dan fasilitas umum'
+        ELSE 'Lantai ' || floor_num || ' dengan kamar mahasiswa'
+    END,
+    CASE 
+        WHEN floor_num = 1 THEN 5  -- Lantai dasar biasanya ada ruang admin/lobby
+        ELSE 10  -- Lantai atas biasanya full kamar
+    END
+FROM buildings b
+CROSS JOIN generate_series(1, b.total_floors) AS floor_num
+ON CONFLICT (building_id, floor_number) DO NOTHING;
 
 -- LEGACY: Static room rates (DEPRECATED - using dynamic rates instead)
 -- INSERT INTO room_rates (classification_id, rental_type_id, rate) VALUES

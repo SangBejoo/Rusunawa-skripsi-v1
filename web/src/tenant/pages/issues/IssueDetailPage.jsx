@@ -439,9 +439,13 @@ const IssueDetailPage = () => {
                 <Badge colorScheme={getStatusColor(issue.status)} variant="solid" px={3} py={1}>
                   {(issue.status || 'pending').replace('_', ' ').toUpperCase()}
                 </Badge>
-                {issue.priority && (
+                {issue.priority ? (
                   <Badge colorScheme={getPriorityColor(issue.priority)} variant="outline" px={3} py={1}>
                     {issue.priority.toUpperCase()} PRIORITY
+                  </Badge>
+                ) : (
+                  <Badge colorScheme="gray" variant="outline" px={3} py={1}>
+                    PRIORITY PENDING
                   </Badge>
                 )}
               </HStack>
@@ -544,6 +548,37 @@ const IssueDetailPage = () => {
                           </HStack>
                         )}
                       </Grid>
+                    </VStack>
+                  </CardBody>
+                </Card>
+
+                {/* Priority Information */}
+                <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
+                  <CardHeader>
+                    <Heading size="md">Priority Status</Heading>
+                  </CardHeader>
+                  <CardBody>
+                    <VStack spacing={4} align="stretch">
+                      {issue.priority ? (
+                        <HStack justify="space-between">
+                          <Text>
+                            This issue has been assigned a priority level by our admin team:
+                          </Text>
+                          <Badge colorScheme={getPriorityColor(issue.priority)} variant="solid" px={3} py={1}>
+                            {issue.priority.toUpperCase()} PRIORITY
+                          </Badge>
+                        </HStack>
+                      ) : (
+                        <Alert status="info" borderRadius="md">
+                          <AlertIcon />
+                          <Box>
+                            <Text fontWeight="medium">Priority Assignment Pending</Text>
+                            <Text fontSize="sm">
+                              Our admin team will review this issue and assign an appropriate priority level (High, Medium, or Low) based on urgency and impact assessment.
+                            </Text>
+                          </Box>
+                        </Alert>
+                      )}
                     </VStack>
                   </CardBody>
                 </Card>

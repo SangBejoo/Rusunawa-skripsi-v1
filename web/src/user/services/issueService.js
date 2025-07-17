@@ -393,35 +393,6 @@ const issueService = {
   },
 
   /**
-   * Get primary issue image data (backward compatibility)
-   * @param {number} issueId - The issue ID
-   * @returns {Promise<Object>} The primary issue image data
-   */
-  getIssueImage: async (issueId) => {
-    try {
-      const attachmentsData = await issueService.getIssueAttachments(issueId);
-      if (attachmentsData.attachments && attachmentsData.attachments.length > 0) {
-        const primaryAttachment = attachmentsData.attachments.find(att => att.isPrimary) || 
-                                 attachmentsData.attachments[0];
-        
-        return {
-          hasImage: true,
-          attachmentId: primaryAttachment.attachmentId,
-          fileName: primaryAttachment.fileName,
-          fileType: primaryAttachment.fileType,
-          contextDescription: primaryAttachment.contextDescription,
-          uploadedAt: primaryAttachment.uploadedAt,
-          imageUrl: `/api/v1/issue-attachments/${primaryAttachment.attachmentId}`
-        };
-      }
-      return { hasImage: false };
-    } catch (error) {
-      console.error('Error fetching primary issue image:', error);
-      return { hasImage: false };
-    }
-  },
-
-  /**
    * Get issue attachment URL (for displaying images)
    * @param {number} attachmentId - The attachment ID
    * @returns {string} The issue attachment URL

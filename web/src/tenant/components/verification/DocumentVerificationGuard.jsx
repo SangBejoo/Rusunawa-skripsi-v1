@@ -29,7 +29,7 @@ import { useDocumentVerification } from '../../hooks/useDocumentVerification';
  */
 const DocumentVerificationGuard = ({ children, showFullStatus = false }) => {
   const navigate = useNavigate();
-  const { verificationStatus, loading, documents, refreshDocuments } = useDocumentVerification();
+  const { verificationStatus, loading, documents, refreshDocuments, isStudent, tenant } = useDocumentVerification();
   
   // Colors - must be declared at the top level
   const cardBg = useColorModeValue('white', 'gray.700');
@@ -105,36 +105,69 @@ const DocumentVerificationGuard = ({ children, showFullStatus = false }) => {
           <AlertDescription maxWidth="sm">
             {verificationStatus.message}
           </AlertDescription>
+          
+          {/* Show user type badge */}
+          <Badge 
+            mt={3}
+            colorScheme={isStudent ? 'blue' : 'purple'} 
+            px={3} 
+            py={1}
+          >
+            {isStudent ? 'Student (Mahasiswa)' : 'Non-Student'}
+          </Badge>
         </Alert>
 
-        {/* Document Status Card */}
+        {/* Document Requirements Card */}
         <Card bg={cardBg} borderColor={borderColor}>
           <CardBody>
             <VStack spacing={4} align="stretch">
-              <HStack justifyContent="space-between">
-                <Text fontWeight="bold">Document Verification Status</Text>
-                {getStatusIcon()}
-              </HStack>
-
-              {/* Progress Bar */}
-              {verificationStatus.hasDocuments && (
+              <Text fontWeight="bold" textAlign="center">
+                {isStudent ? 'Required Documents for Students' : 'Required Documents'}
+              </Text>
+              
+              {/* Show missing documents details */}
+              {verificationStatus.missingDocuments && verificationStatus.missingDocuments.length > 0 && (
                 <Box>
-                  <HStack justifyContent="space-between" mb={2}>
-                    <Text fontSize="sm" color="gray.600">
-                      Verification Progress
-                    </Text>
-                    <Text fontSize="sm" fontWeight="bold">
-                      {verificationStatus.approvedCount}/{verificationStatus.totalCount}
-                    </Text>
-                  </HStack>
-                  <Progress 
-                    value={(verificationStatus.approvedCount / verificationStatus.totalCount) * 100}
-                    colorScheme={getProgressColor()}
-                    size="lg"
-                    borderRadius="md"
-                  />
+                  <VStack spacing={2} align="start">
+                    {verificationStatus.missingDocuments.map((doc) => (
+                      <HStack key={doc.id} w="full" justify="space-between">
+                        <Text fontSize="sm">{doc.label}</Text>
+                        <Badge 
+                          size="sm" 
+                          colorScheme={
+                            doc.status === 'missing' ? 'red' : 
+                            doc.status === 'pending' ? 'yellow' : 
+                            doc.status === 'rejected' ? 'red' : 'gray'
+                          }
+                        >
+                          {doc.status === 'missing' ? 'Not Uploaded' : 
+                           doc.status === 'pending' ? 'Pending Review' : 
+                           doc.status === 'rejected' ? 'Rejected' : doc.status}
+                        </Badge>
+                      </HStack>
+                    ))}
+                  </VStack>
                 </Box>
               )}
+
+              {/* Progress Bar */}
+              <Box>
+                <HStack justifyContent="space-between" mb={2}>
+                  <Text fontSize="sm" color="gray.600">
+                    Required Documents Progress
+                  </Text>
+                  <Text fontSize="sm" fontWeight="bold">
+                    {(verificationStatus.requiredCount || 0) - (verificationStatus.missingDocuments?.length || 0)}/
+                    {verificationStatus.requiredCount || (isStudent ? 3 : 1)}
+                  </Text>
+                </HStack>
+                <Progress 
+                  value={((verificationStatus.requiredCount || 0) - (verificationStatus.missingDocuments?.length || 0)) / (verificationStatus.requiredCount || 1) * 100}
+                  colorScheme={getProgressColor()}
+                  size="lg"
+                  borderRadius="md"
+                />
+              </Box>
 
               {/* Document Status Breakdown */}
               {verificationStatus.hasDocuments && (
@@ -161,7 +194,27 @@ const DocumentVerificationGuard = ({ children, showFullStatus = false }) => {
 
               {/* Action Buttons */}
               <VStack spacing={3}>
-                {!verificationStatus.hasDocuments ? (
+                {verificationStatus.missingDocuments?.some(doc => doc.status === 'missing') ? (
+                  <Button
+                    leftIcon={<FaUpload />}
+                    colorScheme="brand"
+                    size="lg"
+                    onClick={() => navigate('/tenant/documents/upload')}
+                    width="100%"
+                  >
+                    Upload Missing Documents
+                  </Button>
+                ) : verificationStatus.missingDocuments?.some(doc => doc.status === 'rejected') ? (
+                  <Button
+                    leftIcon={<FaUpload />}
+                    colorScheme="red"
+                    size="lg"
+                    onClick={() => navigate('/tenant/documents/upload')}
+                    width="100%"
+                  >
+                    Re-upload Rejected Documents
+                  </Button>
+                ) : !verificationStatus.hasDocuments ? (
                   <Button
                     leftIcon={<FaUpload />}
                     colorScheme="brand"
@@ -190,6 +243,16 @@ const DocumentVerificationGuard = ({ children, showFullStatus = false }) => {
                       View All Documents
                     </Button>
                   </HStack>
+                )}
+
+                {/* Show special note for students about agreement form */}
+                {isStudent && verificationStatus.missingDocuments?.some(doc => doc.id === 2) && (
+                  <Alert status="info" size="sm" borderRadius="md">
+                    <AlertIcon />
+                    <Text fontSize="sm">
+                      Don't forget to download, fill, and upload the agreement form (Surat Perjanjian)!
+                    </Text>
+                  </Alert>
                 )}
 
                 {/* Refresh Button */}

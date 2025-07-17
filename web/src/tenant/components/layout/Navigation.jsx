@@ -110,10 +110,7 @@ const Navigation = () => {
                 />
               </MenuButton>
               <MenuList>
-                <MenuItem as={RouterLink} to="/tenant/profile">My Profile</MenuItem>
-                <MenuItem as={RouterLink} to="/tenant/bookings">My Bookings</MenuItem>
-                <MenuItem as={RouterLink} to="/tenant/invoices">My Invoices</MenuItem>
-                <MenuItem as={RouterLink} to="/tenant/payments">Payment History</MenuItem>
+                <MenuItem as={RouterLink} to="/tenant/profile">Profile</MenuItem>
                 <MenuDivider />
                 <MenuItem onClick={handleLogout}>Sign Out</MenuItem>
               </MenuList>
@@ -353,17 +350,9 @@ const NAV_ITEMS = [
       {
         label: 'Payment History',
         subLabel: 'Track your payment records',
-        href: '/tenant/payments',
+        href: '/tenant/payments/history',
       },
     ],
-  },
-  {
-    label: 'About Us',
-    href: '/tenant/about',
-  },
-  {
-    label: 'Contact',
-    href: '/tenant/contact',
   },
 ];
 

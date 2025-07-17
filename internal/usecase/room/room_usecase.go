@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -89,7 +90,7 @@ func (u *RoomUsecase) ValidateRoomGenderMatch(ctx context.Context, roomID int, g
 }
 
 // CreateRoom creates a new room with pricing based on classification and rental type
-func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificationID, rentalTypeID int, capacity int, description string, amenities []*entity.RoomAmenity, images []*entity.RoomImage) (*entity.Room, error) {
+func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificationID, rentalTypeID int, capacity int, description string, buildingID, floorID int, roomNumber string, amenities []*entity.RoomAmenity, images []*entity.RoomImage) (*entity.Room, error) {
 	// Validate inputs
 	if name == "" {
 		return nil, errors.New("room name is required")
@@ -102,6 +103,12 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificatio
 	}
 	if capacity <= 0 {
 		return nil, errors.New("capacity must be positive")
+	}
+	if buildingID <= 0 {
+		return nil, errors.New("building selection is required")
+	}
+	if floorID <= 0 {
+		return nil, errors.New("floor selection is required")
 	}
 
 	// Enforce maximum capacity of 4 people
@@ -148,9 +155,12 @@ func (u *RoomUsecase) CreateRoom(ctx context.Context, name string, classificatio
 		Classification:   classification,
 		Capacity:         capacity,
 		Description:      description,
-		IsAvailable:      true,      // Set room as available by default
-		Amenities:        amenities, // Add amenities to room
-		Images:           images,    // Add images to room
+		BuildingID:       &buildingID, // Add building_id
+		FloorID:          &floorID,    // Add floor_id
+		RoomNumber:       roomNumber,  // Add room_number
+		IsAvailable:      true,        // Set room as available by default
+		Amenities:        amenities,   // Add amenities to room
+		Images:           images,      // Add images to room
 	} // Create the room with amenities and images
 	err := u.roomRepo.CreateRoom(ctx, room)
 	if err != nil {
@@ -799,4 +809,362 @@ func (u *RoomUsecase) CalculateBookingCost(ctx context.Context, tenantID, roomID
 	}
 
 	return calculation, nil
+}
+
+// ============================================================================
+// BUILDING MANAGEMENT METHODS
+// ============================================================================
+
+// GetBuildings retrieves all buildings with optional filters
+func (u *RoomUsecase) GetBuildings(ctx context.Context, genderType string, isActive *bool, page, limit int) ([]*entity.Building, int, error) {
+	filter := &entity.BuildingFilter{}
+	if genderType != "" {
+		filter.GenderType = genderType
+	}
+	if isActive != nil {
+		filter.IsActive = isActive
+	}
+
+	buildings, err := u.roomRepo.GetBuildings(ctx, filter)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get buildings: %w", err)
+	}
+
+	total := len(buildings)
+
+	// Apply pagination
+	start := (page - 1) * limit
+	end := start + limit
+	if start > total {
+		return []*entity.Building{}, total, nil
+	}
+	if end > total {
+		end = total
+	}
+
+	return buildings[start:end], total, nil
+}
+
+// GetBuildingByID retrieves a building by ID
+func (u *RoomUsecase) GetBuildingByID(ctx context.Context, id int) (*entity.Building, error) {
+	if id <= 0 {
+		return nil, errors.New("invalid building ID")
+	}
+
+	building, err := u.roomRepo.GetBuildingByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get building: %w", err)
+	}
+
+	return building, nil
+}
+
+// CreateBuilding creates a new building
+func (u *RoomUsecase) CreateBuilding(ctx context.Context, building *entity.Building) (*entity.Building, error) {
+	// Validate building data
+	if building.Code == "" {
+		return nil, errors.New("building code is required")
+	}
+	if building.Name == "" {
+		return nil, errors.New("building name is required")
+	}
+	if building.GenderType == "" {
+		return nil, errors.New("gender type is required")
+	}
+	if building.TotalFloors < 1 || building.TotalFloors > 10 {
+		return nil, errors.New("total floors must be between 1 and 10")
+	}
+
+	// Set defaults
+	building.IsActive = true
+
+	createdBuilding, err := u.roomRepo.CreateBuilding(ctx, building)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create building: %w", err)
+	}
+
+	return createdBuilding, nil
+}
+
+// UpdateBuilding updates an existing building
+func (u *RoomUsecase) UpdateBuilding(ctx context.Context, building *entity.Building) (*entity.Building, error) {
+	// Validate building data
+	if building.ID <= 0 {
+		return nil, errors.New("invalid building ID")
+	}
+	if building.Code == "" {
+		return nil, errors.New("building code is required")
+	}
+	if building.Name == "" {
+		return nil, errors.New("building name is required")
+	}
+	if building.GenderType == "" {
+		return nil, errors.New("gender type is required")
+	}
+	if building.TotalFloors < 1 || building.TotalFloors > 10 {
+		return nil, errors.New("total floors must be between 1 and 10")
+	}
+
+	// Check if building exists
+	_, err := u.roomRepo.GetBuildingByID(ctx, building.ID)
+	if err != nil {
+		return nil, fmt.Errorf("building not found: %w", err)
+	}
+
+	updatedBuilding, err := u.roomRepo.UpdateBuilding(ctx, building)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update building: %w", err)
+	}
+
+	return updatedBuilding, nil
+}
+
+// DeleteBuilding deletes a building
+func (u *RoomUsecase) DeleteBuilding(ctx context.Context, id int) error {
+	if id <= 0 {
+		return errors.New("invalid building ID")
+	}
+
+	// Check if building exists
+	_, err := u.roomRepo.GetBuildingByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("building not found: %w", err)
+	}
+
+	err = u.roomRepo.DeleteBuilding(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete building: %w", err)
+	}
+
+	return nil
+}
+
+// GetBuildingStats retrieves building statistics
+func (u *RoomUsecase) GetBuildingStats(ctx context.Context, buildingID *int) ([]*entity.BuildingStats, error) {
+	stats, err := u.roomRepo.GetBuildingStats(ctx, buildingID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get building stats: %w", err)
+	}
+
+	return stats, nil
+}
+
+// ============================================================================
+// FLOOR MANAGEMENT METHODS
+// ============================================================================
+
+// GetFloorsByBuilding retrieves floors for a specific building
+func (u *RoomUsecase) GetFloorsByBuilding(ctx context.Context, buildingID int, isAvailable *bool) ([]*entity.BuildingFloor, error) {
+	if buildingID <= 0 {
+		return nil, errors.New("invalid building ID")
+	}
+
+	// Check if building exists
+	_, err := u.roomRepo.GetBuildingByID(ctx, buildingID)
+	if err != nil {
+		return nil, fmt.Errorf("building not found: %w", err)
+	}
+
+	floors, err := u.roomRepo.GetFloorsByBuilding(ctx, buildingID, isAvailable)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get floors: %w", err)
+	}
+
+	return floors, nil
+}
+
+// GetFloorByID retrieves a floor by ID
+func (u *RoomUsecase) GetFloorByID(ctx context.Context, id int) (*entity.BuildingFloor, error) {
+	if id <= 0 {
+		return nil, errors.New("invalid floor ID")
+	}
+
+	floor, err := u.roomRepo.GetFloorByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get floor: %w", err)
+	}
+
+	return floor, nil
+}
+
+// CreateFloor creates a new floor
+func (u *RoomUsecase) CreateFloor(ctx context.Context, floor *entity.BuildingFloor) (*entity.BuildingFloor, error) {
+	// Validate floor data
+	if floor.BuildingID <= 0 {
+		return nil, errors.New("invalid building ID")
+	}
+	if floor.FloorNumber < 1 || floor.FloorNumber > 10 {
+		return nil, errors.New("floor number must be between 1 and 10")
+	}
+
+	// Check if building exists
+	building, err := u.roomRepo.GetBuildingByID(ctx, floor.BuildingID)
+	if err != nil {
+		return nil, fmt.Errorf("building not found: %w", err)
+	}
+
+	// Check if floor number doesn't exceed building's total floors
+	if floor.FloorNumber > building.TotalFloors {
+		return nil, fmt.Errorf("floor number (%d) cannot exceed building's total floors (%d)", floor.FloorNumber, building.TotalFloors)
+	}
+
+	// Set defaults
+	if !floor.FloorName.Valid || floor.FloorName.String == "" {
+		floor.FloorName = sql.NullString{
+			String: fmt.Sprintf("Lantai %d", floor.FloorNumber),
+			Valid:  true,
+		}
+	}
+	floor.IsAvailable = true
+	floor.TotalRooms = 0
+
+	createdFloor, err := u.roomRepo.CreateFloor(ctx, floor)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create floor: %w", err)
+	}
+
+	return createdFloor, nil
+}
+
+// UpdateFloor updates an existing floor
+func (u *RoomUsecase) UpdateFloor(ctx context.Context, floor *entity.BuildingFloor) (*entity.BuildingFloor, error) {
+	// Validate floor data
+	if floor.ID <= 0 {
+		return nil, errors.New("invalid floor ID")
+	}
+	if floor.FloorNumber < 1 || floor.FloorNumber > 10 {
+		return nil, errors.New("floor number must be between 1 and 10")
+	}
+
+	// Check if floor exists
+	existingFloor, err := u.roomRepo.GetFloorByID(ctx, floor.ID)
+	if err != nil {
+		return nil, fmt.Errorf("floor not found: %w", err)
+	}
+
+	// Check if building exists
+	building, err := u.roomRepo.GetBuildingByID(ctx, existingFloor.BuildingID)
+	if err != nil {
+		return nil, fmt.Errorf("building not found: %w", err)
+	}
+
+	// Check if floor number doesn't exceed building's total floors
+	if floor.FloorNumber > building.TotalFloors {
+		return nil, fmt.Errorf("floor number (%d) cannot exceed building's total floors (%d)", floor.FloorNumber, building.TotalFloors)
+	}
+
+	// Preserve building ID from existing floor
+	floor.BuildingID = existingFloor.BuildingID
+
+	updatedFloor, err := u.roomRepo.UpdateFloor(ctx, floor)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update floor: %w", err)
+	}
+
+	return updatedFloor, nil
+}
+
+// DeleteFloor deletes a floor
+func (u *RoomUsecase) DeleteFloor(ctx context.Context, id int) error {
+	if id <= 0 {
+		return errors.New("invalid floor ID")
+	}
+
+	// Check if floor exists
+	_, err := u.roomRepo.GetFloorByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("floor not found: %w", err)
+	}
+
+	err = u.roomRepo.DeleteFloor(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete floor: %w", err)
+	}
+
+	return nil
+}
+
+// GetFloorStats retrieves floor statistics
+func (u *RoomUsecase) GetFloorStats(ctx context.Context, floorID *int, buildingID *int) ([]*entity.FloorStats, error) {
+	stats, err := u.roomRepo.GetFloorStats(ctx, floorID, buildingID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get floor stats: %w", err)
+	}
+
+	return stats, nil
+}
+
+// ============================================================================
+// ENHANCED ROOM SEARCH METHODS
+// ============================================================================
+
+// SearchRooms performs advanced room search with building/floor filtering
+func (u *RoomUsecase) SearchRooms(ctx context.Context, filter *entity.RoomSearchFilter, page, limit int, sortBy, sortOrder string) ([]*entity.Room, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	rooms, total, err := u.roomRepo.SearchRooms(ctx, filter, page, limit, sortBy, sortOrder)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to search rooms: %w", err)
+	}
+
+	return rooms, total, nil
+}
+
+// GetRoomsByBuilding retrieves rooms for a specific building
+func (u *RoomUsecase) GetRoomsByBuilding(ctx context.Context, buildingID int, classification string, isAvailable *bool, page, limit int) ([]*entity.Room, int, error) {
+	if buildingID <= 0 {
+		return nil, 0, errors.New("invalid building ID")
+	}
+
+	// Check if building exists
+	_, err := u.roomRepo.GetBuildingByID(ctx, buildingID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("building not found: %w", err)
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	rooms, total, err := u.roomRepo.GetRoomsByBuilding(ctx, buildingID, classification, isAvailable, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get rooms by building: %w", err)
+	}
+
+	return rooms, total, nil
+}
+
+// GetRoomsByFloor retrieves rooms for a specific floor
+func (u *RoomUsecase) GetRoomsByFloor(ctx context.Context, floorID int, classification string, isAvailable *bool, page, limit int) ([]*entity.Room, int, error) {
+	if floorID <= 0 {
+		return nil, 0, errors.New("invalid floor ID")
+	}
+
+	// Check if floor exists
+	_, err := u.roomRepo.GetFloorByID(ctx, floorID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("floor not found: %w", err)
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	rooms, total, err := u.roomRepo.GetRoomsByFloor(ctx, floorID, classification, isAvailable, page, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get rooms by floor: %w", err)
+	}
+
+	return rooms, total, nil
 }

@@ -87,12 +87,7 @@ const TenantDashboard = () => {
   const highlightColor = useColorModeValue('brand.50', 'brand.900');
   useEffect(() => {
     const fetchDashboardData = async () => {
-      console.log('Tenant object:', tenant);
-      console.log('Tenant ID:', tenant?.tenantId);
-      console.log('Tenant ID (alt):', tenant?.id);
-      
       if (!tenant?.tenantId) {
-        console.log('No tenant ID available, skipping dashboard fetch');
         setLoading(false);
         return;
       }
@@ -101,7 +96,6 @@ const TenantDashboard = () => {
       setError(null);
       
       try {
-        console.log('Fetching dashboard data for tenant:', tenant.tenantId);
           // Fetch bookings
         const bookingsResponse = await bookingService.getTenantBookings(tenant.tenantId);
         
@@ -116,13 +110,6 @@ const TenantDashboard = () => {
           const activeBooking = activeBookings.find(b => b.status === 'checked_in') || 
                                activeBookings.find(b => b.status === 'approved');
           
-          console.log('Active booking found:', activeBooking);
-          console.log('Active booking dates:', {
-            checkInDate: activeBooking?.checkInDate,
-            checkOutDate: activeBooking?.checkOutDate,
-            checkIn: activeBooking?.checkIn,
-            checkOut: activeBooking?.checkOut
-          });
           setActiveBooking(activeBooking);
         }
         
@@ -149,8 +136,11 @@ const TenantDashboard = () => {
           setDocuments(documentsResponse.documents);
         }
       } catch (err) {
-        console.error('Error fetching dashboard data:', err);
         setError(err.message || 'Failed to load dashboard data');
+        
+        if (process.env.NODE_ENV === 'development') {
+          console.error('Dashboard error:', err.message);
+        }
         
         toast({
           title: 'Error loading dashboard',

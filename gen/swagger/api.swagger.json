@@ -868,6 +868,424 @@
         ]
       }
     },
+    "/v1/buildings": {
+      "get": {
+        "summary": "Building and Floor Management",
+        "operationId": "RoomService_GetBuildings",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetBuildingsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "genderType",
+            "description": "Optional filter: \"perempuan\", \"laki_laki\", \"mixed\"",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "isActive",
+            "description": "Optional filter for active buildings",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "post": {
+        "operationId": "RoomService_CreateBuilding",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseCreateBuildingResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseCreateBuildingRequest"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/stats": {
+      "get": {
+        "operationId": "RoomService_GetBuildingStats",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetBuildingStatsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "description": "Optional: get stats for specific building",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/{buildingId}": {
+      "get": {
+        "operationId": "RoomService_GetBuilding",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetBuildingResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "delete": {
+        "operationId": "RoomService_DeleteBuilding",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "put": {
+        "operationId": "RoomService_UpdateBuilding",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUpdateBuildingResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RoomServiceUpdateBuildingBody"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/{buildingId}/floors": {
+      "get": {
+        "operationId": "RoomService_GetBuildingFloors",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetBuildingFloorsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "isAvailable",
+            "description": "Optional filter for available floors",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "post": {
+        "operationId": "RoomService_CreateFloor",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseCreateFloorResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RoomServiceCreateFloorBody"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/{buildingId}/floors/stats": {
+      "get": {
+        "operationId": "RoomService_GetFloorStats3",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetFloorStatsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "description": "Optional: get stats for all floors in building",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "floorId",
+            "description": "Optional: get stats for specific floor",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/{buildingId}/rooms": {
+      "get": {
+        "operationId": "RoomService_GetRoomsByBuilding",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetRoomsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "classification",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "isAvailable",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/buildings/{buildingId}/stats": {
+      "get": {
+        "operationId": "RoomService_GetBuildingStats2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetBuildingStatsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buildingId",
+            "description": "Optional: get stats for specific building",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
     "/v1/documents/all": {
       "get": {
         "operationId": "TenantDocumentService_GetAllDocuments",
@@ -1649,6 +2067,242 @@
         ],
         "tags": [
           "TenantDocumentService"
+        ]
+      }
+    },
+    "/v1/floors/stats": {
+      "get": {
+        "operationId": "RoomService_GetFloorStats",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetFloorStatsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "description": "Optional: get stats for specific floor",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "buildingId",
+            "description": "Optional: get stats for all floors in building",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/floors/{floorId}": {
+      "get": {
+        "operationId": "RoomService_GetFloor",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetFloorResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "delete": {
+        "operationId": "RoomService_DeleteFloor",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseMessageStatusResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      },
+      "put": {
+        "operationId": "RoomService_UpdateFloor",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseUpdateFloorResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RoomServiceUpdateFloorBody"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/floors/{floorId}/rooms": {
+      "get": {
+        "operationId": "RoomService_GetRoomsByFloor",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetRoomsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "classification",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "isAvailable",
+            "description": "Optional filter",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
+    "/v1/floors/{floorId}/stats": {
+      "get": {
+        "operationId": "RoomService_GetFloorStats2",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseGetFloorStatsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "floorId",
+            "description": "Optional: get stats for specific floor",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "buildingId",
+            "description": "Optional: get stats for all floors in building",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "RoomService"
         ]
       }
     },
@@ -4060,6 +4714,39 @@
         ]
       }
     },
+    "/v1/rooms/search": {
+      "post": {
+        "summary": "Enhanced room queries with building/floor filtering",
+        "operationId": "RoomService_SearchRooms",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/baseSearchRoomsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/baseSearchRoomsRequest"
+            }
+          }
+        ],
+        "tags": [
+          "RoomService"
+        ]
+      }
+    },
     "/v1/rooms/{roomId}": {
       "get": {
         "operationId": "RoomService_GetRoom",
@@ -4159,6 +4846,7 @@
     },
     "/v1/rooms/{roomId}/amenities": {
       "get": {
+        "summary": "Room amenity management",
         "operationId": "RoomService_GetRoomAmenities",
         "responses": {
           "200": {
@@ -6154,9 +6842,69 @@
       },
       "title": "Add room image request"
     },
+    "RoomServiceCreateFloorBody": {
+      "type": "object",
+      "properties": {
+        "floorNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "floorName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
     "RoomServiceSetPrimaryRoomImageBody": {
       "type": "object",
       "title": "Set primary room image request"
+    },
+    "RoomServiceUpdateBuildingBody": {
+      "type": "object",
+      "properties": {
+        "buildingCode": {
+          "type": "string"
+        },
+        "buildingName": {
+          "type": "string"
+        },
+        "genderType": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "totalFloors": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RoomServiceUpdateFloorBody": {
+      "type": "object",
+      "properties": {
+        "floorNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "floorName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        }
+      }
     },
     "RoomServiceUpdateRoomAmenityBody": {
       "type": "object",
@@ -6189,15 +6937,26 @@
           "type": "integer",
           "format": "int32"
         },
+        "buildingId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Building and Floor Information"
+        },
+        "floorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "roomNumber": {
+          "type": "string"
+        },
         "capacity": {
           "type": "integer",
           "format": "int32",
-          "description": "Renumbered from 5",
-          "title": "Removed rental_type_id - rooms are no longer tied to specific rental types"
+          "title": "Renumbered from 4"
         },
         "description": {
           "type": "string",
-          "title": "Renumbered from 6"
+          "title": "Renumbered from 5"
         },
         "amenities": {
           "type": "array",
@@ -6205,7 +6964,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
           },
-          "title": "Renumbered from 7"
+          "title": "Renumbered from 6"
         },
         "images": {
           "type": "array",
@@ -6213,7 +6972,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImageInput"
           },
-          "title": "Renumbered from 8"
+          "title": "Renumbered from 7"
         }
       }
     },
@@ -6690,6 +7449,144 @@
         }
       }
     },
+    "baseBuilding": {
+      "type": "object",
+      "properties": {
+        "buildingId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "buildingCode": {
+          "type": "string"
+        },
+        "buildingName": {
+          "type": "string"
+        },
+        "genderType": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "totalFloors": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "floors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseBuildingFloor"
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoom"
+          }
+        }
+      },
+      "title": "Building management messages"
+    },
+    "baseBuildingFloor": {
+      "type": "object",
+      "properties": {
+        "floorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "buildingId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "floorNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "floorName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "totalRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "building": {
+          "$ref": "#/definitions/baseBuilding"
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoom"
+          }
+        }
+      }
+    },
+    "baseBuildingStats": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/definitions/baseBuilding"
+        },
+        "totalRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "availableRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "occupiedRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "totalCapacity": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "femaleRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "maleRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "vipRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "meetingRooms": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
     "baseBusinessInsightsResponse": {
       "type": "object",
       "properties": {
@@ -6826,6 +7723,52 @@
         }
       }
     },
+    "baseCreateBuildingRequest": {
+      "type": "object",
+      "properties": {
+        "buildingCode": {
+          "type": "string"
+        },
+        "buildingName": {
+          "type": "string"
+        },
+        "genderType": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "totalFloors": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "baseCreateBuildingResponse": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/definitions/baseBuilding"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseCreateFloorResponse": {
+      "type": "object",
+      "properties": {
+        "floor": {
+          "$ref": "#/definitions/baseBuildingFloor"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseCreateManualPaymentRequest": {
       "type": "object",
       "properties": {
@@ -6938,15 +7881,27 @@
           "type": "integer",
           "format": "int32"
         },
+        "buildingId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Building and Floor Information"
+        },
+        "floorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "roomNumber": {
+          "type": "string",
+          "title": "Optional: auto-generated if not provided"
+        },
         "capacity": {
           "type": "integer",
           "format": "int32",
-          "description": "Renumbered from 4",
-          "title": "Removed rental_type_id - rooms are no longer tied to specific rental types"
+          "title": "Renumbered from 3"
         },
         "description": {
           "type": "string",
-          "title": "Renumbered from 5"
+          "title": "Renumbered from 4"
         },
         "amenities": {
           "type": "array",
@@ -6954,7 +7909,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenityInput"
           },
-          "title": "Renumbered from 6"
+          "title": "Renumbered from 5"
         },
         "images": {
           "type": "array",
@@ -6962,7 +7917,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImageInput"
           },
-          "title": "Renumbered from 7"
+          "title": "Renumbered from 6"
         }
       }
     },
@@ -7336,6 +8291,26 @@
         }
       }
     },
+    "baseFloorStats": {
+      "type": "object",
+      "properties": {
+        "floor": {
+          "$ref": "#/definitions/baseBuildingFloor"
+        },
+        "totalRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "availableRooms": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "totalCapacity": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
     "baseForgotPasswordRequest": {
       "type": "object",
       "properties": {
@@ -7516,6 +8491,66 @@
         }
       }
     },
+    "baseGetBuildingFloorsResponse": {
+      "type": "object",
+      "properties": {
+        "floors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseBuildingFloor"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetBuildingResponse": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/definitions/baseBuilding"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetBuildingStatsResponse": {
+      "type": "object",
+      "properties": {
+        "stats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseBuildingStats"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetBuildingsResponse": {
+      "type": "object",
+      "properties": {
+        "buildings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseBuilding"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseGetDocumentListResponse": {
       "type": "object",
       "properties": {
@@ -7602,6 +8637,32 @@
         },
         "rentalType": {
           "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetFloorResponse": {
+      "type": "object",
+      "properties": {
+        "floor": {
+          "$ref": "#/definitions/baseBuildingFloor"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseGetFloorStatsResponse": {
+      "type": "object",
+      "properties": {
+        "stats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseFloorStats"
+          }
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
@@ -9598,35 +10659,67 @@
         },
         "classificationId": {
           "type": "integer",
+          "format": "int32",
+          "title": "Removed rental_type_id and rate_id - rates are now dynamic based on tenant type\n Removed static rate field - use GetDynamicRate RPC instead"
+        },
+        "buildingId": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Building and Floor Information"
+        },
+        "floorId": {
+          "type": "integer",
           "format": "int32"
+        },
+        "roomNumber": {
+          "type": "string"
+        },
+        "fullRoomCode": {
+          "type": "string"
+        },
+        "floorNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "buildingCode": {
+          "type": "string",
+          "title": "Building and Floor Details (for joined queries)"
+        },
+        "buildingName": {
+          "type": "string"
+        },
+        "buildingGender": {
+          "type": "string"
+        },
+        "floorName": {
+          "type": "string"
         },
         "capacity": {
           "type": "integer",
           "format": "int32",
-          "description": "Renumbered from 7",
-          "title": "Removed rental_type_id and rate_id - rates are now dynamic based on tenant type\nRemoved static rate field - use GetDynamicRate RPC instead"
+          "title": "Renumbered from 4"
         },
         "description": {
           "type": "string",
-          "title": "Renumbered from 8"
+          "title": "Renumbered from 5"
         },
         "isAvailable": {
           "type": "boolean",
-          "title": "Added availability status"
+          "title": "Renumbered from 6"
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Renumbered from 9"
+          "title": "Renumbered from 7"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Renumbered from 10"
+          "title": "Renumbered from 8"
         },
         "classification": {
           "$ref": "#/definitions/baseRoomClassification",
-          "title": "Renumbered from 11"
+          "title": "Renumbered from 9"
         },
         "amenities": {
           "type": "array",
@@ -9634,7 +10727,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomAmenity"
           },
-          "title": "Renumbered from 13"
+          "title": "Renumbered from 10"
         },
         "occupants": {
           "type": "array",
@@ -9642,7 +10735,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomOccupant"
           },
-          "title": "Renumbered from 14"
+          "title": "Renumbered from 11"
         },
         "images": {
           "type": "array",
@@ -9650,7 +10743,7 @@
             "type": "object",
             "$ref": "#/definitions/baseRoomImage"
           },
-          "title": "Renumbered from 15"
+          "title": "Renumbered from 12"
         }
       }
     },
@@ -9958,6 +11051,92 @@
         },
         "rentalType": {
           "$ref": "#/definitions/baseRentalType"
+        }
+      }
+    },
+    "baseRoomSearchFilter": {
+      "type": "object",
+      "properties": {
+        "buildingId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "buildingCode": {
+          "type": "string"
+        },
+        "floorId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "floorNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "minCapacity": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "maxCapacity": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "searchQuery": {
+          "type": "string"
+        }
+      },
+      "title": "Enhanced room search filter"
+    },
+    "baseSearchRoomsRequest": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/definitions/baseRoomSearchFilter"
+        },
+        "page": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "sortBy": {
+          "type": "string",
+          "title": "\"name\", \"capacity\", \"floor_number\", \"created_at\""
+        },
+        "sortOrder": {
+          "type": "string",
+          "title": "\"asc\", \"desc\""
+        }
+      },
+      "title": "Enhanced Room Search Messages"
+    },
+    "baseSearchRoomsResponse": {
+      "type": "object",
+      "properties": {
+        "rooms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/baseRoom"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "totalPages": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
     },
@@ -10630,11 +11809,33 @@
         }
       }
     },
+    "baseUpdateBuildingResponse": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/definitions/baseBuilding"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
     "baseUpdateDocumentResponse": {
       "type": "object",
       "properties": {
         "document": {
           "$ref": "#/definitions/baseDocument"
+        },
+        "status": {
+          "$ref": "#/definitions/baseMessageStatusResponse"
+        }
+      }
+    },
+    "baseUpdateFloorResponse": {
+      "type": "object",
+      "properties": {
+        "floor": {
+          "$ref": "#/definitions/baseBuildingFloor"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"

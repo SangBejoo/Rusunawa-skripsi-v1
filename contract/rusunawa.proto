@@ -580,20 +580,46 @@ service RoomService {
     rpc DeleteRoom(DeleteRoomRequest) returns (MessageStatusResponse){};
     rpc GetRoomAvailability(GetRoomAvailabilityRequest) returns (GetRoomAvailabilityResponse){};
     rpc UpdateRoomAvailability(UpdateRoomAvailabilityRequest) returns (UpdateRoomAvailabilityResponse){};
-    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
+    rpc GetRoomsByStudentType(GetRoomsByStudentTypeRequest) returns (GetRoomsResponse){};
+    rpc GetRoomRates(GetRoomRatesRequest) returns (GetRoomRatesResponse){};
+    
     // New dynamic rate calculation methods
     rpc GetDynamicRate(GetDynamicRateRequest) returns (GetDynamicRateResponse){};
     rpc GetAvailableRates(GetAvailableRatesRequest) returns (GetAvailableRatesResponse){};
     rpc CalculateBookingCost(CalculateBookingCostRequest) returns (CalculateBookingCostResponse){};
-    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
+    
+    // Room amenity management
+    rpc GetRoomAmenities(GetRoomAmenitiesRequest) returns (GetRoomAmenitiesResponse){};
+    rpc AddRoomAmenities(AddRoomAmenitiesRequest) returns (AddRoomAmenitiesResponse){};
     rpc UpdateRoomAmenity(UpdateRoomAmenityRequest) returns (UpdateRoomAmenityResponse){};
     rpc RemoveRoomAmenity(RemoveRoomAmenityRequest) returns (MessageStatusResponse){};
+    
     // Room image management
     rpc GetRoomImages(GetRoomImagesRequest) returns (GetRoomImagesResponse){};
     rpc GetRoomImage(GetRoomImageRequest) returns (GetRoomImageResponse){};
     rpc AddRoomImage(AddRoomImageRequest) returns (AddRoomImageResponse){};
     rpc DeleteRoomImage(DeleteRoomImageRequest) returns (MessageStatusResponse){};
     rpc SetPrimaryRoomImage(SetPrimaryRoomImageRequest) returns (MessageStatusResponse){};
+    
+    // Building and Floor Management
+    rpc GetBuildings(GetBuildingsRequest) returns (GetBuildingsResponse){};
+    rpc GetBuilding(GetBuildingRequest) returns (GetBuildingResponse){};
+    rpc CreateBuilding(CreateBuildingRequest) returns (CreateBuildingResponse){};
+    rpc UpdateBuilding(UpdateBuildingRequest) returns (UpdateBuildingResponse){};
+    rpc DeleteBuilding(DeleteBuildingRequest) returns (MessageStatusResponse){};
+    rpc GetBuildingStats(GetBuildingStatsRequest) returns (GetBuildingStatsResponse){};
+    
+    rpc GetBuildingFloors(GetBuildingFloorsRequest) returns (GetBuildingFloorsResponse){};
+    rpc GetFloor(GetFloorRequest) returns (GetFloorResponse){};
+    rpc CreateFloor(CreateFloorRequest) returns (CreateFloorResponse){};
+    rpc UpdateFloor(UpdateFloorRequest) returns (UpdateFloorResponse){};
+    rpc DeleteFloor(DeleteFloorRequest) returns (MessageStatusResponse){};
+    rpc GetFloorStats(GetFloorStatsRequest) returns (GetFloorStatsResponse){};
+    
+    // Enhanced room queries with building/floor filtering
+    rpc SearchRooms(SearchRoomsRequest) returns (SearchRoomsResponse){};
+    rpc GetRoomsByBuilding(GetRoomsByBuildingRequest) returns (GetRoomsResponse){};
+    rpc GetRoomsByFloor(GetRoomsByFloorRequest) returns (GetRoomsResponse){};
 }
 
 // Room Service Messages
@@ -642,11 +668,16 @@ message GetRoomsByGenderRequest {
 message CreateRoomRequest {
     string name = 1;
     int32 classification_id = 2;
-    // Removed rental_type_id - rooms are no longer tied to specific rental types
-    int32 capacity = 3;          // Renumbered from 4
-    string description = 4;      // Renumbered from 5
-    repeated RoomAmenityInput amenities = 5;  // Renumbered from 6
-    repeated RoomImageInput images = 6;       // Renumbered from 7
+    
+    // Building and Floor Information
+    int32 building_id = 3;
+    int32 floor_id = 4;
+    string room_number = 5;    // Optional: auto-generated if not provided
+    
+    int32 capacity = 6;          // Renumbered from 3
+    string description = 7;      // Renumbered from 4
+    repeated RoomAmenityInput amenities = 8;  // Renumbered from 5
+    repeated RoomImageInput images = 9;       // Renumbered from 6
 }
 
 message CreateRoomResponse {
@@ -658,11 +689,16 @@ message UpdateRoomRequest {
     int32 room_id = 1;
     string name = 2;
     int32 classification_id = 3;
-    // Removed rental_type_id - rooms are no longer tied to specific rental types
-    int32 capacity = 4;          // Renumbered from 5
-    string description = 5;      // Renumbered from 6
-    repeated RoomAmenityInput amenities = 6;  // Renumbered from 7
-    repeated RoomImageInput images = 7;       // Renumbered from 8
+    
+    // Building and Floor Information
+    int32 building_id = 4;
+    int32 floor_id = 5;
+    string room_number = 6;
+    
+    int32 capacity = 7;          // Renumbered from 4
+    string description = 8;      // Renumbered from 5
+    repeated RoomAmenityInput amenities = 9;  // Renumbered from 6
+    repeated RoomImageInput images = 10;       // Renumbered from 7
 }
 
 message UpdateRoomResponse {
@@ -711,6 +747,167 @@ message GetRoomRatesRequest {
 message GetRoomRatesResponse {
     repeated RoomRate rates = 1;
     MessageStatusResponse status = 2;
+}
+
+// ===================================================================
+// Building and Floor Management Messages
+// ===================================================================
+
+// Building Management Messages
+message GetBuildingsRequest {
+    string gender_type = 1;    // Optional filter: "perempuan", "laki_laki", "mixed"
+    bool is_active = 2;        // Optional filter for active buildings
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message GetBuildingsResponse {
+    repeated Building buildings = 1;
+    int32 total_count = 2;
+    MessageStatusResponse status = 3;
+}
+
+message GetBuildingRequest {
+    int32 building_id = 1;
+}
+
+message GetBuildingResponse {
+    Building building = 1;
+    MessageStatusResponse status = 2;
+}
+
+message CreateBuildingRequest {
+    string building_code = 1;
+    string building_name = 2;
+    string gender_type = 3;
+    string address = 4;
+    string description = 5;
+    int32 total_floors = 6;
+}
+
+message CreateBuildingResponse {
+    Building building = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateBuildingRequest {
+    int32 building_id = 1;
+    string building_code = 2;
+    string building_name = 3;
+    string gender_type = 4;
+    string address = 5;
+    string description = 6;
+    int32 total_floors = 7;
+    bool is_active = 8;
+}
+
+message UpdateBuildingResponse {
+    Building building = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteBuildingRequest {
+    int32 building_id = 1;
+}
+
+message GetBuildingStatsRequest {
+    int32 building_id = 1;    // Optional: get stats for specific building
+}
+
+message GetBuildingStatsResponse {
+    repeated BuildingStats stats = 1;
+    MessageStatusResponse status = 2;
+}
+
+// Floor Management Messages
+message GetBuildingFloorsRequest {
+    int32 building_id = 1;
+    bool is_available = 2;     // Optional filter for available floors
+}
+
+message GetBuildingFloorsResponse {
+    repeated BuildingFloor floors = 1;
+    MessageStatusResponse status = 2;
+}
+
+message GetFloorRequest {
+    int32 floor_id = 1;
+}
+
+message GetFloorResponse {
+    BuildingFloor floor = 1;
+    MessageStatusResponse status = 2;
+}
+
+message CreateFloorRequest {
+    int32 building_id = 1;
+    int32 floor_number = 2;
+    string floor_name = 3;
+    string description = 4;
+}
+
+message CreateFloorResponse {
+    BuildingFloor floor = 1;
+    MessageStatusResponse status = 2;
+}
+
+message UpdateFloorRequest {
+    int32 floor_id = 1;
+    int32 floor_number = 2;
+    string floor_name = 3;
+    string description = 4;
+    bool is_available = 5;
+}
+
+message UpdateFloorResponse {
+    BuildingFloor floor = 1;
+    MessageStatusResponse status = 2;
+}
+
+message DeleteFloorRequest {
+    int32 floor_id = 1;
+}
+
+message GetFloorStatsRequest {
+    int32 floor_id = 1;       // Optional: get stats for specific floor
+    int32 building_id = 2;    // Optional: get stats for all floors in building
+}
+
+message GetFloorStatsResponse {
+    repeated FloorStats stats = 1;
+    MessageStatusResponse status = 2;
+}
+
+// Enhanced Room Search Messages
+message SearchRoomsRequest {
+    RoomSearchFilter filter = 1;
+    int32 page = 2;
+    int32 limit = 3;
+    string sort_by = 4;       // "name", "capacity", "floor_number", "created_at"
+    string sort_order = 5;    // "asc", "desc"
+}
+
+message SearchRoomsResponse {
+    repeated Room rooms = 1;
+    int32 total_count = 2;
+    int32 total_pages = 3;
+    MessageStatusResponse status = 4;
+}
+
+message GetRoomsByBuildingRequest {
+    int32 building_id = 1;
+    string classification = 2; // Optional filter
+    bool is_available = 3;     // Optional filter
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+message GetRoomsByFloorRequest {
+    int32 floor_id = 1;
+    string classification = 2; // Optional filter
+    bool is_available = 3;     // Optional filter
+    int32 page = 4;
+    int32 limit = 5;
 }
 
 // ===================================================================
@@ -1857,15 +2054,90 @@ message Room {
     int32 classification_id = 3;
     // Removed rental_type_id and rate_id - rates are now dynamic based on tenant type
     // Removed static rate field - use GetDynamicRate RPC instead
-    int32 capacity = 4;         // Renumbered from 7
-    string description = 5;     // Renumbered from 8
-    bool is_available = 6;      // Added availability status
-    google.protobuf.Timestamp created_at = 7;   // Renumbered from 9
-    google.protobuf.Timestamp updated_at = 8;   // Renumbered from 10
-    RoomClassification classification = 9;      // Renumbered from 11
-    repeated RoomAmenity amenities = 10;        // Renumbered from 13
-    repeated RoomOccupant occupants = 11;       // Renumbered from 14
-    repeated RoomImage images = 12;             // Renumbered from 15
+    
+    // Building and Floor Information
+    int32 building_id = 4;
+    int32 floor_id = 5;
+    string room_number = 6;
+    string full_room_code = 7;
+    int32 floor_number = 8;
+    
+    // Building and Floor Details (for joined queries)
+    string building_code = 9;
+    string building_name = 10;
+    string building_gender = 11;
+    string floor_name = 12;
+    
+    int32 capacity = 13;         // Renumbered from 4
+    string description = 14;     // Renumbered from 5
+    bool is_available = 15;      // Renumbered from 6
+    google.protobuf.Timestamp created_at = 16;   // Renumbered from 7
+    google.protobuf.Timestamp updated_at = 17;   // Renumbered from 8
+    RoomClassification classification = 18;      // Renumbered from 9
+    repeated RoomAmenity amenities = 19;        // Renumbered from 10
+    repeated RoomOccupant occupants = 20;       // Renumbered from 11
+    repeated RoomImage images = 21;             // Renumbered from 12
+}
+
+// Building management messages
+message Building {
+    int32 building_id = 1;
+    string building_code = 2;
+    string building_name = 3;
+    string gender_type = 4;
+    string address = 5;
+    string description = 6;
+    int32 total_floors = 7;
+    bool is_active = 8;
+    google.protobuf.Timestamp created_at = 9;
+    google.protobuf.Timestamp updated_at = 10;
+    repeated BuildingFloor floors = 11;
+    repeated Room rooms = 12;
+}
+
+message BuildingFloor {
+    int32 floor_id = 1;
+    int32 building_id = 2;
+    int32 floor_number = 3;
+    string floor_name = 4;
+    string description = 5;
+    int32 total_rooms = 6;
+    bool is_available = 7;
+    google.protobuf.Timestamp created_at = 8;
+    Building building = 9;
+    repeated Room rooms = 10;
+}
+
+message BuildingStats {
+    Building building = 1;
+    int32 total_rooms = 2;
+    int32 available_rooms = 3;
+    int32 occupied_rooms = 4;
+    int32 total_capacity = 5;
+    int32 female_rooms = 6;
+    int32 male_rooms = 7;
+    int32 vip_rooms = 8;
+    int32 meeting_rooms = 9;
+}
+
+message FloorStats {
+    BuildingFloor floor = 1;
+    int32 total_rooms = 2;
+    int32 available_rooms = 3;
+    int32 total_capacity = 4;
+}
+
+// Enhanced room search filter
+message RoomSearchFilter {
+    int32 building_id = 1;
+    string building_code = 2;
+    int32 floor_id = 3;
+    int32 floor_number = 4;
+    string classification = 5;
+    int32 min_capacity = 6;
+    int32 max_capacity = 7;
+    bool is_available = 8;
+    string search_query = 9;
 }
 
 message Booking {

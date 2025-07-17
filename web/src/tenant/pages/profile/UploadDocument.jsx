@@ -23,30 +23,36 @@ import {
   CardBody,
   CardHeader,
   CardFooter,
-  Textarea, // Ensure Textarea is imported
-  HStack, // Ensure HStack is imported
+  Textarea,
+  HStack,
 } from '@chakra-ui/react';
-import { FaFileAlt, FaUpload, FaArrowLeft } from 'react-icons/fa'; // Ensure FaUpload is imported
+import { FaFileAlt, FaUpload, FaArrowLeft } from 'react-icons/fa';
 import { FiUpload, FiFile } from 'react-icons/fi';
 import TenantLayout from '../../components/layout/TenantLayout';
 import documentService from '../../services/documentService';
+import { useTenantAuth } from '../../context/tenantAuthContext';
+import DocumentRequirements from '../../components/documents/DocumentRequirements';
 
 const UploadDocument = () => {
   const navigate = useNavigate();
   const toast = useToast();
   const fileInputRef = useRef();
+  const { tenant } = useTenantAuth();
   
   const [docType, setDocType] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [filePreview, setFilePreview] = useState(null);
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState({});
-  const [isSubmitting, setIsSubmitting] = useState(false); // Use this for loading state
-  const [error, setError] = useState(''); // This is already used for displaying errors
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
   
   const bgColor = useColorModeValue('white', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const hoverBgColor = useColorModeValue('gray.50', 'gray.700');
+  
+  // Check if user is a student (mahasiswa)
+  const isStudent = tenant?.tenantType?.name === 'mahasiswa';
   
   // Handle file selection
   const handleFileChange = (e) => {
@@ -221,11 +227,24 @@ const UploadDocument = () => {
   };
 
   // Ensure the document type options are properly formatted with IDs that can be parsed
-  const documentTypeOptions = [
-    { value: "1 - KTP", label: "KTP (ID Card)" },
-    { value: "2 - Surat Perjanjian", label: "Surat Perjanjian (Agreement Letter)" },
-    // Add other types as needed
-  ];
+  // Different options based on user type
+  const getDocumentTypeOptions = () => {
+    if (isStudent) {
+      // For students (mahasiswa): KTP, KK, and Surat Perjanjian
+      return [
+        { value: "1 - KTP", label: "KTP (ID Card)" },
+        { value: "3 - KK", label: "KK (Family Card)" },
+        { value: "2 - Surat Perjanjian", label: "Surat Perjanjian (Agreement Letter)" },
+      ];
+    } else {
+      // For non-students: Only KTP
+      return [
+        { value: "1 - KTP", label: "KTP (ID Card)" },
+      ];
+    }
+  };
+  
+  const documentTypeOptions = getDocumentTypeOptions();
 
   return (
     <TenantLayout>
@@ -237,6 +256,9 @@ const UploadDocument = () => {
         >
           Back to Documents
         </Button>
+        
+        {/* User Type Info */}
+        <DocumentRequirements tenant={tenant} showDownload={true} />
         
         <Heading size="xl" mb={6} display="flex" alignItems="center">
           <Icon as={FaFileAlt} mr={3} color="brand.500" />

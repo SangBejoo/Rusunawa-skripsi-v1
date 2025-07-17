@@ -25,6 +25,9 @@ import {
   AlertIcon,
   AlertTitle,
   AlertDescription,
+  useToast,
+  Card,
+  CardBody,
 } from '@chakra-ui/react';
 import { FaUpload, FaFilePdf, FaFileImage } from 'react-icons/fa';
 import TenantLayout from '../../components/layout/TenantLayout';
@@ -34,13 +37,20 @@ import ProfileCompletionStatus from '../../components/profile/ProfileCompletionS
 import { useDocumentVerification } from '../../hooks/useDocumentVerification';
 import documentService from '../../services/documentService';
 import tenantAuthService from '../../services/tenantAuthService';
+import { useTenantAuth } from '../../context/tenantAuthContext';
+import DocumentRequirements from '../../components/documents/DocumentRequirements';
 
 const Documents = () => {
+  const { tenant } = useTenantAuth();
+  const toast = useToast();
   const [documents, setDocuments] = useState([]);
   const [selectedDocument, setSelectedDocument] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { verificationStatus: bookingVerificationStatus } = useDocumentVerification();
+  
+  // Check if user is a student (mahasiswa)
+  const isStudent = tenant?.tenantType?.name === 'mahasiswa';
   
   // Booking eligibility banner component
   const BookingEligibilityBanner = () => {
@@ -51,7 +61,7 @@ const Documents = () => {
           <Box>
             <AlertTitle>Ready to Book! 🎉</AlertTitle>
             <AlertDescription>
-              Your documents are verified. You can now book rooms. 
+              All required documents are verified. You can now book rooms. 
               <Button 
                 as={RouterLink} 
                 to="/tenant/rooms" 
@@ -68,29 +78,71 @@ const Documents = () => {
       );
     }
     
+    // Show detailed information about missing/pending documents
+    const status = bookingVerificationStatus.statusType === 'warning' ? 'warning' : 'error';
+    
     return (
-      <Alert 
-        status={bookingVerificationStatus.statusType === 'warning' ? 'warning' : 'error'} 
-        variant="subtle" 
-        borderRadius="lg"
-      >
+      <Alert status={status} variant="subtle" borderRadius="lg">
         <AlertIcon />
-        <Box>
+        <Box w="full">
           <AlertTitle>Document Verification Required</AlertTitle>
           <AlertDescription>
-            {bookingVerificationStatus.message}
-            {!bookingVerificationStatus.hasDocuments && (
-              <Button 
-                as={RouterLink} 
-                to="/tenant/documents/upload" 
-                ml={2} 
-                size="sm" 
-                colorScheme="orange" 
-                variant="outline"
-              >
-                Upload Now
-              </Button>
+            <Text mb={2}>{bookingVerificationStatus.message}</Text>
+            
+            {/* Show missing documents details for students */}
+            {bookingVerificationStatus.missingDocuments && bookingVerificationStatus.missingDocuments.length > 0 && (
+              <Box mt={3} p={3} bg="rgba(0,0,0,0.05)" borderRadius="md">
+                <Text fontSize="sm" fontWeight="medium" mb={2}>
+                  {isStudent ? 'Required Documents for Students:' : 'Required Documents:'}
+                </Text>
+                <VStack spacing={1} align="start">
+                  {bookingVerificationStatus.missingDocuments.map((doc) => (
+                    <HStack key={doc.id} fontSize="sm">
+                      <Text>•</Text>
+                      <Text>{doc.label}</Text>
+                      <Badge 
+                        size="sm" 
+                        colorScheme={
+                          doc.status === 'missing' ? 'red' : 
+                          doc.status === 'pending' ? 'yellow' : 
+                          doc.status === 'rejected' ? 'red' : 'gray'
+                        }
+                      >
+                        {doc.status === 'missing' ? 'Not Uploaded' : 
+                         doc.status === 'pending' ? 'Pending Review' : 
+                         doc.status === 'rejected' ? 'Rejected' : doc.status}
+                      </Badge>
+                    </HStack>
+                  ))}
+                </VStack>
+              </Box>
             )}
+            
+            <HStack mt={3} spacing={2}>
+              {!bookingVerificationStatus.hasDocuments && (
+                <Button 
+                  as={RouterLink} 
+                  to="/tenant/documents/upload" 
+                  size="sm" 
+                  colorScheme="orange" 
+                  variant="outline"
+                >
+                  Upload Documents
+                </Button>
+              )}
+              
+              {bookingVerificationStatus.missingDocuments?.some(doc => doc.status === 'missing') && (
+                <Button 
+                  as={RouterLink} 
+                  to="/tenant/documents/upload" 
+                  size="sm" 
+                  colorScheme="blue" 
+                  variant="outline"
+                >
+                  Upload Missing Documents
+                </Button>
+              )}
+            </HStack>
           </AlertDescription>
         </Box>
       </Alert>
@@ -166,25 +218,41 @@ const Documents = () => {
   const pendingDocuments = documents.filter(doc => doc.status === 'pending');
   const rejectedDocuments = documents.filter(doc => doc.status === 'rejected');
   
-  // Compute document verification status
+  // Compute document verification status based on new system
   const computeVerificationStatus = () => {
-    if (documents.length === 0) {
-      return { text: 'No Documents', color: 'gray' };
+    const status = bookingVerificationStatus;
+    
+    if (!status) {
+      return { text: 'Loading...', color: 'gray' };
     }
     
-    if (rejectedDocuments.length > 0) {
+    if (status.canBook) {
+      return { text: 'All Requirements Met', color: 'green' };
+    }
+    
+    if (status.statusType === 'error') {
       return { text: 'Action Required', color: 'red' };
     }
     
-    if (pendingDocuments.length > 0) {
+    if (status.statusType === 'warning') {
       return { text: 'Pending Verification', color: 'yellow' };
     }
     
-    return { text: 'All Documents Verified', color: 'green' };
+    return { text: 'Incomplete', color: 'gray' };
   };
   
   const verificationStatus = computeVerificationStatus();
-  const verificationProgress = documents.length ? (approvedDocuments.length / documents.length) * 100 : 0;
+  
+  // Calculate progress based on required documents for user type
+  const calculateProgress = () => {
+    const status = bookingVerificationStatus;
+    if (!status || !status.requiredCount) return 0;
+    
+    const approvedRequired = status.requiredCount - (status.missingDocuments?.length || 0);
+    return (approvedRequired / status.requiredCount) * 100;
+  };
+  
+  const verificationProgress = calculateProgress();
 
   return (
     <TenantLayout>
@@ -210,6 +278,9 @@ const Documents = () => {
           {/* Booking Eligibility Banner */}
           <BookingEligibilityBanner />
           
+          {/* Document Requirements Section */}
+          <DocumentRequirements tenant={tenant} showDownload={true} />
+          
           {/* Profile Completion Status */}
           <ProfileCompletionStatus />
           
@@ -229,7 +300,12 @@ const Documents = () => {
               </HStack>
               
               <Box>
-                <Text mb={2}>Document Verification Progress</Text>
+                <HStack justify="space-between" mb={2}>
+                  <Text>Document Verification Progress</Text>
+                  <Text fontSize="sm" color="gray.500">
+                    {isStudent ? 'Required: 3 documents' : 'Required: 1 document'}
+                  </Text>
+                </HStack>
                 <Progress 
                   value={verificationProgress} 
                   colorScheme={verificationStatus.color} 
@@ -237,17 +313,28 @@ const Documents = () => {
                   borderRadius="md"
                 />
                 <HStack justify="space-between" mt={1}>
-                  <Text fontSize="sm">0%</Text>
-                  <Text fontSize="sm">100%</Text>
+                  <Text fontSize="sm">{Math.round(verificationProgress)}%</Text>
+                  <Text fontSize="sm">
+                    {bookingVerificationStatus.requiredCount - (bookingVerificationStatus.missingDocuments?.length || 0)}/
+                    {bookingVerificationStatus.requiredCount} Required
+                  </Text>
                 </HStack>
               </Box>
               
-              <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4}>
+              <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
                 <HStack p={3} bg={highlightColor} borderRadius="md">
                   <Icon as={FaFilePdf} boxSize={6} color="brand.500" />
                   <Box>
                     <Text fontWeight="bold">{documents.length}</Text>
                     <Text fontSize="sm">Total Documents</Text>
+                  </Box>
+                </HStack>
+                
+                <HStack p={3} bg="blue.50" borderRadius="md">
+                  <Icon as={FaFileImage} boxSize={6} color="blue.500" />
+                  <Box>
+                    <Text fontWeight="bold">{bookingVerificationStatus.requiredCount || (isStudent ? 3 : 1)}</Text>
+                    <Text fontSize="sm">Required</Text>
                   </Box>
                 </HStack>
                 
@@ -259,19 +346,11 @@ const Documents = () => {
                   </Box>
                 </HStack>
                 
-                <HStack p={3} bg="yellow.50" borderRadius="md">
-                  <Icon as={FaFileImage} boxSize={6} color="yellow.500" />
-                  <Box>
-                    <Text fontWeight="bold">{pendingDocuments.length}</Text>
-                    <Text fontSize="sm">Pending</Text>
-                  </Box>
-                </HStack>
-                
                 <HStack p={3} bg="red.50" borderRadius="md">
                   <Icon as={FaFileImage} boxSize={6} color="red.500" />
                   <Box>
-                    <Text fontWeight="bold">{rejectedDocuments.length}</Text>
-                    <Text fontSize="sm">Rejected</Text>
+                    <Text fontWeight="bold">{bookingVerificationStatus.missingDocuments?.length || 0}</Text>
+                    <Text fontSize="sm">Missing/Issues</Text>
                   </Box>
                 </HStack>
               </SimpleGrid>

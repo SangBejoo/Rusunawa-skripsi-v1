@@ -471,12 +471,23 @@ const Dashboard = () => {
                 />
                 <YAxis fontSize={10} />
                 <Tooltip 
-                  formatter={(value, name) => [value, name === 'afirmasi' ? 'Afirmasi' : 'Reguler']}
+                  formatter={(value, name) => {
+                    if (name === 'afirmasi') return [value, 'Mahasiswa Afirmasi'];
+                    if (name === 'regular') return [value, 'Mahasiswa Reguler'];
+                    return [value, name];
+                  }}
                   labelFormatter={(label) => `Program: ${label}`}
                 />
-                <Legend />
-                <Bar dataKey="afirmasi" stackId="a" fill="#F56500" name="Afirmasi" />
-                <Bar dataKey="regular" stackId="a" fill="#3182CE" name="Reguler" />
+                <Legend 
+                  wrapperStyle={{ paddingTop: '10px' }}
+                  formatter={(value) => {
+                    if (value === 'Afirmasi' || value === 'afirmasi') return 'Mahasiswa Afirmasi';
+                    if (value === 'Reguler' || value === 'regular') return 'Mahasiswa Reguler';
+                    return value;
+                  }}
+                />
+                <Bar dataKey="afirmasi" stackId="a" fill="#F56500" name="Mahasiswa Afirmasi" />
+                <Bar dataKey="regular" stackId="a" fill="#3182CE" name="Mahasiswa Reguler" />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>

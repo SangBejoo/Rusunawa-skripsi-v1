@@ -77,6 +77,7 @@ const BookRoom = () => {
   // State untuk existing bookings
   const [existingBookings, setExistingBookings] = useState([]);
   const [showConflictWarning, setShowConflictWarning] = useState(false);
+  const [activeBookingInfo, setActiveBookingInfo] = useState(null);
   // Fetch room details when component loads
   useEffect(() => {
     const fetchRoomDetails = async () => {
@@ -87,6 +88,25 @@ const BookRoom = () => {
         // Fetch room details
         const roomResponse = await roomService.getRoom(roomId);
         setRoom(roomResponse.room);
+        
+        // Check for any existing active booking by this tenant
+        if (tenant?.tenantId) {
+          try {
+            const activeBookingCheck = await bookingService.checkTenantActiveBooking(tenant.tenantId);
+            if (activeBookingCheck.hasActiveBooking) {
+              setActiveBookingInfo(activeBookingCheck);
+              const checkOutDate = new Date(activeBookingCheck.checkOutDate);
+              const formattedDate = checkOutDate.toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+              });
+              setError(`You have an active booking in ${activeBookingCheck.roomName || 'another room'} until ${formattedDate}. Complete your current booking before making a new one.`);
+            }
+          } catch (bookingCheckErr) {
+            console.warn('Could not check for active bookings:', bookingCheckErr);
+          }
+        }
           // Fetch available rental types
         try {
           const rentalTypesResponse = await roomService.getRentalTypes();
@@ -460,6 +480,39 @@ const BookRoom = () => {
           status: "error",
           duration: 5000,
           isClosable: true
+        });
+        return;
+      }
+
+      // Check for any active booking by this tenant first
+      const activeBookingCheck = await bookingService.checkTenantActiveBooking(tenant.tenantId);
+
+      if (activeBookingCheck.hasActiveBooking) {
+        const checkOutDate = new Date(activeBookingCheck.checkOutDate);
+        const formattedDate = checkOutDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+        
+        const errorMessage = `You have an active booking in ${activeBookingCheck.roomName || 'another room'} that must be completed first. You can make a new booking after your current booking ends on ${formattedDate}.`;
+        
+        toast({
+          title: "Booking Not Allowed",
+          description: errorMessage,
+          status: "warning",
+          duration: 8000,
+          isClosable: true,
+          action: (
+            <Button 
+              size="sm" 
+              onClick={() => navigate('/tenant/bookings')}
+              colorScheme="orange"
+              variant="outline"
+            >
+              View My Bookings
+            </Button>
+          )
         });
         return;
       }
@@ -1111,12 +1164,14 @@ const BookRoom = () => {
                   onClick={handleSubmitBooking}
                   isLoading={isSubmitting}
                   loadingText="Processing..."
-                  isDisabled={!tenant || showConflictWarning}
+                  isDisabled={!tenant || showConflictWarning || activeBookingInfo}
                   size="lg"
                   flex={2}
                 >
                   <Icon as={FaCheck} mr={2} />
-                  {showConflictWarning ? 'Resolve Conflicts First' : 'Complete Booking'}
+                  {activeBookingInfo ? 'Complete Current Booking First' : 
+                   showConflictWarning ? 'Resolve Conflicts First' : 
+                   'Complete Booking'}
                 </Button>
               </HStack>
             </CardFooter>

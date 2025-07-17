@@ -61,7 +61,8 @@ import {  FiSearch,
   FiRefreshCw,
   FiCheck,
   FiX,
-  FiImage
+  FiImage,
+  FiTag
 } from 'react-icons/fi';
 import { MdAssignment as FiAssignmentIn } from 'react-icons/md';
 import AdminLayout from '../../components/layout/AdminLayout';
@@ -69,6 +70,7 @@ import issueService from '../../services/issueService';
 import IssueDetailModal from '../../components/modals/IssueDetailModal';
 import EnhancedIssueDetailModal from '../../components/modals/EnhancedIssueDetailModal';
 import SimpleIssueStatusModal from '../../components/modals/SimpleIssueStatusModal';
+import IssuePriorityModal from '../../components/modals/IssuePriorityModal';
 import { Pagination } from '../../components/common/Pagination';
 
 const STATUS_LABELS_ID = {
@@ -82,7 +84,7 @@ const PRIORITY_LABELS_ID = {
   low: 'Rendah',
   medium: 'Sedang',
   high: 'Tinggi',
-  urgent: 'Mendesak',
+  critical: 'Kritis',
 };
 
 const IssueManagement = () => {
@@ -99,9 +101,10 @@ const IssueManagement = () => {
     resolved: 0,
     closed: 0,
     high_priority: 0,
-    urgent_priority: 0,
+    critical_priority: 0,
     low_priority: 0,
     medium_priority: 0,
+    no_priority: 0,
     with_attachments: 0
   });
   const [page, setPage] = useState(1);
@@ -126,6 +129,12 @@ const IssueManagement = () => {
     isOpen: isStatusUpdateOpen, 
     onOpen: onStatusUpdateOpen, 
     onClose: onStatusUpdateClose 
+  } = useDisclosure();
+
+  const { 
+    isOpen: isPriorityModalOpen, 
+    onOpen: onPriorityModalOpen, 
+    onClose: onPriorityModalClose 
   } = useDisclosure();
 
   const toast = useToast();
@@ -205,8 +214,8 @@ const IssueManagement = () => {
             case 'high':
               acc.high_priority++;
               break;
-            case 'urgent':
-              acc.urgent_priority++;
+            case 'critical':
+              acc.critical_priority++;
               break;
             case 'low':
               acc.low_priority++;
@@ -215,6 +224,10 @@ const IssueManagement = () => {
               acc.medium_priority++;
               break;
             default:
+              // Count issues without priority
+              if (!issue.priority) {
+                acc.no_priority++;
+              }
               break;
           }
           // Count issues with attachments
@@ -230,9 +243,10 @@ const IssueManagement = () => {
           resolved: 0,
           closed: 0,
           high_priority: 0,
-          urgent_priority: 0,
+          critical_priority: 0,
           low_priority: 0,
           medium_priority: 0,
+          no_priority: 0,
           with_attachments: 0
         });
         
@@ -262,9 +276,35 @@ const IssueManagement = () => {
     onStatusUpdateOpen();
   };
 
+  const handleAssignPriority = (issue) => {
+    setSelectedIssue(issue);
+    onPriorityModalOpen();
+  };
+
   const onIssueUpdated = () => {
     fetchIssues();
     onDetailClose();
+  };
+
+  const onPriorityUpdated = async () => {
+    // Force refresh the issues list with a slight delay to ensure backend is updated
+    setTimeout(async () => {
+      await fetchIssues();
+      
+      // If there's a selected issue and a detail modal is open, update the selected issue with fresh data
+      if (selectedIssue && isDetailOpen) {
+        try {
+          const updatedIssue = await issueService.getIssueById(selectedIssue.issueId || selectedIssue.id);
+          const issueData = updatedIssue.issue || updatedIssue;
+          console.log('Updated issue data:', issueData);
+          setSelectedIssue(issueData);
+        } catch (error) {
+          console.error('Error fetching updated issue:', error);
+        }
+      }
+    }, 500); // Small delay to ensure backend processing is complete
+    
+    onPriorityModalClose();
   };
 
   // Pagination handlers
@@ -312,7 +352,14 @@ const IssueManagement = () => {
                            issue.reporter_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            issue.room_number?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesStatus = !statusFilter || issue.status === statusFilter;
-      const matchesPriority = !priorityFilter || issue.priority === priorityFilter;
+      
+      // Handle priority filtering including "no_priority" case
+      let matchesPriority = !priorityFilter;
+      if (priorityFilter === 'no_priority') {
+        matchesPriority = !issue.priority || issue.priority === '';
+      } else if (priorityFilter) {
+        matchesPriority = issue.priority === priorityFilter;
+      }
       
       return matchesSearch && matchesStatus && matchesPriority;
     })
@@ -320,7 +367,7 @@ const IssueManagement = () => {
       const getValue = (item) => {
         switch (sortBy) {
           case 'priority':
-            const priorityOrder = { urgent: 4, high: 3, medium: 2, low: 1 };
+            const priorityOrder = { critical: 4, high: 3, medium: 2, low: 1 };
             return priorityOrder[item.priority?.toLowerCase()] || 0;
           case 'reportedAt':
             return new Date(item.reportedAt).getTime();
@@ -356,7 +403,7 @@ const IssueManagement = () => {
       case 'low': return 'green';
       case 'medium': return 'yellow';
       case 'high': return 'orange';
-      case 'urgent': return 'red';
+      case 'critical': return 'red';
       default: return 'gray';
     }
   };
@@ -366,7 +413,7 @@ const IssueManagement = () => {
       case 'low': return FiCheckCircle;
       case 'medium': return FiClock;
       case 'high': return FiAlertCircle;
-      case 'urgent': return FiZap;
+      case 'critical': return FiZap;
       default: return FiClock;
     }
   };
@@ -471,7 +518,12 @@ const IssueManagement = () => {
         <Flex justify="space-between" align="center" mb={6}>
           <VStack align="start" spacing={1}>
             <Text fontSize="2xl" fontWeight="bold">Manajemen Isu</Text>
-            <Text color="gray.600">Pantau dan selesaikan masalah fasilitas & pemeliharaan</Text>
+            <Text color="gray.600">
+              Pantau, tetapkan prioritas, dan selesaikan masalah fasilitas & pemeliharaan
+            </Text>
+            <Text fontSize="sm" color="purple.600" fontWeight="medium">
+              💡 Sebagai admin, Anda dapat menetapkan prioritas pada setiap issue untuk membantu tim maintenance
+            </Text>
           </VStack>
           <HStack spacing={3}>
             <Button 
@@ -559,17 +611,19 @@ const IssueManagement = () => {
             </CardBody>
           </Card>
 
+
           <Card>
             <CardBody>
               <Stat>
-                <StatLabel>Prioritas Mendesak</StatLabel>
-                <StatNumber color="red.500">{stats.urgent_priority}</StatNumber>
+                <StatLabel>Belum Ada Prioritas</StatLabel>
+                <StatNumber color="purple.500">{stats.no_priority}</StatNumber>
                 <StatHelpText>
                   <HStack>
-                    <FiZap />
-                    <Text>Kritis</Text>
+                    <FiTag />
+                    <Text>Perlu ditetapkan admin</Text>
                   </HStack>
-                </StatHelpText>              </Stat>
+                </StatHelpText>
+              </Stat>
             </CardBody>
           </Card>
 
@@ -588,6 +642,23 @@ const IssueManagement = () => {
             </CardBody>
           </Card>
         </Grid>
+
+        {/* Priority Assignment Information */}
+        {stats.no_priority > 0 && (
+          <Alert status="info" mb={6} borderRadius="md">
+            <AlertIcon />
+            <Box flex="1">
+              <Text fontWeight="bold">
+                {stats.no_priority} issue{stats.no_priority > 1 ? 's' : ''} belum memiliki prioritas
+              </Text>
+              <Text fontSize="sm" mt={1}>
+                Sebagai admin, Anda dapat menetapkan prioritas untuk membantu tim maintenance mengutamakan 
+                penanganan berdasarkan tingkat urgensi. Klik tombol "Tetapkan Prioritas" pada setiap issue 
+                untuk menentukan level prioritas (Low, Medium, High, atau Critical).
+              </Text>
+            </Box>
+          </Alert>
+        )}
 
         {/* Filters */}
         <Card mb={6}>
@@ -624,10 +695,11 @@ const IssueManagement = () => {
                   value={priorityFilter}
                   onChange={handlePriorityFilterChange}
                 >
+                  <option value="no_priority">Belum Ada Prioritas</option>
                   <option value="low">Prioritas Rendah</option>
                   <option value="medium">Prioritas Sedang</option>
                   <option value="high">Prioritas Tinggi</option>
-                  <option value="urgent">Prioritas Mendesak</option>
+                  <option value="critical">Prioritas Kritis</option>
                 </Select>
               </GridItem>              <GridItem>
                 <Select
@@ -779,9 +851,20 @@ const IssueManagement = () => {
                                 </Badge>
                               </HStack>
                             ) : (
-                              <Badge variant="outline" colorScheme="gray" fontSize="xs">
-                                TIDAK ADA PRIORITAS
-                              </Badge>                            )}
+                              <VStack spacing={1} align="start">
+                                <Badge variant="outline" colorScheme="red" fontSize="xs">
+                                  PRIORITAS BELUM DITETAPKAN
+                                </Badge>
+                                <Button 
+                                  size="xs" 
+                                  colorScheme="purple" 
+                                  variant="ghost"
+                                  leftIcon={<FiTag />}
+                                  onClick={() => handleAssignPriority(issue)}
+                                >
+                                  Tetapkan
+                                </Button>
+                              </VStack>                            )}
                           </Td>
                           <Td>
                             <Badge colorScheme={getStatusColor(issue.status)}>
@@ -867,14 +950,23 @@ const IssueManagement = () => {
                                   icon={<FiMessageSquare />}
                                   onClick={() => handleViewIssue(issue)}                                >
                                   Tambah Komentar
+                                </MenuItem>
+
+                                {/* Priority Assignment */}
+                                <MenuItem
+                                  icon={<FiTag />}
+                                  color="purple.500"
+                                  onClick={() => handleAssignPriority(issue)}
+                                >
+                                  {issue.priority ? 'Ubah Prioritas' : 'Tetapkan Prioritas'}
                                 </MenuItem>                                {/* Priority-specific suggestions */}
-                                {issue.priority === 'urgent' && issue.status !== 'resolved' && issue.status !== 'closed' && (
+                                {issue.priority === 'critical' && issue.status !== 'resolved' && issue.status !== 'closed' && (
                                   <MenuItem 
                                     icon={<FiZap />}
                                     color="red.500"
                                     onClick={() => handleUpdateStatus(issue)}
                                   >
-                                    🚨 Tangani Isu Mendesak
+                                    🚨 Tangani Isu Kritis
                                   </MenuItem>
                                 )}
                                 
@@ -927,6 +1019,12 @@ const IssueManagement = () => {
           onClose={onStatusUpdateClose}
           issue={selectedIssue}
           onIssueUpdated={fetchIssues}
+        />
+        <IssuePriorityModal
+          isOpen={isPriorityModalOpen}
+          onClose={onPriorityModalClose}
+          issue={selectedIssue}
+          onUpdated={onPriorityUpdated}
         />
       </Box>
     </AdminLayout>

@@ -33,6 +33,7 @@ import TenantLayout from '../../components/layout/TenantLayout';
 import { formatDateTime } from '../../components/helpers/dateFormatter';
 import { statusDisplayMap, formatCurrency } from '../../components/helpers/typeConverters';
 import invoiceService from '../../services/invoiceService';
+import paymentService from '../../services/paymentService';
 
 const paymentMethodDisplayMap = {
   manual_upload: 'Manual Bank Transfer',
@@ -62,8 +63,13 @@ const PaymentDetails = () => {
     try {
       let base64Data, mimeType, fileName;
       
+      // Check multiple possible locations for image data
       if (payment?.paymentProof?.imageContent) {
         base64Data = payment.paymentProof.imageContent;
+        mimeType = payment.paymentProof.fileType || 'image/png';
+        fileName = payment.paymentProof.fileName || `payment-proof-${paymentId}`;
+      } else if (payment?.paymentProof?.base64Content) {
+        base64Data = payment.paymentProof.base64Content;
         mimeType = payment.paymentProof.fileType || 'image/png';
         fileName = payment.paymentProof.fileName || `payment-proof-${paymentId}`;
       } else if (payment?.receipt_image) {
@@ -71,8 +77,15 @@ const PaymentDetails = () => {
         mimeType = payment.receipt_file_type || 'image/png';
         fileName = `payment-proof-${paymentId}`;
       } else {
+        console.log('No payment proof image found in payment object:', {
+          hasPaymentProof: !!payment?.paymentProof,
+          paymentProofKeys: payment?.paymentProof ? Object.keys(payment.paymentProof) : [],
+          hasReceiptImage: !!payment?.receipt_image
+        });
         return;
       }
+      
+      console.log('Downloading payment proof:', { fileName, mimeType, dataLength: base64Data?.length });
       
       // Convert base64 to blob
       const byteCharacters = atob(base64Data);
@@ -93,6 +106,8 @@ const PaymentDetails = () => {
       link.click();
       window.document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
+      
+      console.log('Payment proof download completed');
     } catch (error) {
       console.error('Error downloading payment proof:', error);
     }
@@ -102,14 +117,46 @@ const PaymentDetails = () => {
     const fetchPaymentDetails = async () => {
       try {
         setLoading(true);
-        // Fetch payment details
-        const paymentResponse = await invoiceService.getPayment(paymentId);
+        console.log('Fetching payment details for payment ID:', paymentId);
+        
+        // Fetch payment details using paymentService with proof metadata
+        const paymentResponse = await paymentService.getPayment(paymentId, {
+          includeImageContent: true
+        });
+        
+        console.log('Payment response received:', paymentResponse);
+        
         if (paymentResponse.payment) {
+          console.log('=== PAYMENT DETAILS DEBUG ===');
+          console.log('Payment object:', paymentResponse.payment);
+          console.log('Payment proof exists:', !!paymentResponse.payment.paymentProof);
+          if (paymentResponse.payment.paymentProof) {
+            console.log('Payment proof structure:', {
+              hasImageContent: !!paymentResponse.payment.paymentProof.imageContent,
+              hasBase64Content: !!paymentResponse.payment.paymentProof.base64Content,
+              fileName: paymentResponse.payment.paymentProof.fileName,
+              fileType: paymentResponse.payment.paymentProof.fileType,
+              imageContentLength: paymentResponse.payment.paymentProof.imageContent?.length,
+              base64ContentLength: paymentResponse.payment.paymentProof.base64Content?.length
+            });
+          }
           setPayment(paymentResponse.payment);
           
+          // Log payment proof data for debugging
+          if (paymentResponse.payment.paymentProof) {
+            console.log('Payment proof data available:', {
+              hasImageContent: !!paymentResponse.payment.paymentProof.imageContent,
+              fileName: paymentResponse.payment.paymentProof.fileName,
+              fileType: paymentResponse.payment.paymentProof.fileType,
+              base64Content: !!paymentResponse.payment.paymentProof.base64Content
+            });
+          } else {
+            console.log('No payment proof object found in response');
+          }
+          
           // Fetch associated invoice
-          if (paymentResponse.payment.invoice_id) {
-            const invoiceResponse = await invoiceService.getInvoice(paymentResponse.payment.invoice_id);
+          if (paymentResponse.payment.invoiceId) {
+            const invoiceResponse = await invoiceService.getInvoice(paymentResponse.payment.invoiceId);
             if (invoiceResponse.invoice) {
               setInvoice(invoiceResponse.invoice);
             }
@@ -244,7 +291,7 @@ const PaymentDetails = () => {
           >
             <VStack align="flex-start" spacing={1}>
               <Text fontSize="sm" color="gray.500">ID Pembayaran</Text>
-              <Text fontWeight="bold">{payment?.payment_id}</Text>
+              <Text fontWeight="bold">{payment?.paymentId}</Text>
             </VStack>
             
             {payment && getStatusBadge(payment.status)}
@@ -334,7 +381,9 @@ const PaymentDetails = () => {
             )}
           </VStack>
         </Box>
-          {(payment?.receipt_image || payment?.paymentProof?.imageContent) && (
+        
+        {/* Enhanced Payment Proof Section with Better Debugging */}
+        {(payment?.receipt_image || payment?.paymentProof?.imageContent || payment?.paymentProof?.base64Content) && (
           <Box 
             bg={bgColor} 
             p={6} 
@@ -354,33 +403,81 @@ const PaymentDetails = () => {
                 Download
               </Button>
             </HStack>
+            
+            {/* Debug Info */}
+            {process.env.NODE_ENV === 'development' && (
+              <Box mb={4} p={3} bg="gray.100" borderRadius="md" fontSize="sm">
+                <Text fontWeight="bold">Debug Info:</Text>
+                <Text>Payment Proof Available: {payment?.paymentProof ? 'Yes' : 'No'}</Text>
+                <Text>Image Content Available: {payment?.paymentProof?.imageContent ? 'Yes' : 'No'}</Text>
+                <Text>File Type: {payment?.paymentProof?.fileType || 'Not specified'}</Text>
+                <Text>File Name: {payment?.paymentProof?.fileName || 'Not specified'}</Text>
+                <Text>Receipt Image Available: {payment?.receipt_image ? 'Yes' : 'No'}</Text>
+              </Box>
+            )}
+            
             <Box 
               borderWidth="1px" 
               borderColor={borderColor} 
               borderRadius="md" 
               overflow="hidden"
             >
+              {(() => {
+                console.log('=== RENDER DEBUG ===');
+                console.log('payment object in render:', payment);
+                console.log('payment?.paymentProof:', payment?.paymentProof);
+                console.log('payment?.paymentProof?.imageContent exists:', !!payment?.paymentProof?.imageContent);
+                console.log('payment?.paymentProof?.base64Content exists:', !!payment?.paymentProof?.base64Content);
+                console.log('payment?.receipt_image exists:', !!payment?.receipt_image);
+                return null;
+              })()}
               {payment?.paymentProof?.imageContent ? (
                 <Image 
-                  src={`data:${payment.paymentProof.fileType || 'image/png'};base64,${payment.paymentProof.imageContent}`} 
+                  src={`data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.imageContent}`} 
                   alt="Payment Proof" 
                   maxH="500px" 
                   mx="auto"
                   objectFit="contain"
+                  onError={(e) => {
+                    console.error('Error loading payment proof image:', e);
+                    console.log('Image data preview:', payment.paymentProof.imageContent?.substring(0, 100) + '...');
+                  }}
+                  onLoad={() => {
+                    console.log('Payment proof image loaded successfully');
+                  }}
+                />
+              ) : payment?.paymentProof?.base64Content ? (
+                <Image 
+                  src={`data:${payment.paymentProof.fileType || 'image/jpeg'};base64,${payment.paymentProof.base64Content}`} 
+                  alt="Payment Proof" 
+                  maxH="500px" 
+                  mx="auto"
+                  objectFit="contain"
+                  onError={(e) => {
+                    console.error('Error loading payment proof image (base64Content):', e);
+                  }}
                 />
               ) : payment?.receipt_image ? (
                 <Image 
-                  src={`data:${payment.receipt_file_type || 'image/png'};base64,${payment.receipt_image}`} 
+                  src={`data:${payment.receipt_file_type || 'image/jpeg'};base64,${payment.receipt_image}`} 
                   alt="Payment Proof" 
                   maxH="500px" 
                   mx="auto"
                   objectFit="contain"
+                  onError={(e) => {
+                    console.error('Error loading receipt image:', e);
+                  }}
                 />
-              ) : null}
+              ) : (
+                <Box p={8} textAlign="center" color="gray.500">
+                  <Text>Payment proof not available</Text>
+                  <Text fontSize="sm">No payment proof image is attached to this payment.</Text>
+                </Box>
+              )}
             </Box>
-            {payment?.paymentProof?.fileName && (
+            {(payment?.paymentProof?.fileName || payment?.receipt_image) && (
               <Text fontSize="sm" color="gray.500" mt={2}>
-                File: {payment.paymentProof.fileName}
+                File: {payment?.paymentProof?.fileName || 'receipt_image'}
               </Text>
             )}
           </Box>

@@ -142,3 +142,90 @@ func (a *RoomServiceAdapter) GetAvailableRates(ctx context.Context, req *base.Ge
 func (a *RoomServiceAdapter) CalculateBookingCost(ctx context.Context, req *base.CalculateBookingCostRequest) (*base.CalculateBookingCostResponse, error) {
 	return a.handler.CalculateBookingCost(ctx, req)
 }
+
+// ============================================================================
+// BUILDING MANAGEMENT METHODS
+// ============================================================================
+
+// GetBuildings delegates to the handler
+func (a *RoomServiceAdapter) GetBuildings(ctx context.Context, req *base.GetBuildingsRequest) (*base.GetBuildingsResponse, error) {
+	return a.handler.GetBuildings(ctx, req)
+}
+
+// GetBuilding delegates to the handler
+func (a *RoomServiceAdapter) GetBuilding(ctx context.Context, req *base.GetBuildingRequest) (*base.GetBuildingResponse, error) {
+	return a.handler.GetBuilding(ctx, req)
+}
+
+// CreateBuilding delegates to the handler
+func (a *RoomServiceAdapter) CreateBuilding(ctx context.Context, req *base.CreateBuildingRequest) (*base.CreateBuildingResponse, error) {
+	return a.handler.CreateBuilding(ctx, req)
+}
+
+// UpdateBuilding delegates to the handler
+func (a *RoomServiceAdapter) UpdateBuilding(ctx context.Context, req *base.UpdateBuildingRequest) (*base.UpdateBuildingResponse, error) {
+	return a.handler.UpdateBuilding(ctx, req)
+}
+
+// DeleteBuilding delegates to the handler
+func (a *RoomServiceAdapter) DeleteBuilding(ctx context.Context, req *base.DeleteBuildingRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.DeleteBuilding(ctx, req)
+}
+
+// GetBuildingStats delegates to the handler
+func (a *RoomServiceAdapter) GetBuildingStats(ctx context.Context, req *base.GetBuildingStatsRequest) (*base.GetBuildingStatsResponse, error) {
+	return a.handler.GetBuildingStats(ctx, req)
+}
+
+// ============================================================================
+// FLOOR MANAGEMENT METHODS
+// ============================================================================
+
+// GetBuildingFloors delegates to the handler
+func (a *RoomServiceAdapter) GetBuildingFloors(ctx context.Context, req *base.GetBuildingFloorsRequest) (*base.GetBuildingFloorsResponse, error) {
+	return a.handler.GetBuildingFloors(ctx, req)
+}
+
+// GetFloor delegates to the handler
+func (a *RoomServiceAdapter) GetFloor(ctx context.Context, req *base.GetFloorRequest) (*base.GetFloorResponse, error) {
+	return a.handler.GetFloor(ctx, req)
+}
+
+// CreateFloor delegates to the handler
+func (a *RoomServiceAdapter) CreateFloor(ctx context.Context, req *base.CreateFloorRequest) (*base.CreateFloorResponse, error) {
+	return a.handler.CreateFloor(ctx, req)
+}
+
+// UpdateFloor delegates to the handler
+func (a *RoomServiceAdapter) UpdateFloor(ctx context.Context, req *base.UpdateFloorRequest) (*base.UpdateFloorResponse, error) {
+	return a.handler.UpdateFloor(ctx, req)
+}
+
+// DeleteFloor delegates to the handler
+func (a *RoomServiceAdapter) DeleteFloor(ctx context.Context, req *base.DeleteFloorRequest) (*base.MessageStatusResponse, error) {
+	return a.handler.DeleteFloor(ctx, req)
+}
+
+// GetFloorStats delegates to the handler
+func (a *RoomServiceAdapter) GetFloorStats(ctx context.Context, req *base.GetFloorStatsRequest) (*base.GetFloorStatsResponse, error) {
+	return a.handler.GetFloorStats(ctx, req)
+}
+
+// ============================================================================
+// ENHANCED ROOM SEARCH METHODS
+// ============================================================================
+
+// SearchRooms delegates to the handler
+func (a *RoomServiceAdapter) SearchRooms(ctx context.Context, req *base.SearchRoomsRequest) (*base.SearchRoomsResponse, error) {
+	return a.handler.SearchRooms(ctx, req)
+}
+
+// GetRoomsByBuilding delegates to the handler
+func (a *RoomServiceAdapter) GetRoomsByBuilding(ctx context.Context, req *base.GetRoomsByBuildingRequest) (*base.GetRoomsResponse, error) {
+	return a.handler.GetRoomsByBuilding(ctx, req)
+}
+
+// GetRoomsByFloor delegates to the handler
+func (a *RoomServiceAdapter) GetRoomsByFloor(ctx context.Context, req *base.GetRoomsByFloorRequest) (*base.GetRoomsResponse, error) {
+	return a.handler.GetRoomsByFloor(ctx, req)
+}

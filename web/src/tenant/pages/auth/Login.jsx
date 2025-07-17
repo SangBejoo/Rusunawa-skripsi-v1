@@ -56,8 +56,23 @@ const Login = () => {
   const location = useLocation();
   const toast = useToast();
   const { login, isAuthenticated } = useTenantAuth();
-  // Get the redirect destination from state, or default to dashboard
-  const from = location.state?.from?.pathname || '/tenant/dashboard';
+  
+  // Get the redirect destination from state, sessionStorage, or default to dashboard
+  const getRedirectPath = () => {
+    // Priority: 1. from state, 2. stored location, 3. dashboard
+    if (location.state?.from?.pathname) {
+      return location.state.from.pathname;
+    }
+    
+    const storedLocation = sessionStorage.getItem('tenant_last_location');
+    if (storedLocation && storedLocation !== '/tenant/login') {
+      return storedLocation;
+    }
+    
+    return '/tenant/dashboard';
+  };
+  
+  const from = getRedirectPath();
   // Check if redirected from email verification
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -91,12 +106,19 @@ const Login = () => {
       // Clear location state to prevent showing the message again on refresh
       navigate(location.pathname, { replace: true });
     }
-  }, [location, toast, navigate]);  // Redirect if already authenticated (this is handled by the context's token verification)
+  }, [location, toast, navigate]);  // Redirect if already authenticated - but only after successful login, not on page load
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate('/tenant/dashboard', { replace: true });
+    // Only redirect if we're on the login page and user just logged in
+    // Don't redirect on initial page load or refresh
+    if (isAuthenticated && location.pathname === '/tenant/login') {
+      // Check if this is a fresh login (not a page refresh)
+      const isFromSuccessfulLogin = sessionStorage.getItem('just_logged_in');
+      if (isFromSuccessfulLogin) {
+        sessionStorage.removeItem('just_logged_in');
+        navigate(from, { replace: true });
+      }
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, from, location.pathname]);
   
   // Handle input changes
   const handleChange = (e) => {
@@ -155,7 +177,13 @@ const Login = () => {
         email: formData.email,
         password: formData.password
       });
-        if (result.success) {
+      if (result.success) {
+        // Set flag to indicate successful login
+        sessionStorage.setItem('just_logged_in', 'true');
+        
+        // Clear stored location after successful login
+        sessionStorage.removeItem('tenant_last_location');
+        
         // If login is successful, the context will handle authentication
         // and redirect will happen via the useEffect that watches isAuthenticated
         toast({
@@ -165,6 +193,9 @@ const Login = () => {
           duration: 3000,
           isClosable: true,
         });
+        
+        // Navigate to the intended destination
+        navigate(from, { replace: true });
       } else if (result.needsVerification) {
         // Handle email verification needed
         navigate('/tenant/verification-prompt', { 

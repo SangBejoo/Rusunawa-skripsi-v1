@@ -124,42 +124,34 @@ const NavBar = () => {
                 to="/tenant/bookings" 
                 label="My Bookings" 
                 active={location.pathname.includes('/tenant/bookings')} 
-              />              <DesktopNavItem 
+              />
+              <DesktopNavItem 
                 to="/tenant/dashboard" 
                 label="Dashboard" 
                 active={location.pathname.includes('/tenant/dashboard')} 
               />
               <DesktopNavItem 
-                to="/tenant/profile" 
-                label="Profile" 
-                active={location.pathname.includes('/tenant/profile')} 
-              />              <DesktopNavItem 
+                to="/tenant/documents" 
+                label="Documents" 
+                active={location.pathname.includes('/tenant/documents')} 
+              />
+              <DesktopNavItem 
                 to="/tenant/payments/history"
                 label="Payment History"
                 active={location.pathname.includes('/tenant/payments/history')}
               />
               <DesktopNavItem 
-                to="/tenant/invoices/history"
+                to="/tenant/invoices"
                 label="Invoices"
-                active={location.pathname.includes('/tenant/invoices/history')}
+                active={location.pathname.includes('/tenant/invoices')}
               />
               <DesktopNavItem 
-                to="/tenant/issues" 
+                to="/tenant/issues/report" 
                 label="Report Issue" 
                 active={location.pathname.includes('/tenant/issues')} 
               />
             </>
           )}
-          <DesktopNavItem 
-            to="/tenant/about" 
-            label="About" 
-            active={location.pathname === '/tenant/about'} 
-          />
-          <DesktopNavItem 
-            to="/tenant/contact" 
-            label="Contact" 
-            active={location.pathname === '/tenant/contact'} 
-          />
         </Stack>
 
         {/* Authentication Buttons */}
@@ -221,18 +213,6 @@ const NavBar = () => {
                 </MenuButton>                <MenuList>
                   <MenuItem as={Link} to="/tenant/profile">
                     Profile
-                  </MenuItem>
-                  <MenuItem as={Link} to="/tenant/bookings">
-                    My Bookings
-                  </MenuItem>
-                  <MenuItem as={Link} to="/tenant/payments/history">
-                    Payment History
-                  </MenuItem>
-                  <MenuItem as={Link} to="/tenant/invoices/history">
-                    Invoices
-                  </MenuItem>
-                  <MenuItem as={Link} to="/tenant/issues">
-                    Report Issue
                   </MenuItem>
                   <MenuDivider />
                   <MenuItem onClick={handleLogout}>Logout</MenuItem>
@@ -313,17 +293,17 @@ const MobileNav = ({ isAuthenticated, handleLogout }) => {
       boxShadow="md"
     >
       <MobileNavItem label="Home" href="/tenant" />
-      <MobileNavItem label="Rooms" href="/tenant/rooms" />      {isAuthenticated && (
+      <MobileNavItem label="Rooms" href="/tenant/rooms" />
+      {isAuthenticated && (
         <>
           <MobileNavItem label="My Bookings" href="/tenant/bookings" />
-          <MobileNavItem label="Profile" href="/tenant/profile" />
+          <MobileNavItem label="Dashboard" href="/tenant/dashboard" />
+          <MobileNavItem label="Documents" href="/tenant/documents" />
           <MobileNavItem label="Payment History" href="/tenant/payments/history" />
-          <MobileNavItem label="Invoices" href="/tenant/invoices/history" />
-          <MobileNavItem label="Report Issue" href="/tenant/issues" />
+          <MobileNavItem label="Invoices" href="/tenant/invoices" />
+          <MobileNavItem label="Report Issue" href="/tenant/issues/report" />
         </>
       )}
-      <MobileNavItem label="About" href="/tenant/about" />
-      <MobileNavItem label="Contact" href="/tenant/contact" />
       {isAuthenticated ? (
         <Button onClick={handleLogout} colorScheme="red" mt={2}>
           Logout

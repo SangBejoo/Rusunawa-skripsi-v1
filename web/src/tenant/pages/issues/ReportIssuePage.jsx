@@ -83,9 +83,9 @@ const ReportIssuePage = () => {
     title: '',
     description: '',
     category: '',
-    priority: 'medium',
     location: '',
     contactPhone: ''
+    // Note: priority is no longer set by tenant - will be determined by admin
   });
   
   // Multi-image state
@@ -103,11 +103,8 @@ const ReportIssuePage = () => {
     { value: 'furniture', label: 'Furniture', icon: FaHome, color: 'purple' },
     { value: 'other', label: 'Other', icon: FaExclamationTriangle, color: 'gray' }
   ];
-  const priorities = [
-    { value: 'low', label: 'Low Priority', description: 'Can wait a few days', color: 'green' },
-    { value: 'medium', label: 'Medium Priority', description: 'Should be fixed soon', color: 'yellow' },
-    { value: 'high', label: 'High Priority', description: 'Needs immediate attention', color: 'red' }
-  ];
+  
+  // Note: Priority is now determined by admin, not tenant
 
   // Load tenant's active bookings on component mount
   useEffect(() => {
@@ -312,7 +309,7 @@ const ReportIssuePage = () => {
         // Combine title and description with location info
         description: `${formData.title}\n\n${formData.description}\n\nLocation: ${formData.location}${formData.contactPhone ? `\nContact: ${formData.contactPhone}` : ''}`,
         category: formData.category || 'general',
-        priority: formData.priority || 'medium',
+        // Note: Priority will be set by admin, not included in tenant submission
         estimatedResolutionHours: 0 // Default estimation
       };      // Enhanced debugging for booking linkage
       console.log('=== ISSUE SUBMISSION DEBUG ===');
@@ -363,9 +360,9 @@ const ReportIssuePage = () => {
         title: '',
         description: '',
         category: '',
-        priority: 'medium',
         location: '',
         contactPhone: ''
+        // Note: No priority field as it's determined by admin
       });
       setSelectedImages([]);
 
@@ -705,38 +702,21 @@ const ReportIssuePage = () => {
                       </CardBody>
                     </Card>
 
-                    {/* Priority Selection */}
+                    {/* Admin Priority Notice */}
                     <Card bg={cardBg} borderWidth="1px" borderColor={borderColor}>
                       <CardHeader>
-                        <Heading size="md">Priority Level</Heading>
+                        <Heading size="md">Priority Assignment</Heading>
                       </CardHeader>
                       <CardBody>
-                        <FormControl>
-                          <RadioGroup
-                            value={formData.priority}
-                            onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
-                          >
-                            <Stack spacing={4}>
-                              {priorities.map((priority) => (
-                                <Box
-                                  key={priority.value}
-                                  p={3}
-                                  borderWidth="1px"
-                                  borderRadius="md"
-                                  borderColor={formData.priority === priority.value ? `${priority.color}.300` : borderColor}
-                                  bg={formData.priority === priority.value ? `${priority.color}.50` : 'transparent'}
-                                >
-                                  <Radio value={priority.value} colorScheme={priority.color}>
-                                    <VStack align="start" spacing={1}>
-                                      <Text fontWeight="medium">{priority.label}</Text>
-                                      <Text fontSize="sm" color="gray.600">{priority.description}</Text>
-                                    </VStack>
-                                  </Radio>
-                                </Box>
-                              ))}
-                            </Stack>
-                          </RadioGroup>
-                        </FormControl>
+                        <VStack spacing={3} align="center" textAlign="center">
+                          <Icon as={FaExclamationTriangle} color="blue.500" boxSize={8} />
+                          <Text fontWeight="medium" color="blue.600">
+                            Priority Determined by Admin
+                          </Text>
+                          <Text fontSize="sm" color="gray.600">
+                            The priority level (High, Medium, Low) for your issue will be determined by our admin team based on urgency and impact assessment. You will be notified once the priority is assigned.
+                          </Text>
+                        </VStack>
                       </CardBody>
                     </Card>
 

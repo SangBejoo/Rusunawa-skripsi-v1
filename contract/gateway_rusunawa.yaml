@@ -208,9 +208,70 @@ http:
     
     - selector: base.RoomService.UpdateRoomAvailability
       put: /v1/rooms/{room_id}/availability
-      body: "*"    # Room amenity endpoints
+      body: "*"
+      
+    # Building management endpoints
+    - selector: base.RoomService.GetBuildings
+      get: /v1/buildings
+    
+    - selector: base.RoomService.GetBuilding
+      get: /v1/buildings/{building_id}
+    
+    - selector: base.RoomService.CreateBuilding
+      post: /v1/buildings
+      body: "*"
+    
+    - selector: base.RoomService.UpdateBuilding
+      put: /v1/buildings/{building_id}
+      body: "*"
+    
+    - selector: base.RoomService.DeleteBuilding
+      delete: /v1/buildings/{building_id}
+    
+    - selector: base.RoomService.GetBuildingStats
+      get: /v1/buildings/stats
+      additional_bindings:
+        - get: /v1/buildings/{building_id}/stats
+    
+    # Floor management endpoints
+    - selector: base.RoomService.GetBuildingFloors
+      get: /v1/buildings/{building_id}/floors
+    
+    - selector: base.RoomService.GetFloor
+      get: /v1/floors/{floor_id}
+    
+    - selector: base.RoomService.CreateFloor
+      post: /v1/buildings/{building_id}/floors
+      body: "*"
+    
+    - selector: base.RoomService.UpdateFloor
+      put: /v1/floors/{floor_id}
+      body: "*"
+    
+    - selector: base.RoomService.DeleteFloor
+      delete: /v1/floors/{floor_id}
+    
+    - selector: base.RoomService.GetFloorStats
+      get: /v1/floors/stats
+      additional_bindings:
+        - get: /v1/floors/{floor_id}/stats
+        - get: /v1/buildings/{building_id}/floors/stats
+    
+    # Enhanced room search endpoints
+    - selector: base.RoomService.SearchRooms
+      post: /v1/rooms/search
+      body: "*"
+    
+    - selector: base.RoomService.GetRoomsByBuilding
+      get: /v1/buildings/{building_id}/rooms
+    
+    - selector: base.RoomService.GetRoomsByFloor
+      get: /v1/floors/{floor_id}/rooms
+      
+    # Room amenity endpoints
     - selector: base.RoomService.GetRoomAmenities
       get: /v1/rooms/{room_id}/amenities
+      
     - selector: base.RoomService.AddRoomAmenities
       post: /v1/rooms/{room_id}/amenities
       body: "*"

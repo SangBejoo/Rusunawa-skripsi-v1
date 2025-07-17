@@ -25,19 +25,27 @@ func NewRoomRepository(db *sql.DB) *RoomRepository {
 	}
 }
 
-// GetRoomByID retrieves a room by ID - Updated for Dynamic Rate System
+// GetRoomByID retrieves a room by ID - Enhanced with Building and Floor Support
 func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room, error) {
 	query := `
 		SELECT 
 			r.room_id, r.name, r.classification_id, r.capacity, r.description, 
 			r.is_available, r.created_at, r.updated_at,
-			rc.name as classification
+			r.building_id, r.floor_id, r.room_number, r.full_room_code, r.floor_number,
+			rc.name as classification,
+			b.building_code, b.building_name, b.gender_type as building_gender,
+			f.floor_name
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		LEFT JOIN buildings b ON r.building_id = b.building_id
+		LEFT JOIN building_floors f ON r.floor_id = f.floor_id
 		WHERE r.room_id = $1
 	`
 
 	room := &entity.Room{}
+	var buildingID, floorID, floorNumber sql.NullInt32
+	var buildingCode, buildingName, buildingGender, floorName sql.NullString
+
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&room.ID,
 		&room.Name,
@@ -47,11 +55,46 @@ func (r *RoomRepository) GetRoomByID(ctx context.Context, id int) (*entity.Room,
 		&room.IsAvailable,
 		&room.CreatedAt,
 		&room.UpdatedAt,
+		&buildingID,
+		&floorID,
+		&room.RoomNumber,
+		&room.FullRoomCode,
+		&floorNumber,
 		&room.Classification,
+		&buildingCode,
+		&buildingName,
+		&buildingGender,
+		&floorName,
 	)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get room by ID: %w", err)
+	}
+
+	// Handle nullable fields
+	if buildingID.Valid {
+		val := int(buildingID.Int32)
+		room.BuildingID = &val
+	}
+	if floorID.Valid {
+		val := int(floorID.Int32)
+		room.FloorID = &val
+	}
+	if floorNumber.Valid {
+		val := int(floorNumber.Int32)
+		room.FloorNumber = &val
+	}
+	if buildingCode.Valid {
+		room.BuildingCode = buildingCode.String
+	}
+	if buildingName.Valid {
+		room.BuildingName = buildingName.String
+	}
+	if buildingGender.Valid {
+		room.BuildingGender = buildingGender.String
+	}
+	if floorName.Valid {
+		room.FloorName = floorName.String
 	}
 
 	return room, nil
@@ -83,19 +126,16 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 
 	offset := (page - 1) * limit
 
-	// Build query with optional filters
+	// Build query with optional filters using enhanced view
 	whereClause := []string{}
 	args := []interface{}{}
 	argPosition := 1
 
-	baseQuery := `
-		FROM rooms r
-		JOIN room_classifications rc ON r.classification_id = rc.classification_id
-	`
+	baseQuery := `FROM v_rooms_enhanced`
 
 	// Only add filter if not empty
 	if classification != "" {
-		whereClause = append(whereClause, "rc.name = $"+strconv.Itoa(argPosition))
+		whereClause = append(whereClause, "classification_name = $"+strconv.Itoa(argPosition))
 		args = append(args, classification)
 		argPosition++
 	}
@@ -109,7 +149,7 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 	}
 
 	// Get total count
-	countQuery := "SELECT COUNT(*) " + baseQuery + whereStr
+	countQuery := "SELECT COUNT(*) " + baseQuery + " " + whereStr
 	var total int
 	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
@@ -120,15 +160,18 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 	if total == 0 {
 		return []*entity.Room{}, 0, nil
 	}
-	// Build final query with pagination
+
+	// Build final query with pagination using enhanced view
 	query := `
 		SELECT 
-			r.room_id, r.name, r.classification_id, 
-			r.capacity, r.description, 
-			r.created_at, r.updated_at,
-			rc.name as classification
-	` + baseQuery + whereStr + `
-		ORDER BY r.name
+			room_id, name, classification_id, capacity, description, 
+			is_available, created_at, updated_at,
+			building_id, floor_id, room_number, full_room_code, floor_number,
+			classification_name,
+			building_code, building_name, building_gender,
+			floor_name
+	` + baseQuery + " " + whereStr + `
+		ORDER BY building_code, floor_number, room_number
 		LIMIT $` + strconv.Itoa(argPosition) + ` OFFSET $` + strconv.Itoa(argPosition+1)
 
 	args = append(args, limit, offset)
@@ -142,18 +185,57 @@ func (r *RoomRepository) GetRooms(ctx context.Context, classification, rentalTyp
 	var rooms []*entity.Room
 	for rows.Next() {
 		room := &entity.Room{}
+		var buildingID, floorID, floorNumber sql.NullInt32
+		var buildingCode, buildingName, buildingGender, floorName sql.NullString
+
 		err := rows.Scan(
 			&room.ID,
 			&room.Name,
 			&room.ClassificationID,
 			&room.Capacity,
 			&room.Description,
+			&room.IsAvailable,
 			&room.CreatedAt,
 			&room.UpdatedAt,
+			&buildingID,
+			&floorID,
+			&room.RoomNumber,
+			&room.FullRoomCode,
+			&floorNumber,
 			&room.Classification,
+			&buildingCode,
+			&buildingName,
+			&buildingGender,
+			&floorName,
 		)
 		if err != nil {
 			return nil, 0, err
+		}
+
+		// Handle nullable fields
+		if buildingID.Valid {
+			val := int(buildingID.Int32)
+			room.BuildingID = &val
+		}
+		if floorID.Valid {
+			val := int(floorID.Int32)
+			room.FloorID = &val
+		}
+		if floorNumber.Valid {
+			val := int(floorNumber.Int32)
+			room.FloorNumber = &val
+		}
+		if buildingCode.Valid {
+			room.BuildingCode = buildingCode.String
+		}
+		if buildingName.Valid {
+			room.BuildingName = buildingName.String
+		}
+		if buildingGender.Valid {
+			room.BuildingGender = buildingGender.String
+		}
+		if floorName.Valid {
+			room.FloorName = floorName.String
 		}
 
 		// Get room amenities
@@ -208,21 +290,42 @@ func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) erro
 	}
 	defer tx.Rollback()
 
-	// Insert the room (no static rates - only gender classification)
+	// Insert the room with building and floor support
+	var tempBuildingID, tempFloorID, tempFloorNumber sql.NullInt32
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO rooms (
-			name, classification_id, capacity, description, is_available
-		) VALUES ($1, $2, $3, $4, $5)
-		RETURNING room_id, created_at, updated_at
+			name, classification_id, building_id, floor_id, room_number,
+			capacity, description, is_available
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING room_id, building_id, floor_id, room_number, full_room_code, 
+				  floor_number, created_at, updated_at
 	`,
 		room.Name,
 		room.ClassificationID,
+		room.BuildingID,
+		room.FloorID,
+		room.RoomNumber,
 		room.Capacity,
 		room.Description,
 		room.IsAvailable,
-	).Scan(&room.ID, &room.CreatedAt, &room.UpdatedAt)
+	).Scan(&room.ID, &tempBuildingID, &tempFloorID, &room.RoomNumber,
+		&room.FullRoomCode, &tempFloorNumber, &room.CreatedAt, &room.UpdatedAt)
 	if err != nil {
 		return err
+	}
+
+	// Handle nullable pointer fields
+	if tempBuildingID.Valid {
+		val := int(tempBuildingID.Int32)
+		room.BuildingID = &val
+	}
+	if tempFloorID.Valid {
+		val := int(tempFloorID.Int32)
+		room.FloorID = &val
+	}
+	if tempFloorNumber.Valid {
+		val := int(tempFloorNumber.Int32)
+		room.FloorNumber = &val
 	}
 
 	// If amenities are provided, add them
@@ -290,18 +393,24 @@ func (r *RoomRepository) UpdateRoom(ctx context.Context, room *entity.Room) erro
 	}
 	defer tx.Rollback()
 
-	// Update the room (no static rates - only gender classification)
+	// Update the room with building and floor support
 	result, err := tx.ExecContext(ctx, `
 		UPDATE rooms SET 
 			name = $1, 
-			classification_id = $2, 
-			capacity = $3, 
-			description = $4,
+			classification_id = $2,
+			building_id = $3,
+			floor_id = $4,
+			room_number = $5,
+			capacity = $6, 
+			description = $7,
 			updated_at = NOW()
-		WHERE room_id = $5
+		WHERE room_id = $8
 	`,
 		room.Name,
 		room.ClassificationID,
+		room.BuildingID,
+		room.FloorID,
+		room.RoomNumber,
 		room.Capacity,
 		room.Description,
 		room.ID,
@@ -762,13 +871,21 @@ func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entit
 			r.room_id, r.name, r.classification_id, 
 			r.capacity, r.description, r.is_available,
 			r.created_at, r.updated_at,
-			rc.name as classification
+			r.building_id, r.floor_id, r.room_number, r.full_room_code, r.floor_number,
+			rc.name as classification,
+			b.building_code, b.building_name, b.gender_type as building_gender,
+			f.floor_name
 		FROM rooms r
 		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		LEFT JOIN buildings b ON r.building_id = b.building_id
+		LEFT JOIN building_floors f ON r.floor_id = f.floor_id
 		WHERE r.room_id = $1
 	`
 
 	room := &entity.Room{}
+	var buildingID, floorID, floorNumber sql.NullInt32
+	var buildingCode, buildingName, buildingGender, floorName sql.NullString
+
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&room.ID,
 		&room.Name,
@@ -778,7 +895,16 @@ func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entit
 		&room.IsAvailable,
 		&room.CreatedAt,
 		&room.UpdatedAt,
+		&buildingID,
+		&floorID,
+		&room.RoomNumber,
+		&room.FullRoomCode,
+		&floorNumber,
 		&room.Classification,
+		&buildingCode,
+		&buildingName,
+		&buildingGender,
+		&floorName,
 	)
 
 	if err != nil {
@@ -786,6 +912,32 @@ func (r *RoomRepository) GetRoomWithDetails(ctx context.Context, id int) (*entit
 			return nil, errors.New("room not found")
 		}
 		return nil, err
+	}
+
+	// Handle nullable fields
+	if buildingID.Valid {
+		val := int(buildingID.Int32)
+		room.BuildingID = &val
+	}
+	if floorID.Valid {
+		val := int(floorID.Int32)
+		room.FloorID = &val
+	}
+	if floorNumber.Valid {
+		val := int(floorNumber.Int32)
+		room.FloorNumber = &val
+	}
+	if buildingCode.Valid {
+		room.BuildingCode = buildingCode.String
+	}
+	if buildingName.Valid {
+		room.BuildingName = buildingName.String
+	}
+	if buildingGender.Valid {
+		room.BuildingGender = buildingGender.String
+	}
+	if floorName.Valid {
+		room.FloorName = floorName.String
 	}
 
 	// Get room amenities
@@ -1417,6 +1569,662 @@ func (r *RoomRepository) GetAvailableCapacity(ctx context.Context, roomID int, c
 	}
 
 	return availableCapacity, nil
+}
+
+// ============================================================================
+// BUILDING MANAGEMENT METHODS
+// ============================================================================
+
+// GetBuildings retrieves all buildings with optional filters
+func (r *RoomRepository) GetBuildings(ctx context.Context, filter *entity.BuildingFilter) ([]*entity.Building, error) {
+	query := `
+		SELECT building_id, building_code, building_name, gender_type, 
+			   address, description, total_floors, is_active, created_at, updated_at
+		FROM buildings
+		WHERE 1=1
+	`
+
+	args := []interface{}{}
+	argIndex := 1
+
+	if filter != nil {
+		if filter.GenderType != "" {
+			query += fmt.Sprintf(" AND gender_type = $%d", argIndex)
+			args = append(args, filter.GenderType)
+			argIndex++
+		}
+		if filter.IsActive != nil {
+			query += fmt.Sprintf(" AND is_active = $%d", argIndex)
+			args = append(args, *filter.IsActive)
+			argIndex++
+		}
+	}
+
+	query += " ORDER BY building_code"
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query buildings: %w", err)
+	}
+	defer rows.Close()
+
+	var buildings []*entity.Building
+	for rows.Next() {
+		building := &entity.Building{}
+		err := rows.Scan(
+			&building.ID,
+			&building.Code,
+			&building.Name,
+			&building.GenderType,
+			&building.Address,
+			&building.Description,
+			&building.TotalFloors,
+			&building.IsActive,
+			&building.CreatedAt,
+			&building.UpdatedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan building: %w", err)
+		}
+		buildings = append(buildings, building)
+	}
+
+	return buildings, nil
+}
+
+// GetBuildingByID retrieves a building by ID
+func (r *RoomRepository) GetBuildingByID(ctx context.Context, id int) (*entity.Building, error) {
+	query := `
+		SELECT building_id, building_code, building_name, gender_type, 
+			   address, description, total_floors, is_active, created_at, updated_at
+		FROM buildings
+		WHERE building_id = $1
+	`
+
+	building := &entity.Building{}
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&building.ID,
+		&building.Code,
+		&building.Name,
+		&building.GenderType,
+		&building.Address,
+		&building.Description,
+		&building.TotalFloors,
+		&building.IsActive,
+		&building.CreatedAt,
+		&building.UpdatedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("building not found")
+		}
+		return nil, fmt.Errorf("failed to get building: %w", err)
+	}
+
+	return building, nil
+}
+
+// CreateBuilding creates a new building
+func (r *RoomRepository) CreateBuilding(ctx context.Context, building *entity.Building) (*entity.Building, error) {
+	query := `
+		INSERT INTO buildings (building_code, building_name, gender_type, address, description, total_floors)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING building_id, created_at, updated_at
+	`
+
+	err := r.db.QueryRowContext(ctx, query,
+		building.Code,
+		building.Name,
+		building.GenderType,
+		building.Address,
+		building.Description,
+		building.TotalFloors,
+	).Scan(&building.ID, &building.CreatedAt, &building.UpdatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create building: %w", err)
+	}
+
+	return building, nil
+}
+
+// UpdateBuilding updates an existing building
+func (r *RoomRepository) UpdateBuilding(ctx context.Context, building *entity.Building) (*entity.Building, error) {
+	query := `
+		UPDATE buildings 
+		SET building_code = $2, building_name = $3, gender_type = $4, 
+			address = $5, description = $6, total_floors = $7, is_active = $8,
+			updated_at = NOW()
+		WHERE building_id = $1
+		RETURNING updated_at
+	`
+
+	err := r.db.QueryRowContext(ctx, query,
+		building.ID,
+		building.Code,
+		building.Name,
+		building.GenderType,
+		building.Address,
+		building.Description,
+		building.TotalFloors,
+		building.IsActive,
+	).Scan(&building.UpdatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update building: %w", err)
+	}
+
+	return building, nil
+}
+
+// DeleteBuilding deletes a building (soft delete by setting is_active = false)
+func (r *RoomRepository) DeleteBuilding(ctx context.Context, id int) error {
+	query := `UPDATE buildings SET is_active = false, updated_at = NOW() WHERE building_id = $1`
+
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete building: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("building not found")
+	}
+
+	return nil
+}
+
+// GetBuildingStats retrieves statistics for buildings
+func (r *RoomRepository) GetBuildingStats(ctx context.Context, buildingID *int) ([]*entity.BuildingStats, error) {
+	query := `
+		SELECT 
+			b.building_id, b.building_code, b.building_name, b.gender_type, b.total_floors,
+			COUNT(r.room_id) as total_rooms,
+			COUNT(CASE WHEN r.is_available THEN 1 END) as available_rooms,
+			COUNT(CASE WHEN NOT r.is_available THEN 1 END) as occupied_rooms,
+			COALESCE(SUM(r.capacity), 0) as total_capacity,
+			COUNT(CASE WHEN rc.name = 'perempuan' THEN 1 END) as female_rooms,
+			COUNT(CASE WHEN rc.name = 'laki_laki' THEN 1 END) as male_rooms,
+			COUNT(CASE WHEN rc.name = 'VIP' THEN 1 END) as vip_rooms,
+			COUNT(CASE WHEN rc.name = 'ruang_rapat' THEN 1 END) as meeting_rooms
+		FROM buildings b
+		LEFT JOIN rooms r ON b.building_id = r.building_id
+		LEFT JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		WHERE b.is_active = true
+	`
+
+	args := []interface{}{}
+	if buildingID != nil {
+		query += " AND b.building_id = $1"
+		args = append(args, *buildingID)
+	}
+
+	query += " GROUP BY b.building_id, b.building_code, b.building_name, b.gender_type, b.total_floors ORDER BY b.building_code"
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query building stats: %w", err)
+	}
+	defer rows.Close()
+
+	var stats []*entity.BuildingStats
+	for rows.Next() {
+		stat := &entity.BuildingStats{
+			Building: &entity.Building{},
+		}
+		err := rows.Scan(
+			&stat.Building.ID,
+			&stat.Building.Code,
+			&stat.Building.Name,
+			&stat.Building.GenderType,
+			&stat.Building.TotalFloors,
+			&stat.TotalRooms,
+			&stat.AvailableRooms,
+			&stat.OccupiedRooms,
+			&stat.TotalCapacity,
+			&stat.FemaleRooms,
+			&stat.MaleRooms,
+			&stat.VIPRooms,
+			&stat.MeetingRooms,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan building stats: %w", err)
+		}
+		stats = append(stats, stat)
+	}
+
+	return stats, nil
+}
+
+// ============================================================================
+// FLOOR MANAGEMENT METHODS
+// ============================================================================
+
+// GetFloorsByBuilding retrieves floors for a specific building
+func (r *RoomRepository) GetFloorsByBuilding(ctx context.Context, buildingID int, isAvailable *bool) ([]*entity.BuildingFloor, error) {
+	query := `
+		SELECT f.floor_id, f.building_id, f.floor_number, f.floor_name, 
+			   f.description, f.total_rooms, f.is_available, f.created_at,
+			   b.building_code, b.building_name
+		FROM building_floors f
+		JOIN buildings b ON f.building_id = b.building_id
+		WHERE f.building_id = $1
+	`
+
+	args := []interface{}{buildingID}
+	if isAvailable != nil {
+		query += " AND f.is_available = $2"
+		args = append(args, *isAvailable)
+	}
+
+	query += " ORDER BY f.floor_number"
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query floors: %w", err)
+	}
+	defer rows.Close()
+
+	var floors []*entity.BuildingFloor
+	for rows.Next() {
+		floor := &entity.BuildingFloor{
+			Building: &entity.Building{},
+		}
+		err := rows.Scan(
+			&floor.ID,
+			&floor.BuildingID,
+			&floor.FloorNumber,
+			&floor.FloorName,
+			&floor.Description,
+			&floor.TotalRooms,
+			&floor.IsAvailable,
+			&floor.CreatedAt,
+			&floor.Building.Code,
+			&floor.Building.Name,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan floor: %w", err)
+		}
+		floors = append(floors, floor)
+	}
+
+	return floors, nil
+}
+
+// GetFloorByID retrieves a floor by ID
+func (r *RoomRepository) GetFloorByID(ctx context.Context, id int) (*entity.BuildingFloor, error) {
+	query := `
+		SELECT f.floor_id, f.building_id, f.floor_number, f.floor_name, 
+			   f.description, f.total_rooms, f.is_available, f.created_at,
+			   b.building_code, b.building_name
+		FROM building_floors f
+		JOIN buildings b ON f.building_id = b.building_id
+		WHERE f.floor_id = $1
+	`
+
+	floor := &entity.BuildingFloor{
+		Building: &entity.Building{},
+	}
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&floor.ID,
+		&floor.BuildingID,
+		&floor.FloorNumber,
+		&floor.FloorName,
+		&floor.Description,
+		&floor.TotalRooms,
+		&floor.IsAvailable,
+		&floor.CreatedAt,
+		&floor.Building.Code,
+		&floor.Building.Name,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("floor not found")
+		}
+		return nil, fmt.Errorf("failed to get floor: %w", err)
+	}
+
+	return floor, nil
+}
+
+// CreateFloor creates a new floor
+func (r *RoomRepository) CreateFloor(ctx context.Context, floor *entity.BuildingFloor) (*entity.BuildingFloor, error) {
+	query := `
+		INSERT INTO building_floors (building_id, floor_number, floor_name, description)
+		VALUES ($1, $2, $3, $4)
+		RETURNING floor_id, created_at
+	`
+
+	err := r.db.QueryRowContext(ctx, query,
+		floor.BuildingID,
+		floor.FloorNumber,
+		floor.FloorName,
+		floor.Description,
+	).Scan(&floor.ID, &floor.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create floor: %w", err)
+	}
+
+	return floor, nil
+}
+
+// UpdateFloor updates an existing floor
+func (r *RoomRepository) UpdateFloor(ctx context.Context, floor *entity.BuildingFloor) (*entity.BuildingFloor, error) {
+	query := `
+		UPDATE building_floors 
+		SET floor_number = $2, floor_name = $3, description = $4, is_available = $5
+		WHERE floor_id = $1
+	`
+
+	_, err := r.db.ExecContext(ctx, query,
+		floor.ID,
+		floor.FloorNumber,
+		floor.FloorName,
+		floor.Description,
+		floor.IsAvailable,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update floor: %w", err)
+	}
+
+	return floor, nil
+}
+
+// DeleteFloor deletes a floor
+func (r *RoomRepository) DeleteFloor(ctx context.Context, id int) error {
+	// Check if floor has any rooms
+	checkQuery := `SELECT COUNT(*) FROM rooms WHERE floor_id = $1`
+	var roomCount int
+	err := r.db.QueryRowContext(ctx, checkQuery, id).Scan(&roomCount)
+	if err != nil {
+		return fmt.Errorf("failed to check floor rooms: %w", err)
+	}
+
+	if roomCount > 0 {
+		return fmt.Errorf("cannot delete floor: floor has %d rooms assigned", roomCount)
+	}
+
+	query := `DELETE FROM building_floors WHERE floor_id = $1`
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete floor: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("floor not found")
+	}
+
+	return nil
+}
+
+// GetFloorStats retrieves statistics for floors
+func (r *RoomRepository) GetFloorStats(ctx context.Context, floorID *int, buildingID *int) ([]*entity.FloorStats, error) {
+	query := `
+		SELECT 
+			f.floor_id, f.building_id, f.floor_number, f.floor_name,
+			b.building_code, b.building_name,
+			COUNT(r.room_id) as total_rooms,
+			COUNT(CASE WHEN r.is_available THEN 1 END) as available_rooms,
+			COALESCE(SUM(r.capacity), 0) as total_capacity
+		FROM building_floors f
+		JOIN buildings b ON f.building_id = b.building_id
+		LEFT JOIN rooms r ON f.floor_id = r.floor_id
+		WHERE 1=1
+	`
+
+	args := []interface{}{}
+	argIndex := 1
+
+	if floorID != nil {
+		query += fmt.Sprintf(" AND f.floor_id = $%d", argIndex)
+		args = append(args, *floorID)
+		argIndex++
+	}
+	if buildingID != nil {
+		query += fmt.Sprintf(" AND f.building_id = $%d", argIndex)
+		args = append(args, *buildingID)
+		argIndex++
+	}
+
+	query += " GROUP BY f.floor_id, f.building_id, f.floor_number, f.floor_name, b.building_code, b.building_name ORDER BY b.building_code, f.floor_number"
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query floor stats: %w", err)
+	}
+	defer rows.Close()
+
+	var stats []*entity.FloorStats
+	for rows.Next() {
+		stat := &entity.FloorStats{
+			Floor: &entity.BuildingFloor{
+				Building: &entity.Building{},
+			},
+		}
+		err := rows.Scan(
+			&stat.Floor.ID,
+			&stat.Floor.BuildingID,
+			&stat.Floor.FloorNumber,
+			&stat.Floor.FloorName,
+			&stat.Floor.Building.Code,
+			&stat.Floor.Building.Name,
+			&stat.TotalRooms,
+			&stat.AvailableRooms,
+			&stat.TotalCapacity,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan floor stats: %w", err)
+		}
+		stats = append(stats, stat)
+	}
+
+	return stats, nil
+}
+
+// ============================================================================
+// ENHANCED ROOM SEARCH METHODS
+// ============================================================================
+
+// SearchRooms performs advanced room search with building/floor filtering
+func (r *RoomRepository) SearchRooms(ctx context.Context, filter *entity.RoomSearchFilter, page, limit int, sortBy, sortOrder string) ([]*entity.Room, int, error) {
+	baseQuery := `
+		FROM rooms r
+		LEFT JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		LEFT JOIN buildings b ON r.building_id = b.building_id
+		LEFT JOIN building_floors f ON r.floor_id = f.floor_id
+		WHERE 1=1
+	`
+
+	args := []interface{}{}
+	argIndex := 1
+
+	if filter != nil {
+		if filter.BuildingID != nil {
+			baseQuery += fmt.Sprintf(" AND r.building_id = $%d", argIndex)
+			args = append(args, *filter.BuildingID)
+			argIndex++
+		}
+		if filter.BuildingCode != "" {
+			baseQuery += fmt.Sprintf(" AND b.building_code = $%d", argIndex)
+			args = append(args, filter.BuildingCode)
+			argIndex++
+		}
+		if filter.FloorID != nil {
+			baseQuery += fmt.Sprintf(" AND r.floor_id = $%d", argIndex)
+			args = append(args, *filter.FloorID)
+			argIndex++
+		}
+		if filter.FloorNumber != nil {
+			baseQuery += fmt.Sprintf(" AND f.floor_number = $%d", argIndex)
+			args = append(args, *filter.FloorNumber)
+			argIndex++
+		}
+		if filter.Classification != "" {
+			baseQuery += fmt.Sprintf(" AND rc.name = $%d", argIndex)
+			args = append(args, filter.Classification)
+			argIndex++
+		}
+		if filter.MinCapacity > 0 {
+			baseQuery += fmt.Sprintf(" AND r.capacity >= $%d", argIndex)
+			args = append(args, filter.MinCapacity)
+			argIndex++
+		}
+		if filter.MaxCapacity > 0 {
+			baseQuery += fmt.Sprintf(" AND r.capacity <= $%d", argIndex)
+			args = append(args, filter.MaxCapacity)
+			argIndex++
+		}
+		if filter.IsAvailable != nil {
+			baseQuery += fmt.Sprintf(" AND r.is_available = $%d", argIndex)
+			args = append(args, *filter.IsAvailable)
+			argIndex++
+		}
+		if filter.SearchQuery != "" {
+			baseQuery += fmt.Sprintf(" AND (r.name ILIKE $%d OR r.description ILIKE $%d OR r.full_room_code ILIKE $%d)", argIndex, argIndex+1, argIndex+2)
+			searchPattern := "%" + filter.SearchQuery + "%"
+			args = append(args, searchPattern, searchPattern, searchPattern)
+			argIndex += 3
+		}
+	}
+
+	// Count total records
+	countQuery := "SELECT COUNT(*) " + baseQuery
+	var total int
+	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count rooms: %w", err)
+	}
+
+	// Build sort clause
+	var orderBy string
+	switch sortBy {
+	case "name":
+		orderBy = "r.name"
+	case "capacity":
+		orderBy = "r.capacity"
+	case "floor_number":
+		orderBy = "f.floor_number"
+	case "created_at":
+		orderBy = "r.created_at"
+	default:
+		orderBy = "b.building_code, f.floor_number, r.room_number"
+	}
+
+	if sortOrder == "desc" {
+		orderBy += " DESC"
+	} else {
+		orderBy += " ASC"
+	}
+
+	// Main query with pagination
+	selectQuery := `
+		SELECT 
+			r.room_id, r.name, r.classification_id, r.capacity, r.description, 
+			r.is_available, r.created_at, r.updated_at,
+			r.building_id, r.floor_id, r.room_number, r.full_room_code, r.floor_number,
+			rc.name as classification,
+			b.building_code, b.building_name, b.gender_type as building_gender,
+			f.floor_name
+	` + baseQuery + ` ORDER BY ` + orderBy
+
+	// Add pagination
+	offset := (page - 1) * limit
+	selectQuery += fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIndex, argIndex+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, selectQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to query rooms: %w", err)
+	}
+	defer rows.Close()
+
+	var rooms []*entity.Room
+	for rows.Next() {
+		room := &entity.Room{}
+		var buildingID, floorID, floorNumber sql.NullInt32
+		var buildingCode, buildingName, buildingGender, floorName sql.NullString
+
+		err := rows.Scan(
+			&room.ID,
+			&room.Name,
+			&room.ClassificationID,
+			&room.Capacity,
+			&room.Description,
+			&room.IsAvailable,
+			&room.CreatedAt,
+			&room.UpdatedAt,
+			&buildingID,
+			&floorID,
+			&room.RoomNumber,
+			&room.FullRoomCode,
+			&floorNumber,
+			&room.Classification,
+			&buildingCode,
+			&buildingName,
+			&buildingGender,
+			&floorName,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan room: %w", err)
+		}
+
+		// Handle nullable fields
+		if buildingID.Valid {
+			val := int(buildingID.Int32)
+			room.BuildingID = &val
+		}
+		if floorID.Valid {
+			val := int(floorID.Int32)
+			room.FloorID = &val
+		}
+		if floorNumber.Valid {
+			val := int(floorNumber.Int32)
+			room.FloorNumber = &val
+		}
+		if buildingCode.Valid {
+			room.BuildingCode = buildingCode.String
+		}
+		if buildingName.Valid {
+			room.BuildingName = buildingName.String
+		}
+		if buildingGender.Valid {
+			room.BuildingGender = buildingGender.String
+		}
+		if floorName.Valid {
+			room.FloorName = floorName.String
+		}
+
+		rooms = append(rooms, room)
+	}
+
+	return rooms, total, nil
+}
+
+// GetRoomsByBuilding retrieves rooms for a specific building
+func (r *RoomRepository) GetRoomsByBuilding(ctx context.Context, buildingID int, classification string, isAvailable *bool, page, limit int) ([]*entity.Room, int, error) {
+	filter := &entity.RoomSearchFilter{
+		BuildingID:     &buildingID,
+		Classification: classification,
+		IsAvailable:    isAvailable,
+	}
+	return r.SearchRooms(ctx, filter, page, limit, "", "")
+}
+
+// GetRoomsByFloor retrieves rooms for a specific floor
+func (r *RoomRepository) GetRoomsByFloor(ctx context.Context, floorID int, classification string, isAvailable *bool, page, limit int) ([]*entity.Room, int, error) {
+	filter := &entity.RoomSearchFilter{
+		FloorID:        &floorID,
+		Classification: classification,
+		IsAvailable:    isAvailable,
+	}
+	return r.SearchRooms(ctx, filter, page, limit, "", "")
 }
 
 // IsRoomAvailableForBooking checks if room can accommodate one more booking for given dates

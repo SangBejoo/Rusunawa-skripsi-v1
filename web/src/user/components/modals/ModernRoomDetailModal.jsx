@@ -54,7 +54,8 @@ import {
   NumberInputField,
   NumberInputStepper,
   NumberIncrementStepper,
-  NumberDecrementStepper
+  NumberDecrementStepper,
+  Progress
 } from '@chakra-ui/react';
 import {
   FiHome,
@@ -82,12 +83,164 @@ import RoomImageGallery from '../room/RoomImageGallery';
 
 // Image Gallery Component
 // Main Room Detail Modal Component
-const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
+const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFilter = 'current' }) => {
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editFormData, setEditFormData] = useState({});
   const toast = useToast();
+
+  // Helper function to get filtered occupants based on date filter (same as RoomManagement)
+  const getFilteredOccupants = (occupants, dateFilter = 'current') => {
+    if (!occupants || occupants.length === 0) return [];
+    
+    const now = new Date();
+    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
+    const startOfYear = new Date(now.getFullYear(), 0, 1);
+    const endOfYear = new Date(now.getFullYear(), 11, 31);
+    
+    console.log(`🔍 [Modal] Filtering ${occupants.length} occupants with filter: ${dateFilter}`);
+    console.log(`📅 [Modal] Today: ${now.toISOString()}`);
+    
+    // Helper function to parse protobuf timestamp
+    const parseProtobufTimestamp = (timestamp) => {
+      if (!timestamp) return null;
+      if (timestamp instanceof Date) return timestamp;
+      if (timestamp.seconds) {
+        return new Date(parseInt(timestamp.seconds) * 1000);
+      }
+      if (typeof timestamp === 'string') {
+        const date = new Date(timestamp);
+        if (!isNaN(date.getTime())) return date;
+      }
+      return new Date(timestamp);
+    };
+
+    const filtered = occupants.filter(occ => {
+      console.log(`👤 [Modal] Checking occupant: ${occ.tenantName}, status: ${occ.status}, checkIn: ${occ.checkIn}, checkOut: ${occ.checkOut}`);
+      
+      if (!occ.status || occ.status !== 'approved') {
+        console.log(`❌ [Modal] Rejected: status is ${occ.status}, not approved`);
+        return false;
+      }
+      
+      const checkIn = parseProtobufTimestamp(occ.checkIn);
+      const checkOut = parseProtobufTimestamp(occ.checkOut);
+      
+      console.log(`📅 [Modal] Parsed dates - checkIn: ${checkIn?.toISOString()}, checkOut: ${checkOut?.toISOString()}`);
+      
+      if (!checkIn || !checkOut) {
+        console.log(`❌ [Modal] Rejected: invalid dates`);
+        return false;
+      }
+      
+      let isMatch = false;
+      switch (dateFilter) {
+        case 'current':
+          isMatch = checkIn <= now && now <= checkOut;
+          console.log(`🎯 [Modal] Current filter: checkIn(${checkIn.toDateString()}) <= now(${now.toDateString()}) <= checkOut(${checkOut.toDateString()}) = ${isMatch}`);
+          break;
+          
+        case 'this_year':
+          isMatch = checkIn >= startOfYear && checkIn <= endOfYear;
+          console.log(`📆 [Modal] This year filter: ${isMatch}`);
+          break;
+          
+        case 'last_6_months':
+          isMatch = checkIn >= sixMonthsAgo && checkIn <= now;
+          console.log(`📅 [Modal] Last 6 months filter: ${isMatch}`);
+          break;
+          
+        case 'future':
+          isMatch = checkIn > now;
+          console.log(`🔮 [Modal] Future filter: ${isMatch}`);
+          break;
+          
+        case 'all':
+          isMatch = true;
+          console.log(`🌐 [Modal] All filter: ${isMatch}`);
+          break;
+          
+        default:
+          isMatch = checkIn <= now && now <= checkOut;
+          console.log(`🎯 [Modal] Default filter: ${isMatch}`);
+          break;
+      }
+      
+      console.log(`✅ [Modal] Final result for ${occ.tenantName}: ${isMatch}`);
+      return isMatch;
+    });
+    
+    console.log(`🎉 [Modal] Filtered result: ${filtered.length} out of ${occupants.length} occupants match filter ${dateFilter}`);
+    return filtered;
+  };
+
+  // Helper function to get occupancy statistics by period
+  const getOccupancyStats = () => {
+    if (!room || !room.occupants) return {};
+    
+    const periods = ['current', 'this_year', 'last_6_months', 'future', 'all'];
+    const stats = {};
+    
+    periods.forEach(period => {
+      const filtered = getFilteredOccupants(room.occupants, period);
+      
+      // For 'current' period, count concurrent active bookings (beds occupied)
+      // For other periods, count unique tenants who stayed during that period
+      let count;
+      
+      if (period === 'current') {
+        // Count concurrent active bookings (each booking = 1 bed occupied)
+        const now = new Date();
+        const concurrentBookings = filtered.filter(occ => {
+          const checkIn = new Date(occ.checkIn);
+          const checkOut = new Date(occ.checkOut);
+          return checkIn <= now && now <= checkOut;
+        });
+        count = concurrentBookings.length; // Each booking occupies 1 bed
+        
+        console.log(`🛏️ [${period}] Concurrent bookings: ${count} (${concurrentBookings.map(b => `${b.tenantName}(${b.tenantId})`).join(', ')})`);
+      } else {
+        // For historical/future periods, count unique tenants
+        const uniqueTenants = new Set(filtered.map(occ => occ.tenantId));
+        count = uniqueTenants.size;
+        
+        console.log(`👥 [${period}] Unique tenants: ${count} (${Array.from(uniqueTenants).join(', ')})`);
+      }
+      
+      const percentage = Math.round((count / (room.capacity || 1)) * 100);
+      
+      // Add warning for over-capacity situations
+      const isOverCapacity = count > room.capacity;
+      
+      stats[period] = {
+        count,
+        percentage,
+        status: count === 0 ? 'available' : count >= room.capacity ? 'full' : 'partial',
+        color: isOverCapacity ? 'red' : count === 0 ? 'green' : count >= room.capacity ? 'orange' : 'green',
+        isOverCapacity,
+        anomaly: isOverCapacity ? `⚠️ Over-capacity: ${count} > ${room.capacity}` : null
+      };
+    });
+    
+    return stats;
+  };
+
+  // Helper function to standardize gender display
+  const getGenderDisplay = (gender) => {
+    switch (gender) {
+      case 'L':
+      case 'male':
+      case 'laki_laki':
+        return { label: 'Laki-laki', color: 'blue' };
+      case 'P':
+      case 'female':
+      case 'perempuan':
+        return { label: 'Perempuan', color: 'pink' };
+      default:
+        return { label: gender || 'Tidak Diketahui', color: 'gray' };
+    }
+  };
 
   useEffect(() => {
     if (isOpen && roomId) {
@@ -117,6 +270,17 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
         updated_at: response.room.updatedAt,
         classification: response.room.classification?.name || '-',
         rental_type: response.room.rentalType?.name || '-',
+        // Building and Floor Information
+        buildingId: response.room.buildingId,
+        floorId: response.room.floorId,
+        roomNumber: response.room.roomNumber,
+        fullRoomCode: response.room.fullRoomCode,
+        floorNumber: response.room.floorNumber,
+        buildingCode: response.room.buildingCode,
+        buildingName: response.room.buildingName,
+        buildingGender: response.room.buildingGender,
+        floorName: response.room.floorName,
+        isAvailable: response.room.isAvailable,
         amenities: response.room.amenities?.map(amenity => ({
           id: `${amenity.roomId}_${amenity.name}`,
           room_id: amenity.roomId,
@@ -127,15 +291,15 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
           isCustom: amenity.isCustom
         })) || [],
         occupants: response.room.occupants?.map(occupant => ({
-          booking_id: occupant.bookingId,
-          tenant_id: occupant.tenantId,
-          name: occupant.name,
+          bookingId: occupant.bookingId,
+          tenantId: occupant.tenantId,
+          tenantName: occupant.name,
           email: occupant.email,
           gender: occupant.gender,
-          check_in: occupant.checkIn,
-          check_out: occupant.checkOut,
+          checkIn: occupant.checkIn,
+          checkOut: occupant.checkOut,
           status: occupant.status,
-          payment_status: occupant.paymentStatus
+          paymentStatus: occupant.paymentStatus
         })) || [],
         images: response.room.images?.map(img => ({
           image_id: img.imageId || img.image_id,
@@ -270,13 +434,34 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
         <ModalHeader>
           <HStack justify="space-between">
             <VStack align="start" spacing={1}>
-              <Text fontSize="xl" fontWeight="bold">
-                {room.name}
-              </Text>
-              <HStack>
+              <HStack spacing={3}>
+                <Text fontSize="xl" fontWeight="bold">
+                  {room.name}
+                </Text>
+                {room.fullRoomCode && (
+                  <Badge colorScheme="blue" fontSize="md" px={3} py={1}>
+                    {room.fullRoomCode}
+                  </Badge>
+                )}
+              </HStack>
+              <HStack spacing={2} flexWrap="wrap">
+                <HStack spacing={1}>
+                  <FiMapPin size="14px" />
+                  <Text fontSize="sm" color="gray.600">
+                    {room.buildingName} - {room.floorName || `Lantai ${room.floorNumber}`}
+                  </Text>
+                </HStack>
                 <Badge colorScheme="blue">{room.classification}</Badge>
                 <Badge colorScheme="green">{room.rental_type}</Badge>
                 <Badge colorScheme="purple">ID: {room.room_id}</Badge>
+                {dateFilter !== 'current' && (
+                  <Badge colorScheme="orange" variant="solid">
+                    {dateFilter === 'this_year' ? 'Periode: Tahun Ini' :
+                     dateFilter === 'last_6_months' ? 'Periode: 6 Bulan Terakhir' :
+                     dateFilter === 'future' ? 'Periode: Mendatang' :
+                     dateFilter === 'all' ? 'Periode: Semua' : 'Filter Khusus'}
+                  </Badge>
+                )}
               </HStack>
             </VStack>
             
@@ -315,6 +500,7 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
           <Tabs variant="enclosed" colorScheme="blue">
             <TabList>
               <Tab>Ikhtisar</Tab>
+              <Tab>Hunian {(room.occupants || []).length > 0 ? `(${room.occupants.length})` : ''}</Tab>
               <Tab>Gambar {(room.images || []).length > 0 ? `(${room.images.length})` : ''}</Tab>
               <Tab>Fasilitas {(room.amenities || []).length > 0 ? `(${room.amenities.length})` : ''}</Tab>
             </TabList>
@@ -377,21 +563,87 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                           </VStack>
                         ) : (
                           <>
+                            {/* Room Code and Building Information */}
                             <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-                              <Stat>
-                                <StatLabel>Kapasitas</StatLabel>
-                                <StatNumber>{room.capacity} orang</StatNumber>
-                              </Stat>
-                              
-                              <Stat>
-                                <StatLabel>Sistem Tarif</StatLabel>
-                                <StatNumber>
-                                  <Badge colorScheme="green" fontSize="sm">
-                                    Harga Dinamis
-                                  </Badge>
-                                </StatNumber>
-                                <StatHelpText>Berdasarkan tipe penyewa</StatHelpText>
-                              </Stat>
+                              <Card bg="blue.50" borderLeft="4px solid" borderLeftColor="blue.400">
+                                <CardBody p={4}>
+                                  <VStack align="start" spacing={2}>
+                                    <HStack>
+                                      <FiHome color="blue" />
+                                      <Text fontWeight="bold" color="blue.600">Informasi Lokasi</Text>
+                                    </HStack>
+                                    <VStack align="start" spacing={1}>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Kode Kamar:</Text>
+                                        <Badge colorScheme="blue" fontSize="sm" fontWeight="bold">
+                                          {room.fullRoomCode || `${room.buildingCode}-${room.roomNumber}`}
+                                        </Badge>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Gedung:</Text>
+                                        <Text fontSize="sm" fontWeight="semibold">
+                                          {room.buildingName} ({room.buildingCode})
+                                        </Text>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Lantai:</Text>
+                                        <Text fontSize="sm" fontWeight="semibold">
+                                          {room.floorName || `Lantai ${room.floorNumber}`}
+                                        </Text>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">No. Kamar:</Text>
+                                        <Text fontSize="sm" fontWeight="semibold">
+                                          {room.roomNumber}
+                                        </Text>
+                                      </HStack>
+                                    </VStack>
+                                  </VStack>
+                                </CardBody>
+                              </Card>
+
+                              <Card bg="green.50" borderLeft="4px solid" borderLeftColor="green.400">
+                                <CardBody p={4}>
+                                  <VStack align="start" spacing={2}>
+                                    <HStack>
+                                      <FiUsers color="green" />
+                                      <Text fontWeight="bold" color="green.600">Spesifikasi Kamar</Text>
+                                    </HStack>
+                                    <VStack align="start" spacing={1}>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Kapasitas:</Text>
+                                        <Badge colorScheme="green" fontSize="sm">
+                                          {room.capacity} orang
+                                        </Badge>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Gender:</Text>
+                                        <Badge 
+                                          colorScheme={room.buildingGender === 'perempuan' ? 'pink' : 'blue'} 
+                                          fontSize="sm"
+                                        >
+                                          {room.buildingGender === 'perempuan' ? 'Perempuan' : 'Laki-laki'}
+                                        </Badge>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Ketersediaan:</Text>
+                                        <Badge 
+                                          colorScheme={room.isAvailable ? 'green' : 'red'} 
+                                          fontSize="sm"
+                                        >
+                                          {room.isAvailable ? 'Tersedia' : 'Tidak Tersedia'}
+                                        </Badge>
+                                      </HStack>
+                                      <HStack>
+                                        <Text fontSize="sm" color="gray.600" minW="100px">Sistem Tarif:</Text>
+                                        <Badge colorScheme="purple" fontSize="sm">
+                                          Harga Dinamis
+                                        </Badge>
+                                      </HStack>
+                                    </VStack>
+                                  </VStack>
+                                </CardBody>
+                              </Card>
                             </SimpleGrid>
 
                             {room.description && (
@@ -435,56 +687,61 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                     <CardBody>
                       <VStack align="stretch" spacing={4}>
                         <HStack justify="space-between">
-                          <Heading size="md">Penghuni Saat Ini</Heading>
+                          <Heading size="md">
+                            Penghuni {dateFilter === 'current' ? 'Saat Ini' : 
+                                     dateFilter === 'this_year' ? 'Tahun Ini' :
+                                     dateFilter === 'last_6_months' ? '6 Bulan Terakhir' :
+                                     dateFilter === 'future' ? 'Mendatang' : 'Semua'}
+                          </Heading>
                           <HStack spacing={2}>
                             <Badge colorScheme="blue" size="sm">
-                              {room.occupants?.length || 0}/{room.capacity}
+                              {getFilteredOccupants(room.occupants || [], dateFilter).length}/{room.capacity}
                             </Badge>
                             <Badge 
-                              colorScheme={room.occupants?.length === room.capacity ? "red" : "green"}
+                              colorScheme={getFilteredOccupants(room.occupants || [], dateFilter).length === room.capacity ? "red" : "green"}
                               size="sm"
                             >
-                              {room.occupants?.length === room.capacity ? "Penuh" : "Tersedia"}
+                              {getFilteredOccupants(room.occupants || [], dateFilter).length === room.capacity ? "Penuh" : "Tersedia"}
                             </Badge>
                           </HStack>
                         </HStack>
                         
-                        {room.occupants && room.occupants.length > 0 ? (
+                        {getFilteredOccupants(room.occupants || [], dateFilter).length > 0 ? (
                           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                            {room.occupants.map((occupant, index) => (
-                              <Card key={occupant.booking_id || index} size="sm">
+                            {getFilteredOccupants(room.occupants, dateFilter).map((occupant, index) => (
+                              <Card key={occupant.bookingId || index} size="sm">
                                 <CardBody>
                                   <HStack spacing={3}>
                                     <Avatar 
                                       size="md" 
-                                      name={occupant.name}
-                                      bg={occupant.gender === 'male' ? 'blue.500' : 'pink.500'}
+                                      name={occupant.tenantName}
+                                      bg={getGenderDisplay(occupant.gender).color + '.500'}
                                     />
                                     <VStack align="start" spacing={1} flex="1">
                                       <Text fontWeight="bold" fontSize="sm">
-                                        {occupant.name}
+                                        {occupant.tenantName}
                                       </Text>
                                       <Text fontSize="xs" color="gray.600">
-                                        ID: {occupant.tenant_id}
+                                        ID: {occupant.tenantId}
                                       </Text>
                                       {occupant.email && (
                                         <Text fontSize="xs" color="gray.600">
                                           {occupant.email}
                                         </Text>
                                       )}
-                                      {occupant.check_in && (
+                                      {occupant.checkIn && (
                                         <HStack spacing={1}>
                                           <FiCalendar size="12px" />
                                           <Text fontSize="xs" color="gray.500">
-                                            Masuk: {new Date(occupant.check_in).toLocaleDateString()}
+                                            Masuk: {new Date(occupant.checkIn).toLocaleDateString()}
                                           </Text>
                                         </HStack>
                                       )}
-                                      {occupant.check_out && (
+                                      {occupant.checkOut && (
                                         <HStack spacing={1}>
                                           <FiCalendar size="12px" />
                                           <Text fontSize="xs" color="gray.500">
-                                            Keluar: {new Date(occupant.check_out).toLocaleDateString()}
+                                            Keluar: {new Date(occupant.checkOut).toLocaleDateString()}
                                           </Text>
                                         </HStack>
                                       )}
@@ -500,15 +757,15 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                                             {occupant.status === 'active' ? 'Aktif' : occupant.status === 'inactive' ? 'Tidak Aktif' : occupant.status}
                                           </Badge>
                                         )}
-                                        {occupant.payment_status && (
+                                        {occupant.paymentStatus && (
                                           <Badge 
                                             size="xs" 
                                             colorScheme={
-                                              occupant.payment_status === 'paid' ? 'green' :
-                                              occupant.payment_status === 'pending' ? 'yellow' : 'red'
+                                              occupant.paymentStatus === 'paid' ? 'green' :
+                                              occupant.paymentStatus === 'pending' ? 'yellow' : 'red'
                                             }
                                           >
-                                            {occupant.payment_status === 'paid' ? 'Lunas' : occupant.payment_status === 'pending' ? 'Menunggu' : occupant.payment_status}
+                                            {occupant.paymentStatus === 'paid' ? 'Lunas' : occupant.paymentStatus === 'pending' ? 'Menunggu' : occupant.paymentStatus}
                                           </Badge>
                                         )}
                                       </HStack>
@@ -527,6 +784,285 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated }) => {
                               </Text>
                               <Text fontSize="sm" color="gray.400" textAlign="center">
                                 Kamar ini tersedia untuk pemesanan baru
+                              </Text>
+                            </VStack>
+                          </Center>
+                        )}
+                      </VStack>
+                    </CardBody>
+                  </Card>
+                </VStack>
+              </TabPanel>
+
+              {/* Occupancy Tab */}
+              <TabPanel>
+                <VStack spacing={6}>
+                  {/* Occupancy Overview */}
+                  <Card w="full">
+                    <CardBody>
+                      <VStack align="stretch" spacing={4}>
+                        <Heading size="md">Statistik Hunian</Heading>
+                        
+                        <SimpleGrid columns={{ base: 2, md: 5 }} spacing={4}>
+                          {(() => {
+                            const stats = getOccupancyStats();
+                            return [
+                              { period: 'current', label: 'Saat Ini', description: 'Penghuni aktif hari ini' },
+                              { period: 'this_year', label: 'Tahun Ini', description: 'Total penghuni tahun 2025' },
+                              { period: 'last_6_months', label: '6 Bulan', description: 'Penghuni 6 bulan terakhir' },
+                              { period: 'future', label: 'Mendatang', description: 'Booking di masa depan' },
+                              { period: 'all', label: 'Total', description: 'Semua penghuni' }
+                            ].map(({ period, label, description }) => {
+                              const stat = stats[period] || { count: 0, percentage: 0, color: 'gray' };
+                              return (
+                                <Card 
+                                  key={period} 
+                                  borderLeft="4px solid"
+                                  borderLeftColor={`${stat.color}.400`}
+                                  bg={period === 'current' ? `${stat.color}.50` : 'white'}
+                                >
+                                  <CardBody p={4}>
+                                    <VStack align="stretch" spacing={2}>
+                                      <HStack justify="space-between" align="start">
+                                        <Text fontSize="sm" fontWeight="semibold" color="gray.600">
+                                          {label}
+                                        </Text>
+                                        <VStack spacing={1} align="end">
+                                          {period === 'current' && (
+                                            <Badge colorScheme={stat.color} size="sm">AKTIF</Badge>
+                                          )}
+                                          {stat.isOverCapacity && (
+                                            <Badge colorScheme="red" size="sm" variant="solid">
+                                              ⚠️ ANOMALI
+                                            </Badge>
+                                          )}
+                                        </VStack>
+                                      </HStack>
+                                      
+                                      <HStack justify="space-between" align="center">
+                                        <Text fontSize="2xl" fontWeight="bold" color={`${stat.color}.600`}>
+                                          {stat.count}/{room.capacity}
+                                        </Text>
+                                        {stat.isOverCapacity && (
+                                          <Badge colorScheme="red" size="xs" variant="outline">
+                                            +{stat.count - room.capacity}
+                                          </Badge>
+                                        )}
+                                      </HStack>
+                                      
+                                      <Box>
+                                        <Progress 
+                                          value={Math.min(stat.percentage, 100)} 
+                                          colorScheme={stat.color}
+                                          size="sm"
+                                          rounded="full"
+                                        />
+                                        <HStack justify="space-between" mt={1}>
+                                          <Text fontSize="xs" color="gray.500">
+                                            {stat.percentage}% penuh
+                                          </Text>
+                                          {stat.isOverCapacity && (
+                                            <Text fontSize="xs" color="red.500" fontWeight="bold">
+                                              OVER CAPACITY!
+                                            </Text>
+                                          )}
+                                        </HStack>
+                                      </Box>
+                                      
+                                      <Text fontSize="xs" color="gray.500">
+                                        {description}
+                                      </Text>
+                                      
+                                      {stat.anomaly && (
+                                        <Alert status="error" size="sm" p={2}>
+                                          <AlertIcon boxSize="12px" />
+                                          <Text fontSize="xs">{stat.anomaly}</Text>
+                                        </Alert>
+                                      )}
+                                    </VStack>
+                                  </CardBody>
+                                </Card>
+                              );
+                            });
+                          })()}
+                        </SimpleGrid>
+                      </VStack>
+                    </CardBody>
+                  </Card>
+
+                  {/* Detailed Occupants List */}
+                  <Card w="full">
+                    <CardBody>
+                      <VStack align="stretch" spacing={4}>
+                        <Heading size="md">Detail Penghuni</Heading>
+                        
+                        {room.occupants && room.occupants.length > 0 ? (
+                          <VStack spacing={4} align="stretch">
+                            {[
+                              { filter: 'current', title: '🟢 Penghuni Aktif Saat Ini', color: 'green' },
+                              { filter: 'future', title: '🔵 Booking Mendatang', color: 'blue' },
+                              { filter: 'all', title: '📊 Semua Riwayat Penghuni', color: 'gray' }
+                            ].map(({ filter, title, color }) => {
+                              const filteredOccupants = getFilteredOccupants(room.occupants, filter);
+                              
+                              if (filteredOccupants.length === 0 && filter !== 'all') return null;
+                              
+                              return (
+                                <Box key={filter}>
+                                  <Text fontWeight="semibold" mb={3} color={`${color}.600`}>
+                                    {title} ({filteredOccupants.length})
+                                  </Text>
+                                  
+                                  {filteredOccupants.length > 0 ? (
+                                    <VStack spacing={4} align="stretch">
+                                      {/* Duplicate Detection Alert */}
+                                      {(() => {
+                                        const tenantCounts = {};
+                                        filteredOccupants.forEach(occ => {
+                                          tenantCounts[occ.tenantId] = (tenantCounts[occ.tenantId] || 0) + 1;
+                                        });
+                                        const duplicates = Object.entries(tenantCounts)
+                                          .filter(([_, count]) => count > 1)
+                                          .map(([tenantId, count]) => ({ tenantId, count }));
+                                          
+                                        if (duplicates.length > 0) {
+                                          return (
+                                            <Alert status="warning" size="sm">
+                                              <AlertIcon />
+                                              <VStack align="start" spacing={1}>
+                                                <Text fontSize="sm" fontWeight="bold">
+                                                  ⚠️ Duplicate Bookings Detected!
+                                                </Text>
+                                                <Text fontSize="xs">
+                                                  {duplicates.map(d => `Tenant ${d.tenantId} (${d.count} bookings)`).join(', ')}
+                                                </Text>
+                                              </VStack>
+                                            </Alert>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                      
+                                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                                        {filteredOccupants.map((occupant, index) => {
+                                          const checkIn = new Date(occupant.checkIn);
+                                          const checkOut = new Date(occupant.checkOut);
+                                          const now = new Date();
+                                          
+                                          let statusBadge = 'gray';
+                                          let statusText = 'Unknown';
+                                          
+                                          if (checkIn <= now && now <= checkOut) {
+                                            statusBadge = 'green';
+                                            statusText = 'Aktif';
+                                          } else if (checkIn > now) {
+                                            statusBadge = 'blue';
+                                            statusText = 'Mendatang';
+                                          } else if (checkOut < now) {
+                                            statusBadge = 'gray';
+                                            statusText = 'Selesai';
+                                          }
+                                          
+                                          // Check if this tenant has multiple bookings
+                                          const duplicateCount = filteredOccupants.filter(o => o.tenantId === occupant.tenantId).length;
+                                          const isDuplicate = duplicateCount > 1;
+                                          
+                                          return (
+                                            <Card 
+                                              key={`${occupant.tenantId}-${occupant.bookingId}-${index}`} 
+                                              size="sm"
+                                              borderLeft={isDuplicate ? "4px solid" : "none"}
+                                              borderLeftColor={isDuplicate ? "orange.400" : "transparent"}
+                                              bg={isDuplicate ? "orange.50" : "white"}
+                                            >
+                                              <CardBody p={4}>
+                                                <VStack align="stretch" spacing={3}>
+                                                  <HStack justify="space-between" align="start">
+                                                    <HStack>
+                                                      <Avatar size="sm" name={occupant.tenantName} />
+                                                      <VStack align="start" spacing={0}>
+                                                        <HStack>
+                                                          <Text fontWeight="semibold" fontSize="sm">
+                                                            {occupant.tenantName}
+                                                          </Text>
+                                                          {isDuplicate && (
+                                                            <Badge colorScheme="orange" size="xs">
+                                                              DUPLICATE
+                                                            </Badge>
+                                                          )}
+                                                        </HStack>
+                                                        <Text fontSize="xs" color="gray.500">
+                                                          ID: {occupant.tenantId} | Booking: {occupant.bookingId}
+                                                        </Text>
+                                                      </VStack>
+                                                    </HStack>
+                                                    <Badge colorScheme={statusBadge} size="sm">
+                                                      {statusText}
+                                                    </Badge>
+                                                  </HStack>
+                                                
+                                                <Box bg="gray.50" p={2} rounded="md">
+                                                  <VStack spacing={1} align="stretch">
+                                                    <HStack justify="space-between">
+                                                      <Text fontSize="xs" color="gray.600">Check-in:</Text>
+                                                      <Text fontSize="xs" fontWeight="medium">
+                                                        {checkIn.toLocaleDateString('id-ID')}
+                                                      </Text>
+                                                    </HStack>
+                                                    <HStack justify="space-between">
+                                                      <Text fontSize="xs" color="gray.600">Check-out:</Text>
+                                                      <Text fontSize="xs" fontWeight="medium">
+                                                        {checkOut.toLocaleDateString('id-ID')}
+                                                      </Text>
+                                                    </HStack>
+                                                    <HStack justify="space-between">
+                                                      <Text fontSize="xs" color="gray.600">Durasi:</Text>
+                                                      <Text fontSize="xs" fontWeight="medium">
+                                                        {Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24))} hari
+                                                      </Text>
+                                                    </HStack>
+                                                  </VStack>
+                                                </Box>
+                                                
+                                                <HStack justify="space-between">
+                                                  <Badge colorScheme="purple" size="sm">
+                                                    {getGenderDisplay(occupant.gender).label}
+                                                  </Badge>
+                                                  <Badge 
+                                                    colorScheme={occupant.paymentStatus === 'paid' ? 'green' : 'orange'} 
+                                                    size="sm"
+                                                  >
+                                                    {occupant.paymentStatus === 'paid' ? 'Lunas' : 'Pending'}
+                                                  </Badge>
+                                                </HStack>
+                                              </VStack>
+                                            </CardBody>
+                                          </Card>
+                                        );
+                                      })}
+                                      </SimpleGrid>
+                                    </VStack>
+                                  ) : (
+                                    <Alert status="info">
+                                      <AlertIcon />
+                                      <Text fontSize="sm">
+                                        Tidak ada penghuni untuk periode {title.toLowerCase()}
+                                      </Text>
+                                    </Alert>
+                                  )}
+                                </Box>
+                              );
+                            })}
+                          </VStack>
+                        ) : (
+                          <Center py={8}>
+                            <VStack spacing={3}>
+                              <FiUsers size={48} color="gray.300" />
+                              <Text fontSize="lg" fontWeight="semibold" color="gray.500">
+                                Belum Ada Penghuni
+                              </Text>
+                              <Text fontSize="sm" color="gray.400" textAlign="center">
+                                Kamar ini belum memiliki riwayat penghuni atau booking
                               </Text>
                             </VStack>
                           </Center>

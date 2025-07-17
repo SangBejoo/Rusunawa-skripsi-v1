@@ -76,7 +76,9 @@ const TenantPaymentHistory = ({ tenantId }) => {
         duration: 3000,
         isClosable: true,
       });
-      console.error('Error fetching payment history:', error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error fetching payment history:', error.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -96,7 +98,15 @@ const TenantPaymentHistory = ({ tenantId }) => {
 
       // Use embedded base64 content from payment proof
       const proof = payment.payment.paymentProof;
-      if (proof.base64Content) {
+      
+      // Try imageContent first (direct API response), then base64Content fallback
+      if (proof.imageContent) {
+        setImagePreview({
+          src: `data:${proof.fileType || 'image/jpeg'};base64,${proof.imageContent}`,
+          payment: payment,
+        });
+        onImageOpen();
+      } else if (proof.base64Content) {
         setImagePreview({
           src: `data:${proof.fileType || 'image/jpeg'};base64,${proof.base64Content}`,
           payment: payment,
@@ -106,6 +116,9 @@ const TenantPaymentHistory = ({ tenantId }) => {
         throw new Error('No image content available');
       }
     } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error loading payment proof:', error.message);
+      }
       toast({
         title: 'Error',
         description: 'Failed to load payment proof image',
@@ -130,11 +143,18 @@ const TenantPaymentHistory = ({ tenantId }) => {
 
       // Use embedded image content from payment proof
       const proof = payment.payment.paymentProof;
+      
+      // Try imageContent first (direct API response), then base64Content fallback
       if (proof.imageContent) {
-        // Create download link using embedded binary data
-        const blob = new Blob([new Uint8Array(proof.imageContent)], { 
-          type: proof.fileType || 'image/jpeg' 
-        });
+        // Convert base64 to blob for download
+        const byteCharacters = atob(proof.imageContent);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: proof.fileType || 'image/jpeg' });
+        
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -189,8 +209,26 @@ const TenantPaymentHistory = ({ tenantId }) => {
     }
   };
 
-  const viewPaymentDetails = (payment) => {
-    setSelectedPayment(payment);
+  const viewPaymentDetails = async (payment) => {
+    try {
+      // Fetch full payment details to ensure we have the image content
+      const fullPaymentData = await paymentService.getPayment(payment.payment.id, {
+        includeProofMetadata: true
+      });
+      
+      // Use the full payment data instead of the list data
+      setSelectedPayment({
+        ...payment,
+        payment: fullPaymentData.payment
+      });
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error fetching payment details:', error.message);
+      }
+      // Fallback to the original payment data if API call fails
+      setSelectedPayment(payment);
+    }
+    
     onDetailOpen();
   };
 
@@ -488,6 +526,52 @@ const TenantPaymentHistory = ({ tenantId }) => {
                     <Text fontWeight="bold">Notes:</Text>
                     <Text>{selectedPayment.payment.notes}</Text>
                   </Box>
+                )}
+                
+                {selectedPayment.payment.paymentProof && (
+                  <>
+                    <Divider />
+                    <Text fontWeight="bold">Payment Proof:</Text>
+                    <Box pl={4}>
+                      <Text fontSize="sm">
+                        Payment proof file: {selectedPayment.payment.paymentProof.fileName}
+                      </Text>
+                      {(selectedPayment.payment.paymentProof.imageContent || selectedPayment.payment.paymentProof.base64Content) && (
+                        <Box mt={3}>
+                          <Image
+                            src={`data:${selectedPayment.payment.paymentProof.fileType || 'image/jpeg'};base64,${
+                              selectedPayment.payment.paymentProof.imageContent || selectedPayment.payment.paymentProof.base64Content
+                            }`}
+                            alt="Payment Proof"
+                            maxH="300px"
+                            maxW="100%"
+                            objectFit="contain"
+                            border="1px solid"
+                            borderColor="gray.200"
+                            borderRadius="md"
+                          />
+                        </Box>
+                      )}
+                      <HStack mt={3} spacing={3}>
+                        <Button
+                          size="sm"
+                          colorScheme="blue"
+                          leftIcon={<FaEye />}
+                          onClick={() => viewPaymentProof(selectedPayment)}
+                        >
+                          View Full Size
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          leftIcon={<FaDownload />}
+                          onClick={() => downloadPaymentProof(selectedPayment)}
+                        >
+                          Download
+                        </Button>
+                      </HStack>
+                    </Box>
+                  </>
                 )}
                 
                 {selectedPayment.relatedInvoice && (

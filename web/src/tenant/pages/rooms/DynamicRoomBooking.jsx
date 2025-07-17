@@ -52,6 +52,7 @@ const DynamicRoomBooking = () => {
   const [error, setError] = useState('');
   const [availability, setAvailability] = useState(null);
   const [genderMismatch, setGenderMismatch] = useState(false);
+  const [activeBookingInfo, setActiveBookingInfo] = useState(null);
 
   // Load initial data
   useEffect(() => {
@@ -121,6 +122,23 @@ const DynamicRoomBooking = () => {
       // Load dynamic rates for this tenant type
       if (tenant?.tenantId && !genderMismatch) {
         await loadDynamicRates(roomData.room);
+        
+        // Check for any existing active booking
+        try {
+          const activeBookingCheck = await bookingService.checkTenantActiveBooking(tenant.tenantId);
+          if (activeBookingCheck.hasActiveBooking) {
+            setActiveBookingInfo(activeBookingCheck);
+            const checkOutDate = new Date(activeBookingCheck.checkOutDate);
+            const formattedDate = checkOutDate.toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric'
+            });
+            setError(`You have an active booking in ${activeBookingCheck.roomName || 'another room'} until ${formattedDate}. Complete your current booking before making a new one.`);
+          }
+        } catch (bookingCheckErr) {
+          console.warn('Could not check for active bookings:', bookingCheckErr);
+        }
       }
 
       // Set default dates
@@ -190,7 +208,24 @@ const DynamicRoomBooking = () => {
         checkOutDate: checkOutDate
       });
 
-      // Check availability first
+      // Check for any existing active booking by this tenant first
+      const activeBookingCheck = await bookingService.checkTenantActiveBooking(tenant.tenantId);
+
+      if (activeBookingCheck.hasActiveBooking) {
+        const checkOutDate = new Date(activeBookingCheck.checkOutDate);
+        const formattedDate = checkOutDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+        
+        setError(`You have an active booking in ${activeBookingCheck.roomName || 'another room'} that must be completed first. You can make a new booking after your current booking ends on ${formattedDate}.`);
+        setAvailability({ available: false, reason: 'Active booking exists' });
+        setCostCalculation(null);
+        return;
+      }
+
+      // Check availability
       const availabilityData = await bookingService.checkRoomAvailability(
         roomId, 
         checkInDate, 
@@ -227,6 +262,29 @@ const DynamicRoomBooking = () => {
     try {
       setBooking(true);
       setError('');
+
+      // Final check for any existing active booking before creating new booking
+      const activeBookingCheck = await bookingService.checkTenantActiveBooking(tenant.tenantId);
+
+      if (activeBookingCheck.hasActiveBooking) {
+        const checkOutDate = new Date(activeBookingCheck.checkOutDate);
+        const formattedDate = checkOutDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+        
+        const errorMessage = `You have an active booking in ${activeBookingCheck.roomName || 'another room'} that must be completed first. You can make a new booking after your current booking ends on ${formattedDate}.`;
+        setError(errorMessage);
+        toast({
+          title: 'Booking Not Allowed',
+          description: errorMessage,
+          status: 'warning',
+          duration: 8000,
+          isClosable: true,
+        });
+        return;
+      }
 
       const bookingData = {
         tenantId: tenant.tenantId,
@@ -628,8 +686,37 @@ const DynamicRoomBooking = () => {
                   </Box>
                 )}
 
+                {/* Active Booking Warning */}
+                {activeBookingInfo && (
+                  <Alert status="warning" variant="left-accent" bg="orange.50" borderColor="orange.200">
+                    <AlertIcon color="orange.500" />
+                    <VStack align="start" spacing={2} flex={1}>
+                      <Text fontWeight="semibold" color="orange.800">
+                        You have an active booking that must be completed first
+                      </Text>
+                      <Text fontSize="sm" color="orange.700">
+                        Room: {activeBookingInfo.roomName || 'Unknown Room'} | 
+                        Check-out: {new Date(activeBookingInfo.checkOutDate).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric'
+                        })}
+                      </Text>
+                      <Button
+                        size="sm"
+                        colorScheme="orange"
+                        variant="outline"
+                        onClick={() => navigate('/tenant/bookings')}
+                        mt={2}
+                      >
+                        View My Bookings
+                      </Button>
+                    </VStack>
+                  </Alert>
+                )}
+
                 {/* Error Message */}
-                {error && (
+                {error && !activeBookingInfo && (
                   <Alert status="error">
                     <AlertIcon />
                     {error}
@@ -645,6 +732,7 @@ const DynamicRoomBooking = () => {
                     booking || 
                     calculating || 
                     genderMismatch ||
+                    activeBookingInfo ||
                     !costCalculation || 
                     !availability?.available || 
                     !checkInDate || 
@@ -654,7 +742,9 @@ const DynamicRoomBooking = () => {
                   size="lg"
                   w="full"
                 >
-                  {genderMismatch 
+                  {activeBookingInfo
+                    ? 'Complete Current Booking First'
+                    : genderMismatch 
                     ? 'Room Not Available for Your Gender' 
                     : 'Book Now'
                   }

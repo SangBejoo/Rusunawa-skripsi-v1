@@ -400,6 +400,31 @@ func (r *IssueRepository) UpdateStatus(ctx context.Context, id int, status strin
 	return nil
 }
 
+// UpdatePriority updates the priority of an issue
+func (r *IssueRepository) UpdatePriority(ctx context.Context, id int, priority string, updatedBy int) error {
+	query := `
+		UPDATE issues 
+		SET priority = $1, last_updated_by = $2, updated_at = NOW()
+		WHERE issue_id = $3
+	`
+
+	result, err := r.db.ExecContext(ctx, query, priority, updatedBy, id)
+	if err != nil {
+		return fmt.Errorf("failed to update issue priority: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get affected rows: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("issue not found")
+	}
+
+	return nil
+}
+
 // Delete removes an issue
 func (r *IssueRepository) Delete(ctx context.Context, id int) error {
 	query := `DELETE FROM issues WHERE issue_id = $1`

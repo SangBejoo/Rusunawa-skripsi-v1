@@ -43,8 +43,9 @@ func (h *PaymentGRPCHandler) GetPayment(ctx context.Context, req *proto.GetPayme
 		}, nil
 	}
 
+	// Use ToProtoWithImageContent(true) to include image content for single payment retrieval
 	return &proto.GetPaymentResponse{
-		Payment: payment.ToProto(),
+		Payment: payment.ToProtoWithImageContent(true),
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Payment retrieved successfully",

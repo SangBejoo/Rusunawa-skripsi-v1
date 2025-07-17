@@ -2,6 +2,7 @@ import axios from 'axios';
 import { API_BASE_URL } from '../utils/apiConfig';
 import tenantAuthService from './tenantAuthService';
 import { validateId } from '../utils/apiUtils';
+import { apiCache } from '../utils/apiCache';
 
 const API_URL = `${API_BASE_URL}/v1/bookings`;
 
@@ -42,13 +43,8 @@ const bookingService = {
         processedBookingData.totalAmount = parseFloat(bookingData.totalAmount);
       }
       
-      console.log("Sending booking request with data:", processedBookingData);
-      console.log("Using API URL:", API_URL);
-      console.log("Authorization header present:", !!config.headers.Authorization);
-      
       const response = await axios.post(API_URL, processedBookingData, config);
-      console.log("Booking response received:", response.data);
-      console.log("Response status:", response.status);
+        
         // Handle different response formats
       if (response.data) {
         // Check if the response status indicates an error
@@ -84,14 +80,13 @@ const bookingService = {
             
             if (bookingsResponse.data?.bookings?.length > 0) {
               const latestBooking = bookingsResponse.data.bookings[0];
-              console.log("Found latest booking:", latestBooking);
               return {
                 booking: latestBooking,
                 status: response.data.status
               };
             }
           } catch (fetchError) {
-            console.error("Error fetching booking after creation:", fetchError);
+            // Ignore fetch errors
           }
         }
         
@@ -101,13 +96,9 @@ const bookingService = {
       
       throw new Error("No response data received");
     } catch (error) {
-      console.error('Error creating booking:', error);
-      console.error('Error details:', {
-        message: error.message,
-        response: error.response?.data,
-        status: error.response?.status,
-        url: error.config?.url
-      });
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error creating booking:', error.message);
+      }
       
       // Throw the actual error response for better debugging
       throw error.response?.data || { 
@@ -151,6 +142,13 @@ const bookingService = {
    */
   getTenantBookings: async (tenantId, params = {}) => {
     try {
+      // Check cache first
+      const cacheKey = `tenant-bookings-${tenantId}`;
+      const cached = apiCache.get(cacheKey, params);
+      if (cached) {
+        return cached;
+      }
+
       const token = tenantAuthService.getToken();
       if (!token) {
         throw new Error('No authentication token found');
@@ -168,16 +166,11 @@ const bookingService = {
         config.params = params;
       }
       
-      console.log(`Fetching bookings for tenant ${tenantId}...`);
-      console.log('Request config:', config);
-      
       // Fix the URL construction - use the correct endpoint
       const response = await axios.get(
         `${API_BASE_URL}/v1/tenants/${tenantId}/bookings`, 
         config
       );
-      
-      console.log('Tenant bookings response:', response.data);
       
       // Map the response to ensure consistent field names
       if (response.data && response.data.bookings) {
@@ -196,15 +189,21 @@ const bookingService = {
           payment_status: booking.paymentStatus || 'pending'
         }));
         
-        return {
+        const result = {
           ...response.data,
           bookings: mappedBookings
         };
+
+        // Cache the result
+        apiCache.set(cacheKey, params, result, 2 * 60 * 1000); // 2 minutes cache
+        return result;
       }
       
       return response.data;
     } catch (error) {
-      console.error('Error fetching tenant bookings:', error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error fetching tenant bookings:', error.message);
+      }
       throw error.response?.data || { message: 'Failed to fetch tenant bookings' };
     }
   },
@@ -345,6 +344,13 @@ const bookingService = {
    */
   getDynamicRate: async (tenantId, roomId, rentalTypeId) => {
     try {
+      // Check cache first
+      const cacheKey = `dynamic-rate-${tenantId}-${roomId}-${rentalTypeId}`;
+      const cached = apiCache.get(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
       const token = tenantAuthService.getToken();
       if (!token) {
         throw new Error("Authentication required");
@@ -363,18 +369,19 @@ const bookingService = {
         rental_type_id: parseInt(rentalTypeId)
       };
 
-      console.log("Getting dynamic rate with data:", requestData);
       const response = await axios.post(`${API_BASE_URL}/v1/rooms/dynamic-rate`, requestData, config);
       
-      console.log("Dynamic rate response:", response.data);
-      
       if (response.data) {
+        // Cache for 5 minutes
+        apiCache.set(cacheKey, {}, response.data, 5 * 60 * 1000);
         return response.data;
       }
       
       throw new Error("No dynamic rate data received");
     } catch (error) {
-      console.error('Error getting dynamic rate:', error);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error getting dynamic rate:', error.message);
+      }
       throw error.response?.data || { 
         message: error.message || 'Failed to get dynamic rate',
         details: error.toString()
@@ -568,6 +575,73 @@ const bookingService = {
         message: error.message || 'Failed to check room availability',
         details: error.toString()  
       };
+    }
+  },
+
+  /**
+   * Check if tenant has any active booking that hasn't ended yet
+   * @param {number} tenantId - The tenant ID
+   * @returns {Promise<Object>} Object with hasActiveBooking boolean and activeBooking data if exists
+   */
+  checkTenantActiveBooking: async (tenantId) => {
+    try {
+      const token = tenantAuthService.getToken();
+      if (!token) {
+        throw new Error("Authentication required");
+      }
+      
+      const config = { 
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      };
+
+      console.log(`Checking for any active bookings for tenant ${tenantId}`);
+      
+      // Get all bookings for this tenant
+      const response = await axios.get(
+        `${API_BASE_URL}/v1/tenants/${tenantId}/bookings`, 
+        config
+      );
+
+      if (response.data && response.data.bookings) {
+        const currentDate = new Date();
+        currentDate.setHours(0, 0, 0, 0); // Start of today
+        
+        // Find any active booking where check-out date hasn't passed
+        const activeBooking = response.data.bookings.find(booking => {
+          const checkOutDate = new Date(booking.checkOutDate || booking.check_out || booking.end_date);
+          checkOutDate.setHours(23, 59, 59, 999); // End of checkout day
+          
+          return (
+            checkOutDate >= currentDate &&
+            (booking.status === 'confirmed' || booking.status === 'checked_in' || booking.paymentStatus === 'paid')
+          );
+        });
+
+        return {
+          hasActiveBooking: !!activeBooking,
+          activeBooking: activeBooking || null,
+          checkOutDate: activeBooking ? 
+            (activeBooking.checkOutDate || activeBooking.check_out || activeBooking.end_date) : 
+            null,
+          roomName: activeBooking ? 
+            (activeBooking.room?.name || activeBooking.roomName || `Room ${activeBooking.roomId || activeBooking.room_id}`) : 
+            null
+        };
+      }
+
+      return {
+        hasActiveBooking: false,
+        activeBooking: null,
+        checkOutDate: null,
+        roomName: null
+      };
+
+    } catch (err) {
+      console.error('Error checking tenant active booking:', err);
+      throw new Error(err.response?.data?.message || 'Failed to check existing bookings');
     }
   },
 };

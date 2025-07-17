@@ -176,9 +176,13 @@ const IssuesPage = () => {
                 <Icon as={FaTools} color="gray.500" />
                 <Text fontSize="sm" color="gray.600">{issue.category}</Text>
               </HStack>
-              {issue.priority && (
+              {issue.priority ? (
                 <Badge colorScheme={getPriorityColor(issue.priority)} variant="outline">
                   {issue.priority.toUpperCase()}
+                </Badge>
+              ) : (
+                <Badge colorScheme="gray" variant="outline">
+                  PRIORITY PENDING
                 </Badge>
               )}
             </HStack>

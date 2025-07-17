@@ -963,9 +963,19 @@ func (h *IssueHandler) UpdateIssuePriority(ctx context.Context, req *proto.Updat
 		}, nil
 	}
 
-	// TODO: Implement priority update in usecase
-	// For now, add a comment about the priority change
-	_, err = h.issueUsecase.AddIssueComment(
+	// Update the priority in the database
+	updatedIssue, err := h.issueUsecase.UpdateIssuePriority(ctx, int(req.IssueId), req.Priority, int(req.UpdatedBy))
+	if err != nil {
+		return &proto.UpdateIssuePriorityResponse{
+			Status: &proto.MessageStatusResponse{
+				Status:  "error",
+				Message: fmt.Sprintf("Failed to update priority: %v", err),
+			},
+		}, nil
+	}
+
+	// Add a comment about the priority change
+	_, commentErr := h.issueUsecase.AddIssueComment(
 		ctx,
 		int(req.IssueId),
 		int(req.UpdatedBy),
@@ -973,31 +983,16 @@ func (h *IssueHandler) UpdateIssuePriority(ctx context.Context, req *proto.Updat
 		"priority_change",
 		false, // Public comment
 	)
-	if err != nil {
-		return &proto.UpdateIssuePriorityResponse{
-			Status: &proto.MessageStatusResponse{
-				Status:  "error",
-				Message: fmt.Sprintf("Failed to record priority change: %v", err),
-			},
-		}, nil
-	}
-
-	// Get updated issue (in real implementation, priority would be updated in DB)
-	updatedIssue, err := h.issueUsecase.GetIssue(ctx, int(req.IssueId))
-	if err != nil {
-		return &proto.UpdateIssuePriorityResponse{
-			Status: &proto.MessageStatusResponse{
-				Status:  "error",
-				Message: fmt.Sprintf("Failed to get updated issue: %v", err),
-			},
-		}, nil
+	if commentErr != nil {
+		// Log the error but don't fail the request since the priority was already updated
+		fmt.Printf("Warning: Failed to add priority change comment: %v\n", commentErr)
 	}
 
 	return &proto.UpdateIssuePriorityResponse{
 		Issue: h.convertToEnhancedIssue(updatedIssue),
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
-			Message: "Priority update recorded successfully (implementation pending)",
+			Message: "Priority updated successfully",
 		},
 	}, nil
 }

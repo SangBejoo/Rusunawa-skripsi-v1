@@ -2269,6 +2269,21 @@ const (
 	RoomService_AddRoomImage_FullMethodName           = "/base.RoomService/AddRoomImage"
 	RoomService_DeleteRoomImage_FullMethodName        = "/base.RoomService/DeleteRoomImage"
 	RoomService_SetPrimaryRoomImage_FullMethodName    = "/base.RoomService/SetPrimaryRoomImage"
+	RoomService_GetBuildings_FullMethodName           = "/base.RoomService/GetBuildings"
+	RoomService_GetBuilding_FullMethodName            = "/base.RoomService/GetBuilding"
+	RoomService_CreateBuilding_FullMethodName         = "/base.RoomService/CreateBuilding"
+	RoomService_UpdateBuilding_FullMethodName         = "/base.RoomService/UpdateBuilding"
+	RoomService_DeleteBuilding_FullMethodName         = "/base.RoomService/DeleteBuilding"
+	RoomService_GetBuildingStats_FullMethodName       = "/base.RoomService/GetBuildingStats"
+	RoomService_GetBuildingFloors_FullMethodName      = "/base.RoomService/GetBuildingFloors"
+	RoomService_GetFloor_FullMethodName               = "/base.RoomService/GetFloor"
+	RoomService_CreateFloor_FullMethodName            = "/base.RoomService/CreateFloor"
+	RoomService_UpdateFloor_FullMethodName            = "/base.RoomService/UpdateFloor"
+	RoomService_DeleteFloor_FullMethodName            = "/base.RoomService/DeleteFloor"
+	RoomService_GetFloorStats_FullMethodName          = "/base.RoomService/GetFloorStats"
+	RoomService_SearchRooms_FullMethodName            = "/base.RoomService/SearchRooms"
+	RoomService_GetRoomsByBuilding_FullMethodName     = "/base.RoomService/GetRoomsByBuilding"
+	RoomService_GetRoomsByFloor_FullMethodName        = "/base.RoomService/GetRoomsByFloor"
 )
 
 // RoomServiceClient is the client API for RoomService service.
@@ -2294,6 +2309,7 @@ type RoomServiceClient interface {
 	GetDynamicRate(ctx context.Context, in *GetDynamicRateRequest, opts ...grpc.CallOption) (*GetDynamicRateResponse, error)
 	GetAvailableRates(ctx context.Context, in *GetAvailableRatesRequest, opts ...grpc.CallOption) (*GetAvailableRatesResponse, error)
 	CalculateBookingCost(ctx context.Context, in *CalculateBookingCostRequest, opts ...grpc.CallOption) (*CalculateBookingCostResponse, error)
+	// Room amenity management
 	GetRoomAmenities(ctx context.Context, in *GetRoomAmenitiesRequest, opts ...grpc.CallOption) (*GetRoomAmenitiesResponse, error)
 	AddRoomAmenities(ctx context.Context, in *AddRoomAmenitiesRequest, opts ...grpc.CallOption) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(ctx context.Context, in *UpdateRoomAmenityRequest, opts ...grpc.CallOption) (*UpdateRoomAmenityResponse, error)
@@ -2304,6 +2320,23 @@ type RoomServiceClient interface {
 	AddRoomImage(ctx context.Context, in *AddRoomImageRequest, opts ...grpc.CallOption) (*AddRoomImageResponse, error)
 	DeleteRoomImage(ctx context.Context, in *DeleteRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
 	SetPrimaryRoomImage(ctx context.Context, in *SetPrimaryRoomImageRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	// Building and Floor Management
+	GetBuildings(ctx context.Context, in *GetBuildingsRequest, opts ...grpc.CallOption) (*GetBuildingsResponse, error)
+	GetBuilding(ctx context.Context, in *GetBuildingRequest, opts ...grpc.CallOption) (*GetBuildingResponse, error)
+	CreateBuilding(ctx context.Context, in *CreateBuildingRequest, opts ...grpc.CallOption) (*CreateBuildingResponse, error)
+	UpdateBuilding(ctx context.Context, in *UpdateBuildingRequest, opts ...grpc.CallOption) (*UpdateBuildingResponse, error)
+	DeleteBuilding(ctx context.Context, in *DeleteBuildingRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	GetBuildingStats(ctx context.Context, in *GetBuildingStatsRequest, opts ...grpc.CallOption) (*GetBuildingStatsResponse, error)
+	GetBuildingFloors(ctx context.Context, in *GetBuildingFloorsRequest, opts ...grpc.CallOption) (*GetBuildingFloorsResponse, error)
+	GetFloor(ctx context.Context, in *GetFloorRequest, opts ...grpc.CallOption) (*GetFloorResponse, error)
+	CreateFloor(ctx context.Context, in *CreateFloorRequest, opts ...grpc.CallOption) (*CreateFloorResponse, error)
+	UpdateFloor(ctx context.Context, in *UpdateFloorRequest, opts ...grpc.CallOption) (*UpdateFloorResponse, error)
+	DeleteFloor(ctx context.Context, in *DeleteFloorRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error)
+	GetFloorStats(ctx context.Context, in *GetFloorStatsRequest, opts ...grpc.CallOption) (*GetFloorStatsResponse, error)
+	// Enhanced room queries with building/floor filtering
+	SearchRooms(ctx context.Context, in *SearchRoomsRequest, opts ...grpc.CallOption) (*SearchRoomsResponse, error)
+	GetRoomsByBuilding(ctx context.Context, in *GetRoomsByBuildingRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error)
+	GetRoomsByFloor(ctx context.Context, in *GetRoomsByFloorRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error)
 }
 
 type roomServiceClient struct {
@@ -2544,6 +2577,156 @@ func (c *roomServiceClient) SetPrimaryRoomImage(ctx context.Context, in *SetPrim
 	return out, nil
 }
 
+func (c *roomServiceClient) GetBuildings(ctx context.Context, in *GetBuildingsRequest, opts ...grpc.CallOption) (*GetBuildingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBuildingsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetBuildings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetBuilding(ctx context.Context, in *GetBuildingRequest, opts ...grpc.CallOption) (*GetBuildingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBuildingResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetBuilding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) CreateBuilding(ctx context.Context, in *CreateBuildingRequest, opts ...grpc.CallOption) (*CreateBuildingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateBuildingResponse)
+	err := c.cc.Invoke(ctx, RoomService_CreateBuilding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) UpdateBuilding(ctx context.Context, in *UpdateBuildingRequest, opts ...grpc.CallOption) (*UpdateBuildingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateBuildingResponse)
+	err := c.cc.Invoke(ctx, RoomService_UpdateBuilding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) DeleteBuilding(ctx context.Context, in *DeleteBuildingRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, RoomService_DeleteBuilding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetBuildingStats(ctx context.Context, in *GetBuildingStatsRequest, opts ...grpc.CallOption) (*GetBuildingStatsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBuildingStatsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetBuildingStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetBuildingFloors(ctx context.Context, in *GetBuildingFloorsRequest, opts ...grpc.CallOption) (*GetBuildingFloorsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBuildingFloorsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetBuildingFloors_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetFloor(ctx context.Context, in *GetFloorRequest, opts ...grpc.CallOption) (*GetFloorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFloorResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetFloor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) CreateFloor(ctx context.Context, in *CreateFloorRequest, opts ...grpc.CallOption) (*CreateFloorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateFloorResponse)
+	err := c.cc.Invoke(ctx, RoomService_CreateFloor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) UpdateFloor(ctx context.Context, in *UpdateFloorRequest, opts ...grpc.CallOption) (*UpdateFloorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateFloorResponse)
+	err := c.cc.Invoke(ctx, RoomService_UpdateFloor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) DeleteFloor(ctx context.Context, in *DeleteFloorRequest, opts ...grpc.CallOption) (*MessageStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageStatusResponse)
+	err := c.cc.Invoke(ctx, RoomService_DeleteFloor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetFloorStats(ctx context.Context, in *GetFloorStatsRequest, opts ...grpc.CallOption) (*GetFloorStatsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFloorStatsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetFloorStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) SearchRooms(ctx context.Context, in *SearchRoomsRequest, opts ...grpc.CallOption) (*SearchRoomsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchRoomsResponse)
+	err := c.cc.Invoke(ctx, RoomService_SearchRooms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetRoomsByBuilding(ctx context.Context, in *GetRoomsByBuildingRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomsByBuilding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *roomServiceClient) GetRoomsByFloor(ctx context.Context, in *GetRoomsByFloorRequest, opts ...grpc.CallOption) (*GetRoomsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoomsResponse)
+	err := c.cc.Invoke(ctx, RoomService_GetRoomsByFloor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoomServiceServer is the server API for RoomService service.
 // All implementations must embed UnimplementedRoomServiceServer
 // for forward compatibility.
@@ -2567,6 +2750,7 @@ type RoomServiceServer interface {
 	GetDynamicRate(context.Context, *GetDynamicRateRequest) (*GetDynamicRateResponse, error)
 	GetAvailableRates(context.Context, *GetAvailableRatesRequest) (*GetAvailableRatesResponse, error)
 	CalculateBookingCost(context.Context, *CalculateBookingCostRequest) (*CalculateBookingCostResponse, error)
+	// Room amenity management
 	GetRoomAmenities(context.Context, *GetRoomAmenitiesRequest) (*GetRoomAmenitiesResponse, error)
 	AddRoomAmenities(context.Context, *AddRoomAmenitiesRequest) (*AddRoomAmenitiesResponse, error)
 	UpdateRoomAmenity(context.Context, *UpdateRoomAmenityRequest) (*UpdateRoomAmenityResponse, error)
@@ -2577,6 +2761,23 @@ type RoomServiceServer interface {
 	AddRoomImage(context.Context, *AddRoomImageRequest) (*AddRoomImageResponse, error)
 	DeleteRoomImage(context.Context, *DeleteRoomImageRequest) (*MessageStatusResponse, error)
 	SetPrimaryRoomImage(context.Context, *SetPrimaryRoomImageRequest) (*MessageStatusResponse, error)
+	// Building and Floor Management
+	GetBuildings(context.Context, *GetBuildingsRequest) (*GetBuildingsResponse, error)
+	GetBuilding(context.Context, *GetBuildingRequest) (*GetBuildingResponse, error)
+	CreateBuilding(context.Context, *CreateBuildingRequest) (*CreateBuildingResponse, error)
+	UpdateBuilding(context.Context, *UpdateBuildingRequest) (*UpdateBuildingResponse, error)
+	DeleteBuilding(context.Context, *DeleteBuildingRequest) (*MessageStatusResponse, error)
+	GetBuildingStats(context.Context, *GetBuildingStatsRequest) (*GetBuildingStatsResponse, error)
+	GetBuildingFloors(context.Context, *GetBuildingFloorsRequest) (*GetBuildingFloorsResponse, error)
+	GetFloor(context.Context, *GetFloorRequest) (*GetFloorResponse, error)
+	CreateFloor(context.Context, *CreateFloorRequest) (*CreateFloorResponse, error)
+	UpdateFloor(context.Context, *UpdateFloorRequest) (*UpdateFloorResponse, error)
+	DeleteFloor(context.Context, *DeleteFloorRequest) (*MessageStatusResponse, error)
+	GetFloorStats(context.Context, *GetFloorStatsRequest) (*GetFloorStatsResponse, error)
+	// Enhanced room queries with building/floor filtering
+	SearchRooms(context.Context, *SearchRoomsRequest) (*SearchRoomsResponse, error)
+	GetRoomsByBuilding(context.Context, *GetRoomsByBuildingRequest) (*GetRoomsResponse, error)
+	GetRoomsByFloor(context.Context, *GetRoomsByFloorRequest) (*GetRoomsResponse, error)
 	mustEmbedUnimplementedRoomServiceServer()
 }
 
@@ -2655,6 +2856,51 @@ func (UnimplementedRoomServiceServer) DeleteRoomImage(context.Context, *DeleteRo
 }
 func (UnimplementedRoomServiceServer) SetPrimaryRoomImage(context.Context, *SetPrimaryRoomImageRequest) (*MessageStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetPrimaryRoomImage not implemented")
+}
+func (UnimplementedRoomServiceServer) GetBuildings(context.Context, *GetBuildingsRequest) (*GetBuildingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBuildings not implemented")
+}
+func (UnimplementedRoomServiceServer) GetBuilding(context.Context, *GetBuildingRequest) (*GetBuildingResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBuilding not implemented")
+}
+func (UnimplementedRoomServiceServer) CreateBuilding(context.Context, *CreateBuildingRequest) (*CreateBuildingResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateBuilding not implemented")
+}
+func (UnimplementedRoomServiceServer) UpdateBuilding(context.Context, *UpdateBuildingRequest) (*UpdateBuildingResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateBuilding not implemented")
+}
+func (UnimplementedRoomServiceServer) DeleteBuilding(context.Context, *DeleteBuildingRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteBuilding not implemented")
+}
+func (UnimplementedRoomServiceServer) GetBuildingStats(context.Context, *GetBuildingStatsRequest) (*GetBuildingStatsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBuildingStats not implemented")
+}
+func (UnimplementedRoomServiceServer) GetBuildingFloors(context.Context, *GetBuildingFloorsRequest) (*GetBuildingFloorsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetBuildingFloors not implemented")
+}
+func (UnimplementedRoomServiceServer) GetFloor(context.Context, *GetFloorRequest) (*GetFloorResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetFloor not implemented")
+}
+func (UnimplementedRoomServiceServer) CreateFloor(context.Context, *CreateFloorRequest) (*CreateFloorResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateFloor not implemented")
+}
+func (UnimplementedRoomServiceServer) UpdateFloor(context.Context, *UpdateFloorRequest) (*UpdateFloorResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateFloor not implemented")
+}
+func (UnimplementedRoomServiceServer) DeleteFloor(context.Context, *DeleteFloorRequest) (*MessageStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteFloor not implemented")
+}
+func (UnimplementedRoomServiceServer) GetFloorStats(context.Context, *GetFloorStatsRequest) (*GetFloorStatsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetFloorStats not implemented")
+}
+func (UnimplementedRoomServiceServer) SearchRooms(context.Context, *SearchRoomsRequest) (*SearchRoomsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchRooms not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomsByBuilding(context.Context, *GetRoomsByBuildingRequest) (*GetRoomsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomsByBuilding not implemented")
+}
+func (UnimplementedRoomServiceServer) GetRoomsByFloor(context.Context, *GetRoomsByFloorRequest) (*GetRoomsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRoomsByFloor not implemented")
 }
 func (UnimplementedRoomServiceServer) mustEmbedUnimplementedRoomServiceServer() {}
 func (UnimplementedRoomServiceServer) testEmbeddedByValue()                     {}
@@ -3091,6 +3337,276 @@ func _RoomService_SetPrimaryRoomImage_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoomService_GetBuildings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBuildingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetBuildings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetBuildings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetBuildings(ctx, req.(*GetBuildingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetBuilding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBuildingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetBuilding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetBuilding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetBuilding(ctx, req.(*GetBuildingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_CreateBuilding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateBuildingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).CreateBuilding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_CreateBuilding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).CreateBuilding(ctx, req.(*CreateBuildingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_UpdateBuilding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateBuildingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).UpdateBuilding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_UpdateBuilding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).UpdateBuilding(ctx, req.(*UpdateBuildingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_DeleteBuilding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteBuildingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).DeleteBuilding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_DeleteBuilding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).DeleteBuilding(ctx, req.(*DeleteBuildingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetBuildingStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBuildingStatsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetBuildingStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetBuildingStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetBuildingStats(ctx, req.(*GetBuildingStatsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetBuildingFloors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBuildingFloorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetBuildingFloors(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetBuildingFloors_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetBuildingFloors(ctx, req.(*GetBuildingFloorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetFloor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFloorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetFloor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetFloor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetFloor(ctx, req.(*GetFloorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_CreateFloor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateFloorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).CreateFloor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_CreateFloor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).CreateFloor(ctx, req.(*CreateFloorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_UpdateFloor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateFloorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).UpdateFloor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_UpdateFloor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).UpdateFloor(ctx, req.(*UpdateFloorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_DeleteFloor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteFloorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).DeleteFloor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_DeleteFloor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).DeleteFloor(ctx, req.(*DeleteFloorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetFloorStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFloorStatsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetFloorStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetFloorStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetFloorStats(ctx, req.(*GetFloorStatsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_SearchRooms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchRoomsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).SearchRooms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_SearchRooms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).SearchRooms(ctx, req.(*SearchRoomsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetRoomsByBuilding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomsByBuildingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomsByBuilding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomsByBuilding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomsByBuilding(ctx, req.(*GetRoomsByBuildingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoomService_GetRoomsByFloor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoomsByFloorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoomServiceServer).GetRoomsByFloor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoomService_GetRoomsByFloor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoomServiceServer).GetRoomsByFloor(ctx, req.(*GetRoomsByFloorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoomService_ServiceDesc is the grpc.ServiceDesc for RoomService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3189,6 +3705,66 @@ var RoomService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetPrimaryRoomImage",
 			Handler:    _RoomService_SetPrimaryRoomImage_Handler,
+		},
+		{
+			MethodName: "GetBuildings",
+			Handler:    _RoomService_GetBuildings_Handler,
+		},
+		{
+			MethodName: "GetBuilding",
+			Handler:    _RoomService_GetBuilding_Handler,
+		},
+		{
+			MethodName: "CreateBuilding",
+			Handler:    _RoomService_CreateBuilding_Handler,
+		},
+		{
+			MethodName: "UpdateBuilding",
+			Handler:    _RoomService_UpdateBuilding_Handler,
+		},
+		{
+			MethodName: "DeleteBuilding",
+			Handler:    _RoomService_DeleteBuilding_Handler,
+		},
+		{
+			MethodName: "GetBuildingStats",
+			Handler:    _RoomService_GetBuildingStats_Handler,
+		},
+		{
+			MethodName: "GetBuildingFloors",
+			Handler:    _RoomService_GetBuildingFloors_Handler,
+		},
+		{
+			MethodName: "GetFloor",
+			Handler:    _RoomService_GetFloor_Handler,
+		},
+		{
+			MethodName: "CreateFloor",
+			Handler:    _RoomService_CreateFloor_Handler,
+		},
+		{
+			MethodName: "UpdateFloor",
+			Handler:    _RoomService_UpdateFloor_Handler,
+		},
+		{
+			MethodName: "DeleteFloor",
+			Handler:    _RoomService_DeleteFloor_Handler,
+		},
+		{
+			MethodName: "GetFloorStats",
+			Handler:    _RoomService_GetFloorStats_Handler,
+		},
+		{
+			MethodName: "SearchRooms",
+			Handler:    _RoomService_SearchRooms_Handler,
+		},
+		{
+			MethodName: "GetRoomsByBuilding",
+			Handler:    _RoomService_GetRoomsByBuilding_Handler,
+		},
+		{
+			MethodName: "GetRoomsByFloor",
+			Handler:    _RoomService_GetRoomsByFloor_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

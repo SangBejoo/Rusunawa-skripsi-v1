@@ -1,19 +1,34 @@
 package entity
 
 import (
+	"database/sql"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Room represents a room in the system - Updated for Dynamic Rate System
+// Room represents a room in the system - Enhanced with Building and Floor Support
 type Room struct {
 	ID               int    `db:"room_id" json:"room_id"`
 	Name             string `db:"name" json:"name"`
 	ClassificationID int    `db:"classification_id" json:"classification_id"`
 	Classification   string `db:"classification" json:"classification"` // perempuan, laki_laki, VIP, ruang_rapat
 	// Removed RentalTypeID, RateID, Rate - now dynamic based on tenant type
+
+	// Building and Floor Information
+	BuildingID   *int   `db:"building_id" json:"building_id,omitempty"`
+	FloorID      *int   `db:"floor_id" json:"floor_id,omitempty"`
+	RoomNumber   string `db:"room_number" json:"room_number"`
+	FullRoomCode string `db:"full_room_code" json:"full_room_code"`
+	FloorNumber  *int   `db:"floor_number" json:"floor_number,omitempty"`
+
+	// Building and Floor Details (joined)
+	BuildingCode   string `db:"building_code" json:"building_code,omitempty"`
+	BuildingName   string `db:"building_name" json:"building_name,omitempty"`
+	BuildingGender string `db:"building_gender" json:"building_gender,omitempty"`
+	FloorName      string `db:"floor_name" json:"floor_name,omitempty"`
+
 	Capacity    int       `db:"capacity" json:"capacity"`
 	Description string    `db:"description" json:"description"`
 	IsAvailable bool      `db:"is_available" json:"is_available"`
@@ -22,6 +37,80 @@ type Room struct {
 	Amenities   []*RoomAmenity
 	Images      []*RoomImage
 	Occupants   []*RoomOccupant `json:"occupants"`
+}
+
+// Building represents a building in the rusunawa complex
+type Building struct {
+	ID          int            `db:"building_id" json:"building_id"`
+	Code        string         `db:"building_code" json:"building_code"`
+	Name        string         `db:"building_name" json:"building_name"`
+	GenderType  string         `db:"gender_type" json:"gender_type"`
+	Address     sql.NullString `db:"address" json:"address"`
+	Description sql.NullString `db:"description" json:"description"`
+	TotalFloors int            `db:"total_floors" json:"total_floors"`
+	IsActive    bool           `db:"is_active" json:"is_active"`
+	CreatedAt   time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt   time.Time      `db:"updated_at" json:"updated_at"`
+
+	// Related data
+	Floors []*BuildingFloor `json:"floors,omitempty"`
+	Rooms  []*Room          `json:"rooms,omitempty"`
+}
+
+// BuildingFloor represents a floor within a building
+type BuildingFloor struct {
+	ID          int            `db:"floor_id" json:"floor_id"`
+	BuildingID  int            `db:"building_id" json:"building_id"`
+	FloorNumber int            `db:"floor_number" json:"floor_number"`
+	FloorName   sql.NullString `db:"floor_name" json:"floor_name"`
+	Description sql.NullString `db:"description" json:"description"`
+	TotalRooms  int            `db:"total_rooms" json:"total_rooms"`
+	IsAvailable bool           `db:"is_available" json:"is_available"`
+	CreatedAt   time.Time      `db:"created_at" json:"created_at"`
+
+	// Related data
+	Building *Building `json:"building,omitempty"`
+	Rooms    []*Room   `json:"rooms,omitempty"`
+}
+
+// BuildingStats represents statistics for a building
+type BuildingStats struct {
+	Building       *Building `json:"building"`
+	TotalRooms     int       `json:"total_rooms"`
+	AvailableRooms int       `json:"available_rooms"`
+	OccupiedRooms  int       `json:"occupied_rooms"`
+	TotalCapacity  int       `json:"total_capacity"`
+	FemaleRooms    int       `json:"female_rooms"`
+	MaleRooms      int       `json:"male_rooms"`
+	VIPRooms       int       `json:"vip_rooms"`
+	MeetingRooms   int       `json:"meeting_rooms"`
+}
+
+// FloorStats represents statistics for a floor
+type FloorStats struct {
+	Floor          *BuildingFloor `json:"floor"`
+	TotalRooms     int            `json:"total_rooms"`
+	AvailableRooms int            `json:"available_rooms"`
+	TotalCapacity  int            `json:"total_capacity"`
+}
+
+// BuildingFilter for filtering buildings
+type BuildingFilter struct {
+	GenderType string `json:"gender_type,omitempty"`
+	IsActive   *bool  `json:"is_active,omitempty"`
+}
+
+// RoomSearchFilter for enhanced room filtering
+type RoomSearchFilter struct {
+	BuildingID     *int   `json:"building_id,omitempty"`
+	BuildingCode   string `json:"building_code,omitempty"`
+	FloorID        *int   `json:"floor_id,omitempty"`
+	FloorNumber    *int   `json:"floor_number,omitempty"`
+	Classification string `json:"classification,omitempty"`
+	MinCapacity    int    `json:"min_capacity,omitempty"`
+	MaxCapacity    int    `json:"max_capacity,omitempty"`
+	IsAvailable    *bool  `json:"is_available,omitempty"`
+	SearchQuery    string `json:"search_query,omitempty"` // Search in name, description, room_code
 }
 
 // RoomOccupant represents an occupant of a room
@@ -272,7 +361,7 @@ func (rt *RentalType) FromProto(proto *base.RentalType) {
 	rt.Name = proto.Name
 }
 
-// ToProto converts a Room entity to a Room proto message - Updated for Dynamic Rate System
+// ToProto converts a Room entity to a Room proto message - Enhanced with Building/Floor Support
 func (r *Room) ToProto() *base.Room {
 	if r == nil {
 		return nil
@@ -282,7 +371,21 @@ func (r *Room) ToProto() *base.Room {
 		RoomId:           int32(r.ID),
 		Name:             r.Name,
 		ClassificationId: int32(r.ClassificationID),
-		// Removed static rate fields - use GetDynamicRate RPC instead
+
+		// Building and Floor Information
+		BuildingId:   int32(getIntValue(r.BuildingID)),
+		FloorId:      int32(getIntValue(r.FloorID)),
+		RoomNumber:   r.RoomNumber,
+		FullRoomCode: r.FullRoomCode,
+		FloorNumber:  int32(getIntValue(r.FloorNumber)),
+
+		// Building and Floor Details
+		BuildingCode:   r.BuildingCode,
+		BuildingName:   r.BuildingName,
+		BuildingGender: r.BuildingGender,
+		FloorName:      r.FloorName,
+
+		// Room Details
 		Capacity:    int32(r.Capacity),
 		Description: r.Description,
 		IsAvailable: r.IsAvailable,
@@ -582,4 +685,89 @@ func convertToInt32Map(input map[string]int) map[string]int32 {
 		result[k] = int32(v)
 	}
 	return result
+}
+
+// ============================================================================
+// BUILDING AND FLOOR PROTOBUF CONVERSION METHODS
+// ============================================================================
+
+// ToProto converts Building entity to protobuf message
+func (b *Building) ToProto() *base.Building {
+	address := ""
+	if b.Address.Valid {
+		address = b.Address.String
+	}
+
+	description := ""
+	if b.Description.Valid {
+		description = b.Description.String
+	}
+
+	return &base.Building{
+		BuildingId:   int32(b.ID),
+		BuildingCode: b.Code,
+		BuildingName: b.Name,
+		GenderType:   b.GenderType,
+		Address:      address,
+		Description:  description,
+		TotalFloors:  int32(b.TotalFloors),
+		IsActive:     b.IsActive,
+		CreatedAt:    timestamppb.New(b.CreatedAt),
+		UpdatedAt:    timestamppb.New(b.UpdatedAt),
+	}
+}
+
+// ToProto converts BuildingFloor entity to protobuf message
+func (bf *BuildingFloor) ToProto() *base.BuildingFloor {
+	floorName := ""
+	if bf.FloorName.Valid {
+		floorName = bf.FloorName.String
+	}
+
+	description := ""
+	if bf.Description.Valid {
+		description = bf.Description.String
+	}
+
+	return &base.BuildingFloor{
+		FloorId:     int32(bf.ID),
+		BuildingId:  int32(bf.BuildingID),
+		FloorNumber: int32(bf.FloorNumber),
+		FloorName:   floorName,
+		Description: description,
+		TotalRooms:  int32(bf.TotalRooms),
+		IsAvailable: bf.IsAvailable,
+		CreatedAt:   timestamppb.New(bf.CreatedAt),
+	}
+}
+
+// ToProto converts BuildingStats entity to protobuf message
+func (bs *BuildingStats) ToProto() *base.BuildingStats {
+	return &base.BuildingStats{
+		TotalRooms:     int32(bs.TotalRooms),
+		AvailableRooms: int32(bs.AvailableRooms),
+		OccupiedRooms:  int32(bs.OccupiedRooms),
+		TotalCapacity:  int32(bs.TotalCapacity),
+		FemaleRooms:    int32(bs.FemaleRooms),
+		MaleRooms:      int32(bs.MaleRooms),
+		VipRooms:       int32(bs.VIPRooms),
+		MeetingRooms:   int32(bs.MeetingRooms),
+	}
+}
+
+// ToProto converts FloorStats entity to protobuf message
+func (fs *FloorStats) ToProto() *base.FloorStats {
+	return &base.FloorStats{
+		TotalRooms:     int32(fs.TotalRooms),
+		AvailableRooms: int32(fs.AvailableRooms),
+		TotalCapacity:  int32(fs.TotalCapacity),
+	}
+}
+
+// Helper function to safely convert *int to int (returns 0 if nil)
+func getIntValue(val *int) int {
+	if val == nil {
+		return 0
+	}
+	return *val
 }

@@ -124,19 +124,18 @@ const RoomCard = ({ room }) => {
       setImageLoading(true);
       
       if (!roomId || roomId === 'undefined') {
-        console.warn('Missing or invalid room ID for image fetch:', room);
         return;
       }
 
       const image = await roomService.getPrimaryRoomImage(roomId);
       if (image) {
-        console.log(`✅ [RoomCard] Got primary image for room ${roomId}:`, image.imageName);
         setPrimaryImage(image);
-      } else {
-        console.log(`ℹ️ [RoomCard] No primary image found for room ${roomId}`);
       }
     } catch (error) {
-      console.error(`❌ [RoomCard] Error fetching primary image for room ${roomId}:`, error);
+      // Silently handle image fetch errors in production
+      if (process.env.NODE_ENV === 'development') {
+        console.error(`Error fetching primary image for room ${roomId}:`, error.message);
+      }
     } finally {
       setImageLoading(false);
     }

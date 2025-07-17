@@ -72,10 +72,9 @@ import userService from '../../services/userService';
 import { useAuth } from '../../context/authContext';
 import AdminLayout from '../../components/layout/AdminLayout';
 
-// Role configurations
+// Role configurations - Updated to match database schema
 const ROLE_CONFIG = {
   1: { name: 'admin', label: 'Admin', color: 'red', icon: FaUserShield },
-  2: { name: 'penyewa', label: 'Penyewa', color: 'blue', icon: FaUsers },
   3: { name: 'super_admin', label: 'Super Admin', color: 'purple', icon: FaUserShield },
   4: { name: 'wakil_direktorat', label: 'Wakil Direktorat', color: 'green', icon: FaUserTie }
 };

@@ -337,6 +337,49 @@ func (u *IssueUsecase) UpdateIssueStatus(ctx context.Context, issueID int, statu
 	return u.GetIssue(ctx, issueID)
 }
 
+// UpdateIssuePriority updates the priority of an issue
+func (u *IssueUsecase) UpdateIssuePriority(ctx context.Context, issueID int, priority string, updatedBy int) (*entity.Issue, error) {
+	if issueID <= 0 {
+		return nil, errors.New("invalid issue ID")
+	}
+
+	if priority == "" {
+		return nil, errors.New("priority is required")
+	}
+
+	if updatedBy <= 0 {
+		return nil, errors.New("updatedBy user ID is required")
+	}
+
+	// Validate priority value
+	validPriorities := map[string]bool{
+		"low": true, "medium": true, "high": true, "critical": true,
+	}
+	if !validPriorities[strings.ToLower(priority)] {
+		return nil, fmt.Errorf("invalid priority '%s'. Valid values: low, medium, high, critical", priority)
+	}
+
+	// Verify the issue exists
+	existingIssue, err := u.issueRepo.GetByID(ctx, issueID)
+	if err != nil {
+		return nil, fmt.Errorf("issue not found: %w", err)
+	}
+
+	// Check if priority is already set to the requested value
+	if existingIssue.Priority == priority {
+		return nil, fmt.Errorf("priority is already set to '%s'", priority)
+	}
+
+	// Update priority in database
+	err = u.issueRepo.UpdatePriority(ctx, issueID, priority, updatedBy)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update priority: %w", err)
+	}
+
+	// Return updated issue
+	return u.GetIssue(ctx, issueID)
+}
+
 // GetIssueImage retrieves the image content for an issue
 func (u *IssueUsecase) GetIssueImage(ctx context.Context, issueID int) ([]byte, string, error) {
 	if issueID <= 0 {

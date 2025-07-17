@@ -78,6 +78,8 @@ import {
 import TenantLayout from '../../components/layout/TenantLayout';
 import invoiceService from '../../services/invoiceService';
 import paymentService from '../../services/paymentService';
+import bookingService from '../../services/bookingService';
+import tenantService from '../../services/tenantService';
 import { formatCurrency, getStatusColor } from '../../components/helpers/typeConverters';
 import { formatDate, formatDateTime } from '../../components/helpers/dateFormatter';
 
@@ -141,26 +143,48 @@ const InvoiceDetail = () => {  const { invoiceId } = useParams();
         
         setInvoice(mappedInvoice);
         
-        // Fetch tenant payments to get full payment proof data
+        // Fetch tenant payments WITH PROOF to get full payment proof data
         try {
-          const paymentsResponse = await paymentService.getTenantPayments(tenantId);
+          const paymentsResponse = await paymentService.getTenantPaymentsWithProof(tenantId, {
+            includeProofMetadata: true,
+            includeInvoiceDetails: true
+          });
           
           if (paymentsResponse && paymentsResponse.payments) {
             // Filter payments for this invoice
-            const invoicePayments = paymentsResponse.payments.filter(payment => 
-              payment.invoiceId === parseInt(invoiceId)
+            const invoicePayments = paymentsResponse.payments.filter(paymentData => 
+              paymentData.payment.invoice_id === parseInt(invoiceId)
             );
               // Update invoice with full payment data including paymentProof
             if (invoicePayments.length > 0) {
+              // Map the payment structure to match expected format
+              const mappedPayments = invoicePayments.map(paymentData => ({
+                paymentId: paymentData.payment.payment_id,
+                amount: paymentData.payment.amount,
+                status: paymentData.payment.status,
+                paymentMethod: paymentData.payment.payment_method,
+                paymentChannel: paymentData.payment.payment_channel,
+                createdAt: paymentData.payment.created_at,
+                updatedAt: paymentData.payment.updated_at,
+                transactionId: paymentData.payment.transaction_id,
+                // Map payment proof structure correctly for getTenantPaymentsWithProof API
+                paymentProof: paymentData.payment_proof ? {
+                  fileName: paymentData.payment_proof.file_name,
+                  fileType: paymentData.payment_proof.file_type,
+                  imageContent: paymentData.payment_proof.base64_content, // From getTenantPaymentsWithProof
+                  uploadedAt: paymentData.payment_proof.uploaded_at
+                } : null
+              }));
+              
               const updatedInvoice = {
                 ...mappedInvoice,
-                payments: invoicePayments
+                payments: mappedPayments
               };
               setInvoice(updatedInvoice);
-              console.log('Updated invoice with payments:', updatedInvoice);
+              console.log('Updated invoice with payments (with proof):', updatedInvoice);
               
               // Check for pending manual payments
-              const pendingManualPayments = invoicePayments.filter(payment => 
+              const pendingManualPayments = mappedPayments.filter(payment => 
                 payment.status === 'pending' && payment.paymentMethod === 'manual'
               );
               
@@ -172,73 +196,96 @@ const InvoiceDetail = () => {  const { invoiceId } = useParams();
             }
           }
         } catch (error) {
-          console.warn('Could not fetch tenant payments:', error);
+          console.warn('Could not fetch tenant payments with proof:', error);
+          // FALLBACK: Try to get individual payment details with direct API call
+          try {
+            if (mappedInvoice.payments && mappedInvoice.payments.length > 0) {
+              console.log('Attempting fallback: fetching individual payment details...');
+              const enhancedPayments = await Promise.all(
+                mappedInvoice.payments.map(async (payment) => {
+                  try {
+                    // Get individual payment details using the direct payment API
+                    const paymentData = await paymentService.getPayment(payment.paymentId);
+                    
+                    console.log(`Payment ${payment.paymentId} details:`, paymentData);
+                    
+                    // Use the direct API structure which matches your example
+                    return {
+                      ...payment,
+                      paymentProof: paymentData.payment.paymentProof ? {
+                        fileName: paymentData.payment.paymentProof.fileName,
+                        fileType: paymentData.payment.paymentProof.fileType,
+                        imageContent: paymentData.payment.paymentProof.imageContent, // Direct from payment API
+                        uploadedAt: paymentData.payment.paymentProof.uploadedAt
+                      } : null
+                    };
+                    return payment; // Return original if API call fails
+                  } catch (err) {
+                    console.warn(`Failed to fetch details for payment ${payment.paymentId}:`, err);
+                    return payment; // Return original if API call fails
+                  }
+                })
+              );
+              
+              const updatedInvoiceWithFallback = {
+                ...mappedInvoice,
+                payments: enhancedPayments
+              };
+              setInvoice(updatedInvoiceWithFallback);
+              console.log('Updated invoice with fallback payment details:', updatedInvoiceWithFallback);
+            }
+          } catch (fallbackError) {
+            console.warn('Fallback payment details fetch also failed:', fallbackError);
+          }
         }
         
         // Fetch related booking data if booking_id exists
-        if (mappedInvoice.booking_id || mappedInvoice.bookingId) {          try {
-            const bookingResponse = await fetch(`/v1/bookings/${mappedInvoice.booking_id || mappedInvoice.bookingId}`, {
-              headers: {
-                'Authorization': `Bearer ${localStorage.getItem('token')}`,
-                'Content-Type': 'application/json'
-              }
-            });
-            
-            if (bookingResponse.ok) {
-              const bookingData = await bookingResponse.json();
+        if (mappedInvoice.booking_id || mappedInvoice.bookingId) {
+          try {
+            const bookingData = await bookingService.getBooking(mappedInvoice.booking_id || mappedInvoice.bookingId);
+            console.log('Booking data:', bookingData);
+            setBooking(bookingData.booking || bookingData);
               
-              // Enhanced tenant information fetching with smart caching
-              if (tenantId && bookingData.booking) {
-                try {
-                  const tenantResponse = await fetch(`/v1/tenants/${tenantId}`, {
-                    headers: {
-                      'Authorization': `Bearer ${localStorage.getItem('token')}`,
-                      'Content-Type': 'application/json'
-                    }
-                  });
+            // Enhanced tenant information fetching with smart caching
+            if (tenantId && bookingData.booking) {
+              try {
+                const tenantData = await tenantService.getTenantById(tenantId);
+                console.log('Tenant data:', tenantData);
                   
-                  if (tenantResponse.ok) {
-                    const tenantData = await tenantResponse.json();
-                    
-                    // Merge comprehensive tenant data
-                    setBooking({
-                      ...bookingData.booking,
-                      tenant: {
-                        ...bookingData.booking.tenant,
-                        ...tenantData.tenant,
-                        // Ensure proper name resolution
-                        name: tenantData.tenant?.user?.full_name || 
-                              tenantData.tenant?.name || 
-                              bookingData.booking.tenant?.name ||
-                              'Unknown Tenant',
-                        // Additional tenant metadata for enhanced display
-                        displayName: tenantData.tenant?.user?.full_name || 
-                                   tenantData.tenant?.name ||
-                                   'Tenant',
-                        email: tenantData.tenant?.user?.email || 
-                               tenantData.tenant?.email ||
-                               bookingData.booking.tenant?.email,
-                        phone: tenantData.tenant?.phone || 
-                               bookingData.booking.tenant?.phone,
-                        nim: tenantData.tenant?.nim,
-                        address: tenantData.tenant?.address,
-                        tenant_type: tenantData.tenant?.tenant_type || 
-                                   tenantData.tenant?.type,
-                        // Cache timestamp for future optimization
-                        _fetchedAt: new Date().toISOString()
-                      }
-                    });
-                  } else {
-                    console.warn('Tenant fetch failed, using existing booking data');
-                    setBooking(bookingData.booking);
+                // Merge comprehensive tenant data
+                setBooking({
+                  ...bookingData.booking,
+                  tenant: {
+                    ...bookingData.booking.tenant,
+                    ...tenantData.tenant,
+                    // Ensure proper name resolution
+                    name: tenantData.tenant?.user?.full_name || 
+                          tenantData.tenant?.name || 
+                          bookingData.booking.tenant?.name ||
+                          'Unknown Tenant',
+                    // Additional tenant metadata for enhanced display
+                    displayName: tenantData.tenant?.user?.full_name || 
+                               tenantData.tenant?.name ||
+                               'Tenant',
+                    email: tenantData.tenant?.user?.email || 
+                           tenantData.tenant?.email ||
+                           bookingData.booking.tenant?.email,
+                    phone: tenantData.tenant?.phone || 
+                           bookingData.booking.tenant?.phone,
+                    nim: tenantData.tenant?.nim,
+                    address: tenantData.tenant?.address,
+                    tenant_type: tenantData.tenant?.tenant_type || 
+                               tenantData.tenant?.type,
+                    // Cache timestamp for future optimization
+                    _fetchedAt: new Date().toISOString()
                   }
-                } catch (tenantError) {
-                  console.warn('Tenant fetch error:', tenantError);
-                  setBooking(bookingData.booking);
-                }
-              } else {
+                });
+              } catch (tenantError) {
+                console.warn('Tenant fetch error:', tenantError);
                 setBooking(bookingData.booking);
               }
+            } else {
+              setBooking(bookingData.booking);
             }
           } catch (error) {
             console.warn('Could not fetch booking details:', error);
@@ -327,11 +374,18 @@ const InvoiceDetail = () => {  const { invoiceId } = useParams();
   };
   // Function to view payment proof from imageContent
   const viewPaymentProof = async (payment) => {
+    console.log('=== Viewing payment proof ===');
+    console.log('Payment object:', payment);
+    console.log('Payment proof object:', payment.paymentProof);
+    
     try {
       if (payment.paymentProof && payment.paymentProof.imageContent) {
         // Convert base64 image content to displayable format
         const imageData = payment.paymentProof.imageContent;
         const fileType = payment.paymentProof.fileType || 'image/png';
+        
+        console.log('Found image content, file type:', fileType);
+        console.log('Image data length:', imageData ? imageData.length : 'null');
         
         // Create data URL from base64 content
         const imageUrl = `data:${fileType};base64,${imageData}`;
@@ -343,8 +397,36 @@ const InvoiceDetail = () => {  const { invoiceId } = useParams();
         });
         onProofOpen();
       } else {
+        // FALLBACK: Try to fetch individual payment details if no imageContent
+        console.log('No imageContent found, trying fallback API call...');
+        try {
+          const paymentData = await paymentService.getPayment(payment.paymentId);
+          console.log('Fallback payment data:', paymentData);
+          
+          if (paymentData.payment.paymentProof && paymentData.payment.paymentProof.imageContent) {
+            const imageData = paymentData.payment.paymentProof.imageContent;
+            const fileType = paymentData.payment.paymentProof.fileType || 'image/png';
+            
+            console.log('Found imageContent in fallback data');
+            
+            const imageUrl = `data:${fileType};base64,${imageData}`;
+            
+            setSelectedProofImage({
+              src: imageUrl,
+              fileName: paymentData.payment.paymentProof.fileName || 'payment_proof.png',
+              payment: payment
+            });
+            onProofOpen();
+            return; // Success with fallback
+          }
+        } catch (fallbackError) {
+          console.warn('Fallback API call failed:', fallbackError);
+        }
+        
         // No image content available
         console.warn('No payment proof image content available for payment:', payment.paymentId);
+        console.warn('Available paymentProof properties:', payment.paymentProof ? Object.keys(payment.paymentProof) : 'null');
+        
         toast({
           title: 'Payment proof not available',
           description: 'No payment proof image is attached to this payment.',
