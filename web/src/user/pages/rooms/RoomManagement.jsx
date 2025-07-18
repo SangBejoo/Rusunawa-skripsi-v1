@@ -376,20 +376,30 @@ const RoomManagement = () => {
       await roomService.deleteBuilding(buildingId);
       
       toast({
-        title: 'Success',
-        description: 'Building deleted successfully',
+        title: '🗑️ Gedung Dihapus Permanen',
+        description: 'Gedung telah berhasil dihapus secara permanen dari sistem',
         status: 'success',
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
       
       fetchBuildings();
     } catch (error) {
+      console.error('Error deleting building:', error);
+      
+      // Extract detailed error message from backend
+      const errorMessage = error.response?.data?.message || error.message || 'Failed to delete building';
+      
+      // Check if it's a validation error (building has rooms/floors)
+      const isValidationError = errorMessage.includes('has') && (errorMessage.includes('rooms') || errorMessage.includes('floors'));
+      
       toast({
-        title: 'Error',
-        description: error.message,
+        title: isValidationError ? '⚠️ Tidak Dapat Menghapus Gedung' : '❌ Gagal Menghapus Gedung',
+        description: isValidationError 
+          ? `${errorMessage}. Hapus semua ruangan dan lantai terlebih dahulu.`
+          : errorMessage,
         status: 'error',
-        duration: 3000,
+        duration: isValidationError ? 6000 : 4000,
         isClosable: true,
       });
     }

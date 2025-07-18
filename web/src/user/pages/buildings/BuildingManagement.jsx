@@ -172,20 +172,30 @@ const BuildingManagement = () => {
     try {
       await buildingService.deleteBuilding(buildingIdToDelete);
       toast({
-        title: 'Success',
-        description: 'Building deleted successfully',
+        title: '🗑️ Gedung Dihapus Permanen',
+        description: 'Gedung telah berhasil dihapus secara permanen dari sistem',
         status: 'success',
-        duration: 3000,
+        duration: 4000,
         isClosable: true,
       });
       fetchBuildings();
       fetchBuildingStats();
     } catch (error) {
+      console.error('Error deleting building:', error);
+      
+      // Extract detailed error message from backend
+      const errorMessage = error.response?.data?.message || error.message || 'Failed to delete building';
+      
+      // Check if it's a validation error (building has rooms/floors)
+      const isValidationError = errorMessage.includes('has') && (errorMessage.includes('rooms') || errorMessage.includes('floors'));
+      
       toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to delete building',
+        title: isValidationError ? '⚠️ Tidak Dapat Menghapus Gedung' : '❌ Gagal Menghapus Gedung',
+        description: isValidationError 
+          ? `${errorMessage}. Hapus semua ruangan dan lantai terlebih dahulu.`
+          : errorMessage,
         status: 'error',
-        duration: 3000,
+        duration: isValidationError ? 6000 : 4000,
         isClosable: true,
       });
     } finally {
@@ -534,19 +544,41 @@ const BuildingManagement = () => {
         >
           <AlertDialogOverlay>
             <AlertDialogContent>
-              <AlertDialogHeader fontSize="lg" fontWeight="bold">
-                Hapus Gedung
+              <AlertDialogHeader fontSize="lg" fontWeight="bold" color="red.600">
+                🗑️ Hapus Gedung Permanen
               </AlertDialogHeader>
               <AlertDialogBody>
-                Apakah Anda yakin ingin menghapus gedung ini? 
-                Aksi ini tidak dapat dibatalkan dan akan menghapus semua lantai dan ruangan di gedung ini.
+                <VStack spacing={4} align="stretch">
+                  <Text>
+                    Apakah Anda yakin ingin <Text as="span" fontWeight="bold" color="red.500">menghapus permanen</Text> gedung ini?
+                  </Text>
+                  <Box p={4} bg="red.50" borderRadius="md" borderLeft="4px" borderColor="red.500">
+                    <VStack spacing={2} align="start">
+                      <Text fontSize="sm" fontWeight="medium" color="red.700">
+                        ⚠️ Peringatan: Aksi Permanen
+                      </Text>
+                      <Text fontSize="sm" color="red.600">
+                        • Gedung akan dihapus secara permanen dari database
+                      </Text>
+                      <Text fontSize="sm" color="red.600">
+                        • Aksi ini TIDAK DAPAT dibatalkan
+                      </Text>
+                      <Text fontSize="sm" color="red.600">
+                        • Gedung harus kosong (tanpa ruangan dan lantai) untuk bisa dihapus
+                      </Text>
+                    </VStack>
+                  </Box>
+                  <Text fontSize="sm" color="gray.600">
+                    Pastikan semua ruangan dan lantai telah dipindahkan atau dihapus terlebih dahulu.
+                  </Text>
+                </VStack>
               </AlertDialogBody>
               <AlertDialogFooter>
                 <Button ref={cancelRef} onClick={() => setIsDeleteDialogOpen(false)}>
                   Batal
                 </Button>
                 <Button colorScheme="red" onClick={handleDeleteBuilding} ml={3}>
-                  Hapus
+                  Hapus Permanen
                 </Button>
               </AlertDialogFooter>
             </AlertDialogContent>

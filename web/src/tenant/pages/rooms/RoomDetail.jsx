@@ -59,8 +59,16 @@ const getDefaultRoomImage = (room) => {
 // Helper to display classification
 const getClassificationDisplay = (classification) => {
   if (!classification) return 'Unknown';
-  // You can customize this mapping as needed
-  return classification.display_name || classification.name || 'Unknown';
+  
+  // Map classification names to proper display labels
+  const classificationMap = {
+    'perempuan': 'Kamar Mahasiswi',
+    'laki_laki': 'Kamar Mahasiswa', 
+    'ruang_rapat': 'Ruang Rapat',
+    'VIP': 'Kamar Non-Mahasiswa'
+  };
+  
+  return classificationMap[classification.name] || classification.display_name || classification.name || 'Unknown';
 };
 
 // Helper to check authentication
@@ -130,22 +138,15 @@ const RoomDetail = () => {
 
   const renderRoomFeatures = () => (
     <VStack spacing={4} align="stretch">
-      <Text fontSize="lg" fontWeight="semibold">Room Features & Amenities</Text>
+      <Text fontSize="lg" fontWeight="semibold">Fasilitas & Amenitas Kamar</Text>
       {room.amenities && room.amenities.length > 0 ? (
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
           {room.amenities.map((amenity, index) => {
-            // Handle different amenity data structures
-            const amenityName = typeof amenity === 'object' 
-              ? (amenity.custom_feature_name || amenity.customFeatureName || amenity.name || 'Unknown Feature')
-              : String(amenity);
-            
-            const amenityDescription = typeof amenity === 'object' 
-              ? (amenity.description || '') 
-              : '';
-            
-            const amenityQuantity = typeof amenity === 'object' && amenity.quantity > 1 
-              ? amenity.quantity 
-              : null;
+            // Handle different amenity data structures from the API
+            const amenityName = amenity.customFeatureName || amenity.custom_feature_name || amenity.name || 'Unknown Feature';
+            const amenityDescription = amenity.description || '';
+            const amenityQuantity = amenity.quantity > 1 ? amenity.quantity : null;
+            const isCustom = amenity.isCustom || amenity.is_custom || false;
 
             return (
               <Box key={index} p={3} bg="gray.50" borderRadius="md">
@@ -153,11 +154,18 @@ const RoomDetail = () => {
                   <Text fontWeight="medium">
                     {amenityName}
                   </Text>
-                  {amenityQuantity && (
-                    <Badge colorScheme="blue" fontSize="xs">
-                      {amenityQuantity}x
-                    </Badge>
-                  )}
+                  <HStack spacing={2}>
+                    {amenityQuantity && (
+                      <Badge colorScheme="blue" fontSize="xs">
+                        {amenityQuantity}x
+                      </Badge>
+                    )}
+                    {isCustom && (
+                      <Badge colorScheme="purple" fontSize="xs">
+                        Custom
+                      </Badge>
+                    )}
+                  </HStack>
                 </HStack>
                 {amenityDescription && (
                   <Text fontSize="sm" color="gray.600" mt={1}>
@@ -169,52 +177,71 @@ const RoomDetail = () => {
           })}
         </SimpleGrid>
       ) : (
-        <Text color="gray.500">No specific amenities listed for this room.</Text>
+        <Text color="gray.500">Tidak ada fasilitas khusus yang tercantum untuk kamar ini.</Text>
       )}
     </VStack>
   );  const renderRoomLocation = () => (
     <VStack spacing={4} align="stretch">
-      <Text fontSize="lg" fontWeight="semibold">Room Location & Details</Text>
+      <Text fontSize="lg" fontWeight="semibold">Lokasi & Detail Kamar</Text>
       <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
         <Box p={4} bg="gray.50" borderRadius="md">
-          <Text fontWeight="medium" mb={2}>Room Information</Text>
+          <Text fontWeight="medium" mb={2}>Informasi Kamar</Text>
           <VStack spacing={2} align="start">
             <Text fontSize="sm">
-              <Text as="span" fontWeight="medium">Room Name: </Text>
+              <Text as="span" fontWeight="medium">Nama Kamar: </Text>
               {room.name || 'N/A'}
             </Text>
             <Text fontSize="sm">
-              <Text as="span" fontWeight="medium">Classification: </Text>
+              <Text as="span" fontWeight="medium">Nomor Kamar: </Text>
+              {room.roomNumber || 'N/A'}
+            </Text>
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Kode Kamar Lengkap: </Text>
+              {room.fullRoomCode || 'N/A'}
+            </Text>
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Klasifikasi: </Text>
               {getClassificationDisplay(room.classification) || 'N/A'}
             </Text>            <Text fontSize="sm">
               <Icon as={MdGroup} color="blue.500" mr={1} />
-              <Text as="span" fontWeight="medium">Capacity: </Text>
-              {room.capacity ? `${room.capacity} ${room.capacity === 1 ? 'person' : 'people'}` : 'N/A'}
+              <Text as="span" fontWeight="medium">Kapasitas: </Text>
+              {room.capacity ? `${room.capacity} ${room.capacity === 1 ? 'orang' : 'orang'}` : 'N/A'}
               {room.capacity && room?.occupants && (
                 <Text as="span" color="gray.500" ml={2}>
                   ({room.occupants.filter(occupant => 
                     occupant.status === 'approved' || occupant.status === 'checked_in'
-                  ).length} currently occupied)
+                  ).length} saat ini ditempati)
                 </Text>
               )}
-            </Text>
-            <Text fontSize="sm">
-              <Text as="span" fontWeight="medium">Rental Type: </Text>
-              {room.rentalType?.name || room.rental_type || 'N/A'}
             </Text>
           </VStack>
         </Box>
         <Box p={4} bg="gray.50" borderRadius="md">
-          <Text fontWeight="medium" mb={2}>Building Information</Text>
+          <Text fontWeight="medium" mb={2}>Informasi Gedung & Lantai</Text>
           <VStack spacing={2} align="start">
-            <Text fontSize="sm" color="gray.600">
-              Located within the Rusunawa (Rumah Susun Sederhana Sewa) complex
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Nama Gedung: </Text>
+              {room.buildingName || 'N/A'}
             </Text>
-            <Text fontSize="sm" color="gray.600">
-              Affordable public housing facility managed by local government
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Kode Gedung: </Text>
+              {room.buildingCode || 'N/A'}
             </Text>
-            <Text fontSize="sm" color="gray.600">
-              Accessible by public transportation and main roads
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Jenis Gedung: </Text>
+              {room.buildingGender || 'N/A'}
+            </Text>
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Nama Lantai: </Text>
+              {room.floorName || 'N/A'}
+            </Text>
+            <Text fontSize="sm">
+              <Text as="span" fontWeight="medium">Nomor Lantai: </Text>
+              {room.floorNumber || 'N/A'}
+            </Text>
+            <Text fontSize="sm" color="gray.600" mt={2}>
+              <Text as="span" fontWeight="medium">Deskripsi: </Text>
+              {room.description || 'Tidak ada deskripsi khusus'}
             </Text>
           </VStack>
         </Box>
@@ -224,60 +251,76 @@ const RoomDetail = () => {
 
   const renderRoomPolicies = () => (
     <VStack spacing={4} align="stretch">
-      <Text fontSize="lg" fontWeight="semibold">Room Policies & Rules</Text>
+      <Text fontSize="lg" fontWeight="semibold">Kebijakan & Aturan Kamar</Text>
       <SimpleGrid columns={{ base: 1 }} spacing={4}>
         <Box p={4} bg="gray.50" borderRadius="md">
-          <Text fontWeight="medium" mb={3}>General Policies</Text>
+          <Text fontWeight="medium" mb={3}>Status & Ketersediaan</Text>
           <VStack spacing={2} align="start">
-            <Text fontSize="sm">• Check-in time: As per booking schedule</Text>
-            <Text fontSize="sm">• Check-out time: As per booking schedule</Text>
-            <Text fontSize="sm">• Maximum occupancy: {room.capacity || 'As specified'} person(s)</Text>
+            <HStack>
+              <Text fontSize="sm" fontWeight="medium">Status Kamar:</Text>
+              <Badge colorScheme={room.isAvailable ? "green" : "red"}>
+                {room.isAvailable ? "Tersedia" : "Tidak Tersedia"}
+              </Badge>
+            </HStack>
+            <Text fontSize="sm">• Kapasitas maksimum: {room.capacity || 'Sesuai ketentuan'} orang</Text>
             {room.capacity && room?.occupants && (
               <Text fontSize="sm" color={
                 room.occupants.filter(occupant => 
                   occupant.status === 'approved' || occupant.status === 'checked_in'
                 ).length >= room.capacity ? 'red.500' : 'green.500'
               }>
-                • Current availability: {Math.max(0, room.capacity - room.occupants.filter(occupant => 
+                • Ketersediaan saat ini: {Math.max(0, room.capacity - room.occupants.filter(occupant => 
                   occupant.status === 'approved' || occupant.status === 'checked_in'
-                ).length)} space(s) remaining
+                ).length)} tempat tersisa
               </Text>
             )}
-            <Text fontSize="sm">• Payment must be completed before check-in</Text>
-            <Text fontSize="sm">• ID verification required during check-in</Text>
+            <Text fontSize="sm">• Waktu check-in: Sesuai jadwal booking</Text>
+            <Text fontSize="sm">• Waktu check-out: Sesuai jadwal booking</Text>
+            <Text fontSize="sm">• Pembayaran harus diselesaikan sebelum check-in</Text>
+            <Text fontSize="sm">• Verifikasi identitas diperlukan saat check-in</Text>
+            {room.createdAt && (
+              <Text fontSize="sm" color="gray.500">
+                • Kamar ditambahkan: {new Date(room.createdAt).toLocaleDateString('id-ID')}
+              </Text>
+            )}
+            {room.updatedAt && (
+              <Text fontSize="sm" color="gray.500">
+                • Terakhir diperbarui: {new Date(room.updatedAt).toLocaleDateString('id-ID')}
+              </Text>
+            )}
           </VStack>
         </Box>
         
         {room.classification?.name === 'ruang_rapat' ? (
           <Box p={4} bg="blue.50" borderRadius="md">
-            <Text fontWeight="medium" mb={3}>Meeting Room Specific Rules</Text>
+            <Text fontWeight="medium" mb={3}>Aturan Khusus Ruang Rapat</Text>
             <VStack spacing={2} align="start">
-              <Text fontSize="sm">• Professional use only</Text>
-              <Text fontSize="sm">• Clean up after use</Text>
-              <Text fontSize="sm">• No food or drinks without permission</Text>
-              <Text fontSize="sm">• Equipment must be returned in original condition</Text>
+              <Text fontSize="sm">• Penggunaan untuk keperluan profesional saja</Text>
+              <Text fontSize="sm">• Bersihkan area setelah penggunaan</Text>
+              <Text fontSize="sm">• Tidak diperbolehkan makan/minum tanpa izin</Text>
+              <Text fontSize="sm">• Peralatan harus dikembalikan dalam kondisi semula</Text>
             </VStack>
           </Box>
         ) : (
           <Box p={4} bg="green.50" borderRadius="md">
-            <Text fontWeight="medium" mb={3}>Residential Room Rules</Text>
+            <Text fontWeight="medium" mb={3}>Aturan Kamar Hunian</Text>
             <VStack spacing={2} align="start">
-              <Text fontSize="sm">• Quiet hours: 10 PM - 6 AM</Text>
-              <Text fontSize="sm">• No smoking inside the room</Text>
-              <Text fontSize="sm">• Visitors must be registered</Text>
-              <Text fontSize="sm">• Keep common areas clean</Text>
-              <Text fontSize="sm">• Report any damages immediately</Text>
+              <Text fontSize="sm">• Jam tenang: 22:00 - 06:00</Text>
+              <Text fontSize="sm">• Dilarang merokok di dalam kamar</Text>
+              <Text fontSize="sm">• Tamu harus didaftarkan</Text>
+              <Text fontSize="sm">• Jaga kebersihan area bersama</Text>
+              <Text fontSize="sm">• Laporkan kerusakan segera</Text>
             </VStack>
           </Box>
         )}
         
         <Box p={4} bg="red.50" borderRadius="md">
-          <Text fontWeight="medium" mb={3}>Important Notes</Text>
+          <Text fontWeight="medium" mb={3}>Catatan Penting</Text>
           <VStack spacing={2} align="start">
-            <Text fontSize="sm">• Cancellation policy varies by rental type</Text>
-            <Text fontSize="sm">• Security deposit may be required</Text>
-            <Text fontSize="sm">• Management reserves the right to inspect rooms</Text>
-            <Text fontSize="sm">• Violation of rules may result in booking termination</Text>
+            <Text fontSize="sm">• Kebijakan pembatalan bervariasi berdasarkan tipe sewa</Text>
+            <Text fontSize="sm">• Deposit keamanan mungkin diperlukan</Text>
+            <Text fontSize="sm">• Manajemen berhak melakukan inspeksi kamar</Text>
+            <Text fontSize="sm">• Pelanggaran aturan dapat mengakibatkan pembatalan booking</Text>
           </VStack>
         </Box>
       </SimpleGrid>
@@ -348,7 +391,7 @@ const RoomDetail = () => {
     const fetchRoomDetails = async () => {
       // Validate roomId first
       if (!roomId || roomId === 'undefined') {
-        setError('Invalid room ID');
+        setError('ID kamar tidak valid');
         setLoading(false);
         return;
       }      try {
@@ -365,11 +408,11 @@ const RoomDetail = () => {
             console.warn('No valid room ID available for image fetch:', response.room);
           }
         } else {
-          setError('Room not found');
+          setError('Kamar tidak ditemukan');
         }
       } catch (err) {
         console.error('Error fetching room details:', err);
-        setError('Failed to load room details. Please try again.');
+        setError('Gagal memuat detail kamar. Silakan coba lagi.');
       } finally {
         setLoading(false);
       }
@@ -504,7 +547,7 @@ const RoomDetail = () => {
       console.error('Error checking room availability:', error);
       toast({
         title: 'Error',
-        description: 'Failed to check room availability.',
+        description: 'Gagal memeriksa ketersediaan kamar.',
         status: 'error',
         duration: 3000,
         isClosable: true
@@ -517,11 +560,11 @@ const RoomDetail = () => {
 
   const handleBookRoom = () => {
     if (!startDate || !endDate) {
-      setError('Please select both check-in and check-out dates to book.');
+      setError('Silakan pilih tanggal check-in dan check-out untuk memesan.');
       return;
     }
     if (!isAvailable) {
-      setError('This room is not available for the selected dates.');
+      setError('Kamar ini tidak tersedia untuk tanggal yang dipilih.');
       return;
     }
     navigate(`/tenant/rooms/${roomId}/book?startDate=${startDate}&endDate=${endDate}`);
@@ -588,16 +631,16 @@ const RoomDetail = () => {
       <Box bg={cardBg} p={6} borderRadius="lg" boxShadow="sm" mb={6}>
         <Heading size="md" mb={4} display="flex" alignItems="center">
           <Icon as={MdHotel} mr={2} color="brand.500" />
-          Current Occupancy
+          Hunian Saat Ini
         </Heading>
         
         <SimpleGrid columns={2} spacing={4} mb={4}>
           <Box>
-            <Text fontSize="sm" color="gray.500">Total Capacity</Text>
-            <Text fontSize="lg" fontWeight="bold">{capacity} beds</Text>
+            <Text fontSize="sm" color="gray.500">Kapasitas Total</Text>
+            <Text fontSize="lg" fontWeight="bold">{capacity} tempat tidur</Text>
           </Box>
           <Box>
-            <Text fontSize="sm" color="gray.500">Currently Occupied</Text>
+            <Text fontSize="sm" color="gray.500">Saat Ini Ditempati</Text>
             <Text fontSize="lg" fontWeight="bold" color="blue.500">{occupied_slots} beds</Text>
           </Box>
           <Box>
@@ -705,32 +748,32 @@ const RoomDetail = () => {
           {/* Room Details */}
           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mb={4}>
             <Box p={4} bg="gray.50" borderRadius="md">
-              <Text fontWeight="medium" mb={3}>Room Details</Text>
+              <Text fontWeight="medium" mb={3}>Detail Kamar</Text>
               <VStack spacing={2} align="start">
                 <HStack>
                   <Icon as={MdGroup} color="blue.500" />
                   <Text fontSize="sm">
-                    <Text as="span" fontWeight="medium">Maximum Capacity: </Text>
-                    {room.capacity ? `${room.capacity} ${room.capacity === 1 ? 'person' : 'people'}` : 'N/A'}
+                    <Text as="span" fontWeight="medium">Kapasitas Maksimum: </Text>
+                    {room.capacity ? `${room.capacity} ${room.capacity === 1 ? 'orang' : 'orang'}` : 'N/A'}
                   </Text>
                 </HStack>
                 <HStack>
                   <Icon as={MdPerson} color="green.500" />
                   <Text fontSize="sm">
-                    <Text as="span" fontWeight="medium">Current Occupancy: </Text>
+                    <Text as="span" fontWeight="medium">Hunian Saat Ini: </Text>
                     {room?.occupants ? 
                       room.occupants.filter(occupant => 
                         occupant.status === 'approved' || occupant.status === 'checked_in'
                       ).length : 0
                     } {room?.occupants && room.occupants.filter(occupant => 
                       occupant.status === 'approved' || occupant.status === 'checked_in'
-                    ).length === 1 ? 'person' : 'people'}
+                    ).length === 1 ? 'orang' : 'orang'}
                   </Text>
                 </HStack>
                 <HStack>
                   <Icon as={MdEventAvailable} color="purple.500" />
                   <Text fontSize="sm">
-                    <Text as="span" fontWeight="medium">Available Spaces: </Text>
+                    <Text as="span" fontWeight="medium">Tempat Tersedia: </Text>
                     {room.capacity ? 
                       Math.max(0, room.capacity - (room?.occupants ? 
                         room.occupants.filter(occupant => 
@@ -741,49 +784,55 @@ const RoomDetail = () => {
                       room.occupants.filter(occupant => 
                         occupant.status === 'approved' || occupant.status === 'checked_in'
                       ).length : 0
-                    )) === 1 ? 'space' : 'spaces'}
+                    )) === 1 ? 'tempat' : 'tempat'}
                   </Text>
                 </HStack>
               </VStack>
             </Box>
             
             <Box p={4} bg="gray.50" borderRadius="md">
-              <Text fontWeight="medium" mb={3}>Room Type Information</Text>
+              <Text fontWeight="medium" mb={3}>Informasi Tipe Kamar</Text>
               <VStack spacing={2} align="start">
                 <HStack>
                   <Icon as={MdHotel} color="orange.500" />
                   <Text fontSize="sm">
-                    <Text as="span" fontWeight="medium">Room Type: </Text>
+                    <Text as="span" fontWeight="medium">Klasifikasi: </Text>
                     {getClassificationDisplay(room.classification) || 'N/A'}
                   </Text>
                 </HStack>
                 <HStack>
                   <Icon as={MdAttachMoney} color="teal.500" />
                   <Text fontSize="sm">
-                    <Text as="span" fontWeight="medium">Rental Period: </Text>
-                    {room.rentalType?.name || room.rental_type || 'N/A'}
+                    <Text as="span" fontWeight="medium">Status Ketersediaan: </Text>
+                    <Badge ml={2} colorScheme={room.isAvailable ? "green" : "red"} size="sm">
+                      {room.isAvailable ? "Tersedia" : "Tidak Tersedia"}
+                    </Badge>
                   </Text>
                 </HStack>
+                <Text fontSize="sm">
+                  <Text as="span" fontWeight="medium">Kode Kamar: </Text>
+                  {room.fullRoomCode || room.roomNumber || 'N/A'}
+                </Text>
                 <Text fontSize="xs" color="gray.500" mt={2}>
                   {room.capacity && room?.occupants && 
                    room.occupants.filter(occupant => 
                      occupant.status === 'approved' || occupant.status === 'checked_in'
                    ).length === 0 
-                    ? `This room can accommodate up to ${room.capacity} ${room.capacity === 1 ? 'person' : 'people'}. Currently available for booking.`
+                    ? `Kamar ini dapat menampung hingga ${room.capacity} ${room.capacity === 1 ? 'orang' : 'orang'}. Saat ini tersedia untuk dipesan.`
                     : room.capacity && room?.occupants && 
                       room.occupants.filter(occupant => 
                         occupant.status === 'approved' || occupant.status === 'checked_in'
                       ).length >= room.capacity
-                    ? 'This room is currently at full capacity.'
-                    : `This room has ${Math.max(0, room.capacity - (room?.occupants ? 
+                    ? 'Kamar ini saat ini penuh.'
+                    : `Kamar ini memiliki ${Math.max(0, room.capacity - (room?.occupants ? 
                         room.occupants.filter(occupant => 
                           occupant.status === 'approved' || occupant.status === 'checked_in'
                         ).length : 0
-                      ))} available ${Math.max(0, room.capacity - (room?.occupants ? 
+                      ))} ${Math.max(0, room.capacity - (room?.occupants ? 
                         room.occupants.filter(occupant => 
                           occupant.status === 'approved' || occupant.status === 'checked_in'
                         ).length : 0
-                      )) === 1 ? 'space' : 'spaces'} remaining.`
+                      )) === 1 ? 'tempat' : 'tempat'} yang tersisa.`
                   }
                 </Text>
               </VStack>
@@ -796,7 +845,7 @@ const RoomDetail = () => {
           <Box>
             <Text fontSize="md" fontWeight="semibold" mb={3} color="green.600">
               <Icon as={MdPerson} mr={2} />
-              Current Occupants ({room.occupants.filter(occupant => 
+              Penghuni Saat Ini ({room.occupants.filter(occupant => 
                 occupant.status === 'approved' || occupant.status === 'checked_in'
               ).length})
             </Text>
@@ -917,21 +966,38 @@ const RoomDetail = () => {
                     colorScheme="blue"
                     variant="solid"
                   >
-                    Room Photo
+                    Foto Kamar
                   </Badge>
                 )}
               </Box>
               <Heading size="lg" color={headingColor} mb={2}>{room.name}</Heading>
               <Text color={textColor} fontSize="md" mb={4}>
-                Classification: {getClassificationDisplay(room.classification)}
+                Klasifikasi: {getClassificationDisplay(room.classification)}
               </Text>
               <HStack spacing={4} mb={2}>
                 <Icon as={MdPerson} w={5} h={5} color="brand.500" />
-                <Text>{getRoomCapacityText(room.capacity)}</Text>
+                <Text>
+                  {room?.classification?.name === 'ruang_rapat' 
+                    ? 'Kapasitas tidak dibatasi' 
+                    : `${room.capacity || 'N/A'} orang`
+                  }
+                </Text>
               </HStack>
               <HStack spacing={4} mb={4}>
                 <Icon as={MdAttachMoney} w={5} h={5} color="brand.500" />
-                <Text fontWeight="bold" color="brand.600">{getFormattedRoomPrice(room)}</Text>
+                <Text fontWeight="bold" color="brand.600">
+                  {loadingRates ? (
+                    <Spinner size="sm" />
+                  ) : (
+                    <>
+                      {room?.classification?.name === 'ruang_rapat' ? (
+                        `${formatCurrency(dynamicRates.daily) || 'Harga belum tersedia'} / hari`
+                      ) : (
+                        `${formatCurrency(dynamicRates.monthly) || 'Harga belum tersedia'} / bulan / orang`
+                      )}
+                    </>
+                  )}
+                </Text>
               </HStack>
 
               {/* Tabs Section - Example Structure */}
@@ -940,20 +1006,20 @@ const RoomDetail = () => {
               
               <Box mb={6}>
                 <Heading as="h3" size="md" mb={3}>
-                  Description
+                  Deskripsi
                 </Heading>
                 <Text color="gray.600">
-                  {room.description || 'No description provided for this room.'}
+                  {room.description || 'Tidak ada deskripsi untuk kamar ini.'}
                 </Text>
               </Box>
             </Box>
             
             <Tabs variant="soft-rounded" colorScheme="brand" mt={6} bg={bgColor}>              <TabList>
-                <Tab>Images</Tab>
-                <Tab>Features</Tab>
-                <Tab>Location</Tab>
-                <Tab>Policies</Tab>
-                {!isMeetingRoom() && <Tab>Occupancy</Tab>}
+                <Tab>Gambar</Tab>
+                <Tab>Fasilitas</Tab>
+                <Tab>Lokasi</Tab>
+                <Tab>Kebijakan</Tab>
+                {!isMeetingRoom() && <Tab>Hunian</Tab>}
               </TabList>              <TabPanels>                <TabPanel>
                   <TenantRoomImageGallery roomId={room?.room_id || room?.roomId || roomId} />
                 </TabPanel>
@@ -968,23 +1034,23 @@ const RoomDetail = () => {
                         </Flex>
                       ) : occupancyInfo ? (
                         <>
-                          <Text fontSize="lg" fontWeight="bold" mb={4}>Room Occupancy Details</Text>
+                          <Text fontSize="lg" fontWeight="bold" mb={4}>Detail Hunian Kamar</Text>
                           
                           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                             <Box>
-                              <Text fontSize="md" fontWeight="semibold" mb={2}>Current Status</Text>
+                              <Text fontSize="md" fontWeight="semibold" mb={2}>Status Saat Ini</Text>
                               <HStack spacing={4}>
                                 <Icon as={MdGroup} w={5} h={5} color="blue.500" />
-                                <Text>{occupancyInfo.occupied_slots} of {occupancyInfo.capacity} beds occupied</Text>
+                                <Text>{occupancyInfo.occupied_slots} dari {occupancyInfo.capacity} tempat tidur ditempati</Text>
                               </HStack>
                               <HStack spacing={4} mt={2}>
                                 <Icon as={MdEventAvailable} w={5} h={5} color="green.500" />
-                                <Text>{occupancyInfo.available_slots} beds available</Text>
+                                <Text>{occupancyInfo.available_slots} tempat tidur tersedia</Text>
                               </HStack>
                             </Box>
                             
                             <Box>
-                              <Text fontSize="md" fontWeight="semibold" mb={2}>Availability</Text>
+                              <Text fontSize="md" fontWeight="semibold" mb={2}>Ketersediaan</Text>
                               <Progress 
                                 value={occupancyInfo.occupancy_percentage} 
                                 colorScheme={
@@ -995,7 +1061,7 @@ const RoomDetail = () => {
                                 borderRadius="full"
                               />
                               <Text fontSize="sm" color="gray.500" mt={1}>
-                                {Math.round(occupancyInfo.occupancy_percentage)}% occupied
+                                {Math.round(occupancyInfo.occupancy_percentage)}% ditempati
                               </Text>
                             </Box>
                           </SimpleGrid>
@@ -1107,14 +1173,14 @@ const RoomDetail = () => {
                   <HStack justify="center" spacing={2}>
                     <Icon as={MdGroup} color="gray.600" />
                     <Text fontSize="sm" color="gray.600">
-                      Capacity: {room.capacity || 'N/A'} {room.capacity === 1 ? 'person' : 'people'}
+                      Kapasitas: {room.capacity || 'N/A'} {room.capacity === 1 ? 'orang' : 'orang'}
                     </Text>
                   </HStack>
                   {room.capacity && room?.occupants && (
                     <Text fontSize="xs" color="gray.500" mt={1}>
                       {Math.max(0, room.capacity - room.occupants.filter(occupant => 
                         occupant.status === 'approved' || occupant.status === 'checked_in'
-                      ).length)} space(s) available
+                      ).length)} tempat tersedia
                     </Text>
                   )}
                 </Box>
@@ -1136,7 +1202,7 @@ const RoomDetail = () => {
                     isLoading={checkingAvailability}
                     leftIcon={<Icon as={MdEventAvailable} />}
                   >
-                    Book This Room
+                    Pesan Kamar Ini
                   </DocumentVerificationButton>
                 ) : (
                   <Button
@@ -1146,14 +1212,14 @@ const RoomDetail = () => {
                     onClick={() => navigate('/tenant/login')}
                     leftIcon={<Icon as={MdEventAvailable} />}
                   >
-                    Login to Book
+                    Masuk untuk Memesan
                   </Button>
                 )}
 
                 {!isAuthenticated && (
                   <Text textAlign="center" fontSize="sm" color="gray.500">
-                    <RouterLink to="/tenant/login" style={{ color: 'blue' }}>Login</RouterLink> or {' '}
-                    <RouterLink to="/tenant/register" style={{ color: 'blue' }}>Register</RouterLink> to book this room
+                    <RouterLink to="/tenant/login" style={{ color: 'blue' }}>Masuk</RouterLink> atau {' '}
+                    <RouterLink to="/tenant/register" style={{ color: 'blue' }}>Daftar</RouterLink> untuk memesan kamar ini
                   </Text>
                 )}
                 
@@ -1161,7 +1227,7 @@ const RoomDetail = () => {
                 <Box p={3} bg="yellow.50" borderRadius="md">
                   <Text fontSize="xs" color="yellow.700" textAlign="center">
                     <Icon as={MdAttachMoney} mr={1} />
-                    Date selection and payment will be handled in the next step
+                    Pemilihan tanggal dan pembayaran akan ditangani di langkah selanjutnya
                   </Text>
                 </Box>
               </VStack>

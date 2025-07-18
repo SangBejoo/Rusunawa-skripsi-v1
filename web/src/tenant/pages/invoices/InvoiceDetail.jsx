@@ -83,10 +83,39 @@ import tenantService from '../../services/tenantService';
 import { formatCurrency, getStatusColor } from '../../components/helpers/typeConverters';
 import { formatDate, formatDateTime } from '../../components/helpers/dateFormatter';
 
-const InvoiceDetail = () => {  const { invoiceId } = useParams();
+// Helper to display classification with proper labels
+const getClassificationDisplay = (classification) => {
+  if (!classification) return 'Unknown';
+  
+  // Map classification names to proper display labels
+  const classificationMap = {
+    'perempuan': 'Kamar Mahasiswi',
+    'laki_laki': 'Kamar Mahasiswa', 
+    'ruang_rapat': 'Ruang Rapat',
+    'VIP': 'Kamar Non-Mahasiswa'
+  };
+  
+  return classificationMap[classification.name] || classification.display_name || classification.name || 'Unknown';
+};
+
+// Helper to display tenant type
+const getTenantTypeDisplay = (tenantType) => {
+  if (!tenantType) return 'N/A';
+  
+  const typeMap = {
+    'mahasiswa': 'Mahasiswa',
+    'non_mahasiswa': 'Non-Mahasiswa',
+    'pegawai': 'Pegawai'
+  };
+  
+  return typeMap[tenantType.name] || tenantType.display_name || tenantType.name || 'N/A';
+};
+
+const InvoiceDetail = () => {
+  const { invoiceId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-    const [invoice, setInvoice] = useState(null);
+  const [invoice, setInvoice] = useState(null);
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1409,7 +1438,7 @@ const EnhancedBookingSummary = ({ booking, invoice, bg, borderColor }) => {
                       colorScheme={tenantData.tenant_type?.name === 'mahasiswa' ? 'blue' : 'green'}
                       variant="solid"
                     >
-                      {tenantData.tenant_type?.name || tenantData.type?.name || 'N/A'}
+                      {getTenantTypeDisplay(tenantData.tenant_type || tenantData.type)}
                     </Badge>
                   </Box>
                   {tenantData.address && (
@@ -1434,10 +1463,17 @@ const EnhancedBookingSummary = ({ booking, invoice, bg, borderColor }) => {
                   {bookingData?.room?.name || invoice.booking?.room?.name || 'Room'}
                 </Text>
                 <Text fontSize="sm" color="gray.600">
-                  Classification: {bookingData?.room?.classification?.name || invoice.booking?.room?.classification?.name || 'N/A'}
+                  Classification: {getClassificationDisplay(bookingData?.room?.classification || invoice.booking?.room?.classification)}
                 </Text>
                 <Text fontSize="sm" color="gray.600">
-                  Rental Type: {bookingData?.room?.rentalType?.name || invoice.booking?.room?.rentalType?.name || 'N/A'}
+                  Building: {bookingData?.room?.buildingName || invoice.booking?.room?.buildingName || 'N/A'} 
+                  {(bookingData?.room?.floorName || invoice.booking?.room?.floorName) && 
+                    ` - ${bookingData?.room?.floorName || invoice.booking?.room?.floorName}`
+                  }
+                </Text>
+                <Text fontSize="sm" color="gray.600">
+                  Room Code: {bookingData?.room?.fullRoomCode || invoice.booking?.room?.fullRoomCode || 
+                              bookingData?.room?.roomNumber || invoice.booking?.room?.roomNumber || 'N/A'}
                 </Text>
               </Box>
               <Box>
@@ -1445,10 +1481,19 @@ const EnhancedBookingSummary = ({ booking, invoice, bg, borderColor }) => {
                 <Text fontWeight="medium">
                   {bookingData?.room?.capacity || invoice.booking?.room?.capacity || 'N/A'} person(s)
                 </Text>
-                <Text fontSize="sm" color="gray.600">Rate per period</Text>
-                <Text fontWeight="medium">
-                  {formatCurrency(bookingData?.room?.rate || invoice.booking?.room?.rate || 0)}
+                <Text fontSize="sm" color="gray.600">Invoice Amount</Text>
+                <Text fontWeight="medium" color="green.600">
+                  {formatCurrency(invoice.amount || invoice.total_amount || 0)}
                 </Text>
+                <Text fontSize="sm" color="gray.600">Availability Status</Text>
+                <Badge 
+                  colorScheme={
+                    (bookingData?.room?.isAvailable || invoice.booking?.room?.isAvailable) ? "green" : "red"
+                  }
+                  size="sm"
+                >
+                  {(bookingData?.room?.isAvailable || invoice.booking?.room?.isAvailable) ? "Available" : "Not Available"}
+                </Badge>
               </Box>
             </SimpleGrid>
           </Box>

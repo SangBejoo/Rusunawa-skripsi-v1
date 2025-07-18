@@ -88,7 +88,7 @@ const RoomListing = () => {
         });
       } catch (err) {
         console.error('Error fetching rooms:', err);
-        setError(err.message || 'Failed to fetch rooms. Please try again later.');
+        setError(err.message || 'Gagal memuat kamar. Silakan coba lagi nanti.');
       } finally {
         setIsLoading(false);
       }
@@ -180,8 +180,8 @@ const RoomListing = () => {
       <Container maxW="container.xl" py={8}>
         <VStack spacing={6} align="stretch">
           <Box>
-            <Heading as="h1" size="xl">Available Rooms</Heading>
-            <Text mt={2} color="gray.600">Find and book accommodations at Rusunawa PNJ</Text>
+            <Heading as="h1" size="xl">Kamar Tersedia</Heading>
+            <Text mt={2} color="gray.600">Cari dan pesan akomodasi di Rusunawa PNJ</Text>
           </Box>
           
           {/* Filter Section */}
@@ -192,9 +192,9 @@ const RoomListing = () => {
               align={{ base: 'stretch', md: 'flex-end' }}
             >
               <Box flex={1}>
-                <Text mb={2} fontWeight="medium">Search</Text>
+                <Text mb={2} fontWeight="medium">Cari</Text>
                 <Input
-                  placeholder="Search by room name"
+                  placeholder="Cari berdasarkan nama kamar"
                   value={filter.search}
                   onChange={handleSearchChange}
                   variant="filled"
@@ -202,9 +202,9 @@ const RoomListing = () => {
               </Box>
               
               <Box flex={1}>
-                <Text mb={2} fontWeight="medium">Room Type</Text>
+                <Text mb={2} fontWeight="medium">Tipe Kamar</Text>
                 <Select
-                  placeholder="All Types"
+                  placeholder="Semua Tipe"
                   value={filter.classification}
                   onChange={(e) => handleFilterChange('classification', e.target.value)}
                   variant="filled"
@@ -218,9 +218,9 @@ const RoomListing = () => {
               </Box>
               
               <Box flex={1}>
-                <Text mb={2} fontWeight="medium">Rental Period</Text>
+                <Text mb={2} fontWeight="medium">Periode Sewa</Text>
                 <Select
-                  placeholder="All Periods"
+                  placeholder="Semua Periode"
                   value={filter.rentalType}
                   onChange={(e) => handleFilterChange('rentalType', e.target.value)}
                   variant="filled"
@@ -239,14 +239,14 @@ const RoomListing = () => {
                 px={8}
                 onClick={() => setFilter({...filter})} // Trigger re-fetch
               >
-                Search
+                Cari
               </Button>
               
               <Button 
                 variant="ghost" 
                 onClick={handleClearFilters}
               >
-                Clear
+                Bersihkan
               </Button>
             </Stack>
           </Box>

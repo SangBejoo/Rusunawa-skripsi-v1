@@ -123,7 +123,7 @@ const TenantHome = () => {
               mb={4}
               fontWeight="bold"
             >
-              Find Your Perfect Student Accommodation
+              Temukan Hunian Mahasiswa Terbaikmu
             </Heading>
             <Text
               color="whiteAlpha.900"
@@ -131,7 +131,7 @@ const TenantHome = () => {
               maxW="800px"
               mb={8}
             >
-              Rusunawa PNJ offers comfortable and affordable rooms for students and professionals
+              Rusunawa PNJ menyediakan kamar nyaman dan terjangkau untuk mahasiswa dan profesional.
             </Text>
             <HStack spacing={4}>
               <Button
@@ -141,7 +141,7 @@ const TenantHome = () => {
                 size="lg"
                 rightIcon={<FaArrowRight />}
               >
-                Browse Rooms
+                Lihat Kamar
               </Button>
               <Button
                 as={RouterLink}
@@ -149,7 +149,7 @@ const TenantHome = () => {
                 colorScheme="whiteAlpha"
                 size="lg"
               >
-                Learn More
+                Tentang Rusunawa
               </Button>
             </HStack>
           </Flex>
@@ -162,15 +162,15 @@ const TenantHome = () => {
           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={8}>
             <VStack align="center" spacing={2}>
               <Heading size="3xl">100+</Heading>
-              <Text fontSize="lg">Available Rooms</Text>
+              <Text fontSize="lg">Kamar Tersedia</Text>
             </VStack>
             <VStack align="center" spacing={2}>
               <Heading size="3xl">500+</Heading>
-              <Text fontSize="lg">Happy Tenants</Text>
+              <Text fontSize="lg">Penyewa Puas</Text>
             </VStack>
             <VStack align="center" spacing={2}>
               <Heading size="3xl">24/7</Heading>
-              <Text fontSize="lg">Support & Security</Text>
+              <Text fontSize="lg">Dukungan & Keamanan</Text>
             </VStack>
           </SimpleGrid>
         </Container>
@@ -187,29 +187,27 @@ const TenantHome = () => {
           >
             <Box flex="1">
               <Heading size={sectionHeadingSize} mb={4}>
-                About Rusunawa PNJ
+                Tentang Rusunawa PNJ
               </Heading>
               <Text color={subtitleColor} fontSize="lg" mb={6}>
-                Rusunawa Politeknik Negeri Jakarta provides safe and comfortable accommodation
-                designed specifically for students and professionals. Located on campus,
-                our dormitories offer convenient access to educational facilities.
+                Rusunawa Politeknik Negeri Jakarta menyediakan hunian aman dan nyaman khusus untuk mahasiswa dan profesional. Berlokasi di dalam kampus, akses ke fasilitas pendidikan jadi lebih mudah.
               </Text>
               <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mb={6}>
                 <HStack align="center">
                   <Icon as={FaMapMarkerAlt} color="brand.500" boxSize={5} />
-                  <Text>Prime Location</Text>
+                  <Text>Lokasi Strategis</Text>
                 </HStack>
                 <HStack align="center">
                   <Icon as={FaWifi} color="brand.500" boxSize={5} />
-                  <Text>Free Wi-Fi</Text>
+                  <Text>Wi-Fi Gratis</Text>
                 </HStack>
                 <HStack align="center">
                   <Icon as={FaShieldAlt} color="brand.500" boxSize={5} />
-                  <Text>24/7 Security</Text>
+                  <Text>Keamanan 24 Jam</Text>
                 </HStack>
                 <HStack align="center">
                   <Icon as={FaUsers} color="brand.500" boxSize={5} />
-                  <Text>Community Events</Text>
+                  <Text>Kegiatan Komunitas</Text>
                 </HStack>
               </SimpleGrid>
               <Button
@@ -218,7 +216,7 @@ const TenantHome = () => {
                 colorScheme="brand"
                 rightIcon={<FaArrowRight />}
               >
-                Learn More
+                Selengkapnya
               </Button>
             </Box>            <Box flex="1">
               <Image
@@ -236,7 +234,7 @@ const TenantHome = () => {
       <Box py={16}>
         <Container maxW="container.xl">
           <Heading size={sectionHeadingSize} mb={2} textAlign="center">
-            Featured Rooms
+            Kamar Unggulan
           </Heading>
           <Text
             color={subtitleColor}
@@ -244,7 +242,7 @@ const TenantHome = () => {
             mb={8}
             textAlign="center"
           >
-            Explore our most popular accommodation options
+            Temukan pilihan kamar favorit di Rusunawa PNJ
           </Text>
           
           {featuredRooms.length > 0 && (
@@ -271,7 +269,7 @@ const TenantHome = () => {
               size="lg"
               rightIcon={<FaArrowRight />}
             >
-              View All Rooms
+              Lihat Semua Kamar
             </Button>
           </Box>
         </Container>
@@ -281,7 +279,7 @@ const TenantHome = () => {
       <Box py={16} bg={featureBg}>
         <Container maxW="container.xl">
           <Heading size={sectionHeadingSize} mb={2} textAlign="center">
-            How It Works
+            Cara Booking
           </Heading>
           <Text
             color={subtitleColor}
@@ -291,7 +289,7 @@ const TenantHome = () => {
             maxW="800px"
             mx="auto"
           >
-            Booking your room at Rusunawa is quick and easy
+            Booking kamar di Rusunawa sangat mudah dan cepat
           </Text>
           
           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={8}>
@@ -310,9 +308,9 @@ const TenantHome = () => {
               >
                 <Icon as={FaBed} boxSize={6} />
               </Flex>
-              <Heading size="md">Choose a Room</Heading>
+              <Heading size="md">Pilih Kamar</Heading>
               <Text textAlign="center">
-                Browse our selection of rooms and choose the one that fits your needs
+                Lihat daftar kamar dan pilih sesuai kebutuhanmu
               </Text>
             </VStack>
             
@@ -331,9 +329,9 @@ const TenantHome = () => {
               >
                 <Icon as={FaCalendarAlt} boxSize={6} />
               </Flex>
-              <Heading size="md">Book Your Stay</Heading>
+              <Heading size="md">Booking</Heading>
               <Text textAlign="center">
-                Select your check-in and check-out dates and submit your booking request
+                Pilih tanggal check-in & check-out lalu ajukan booking
               </Text>
             </VStack>
             
@@ -352,9 +350,9 @@ const TenantHome = () => {
               >
                 <Icon as={FaHandshake} boxSize={6} />
               </Flex>
-              <Heading size="md">Move In</Heading>
+              <Heading size="md">Check-in</Heading>
               <Text textAlign="center">
-                Complete the payment, sign the agreement and move into your new room
+                Selesaikan pembayaran, tanda tangan perjanjian, dan mulai tinggal di kamar baru
               </Text>
             </VStack>
           </SimpleGrid>
@@ -367,7 +365,7 @@ const TenantHome = () => {
               size="lg"
               rightIcon={<FaArrowRight />}
             >
-              Get Started
+              Daftar Sekarang
             </Button>
           </Box>
         </Container>
@@ -383,11 +381,10 @@ const TenantHome = () => {
           >
             <Box maxW={{ base: 'full', md: '60%' }} mb={{ base: 6, md: 0 }}>
               <Heading size="xl" mb={4}>
-                Ready to Find Your Perfect Room?
+                Siap Temukan Kamar Idamanmu?
               </Heading>
               <Text fontSize="lg">
-                Join hundreds of satisfied students and professionals who've found their ideal 
-                accommodation at Rusunawa PNJ.
+                Bergabunglah bersama ratusan mahasiswa & profesional yang sudah menemukan hunian ideal di Rusunawa PNJ.
               </Text>
             </Box>
             <HStack spacing={4}>
@@ -397,7 +394,7 @@ const TenantHome = () => {
                 colorScheme="whiteAlpha"
                 size="lg"
               >
-                Browse Rooms
+                Lihat Kamar
               </Button>
               <Button
                 as={RouterLink}
@@ -407,7 +404,7 @@ const TenantHome = () => {
                 _hover={{ bg: 'gray.100' }}
                 size="lg"
               >
-                Sign Up Now
+                Daftar Sekarang
               </Button>
             </HStack>
           </Flex>

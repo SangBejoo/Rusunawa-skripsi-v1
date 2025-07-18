@@ -175,7 +175,7 @@ const EnhancedBookingsList = () => {
       }
     } catch (error) {
       console.error('Error fetching bookings:', error);
-      setError(error?.message || 'Failed to load bookings. Please try again later.');
+      setError(error?.message || 'Gagal memuat booking. Silakan coba lagi nanti.');
       setBookings([]);
     } finally {
       setLoading(false);
@@ -196,7 +196,7 @@ const EnhancedBookingsList = () => {
           break;
           
         case 'cancel':
-          const confirmed = window.confirm('Are you sure you want to cancel this booking?');
+          const confirmed = window.confirm('Apakah Anda yakin ingin membatalkan booking ini?');
           if (confirmed) {
             await bookingService.cancelBooking(bookingId);
             toast({
@@ -373,7 +373,7 @@ const EnhancedBookingsList = () => {
     // If payment is completed, show as paid regardless of booking status
     if (paymentProgress >= 100 || paymentStatus === 'paid') {
       return {
-        text: 'Paid',
+        text: 'Lunas',
         color: 'green',
         icon: FaCheckCircle
       };

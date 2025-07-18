@@ -43,46 +43,46 @@ const TenantLanding = () => {
   const features = [
     {
       icon: FiHome,
-      title: 'Modern Rooms',
-      description: 'Clean, comfortable, and fully furnished rooms with modern amenities'
+      title: 'Kamar Modern',
+      description: 'Kamar bersih, nyaman, dan lengkap dengan fasilitas modern.'
     },
     {
       icon: FiWifi,
-      title: 'Free WiFi',
-      description: 'High-speed internet connection available in all rooms and common areas'
+      title: 'WiFi Gratis',
+      description: 'Akses internet cepat di seluruh kamar dan area bersama.'
     },
     {
       icon: FiTv,
-      title: 'Entertainment',
-      description: 'TV and entertainment facilities in rooms and common areas'
+      title: 'Hiburan',
+      description: 'Fasilitas TV dan hiburan di kamar maupun area umum.'
     },
     {
       icon: FiUsers,
-      title: 'Community',
-      description: 'Join a vibrant community of residents and make new friends'
+      title: 'Komunitas',
+      description: 'Gabung komunitas penghuni yang aktif dan dapatkan teman baru.'
     }
   ];
 
   const roomTypes = [
     {
-      name: 'Daily Room',
-      price: 'Rp 100,000',
-      period: '/day',
-      features: ['Shared room', 'Shared bathroom', 'WiFi included', 'Study desk'],
+      name: 'Kamar Harian',
+      price: 'Rp 100.000',
+      period: '/hari',
+      features: ['Kamar bersama', 'Kamar mandi bersama', 'WiFi gratis', 'Meja belajar'],
       popular: false
     },
     {
-      name: 'Monthly Room',
-      price: 'Rp 2,500,000',
-      period: '/month',
-      features: ['Shared room', 'Private bathroom', 'WiFi included', 'Study desk', 'Wardrobe'],
+      name: 'Kamar Bulanan',
+      price: 'Rp 2.500.000',
+      period: '/bulan',
+      features: ['Kamar bersama', 'Kamar mandi dalam', 'WiFi gratis', 'Meja belajar', 'Lemari pakaian'],
       popular: true
     },
     {
-      name: 'VIP Room',
-      price: 'Rp 3,500,000',
-      period: '/month',
-      features: ['Private room', 'Private bathroom', 'WiFi included', 'Study desk', 'Air conditioning', 'Mini fridge'],
+      name: 'Kamar VIP',
+      price: 'Rp 3.500.000',
+      period: '/bulan',
+      features: ['Kamar pribadi', 'Kamar mandi dalam', 'WiFi gratis', 'Meja belajar', 'AC', 'Kulkas mini'],
       popular: false
     }
   ];
@@ -94,7 +94,7 @@ const TenantLanding = () => {
         <Container maxW="7xl" py={4}>
           <HStack justify="space-between">
             <Heading size="lg" color="blue.600">
-              Rusunawa
+              Rusunawa PNJ
             </Heading>
             <HStack spacing={4}>
               <Button
@@ -103,14 +103,14 @@ const TenantLanding = () => {
                 variant="ghost"
                 colorScheme="blue"
               >
-                Login
+                Masuk
               </Button>
               <Button
                 as={RouterLink}
                 to="/tenant/register"
                 colorScheme="blue"
               >
-                Register
+                Daftar
               </Button>
             </HStack>
           </HStack>
@@ -126,11 +126,10 @@ const TenantLanding = () => {
             bgClip="text"
             fontWeight="extrabold"
           >
-            Find Your Perfect Home Away From Home
+            Temukan Hunian Nyaman, Aman, dan Terjangkau
           </Heading>
           <Text fontSize="xl" color="gray.600" maxW="2xl">
-            Discover comfortable, affordable, and modern accommodation 
-            designed for students and young professionals
+            Dapatkan akomodasi modern, nyaman, dan terjangkau khusus untuk mahasiswa dan profesional muda di Rusunawa PNJ.
           </Text>
           <HStack spacing={4}>
             <Button
@@ -139,7 +138,7 @@ const TenantLanding = () => {
               onClick={() => navigate('/tenant/rooms')}
               leftIcon={<FiHome />}
             >
-              Browse Rooms
+              Lihat Kamar
             </Button>
             <Button
               size="lg"
@@ -147,7 +146,7 @@ const TenantLanding = () => {
               colorScheme="blue"
               onClick={() => navigate('/tenant/register')}
             >
-              Get Started
+              Daftar Sekarang
             </Button>
           </HStack>
         </VStack>
@@ -157,10 +156,9 @@ const TenantLanding = () => {
       <Container maxW="7xl" py={16}>
         <VStack spacing={12}>
           <VStack spacing={4} textAlign="center">
-            <Heading size="xl">Why Choose Rusunawa?</Heading>
+            <Heading size="xl">Kenapa Pilih Rusunawa?</Heading>
             <Text fontSize="lg" color="gray.600" maxW="2xl">
-              We provide more than just a place to stay - we create a community 
-              where you can thrive and succeed
+              Kami bukan sekadar tempat tinggal, tapi juga komunitas untuk berkembang dan sukses bersama.
             </Text>
           </VStack>
 
@@ -184,9 +182,9 @@ const TenantLanding = () => {
       <Container maxW="7xl" py={16}>
         <VStack spacing={12}>
           <VStack spacing={4} textAlign="center">
-            <Heading size="xl">Choose Your Room Type</Heading>
+            <Heading size="xl">Pilih Tipe Kamar</Heading>
             <Text fontSize="lg" color="gray.600" maxW="2xl">
-              Select from our variety of room options designed to fit your budget and lifestyle
+              Pilih tipe kamar sesuai kebutuhan dan budget kamu.
             </Text>
           </VStack>
 
@@ -204,7 +202,7 @@ const TenantLanding = () => {
                     py={1}
                     borderRadius="full"
                   >
-                    Most Popular
+                    Paling Favorit
                   </Badge>
                 )}
                 <CardBody>
@@ -236,7 +234,7 @@ const TenantLanding = () => {
                       size="lg"
                       onClick={() => navigate('/tenant/rooms')}
                     >
-                      View Details
+                      Lihat Detail
                     </Button>
                   </VStack>
                 </CardBody>
@@ -250,10 +248,9 @@ const TenantLanding = () => {
       <Box bg="blue.600" color="white" py={16}>
         <Container maxW="7xl">
           <VStack spacing={8} textAlign="center">
-            <Heading size="xl">Ready to Move In?</Heading>
+            <Heading size="xl">Siap Tinggal di Rusunawa?</Heading>
             <Text fontSize="lg" maxW="2xl">
-              Join thousands of students and professionals who have made Rusunawa their home. 
-              Start your application today and secure your spot.
+              Bergabunglah bersama ribuan mahasiswa & profesional yang sudah memilih Rusunawa sebagai hunian mereka. Daftar sekarang dan amankan kamarmu!
             </Text>
             <HStack spacing={4}>
               <Button
@@ -263,7 +260,7 @@ const TenantLanding = () => {
                 _hover={{ bg: 'gray.100' }}
                 onClick={() => navigate('/tenant/register')}
               >
-                Apply Now
+                Daftar Sekarang
               </Button>
               <Button
                 size="lg"
@@ -273,7 +270,7 @@ const TenantLanding = () => {
                 _hover={{ bg: 'whiteAlpha.200' }}
                 onClick={() => navigate('/tenant/rooms')}
               >
-                Browse Rooms
+                Lihat Kamar
               </Button>
             </HStack>
           </VStack>
@@ -286,31 +283,31 @@ const TenantLanding = () => {
           <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={8}>
             <GridItem>
               <VStack align="start" spacing={4}>
-                <Heading size="md" color="blue.600">Rusunawa</Heading>
+                <Heading size="md" color="blue.600">Rusunawa PNJ</Heading>
                 <Text color="gray.600">
-                  Modern accommodation solutions for students and young professionals.
+                  Solusi hunian modern untuk mahasiswa & profesional muda.
                 </Text>
               </VStack>
             </GridItem>
             <GridItem>
               <VStack align="start" spacing={4}>
-                <Heading size="sm">Quick Links</Heading>
+                <Heading size="sm">Tautan Cepat</Heading>
                 <VStack align="start" spacing={2}>
                   <Button variant="link" as={RouterLink} to="/tenant/rooms" colorScheme="blue">
-                    Browse Rooms
+                    Lihat Kamar
                   </Button>
                   <Button variant="link" as={RouterLink} to="/tenant/login" colorScheme="blue">
-                    Login
+                    Masuk
                   </Button>
                   <Button variant="link" as={RouterLink} to="/tenant/register" colorScheme="blue">
-                    Register
+                    Daftar
                   </Button>
                 </VStack>
               </VStack>
             </GridItem>
             <GridItem>
               <VStack align="start" spacing={4}>
-                <Heading size="sm">Contact Us</Heading>
+                <Heading size="sm">Kontak</Heading>
                 <VStack align="start" spacing={2}>
                   <HStack>
                     <Icon as={FiPhone} />
@@ -330,7 +327,7 @@ const TenantLanding = () => {
           </Grid>
           <Divider my={8} />
           <Text textAlign="center" color="gray.600">
-            © 2024 Rusunawa. All rights reserved.
+            © 2024 Rusunawa PNJ. Seluruh hak cipta dilindungi.
           </Text>
         </Container>
       </Box>

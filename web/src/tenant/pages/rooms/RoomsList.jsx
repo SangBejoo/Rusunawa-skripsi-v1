@@ -134,7 +134,7 @@ const RoomsList = () => {
       }
     } catch (err) {
       console.error('Error fetching rooms:', err);
-      setError('Failed to load rooms. Please try again later.');
+      setError('Gagal memuat kamar. Silakan coba lagi nanti.');
     } finally {
       setLoading(false);
     }
@@ -198,33 +198,33 @@ const RoomsList = () => {
         <Heading size="md">Filters</Heading>
         
         <Box>
-          <Text mb={2} fontWeight="medium">Room Type</Text>
+          <Text mb={2} fontWeight="medium">Tipe Kamar</Text>
           <Select
-            placeholder="All Types"
+            placeholder="Semua Tipe"
             value={filters.classification}
             onChange={(e) => handleFilterChange('classification', e.target.value)}
           >
-            <option value="perempuan">Female Room</option>
-            <option value="laki_laki">Male Room</option>
-            <option value="VIP">VIP Room</option>
-            <option value="ruang_rapat">Meeting Room</option>
+            <option value="perempuan">Kamar Perempuan</option>
+            <option value="laki_laki">Kamar Laki-laki</option>
+            <option value="VIP">Kamar VIP</option>
+            <option value="ruang_rapat">Ruang Rapat</option>
           </Select>
         </Box>
         
         <Box>
-          <Text mb={2} fontWeight="medium">Rental Type</Text>
+          <Text mb={2} fontWeight="medium">Tipe Sewa</Text>
           <Select
-            placeholder="All Rental Types"
+            placeholder="Semua Tipe Sewa"
             value={filters.rentalType}
             onChange={(e) => handleFilterChange('rentalType', e.target.value)}
           >
-            <option value="harian">Daily</option>
-            <option value="bulanan">Monthly</option>
+            <option value="harian">Harian</option>
+            <option value="bulanan">Bulanan</option>
           </Select>
         </Box>
         
         <Box>
-          <Text mb={2} fontWeight="medium">Price Range</Text>
+          <Text mb={2} fontWeight="medium">Rentang Harga</Text>
           <RangeSlider
             min={priceRange.min}
             max={priceRange.max}
@@ -286,7 +286,7 @@ const RoomsList = () => {
               <FaSearch color="gray.300" />
             </InputLeftElement>
             <Input
-              placeholder="Search rooms..."
+              placeholder="Cari kamar..."
               value={filters.search}
               onChange={(e) => handleFilterChange('search', e.target.value)}
               onKeyPress={(e) => e.key === 'Enter' && applyFilters()}
@@ -299,7 +299,7 @@ const RoomsList = () => {
               colorScheme="brand" 
               onClick={applyFilters}
             >
-              Search
+              Cari
             </Button>
             
             <Button
@@ -308,7 +308,7 @@ const RoomsList = () => {
               leftIcon={<FaFilter />}
               onClick={onOpen}
             >
-              Filters
+              Filter
             </Button>
           </Stack>
         </Flex>
@@ -326,14 +326,14 @@ const RoomsList = () => {
             <AlertIcon />
             <VStack align="start" spacing={1}>
               <Text fontWeight="medium">
-                Showing rooms compatible with your profile:
+                Menampilkan kamar yang sesuai dengan profil Anda:
               </Text>
               <HStack>
                 <Badge colorScheme="blue">
-                  {tenant.tenantType?.name === 'mahasiswa' ? 'Student' : 'Non-Student'}
+                  {tenant.tenantType?.name === 'mahasiswa' ? 'Mahasiswa' : 'Non-Mahasiswa'}
                 </Badge>
                 <Badge colorScheme="green">
-                  {tenant.gender === 'L' ? 'Male' : tenant.gender === 'P' ? 'Female' : 'Other'}
+                  {tenant.gender === 'L' ? 'Laki-laki' : tenant.gender === 'P' ? 'Perempuan' : 'Lainnya'}
                 </Badge>
               </HStack>
             </VStack>
@@ -364,7 +364,7 @@ const RoomsList = () => {
             ) : filteredRooms.length === 0 ? (
               <Alert status="info">
                 <AlertIcon />
-                No rooms found matching your criteria. Try adjusting your filters.
+                Tidak ada kamar yang sesuai dengan kriteria Anda. Coba sesuaikan filter.
               </Alert>
             ) : (
               <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
@@ -389,7 +389,7 @@ const RoomsList = () => {
         <DrawerOverlay />
         <DrawerContent>
           <DrawerCloseButton />
-          <DrawerHeader>Filters</DrawerHeader>
+          <DrawerHeader>Filter</DrawerHeader>
           <DrawerBody>
             <FiltersUI />
           </DrawerBody>

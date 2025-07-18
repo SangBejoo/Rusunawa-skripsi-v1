@@ -89,10 +89,10 @@ const jurusanOptions = [
 ];
 
 const steps = [
-  { title: 'Account', description: 'Create account' },
-  { title: 'Personal', description: 'Personal info' },
-  { title: 'Location', description: 'Your address' },
-  { title: 'Review', description: 'Complete' }
+  { title: 'Akun', description: 'Buat akun' },
+  { title: 'Data Diri', description: 'Informasi pribadi' },
+  { title: 'Lokasi', description: 'Alamat rumah' },
+  { title: 'Tinjau', description: 'Selesai' }
 ];
 
 const Register = () => {
@@ -584,11 +584,11 @@ const Register = () => {
           (result.tenant && result.tenant.tenantId)) {
         
         toast({
-          title: "Registration successful!",
-          description: "Please check your email for the verification token.",
-          status: "success",
-          duration: 5000,
-          isClosable: true,
+        title: "Registrasi Berhasil!",
+        description: "Silakan cek email kamu untuk kode verifikasi.",
+        status: "success",
+        duration: 5000,
+        isClosable: true,
         });
         
         // IMPORTANT: Immediately redirect to verification page with email pre-filled
@@ -647,8 +647,8 @@ const Register = () => {
         }
         // Check for password requirements from backend
         else if (responseData.message && responseData.message.toLowerCase().includes('password')) {
-          errorMessage = 'Password tidak memenuhi persyaratan. Pastikan password minimal 8 karakter dengan angka dan karakter khusus.';
-          setErrors(prev => ({ ...prev, password: 'Password tidak memenuhi persyaratan' }));
+          errorMessage = 'Kata sandi tidak memenuhi persyaratan. Pastikan minimal 8 karakter dengan angka dan karakter khusus.';
+          setErrors(prev => ({ ...prev, password: 'Kata sandi tidak memenuhi persyaratan' }));
         }
         // Check for invalid argument error (generic backend validation)
         else if (responseData.message && responseData.message.includes('invalid argument')) {
@@ -684,12 +684,12 @@ const Register = () => {
         return (
           <VStack spacing={6} align="stretch">
             <FormControl isInvalid={!!errors.email}>
-              <FormLabel htmlFor="email" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaEnvelope} />
-                  <Text>Email Address</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="email" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaEnvelope} />
+                <Text>Alamat Email</Text>
+              </HStack>
+            </FormLabel>
               <InputGroup>
                 <Input
                   id="email"
@@ -697,7 +697,7 @@ const Register = () => {
                   type="email"
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="youremail@example.com"
+                placeholder="emailkamu@email.com"
                   size="lg"
                 />
                 <InputRightElement width="4.5rem" h="100%">
@@ -732,12 +732,12 @@ const Register = () => {
             </FormControl>
             
             <FormControl isInvalid={!!errors.password}>
-              <FormLabel htmlFor="password" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaLock} />
-                  <Text>Password</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="password" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaLock} />
+                <Text>Kata Sandi</Text>
+              </HStack>
+            </FormLabel>
               <InputGroup>
                 <Input
                   id="password"
@@ -745,7 +745,7 @@ const Register = () => {
                   type={showPassword ? 'text' : 'password'}
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="Enter a strong password"
+                placeholder="Buat kata sandi yang kuat"
                   size="lg"
                 />
                 <InputRightElement width="4.5rem" h="100%">
@@ -763,12 +763,12 @@ const Register = () => {
             </FormControl>
             
             <FormControl isInvalid={!!errors.confirmPassword}>
-              <FormLabel htmlFor="confirmPassword" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaLock} />
-                  <Text>Confirm Password</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="confirmPassword" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaLock} />
+                <Text>Konfirmasi Kata Sandi</Text>
+              </HStack>
+            </FormLabel>
               <InputGroup>
                 <Input
                   id="confirmPassword"
@@ -776,7 +776,7 @@ const Register = () => {
                   type={showConfirmPassword ? 'text' : 'password'}
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  placeholder="Confirm your password"
+                placeholder="Ulangi kata sandi"
                   size="lg"
                 />
                 <InputRightElement width="4.5rem" h="100%">
@@ -794,12 +794,12 @@ const Register = () => {
             </FormControl>
             
             <FormControl>
-              <FormLabel htmlFor="typeId" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaUser} />
-                  <Text>Account Type</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="typeId" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaUser} />
+                <Text>Tipe Akun</Text>
+              </HStack>
+            </FormLabel>
               <Select
                 id="typeId"
                 name="typeId"
@@ -807,8 +807,8 @@ const Register = () => {
                 onChange={handleChange}
                 size="lg"
               >
-                <option value={1}>Student (Mahasiswa)</option>
-                <option value={2}>Non-Student (Non-Mahasiswa)</option>
+              <option value={1}>Mahasiswa</option>
+              <option value={2}>Non-Mahasiswa</option>
               </Select>
             </FormControl>
           </VStack>
@@ -818,57 +818,57 @@ const Register = () => {
         return (
           <VStack spacing={6} align="stretch">
             <FormControl isInvalid={!!errors.name}>
-              <FormLabel htmlFor="name" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaUser} />
-                  <Text>Full Name</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="name" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaUser} />
+                <Text>Nama Lengkap</Text>
+              </HStack>
+            </FormLabel>
               <Input
                 id="name"
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
-                placeholder="Your full name"
+              placeholder="Nama lengkap sesuai KTP/identitas"
                 size="lg"
               />
               <FormErrorMessage>{errors.name}</FormErrorMessage>
             </FormControl>
             
             <FormControl isInvalid={!!errors.gender}>
-              <FormLabel htmlFor="gender" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaTransgender} />
-                  <Text>Gender</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="gender" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaTransgender} />
+                <Text>Jenis Kelamin</Text>
+              </HStack>
+            </FormLabel>
               <Select
                 id="gender"
                 name="gender"
                 value={formData.gender}
                 onChange={handleChange}
-                placeholder="Select gender"
+                placeholder="Pilih jenis kelamin"
                 size="lg"
               >
-                <option value="L">Male (Laki-laki)</option>
-                <option value="P">Female (Perempuan)</option>
+                <option value="L">Laki-laki</option>
+                <option value="P">Perempuan</option>
               </Select>
               <FormErrorMessage>{errors.gender}</FormErrorMessage>
             </FormControl>
             
             <FormControl isInvalid={!!errors.phone}>
-              <FormLabel htmlFor="phone" color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaPhone} />
-                  <Text>Phone Number</Text>
-                </HStack>
-              </FormLabel>
+            <FormLabel htmlFor="phone" color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaPhone} />
+                <Text>No. HP</Text>
+              </HStack>
+            </FormLabel>
               <Input
                 id="phone"
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}
-                placeholder="e.g. 08123456789"
+              placeholder="Contoh: 08123456789"
                 size="lg"
               />
               <FormErrorMessage>{errors.phone}</FormErrorMessage>
@@ -879,7 +879,7 @@ const Register = () => {
                   <FormLabel htmlFor="nim" color={labelColor}>
                     <HStack spacing={2}>
                       <Icon as={FaIdCard} />
-                      <Text>Student ID (NIM)</Text>
+                      <Text>NIM (Nomor Induk Mahasiswa)</Text>
                     </HStack>
                   </FormLabel>
                   <InputGroup>
@@ -924,7 +924,7 @@ const Register = () => {
                   <FormLabel htmlFor="jurusan" color={labelColor}>
                     <HStack spacing={2}>
                       <Icon as={FaSchool} />
-                      <Text>Jurusan (Major/Department)</Text>
+                      <Text>Jurusan</Text>
                     </HStack>
                   </FormLabel>
                   <Select
@@ -948,7 +948,7 @@ const Register = () => {
                         }));
                       }
                     }}
-                    placeholder="Select your major/department"
+                    placeholder="Pilih jurusan"
                     size="lg"
                   >
                     {jurusanOptions.map((option) => (
@@ -974,7 +974,7 @@ const Register = () => {
                           jurusan: value // Update jurusan with custom value
                         }));
                       }}
-                      placeholder="Enter your major/department"
+                      placeholder="Masukkan jurusan"
                       size="lg"
                     />
                   )}
@@ -998,11 +998,11 @@ const Register = () => {
                     }))}
                     size="lg"
                   >
-                    <option value={false}>Mahasiswa Regular</option>
+                    <option value={false}>Mahasiswa Reguler</option>
                     <option value={true}>Mahasiswa Afirmasi</option>
                   </Select>
                   <Text fontSize="sm" color="gray.600" mt={1}>
-                    Pilih "Mahasiswa Afirmasi" jika Anda merupakan mahasiswa penerima beasiswa atau program afirmasi
+                    Pilih "Mahasiswa Afirmasi" jika kamu penerima beasiswa atau program afirmasi
                   </Text>
                 </FormControl>
               </>
@@ -1014,15 +1014,15 @@ const Register = () => {
         return (
           <VStack spacing={6} align="stretch">
             <FormControl isInvalid={!!errors.location}>
-              <FormLabel color={labelColor}>
-                <HStack spacing={2}>
-                  <Icon as={FaMapMarkerAlt} />
-                  <Text>Home Location</Text>
-                </HStack>
-              </FormLabel>
-              <Text fontSize="sm" color="gray.600" mb={2}>
-                Click on the map to select your home location
-              </Text>              <LocationPicker
+            <FormLabel color={labelColor}>
+              <HStack spacing={2}>
+                <Icon as={FaMapMarkerAlt} />
+                <Text>Lokasi Rumah</Text>
+              </HStack>
+            </FormLabel>
+            <Text fontSize="sm" color="gray.600" mb={2}>
+              Klik pada peta untuk memilih lokasi rumah kamu
+            </Text>              <LocationPicker
                 value={locationPickerValue}
                 onChange={handleLocationSelect}
                 addressValue={formData.address}
@@ -1031,10 +1031,10 @@ const Register = () => {
               />
               <FormErrorMessage>{errors.location}</FormErrorMessage>
             </FormControl>            <FormControl>
-              <FormLabel htmlFor="address" color={labelColor}>Address</FormLabel>
-              <Text fontSize="sm" color="gray.600" mb={2}>
-                Type your address or click on the map below to auto-fill
-              </Text>
+            <FormLabel htmlFor="address" color={labelColor}>Alamat Lengkap</FormLabel>
+            <Text fontSize="sm" color="gray.600" mb={2}>
+              Ketik alamat lengkap atau klik pada peta untuk mengisi otomatis
+            </Text>
               <HStack spacing={2}>
                 <Input
                   id="address"
@@ -1042,7 +1042,7 @@ const Register = () => {
                   value={formData.address}
                   onChange={handleAddressChange}
                   onKeyDown={handleAddressKeyDown}
-                  placeholder="Enter your full address (e.g., Jl. Raya Tambun, Tambun Selatan, Bekasi)"
+                  placeholder="Masukkan alamat lengkap (cth: Jl. Raya Tambun, Tambun Selatan, Bekasi)"
                   size="lg"
                   flex={1}
                 />
@@ -1054,12 +1054,11 @@ const Register = () => {
                   variant="outline"
                   size="lg"
                   isDisabled={!formData.address || formData.address.trim().length < 10}
-                  title="Click to find coordinates for your address"
+                  title="Klik untuk mencari koordinat dari alamat"
                 />
               </HStack>
               <Text fontSize="xs" color="gray.500" mt={1}>
-                Press Enter or click the search button to find coordinates for your address. 
-                For best results, include city/district name (e.g., "Tambun Selatan, Bekasi").
+                Tekan Enter atau klik tombol cari untuk menemukan koordinat dari alamat kamu. Sertakan nama kota/kecamatan untuk hasil terbaik (cth: "Tambun Selatan, Bekasi").
               </Text>
             </FormControl>
           </VStack>
@@ -1070,10 +1069,10 @@ const Register = () => {
           <VStack spacing={6} align="center">
             <Icon as={CheckCircleIcon} w={20} h={20} color="green.500" />
             <Heading size="lg" textAlign="center">
-              Registration Complete!
+              Registrasi Selesai!
             </Heading>
             <Text textAlign="center">
-              Thank you for registering with Rusunawa PNJ. Please check your email for verification instructions.
+              Terima kasih telah mendaftar di Rusunawa PNJ. Silakan cek email kamu untuk instruksi verifikasi.
             </Text>
             <Button 
               as={RouterLink} 
@@ -1082,35 +1081,35 @@ const Register = () => {
               size="lg" 
               width="100%"
             >
-              Proceed to Login
+              Masuk ke Akun
             </Button>
           </VStack>
         ) : (
           <VStack spacing={6} align="stretch">
             <Heading size="md" mb={2}>
-              Review Your Information
+              Tinjau Data Anda
             </Heading>
             
             <Card variant="outline">
               <CardBody>
                 <VStack spacing={4} align="stretch">
                   <Box>
-                    <Text fontWeight="bold">Account Details</Text>
+                    <Text fontWeight="bold">Detail Akun</Text>
                     <Text>Email: {formData.email}</Text>
-                    <Text>Account Type: {formData.typeId === 1 ? 'Student (Mahasiswa)' : 'Non-Student (Non-Mahasiswa)'}</Text>
+                    <Text>Tipe Akun: {formData.typeId === 1 ? 'Mahasiswa' : 'Non-Mahasiswa'}</Text>
                   </Box>
                   
                   <Divider />
                     <Box>
-                    <Text fontWeight="bold">Personal Information</Text>
-                    <Text>Name: {formData.name}</Text>
-                    <Text>Gender: {formData.gender === 'L' ? 'Male (Laki-laki)' : 'Female (Perempuan)'}</Text>
-                    <Text>Phone: {formData.phone}</Text>
+                    <Text fontWeight="bold">Data Diri</Text>
+                    <Text>Nama: {formData.name}</Text>
+                    <Text>Jenis Kelamin: {formData.gender === 'L' ? 'Laki-laki' : 'Perempuan'}</Text>
+                    <Text>No. HP: {formData.phone}</Text>
                     {formData.typeId === 1 && (
                       <>
-                        <Text>Student ID (NIM): {formData.nim}</Text>
+                        <Text>NIM: {formData.nim}</Text>
                         <Text>Jurusan: {formData.jurusan}</Text>
-                        <Text>Status: {formData.isAfirmasi ? 'Mahasiswa Afirmasi' : 'Mahasiswa Regular'}</Text>
+                        <Text>Status: {formData.isAfirmasi ? 'Mahasiswa Afirmasi' : 'Mahasiswa Reguler'}</Text>
                       </>
                     )}
                   </Box>
@@ -1118,9 +1117,9 @@ const Register = () => {
                   <Divider />
                   
                   <Box>
-                    <Text fontWeight="bold">Location</Text>
-                    <Text>Coordinates: {formData.homeLatitude?.toFixed(6)}, {formData.homeLongitude?.toFixed(6)}</Text>
-                    <Text>Address: {formData.address || '(Auto-generated from coordinates)'}</Text>
+                    <Text fontWeight="bold">Lokasi</Text>
+                    <Text>Koordinat: {formData.homeLatitude?.toFixed(6)}, {formData.homeLongitude?.toFixed(6)}</Text>
+                    <Text>Alamat: {formData.address || '(Otomatis dari koordinat)'}</Text>
                   </Box>
                 </VStack>
               </CardBody>
@@ -1128,7 +1127,7 @@ const Register = () => {
             
             <Alert status="info">
               <AlertIcon />
-              By registering, you agree to our Terms of Service and Privacy Policy.
+              Dengan mendaftar, kamu menyetujui Syarat & Ketentuan serta Kebijakan Privasi kami.
             </Alert>
           </VStack>
         );
@@ -1155,29 +1154,27 @@ const Register = () => {
                 fallbackSrc={rusunavaLogo}
               />
               <Heading as="h2" size="lg">
-                Join Rusunawa PNJ
+                Daftar Rusunawa PNJ
               </Heading>
               <Text fontSize="md">
-                Register now to book your perfect accommodation at Politeknik Negeri Jakarta's dormitory.
-                Enjoy comfortable rooms, great amenities, and a supportive community.
+                Daftar sekarang untuk memesan hunian terbaik di Rusunawa Politeknik Negeri Jakarta. Nikmati kamar nyaman, fasilitas lengkap, dan komunitas yang suportif.
               </Text>
-              
               <VStack align="start" spacing={3} mt={4}>
                 <HStack>
                   <CheckCircleIcon color="green.500" />
-                  <Text>Verified student-friendly accommodation</Text>
+                  <Text>Hunian ramah mahasiswa & terverifikasi</Text>
                 </HStack>
                 <HStack>
                   <CheckCircleIcon color="green.500" />
-                  <Text>Secure payment options</Text>
+                  <Text>Pembayaran aman & mudah</Text>
                 </HStack>
                 <HStack>
                   <CheckCircleIcon color="green.500" />
-                  <Text>24/7 support and security</Text>
+                  <Text>Dukungan & keamanan 24 jam</Text>
                 </HStack>
                 <HStack>
                   <CheckCircleIcon color="green.500" />
-                  <Text>Prime location near campus facilities</Text>
+                  <Text>Lokasi strategis dekat fasilitas kampus</Text>
                 </HStack>
               </VStack>
             </VStack>
@@ -1195,9 +1192,9 @@ const Register = () => {
           >
             <VStack spacing={8} align="stretch">
               <Box>
-                <Heading textAlign="center" mb={2}>Register</Heading>
+                <Heading textAlign="center" mb={2}>Registrasi</Heading>
                 <Text textAlign="center" color="gray.500">
-                  Create your Rusunawa PNJ account
+                  Buat akun Rusunawa PNJ kamu
                 </Text>
               </Box>
               
@@ -1226,7 +1223,7 @@ const Register = () => {
                 <Alert status="error" borderRadius="md" mb={4}>
                   <AlertIcon />
                   <Box>
-                    <AlertTitle>Registration Error!</AlertTitle>
+                    <AlertTitle>Kesalahan Registrasi!</AlertTitle>
                     <AlertDescription>
                       {serverError}
                     </AlertDescription>
@@ -1240,30 +1237,30 @@ const Register = () => {
               {/* Navigation buttons */}
               <HStack justifyContent={activeStep > 0 ? 'space-between' : 'flex-end'} mt={4}>
                 {activeStep > 0 && (
-                  <Button 
-                    onClick={handlePrevStep}
-                    variant="outline"
-                    colorScheme="brand"
-                    isDisabled={isSubmitting}
-                  >
-                    Back
-                  </Button>
+                    <Button 
+                      onClick={handlePrevStep}
+                      variant="outline"
+                      colorScheme="brand"
+                      isDisabled={isSubmitting}
+                    >
+                      Kembali
+                    </Button>
                 )}
                 {activeStep < steps.length - 1 ? (
-                  <Button 
-                    onClick={handleNextStep}
-                    colorScheme="brand"
-                  >
-                    Next
-                  </Button>
+                    <Button 
+                      onClick={handleNextStep}
+                      colorScheme="brand"
+                    >
+                      Selanjutnya
+                    </Button>
                 ) : !registrationComplete && (
                   <Button 
                     type="submit"
                     colorScheme="brand"
                     isLoading={isSubmitting}
-                    loadingText="Submitting"
+                    loadingText="Mengirim..."
                   >
-                    Register
+                    Daftar
                   </Button>
                 )}
               </HStack>
@@ -1271,9 +1268,9 @@ const Register = () => {
               {/* Sign in link */}
               {!registrationComplete && (
                 <Text mt={4} textAlign="center">
-                  Already have an account?{' '}
+                  Sudah punya akun?{' '}
                   <Link as={RouterLink} to="/tenant/login" color="brand.500" fontWeight="semibold">
-                    Sign In
+                    Masuk
                   </Link>
                 </Text>
               )}

@@ -83,8 +83,8 @@ const Login = () => {
       setHasVerificationMessage(true);
       if (email) setFormData(prev => ({ ...prev, email }));
       toast({
-        title: 'Email verified successfully',
-        description: 'You can now login to your account.',
+        title: 'Verifikasi Email Berhasil',
+        description: 'Kamu sekarang dapat masuk ke akunmu.',
         status: 'success',
         duration: 5000,
         isClosable: true,
@@ -96,8 +96,8 @@ const Login = () => {
   useEffect(() => {
     if (location.state?.verificationSuccess) {
       toast({
-        title: "Email Verified!",
-        description: location.state.message || "Your email has been verified successfully. You can now log in.",
+        title: "Email Berhasil Diverifikasi!",
+        description: location.state.message || "Email kamu berhasil diverifikasi. Silakan masuk.",
         status: "success",
         duration: 5000,
         isClosable: true,
@@ -143,16 +143,16 @@ const Login = () => {
     
     // Email validation
     if (!formData.email) {
-      newErrors.email = 'Email is required';
+      newErrors.email = 'Email wajib diisi';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = 'Please enter a valid email address';
+      newErrors.email = 'Masukkan alamat email yang valid';
     }
     
     // Password validation
     if (!formData.password) {
-      newErrors.password = 'Password is required';
+      newErrors.password = 'Kata sandi wajib diisi';
     } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+      newErrors.password = 'Kata sandi minimal 6 karakter';
     }
     
     setErrors(newErrors);
@@ -187,8 +187,8 @@ const Login = () => {
         // If login is successful, the context will handle authentication
         // and redirect will happen via the useEffect that watches isAuthenticated
         toast({
-          title: 'Login successful',
-          description: 'Welcome back!',
+          title: 'Berhasil Masuk',
+          description: 'Selamat datang kembali!',
           status: 'success',
           duration: 3000,
           isClosable: true,
@@ -206,14 +206,13 @@ const Login = () => {
         });
       } else {
         // Enhanced error handling for backend responses
-        let errorMessage = 'Invalid email or password';
+        let errorMessage = 'Email atau kata sandi salah';
         
         if (result.error) {
-          // Check if it's a backend JSON error response
           if (result.error.includes('invalid email or password')) {
-            errorMessage = 'Invalid email or password. Please check your credentials.';
+            errorMessage = 'Email atau kata sandi salah. Silakan cek kembali.';
           } else if (result.error.includes('Login failed')) {
-            errorMessage = 'Login failed. Please verify your email and password.';
+            errorMessage = 'Gagal masuk. Silakan cek email dan kata sandi.';
           } else {
             errorMessage = result.error;
           }
@@ -221,7 +220,7 @@ const Login = () => {
         
         setError(errorMessage);
         toast({
-          title: 'Login Failed',
+          title: 'Gagal Masuk',
           description: errorMessage,
           status: 'error',
           duration: 5000,
@@ -232,12 +231,12 @@ const Login = () => {
       console.error('Login error:', err);
       
       // Handle different types of errors
-      let errorMessage = 'An error occurred. Please try again.';
+      let errorMessage = 'Terjadi kesalahan. Silakan coba lagi.';
       
       if (err.response && err.response.data) {
         const responseData = err.response.data;
         if (responseData.message && responseData.message.includes('invalid email or password')) {
-          errorMessage = 'Invalid email or password. Please check your credentials.';
+          errorMessage = 'Email atau kata sandi salah. Silakan cek kembali.';
         } else if (responseData.message) {
           errorMessage = responseData.message;
         }
@@ -247,7 +246,7 @@ const Login = () => {
       
       setError(errorMessage);
       toast({
-        title: 'Login Error',
+        title: 'Kesalahan Masuk',
         description: errorMessage,
         status: 'error',
         duration: 5000,
@@ -265,9 +264,9 @@ const Login = () => {
           {/* Left side - Image and info (for desktop) */}
           <Box display={{ base: 'none', md: 'block' }} flexBasis={{ md: '50%' }}>
             <VStack align="start" spacing={6}>
-              <Heading as="h1" size="xl">
-                Welcome to Rusunawa PNJ
-              </Heading>
+                <Heading as="h1" size="xl">
+                  Selamat Datang di Rusunawa PNJ
+                </Heading>
                 <Image 
                 src={rusunavaLogo} 
                 alt="Rusunawa PNJ Logo" 
@@ -280,31 +279,30 @@ const Login = () => {
               />
               
               <Text fontSize="lg">
-                Rusunawa PNJ provides comfortable and affordable accommodation for
-                students and professionals at Politeknik Negeri Jakarta.
+                Rusunawa PNJ menyediakan hunian nyaman dan terjangkau untuk mahasiswa dan profesional di Politeknik Negeri Jakarta.
               </Text>
               
               <Card variant="outline" width="100%">
                 <CardBody>
                   <Heading size="md" mb={4}>
-                    Why Choose Rusunawa PNJ?
+                    Kenapa Memilih Rusunawa PNJ?
                   </Heading>
                   <VStack align="start" spacing={2}>
                     <HStack>
                       <Icon as={FaSchool} color="brand.500" />
-                      <Text>Prime location on campus</Text>
+                      <Text>Lokasi strategis di dalam kampus</Text>
                     </HStack>
                     <HStack>
                       <Icon as={FaSchool} color="brand.500" />
-                      <Text>24/7 security and support</Text>
+                      <Text>Keamanan & dukungan 24 jam</Text>
                     </HStack>
                     <HStack>
                       <Icon as={FaSchool} color="brand.500" />
-                      <Text>Affordable rates for students</Text>
+                      <Text>Harga terjangkau untuk mahasiswa</Text>
                     </HStack>
                     <HStack>
                       <Icon as={FaSchool} color="brand.500" />
-                      <Text>Comfortable and well-maintained facilities</Text>
+                      <Text>Fasilitas nyaman & terawat</Text>
                     </HStack>
                   </VStack>
                 </CardBody>
@@ -317,16 +315,16 @@ const Login = () => {
             <Card bg={cardBg} p={8} borderRadius="lg" boxShadow="md">
               <CardBody>
                 <VStack spacing={6} as="form" onSubmit={handleSubmit}>
-                  <Heading textAlign="center">Login to Your Account</Heading>
+                  <Heading textAlign="center">Masuk ke Akun Anda</Heading>
                   
                   {/* Email verification success message */}
                   {hasVerificationMessage && (
                     <Alert status="success" borderRadius="md">
                       <AlertIcon />
                       <Box>
-                        <AlertTitle>Email verified!</AlertTitle>
+                        <AlertTitle>Email berhasil diverifikasi!</AlertTitle>
                         <AlertDescription>
-                          Your email has been verified. You can now login to your account.
+                          Email kamu sudah diverifikasi. Silakan masuk ke akunmu.
                         </AlertDescription>
                       </Box>
                     </Alert>
@@ -337,7 +335,7 @@ const Login = () => {
                     <Alert status="error" borderRadius="md">
                       <AlertIcon />
                       <Box>
-                        <AlertTitle>Login Failed!</AlertTitle>
+                        <AlertTitle>Gagal Masuk!</AlertTitle>
                         <AlertDescription>
                           {error}
                         </AlertDescription>
@@ -349,14 +347,15 @@ const Login = () => {
                     <FormLabel color={labelColor}>
                       <HStack spacing={2}>
                         <Icon as={FaEnvelope} />
-                        <Text>Email Address</Text>
+                        <Text>Alamat Email</Text>
                       </HStack>
-                    </FormLabel>                    <Input
+                    </FormLabel>
+                    <Input
                       type="email"
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
-                      placeholder="youremail@example.com"
+                      placeholder="emailkamu@email.com"
                       size="lg"
                       autoComplete="email"
                     />
@@ -367,15 +366,16 @@ const Login = () => {
                     <FormLabel color={labelColor}>
                       <HStack spacing={2}>
                         <Icon as={FaLock} />
-                        <Text>Password</Text>
+                        <Text>Kata Sandi</Text>
                       </HStack>
                     </FormLabel>
-                    <InputGroup>                      <Input
+                    <InputGroup>
+                      <Input
                         type={showPassword ? 'text' : 'password'}
                         name="password"
                         value={formData.password}
                         onChange={handleChange}
-                        placeholder="Enter your password"
+                        placeholder="Masukkan kata sandi"
                         size="lg"
                         autoComplete="current-password"
                       />
@@ -394,7 +394,7 @@ const Login = () => {
                   </FormControl>
                     <HStack justify="flex-end" width="100%">
                     <Link as={RouterLink} to="/tenant/forgot-password" color="brand.500">
-                      Forgot password?
+                      Lupa kata sandi?
                     </Link>
                   </HStack>
                   
@@ -404,15 +404,16 @@ const Login = () => {
                     size="lg"
                     width="100%"
                     isLoading={isLoading}
-                    loadingText="Logging In"
+                    loadingText="Sedang Masuk"
                   >
-                    Login
+                    Masuk
                   </Button>
                   
-                  <Divider />                  <Text textAlign="center">
-                    Don't have an account yet?{' '}
+                  <Divider />
+                  <Text textAlign="center">
+                    Belum punya akun?{' '}
                     <Link as={RouterLink} to="/tenant/register" color="brand.500" fontWeight="semibold">
-                      Register Now
+                      Daftar Sekarang
                     </Link>
                   </Text>
                 </VStack>
@@ -421,7 +422,7 @@ const Login = () => {
               {/* Link to homepage (displayed only on mobile) */}
             <Box display={{ base: 'block', md: 'none' }} textAlign="center" mt={4}>
               <Link as={RouterLink} to="/" color="brand.500">
-                ← Back to Home
+                ← Kembali ke Beranda
               </Link>
             </Box>
           </Box>

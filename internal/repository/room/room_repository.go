@@ -1715,9 +1715,38 @@ func (r *RoomRepository) UpdateBuilding(ctx context.Context, building *entity.Bu
 	return building, nil
 }
 
-// DeleteBuilding deletes a building (soft delete by setting is_active = false)
+// DeleteBuilding deletes a building (hard delete - permanently removes from database)
 func (r *RoomRepository) DeleteBuilding(ctx context.Context, id int) error {
-	query := `UPDATE buildings SET is_active = false, updated_at = NOW() WHERE building_id = $1`
+	// Check if building has any rooms assigned
+	var roomCount int
+	err := r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM rooms WHERE building_id = $1
+	`, id).Scan(&roomCount)
+
+	if err != nil {
+		return fmt.Errorf("failed to check building rooms: %w", err)
+	}
+
+	if roomCount > 0 {
+		return fmt.Errorf("cannot delete building: building has %d rooms assigned", roomCount)
+	}
+
+	// Check if building has any floors
+	var floorCount int
+	err = r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM building_floors WHERE building_id = $1
+	`, id).Scan(&floorCount)
+
+	if err != nil {
+		return fmt.Errorf("failed to check building floors: %w", err)
+	}
+
+	if floorCount > 0 {
+		return fmt.Errorf("cannot delete building: building has %d floors assigned", floorCount)
+	}
+
+	// Perform hard delete
+	query := `DELETE FROM buildings WHERE building_id = $1`
 
 	result, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
