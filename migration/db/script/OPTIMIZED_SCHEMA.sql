@@ -121,7 +121,7 @@ CREATE TABLE tenant_password_resets (
 -- ============================================================================
 CREATE TABLE document_types (
     doc_type_id SERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL CHECK (name IN ('ktp', 'surat_perjanjian'))
+    name TEXT UNIQUE NOT NULL CHECK (name IN ('ktp', 'kk', 'surat_perjanjian'))
 );
 
 CREATE TABLE tenant_documents (
@@ -400,17 +400,6 @@ CREATE TABLE midtrans_transactions (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE midtrans_payment_links (
-    link_id SERIAL PRIMARY KEY,
-    tenant_type VARCHAR(20) NOT NULL,
-    rental_type VARCHAR(20) NOT NULL,
-    payment_link TEXT NOT NULL,
-    link_code VARCHAR(10) NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    
-    UNIQUE (tenant_type, rental_type)
-);
 
 
 -- ============================================================================
@@ -582,31 +571,9 @@ CREATE TABLE booking_approvals (
     UNIQUE(booking_id) -- Only one approval record per booking
 );
 
--- Enhanced payment verifications with role tracking
-CREATE TABLE payment_verifications (
-    verification_id SERIAL PRIMARY KEY,
-    payment_id INTEGER NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
-    verified_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
-    verified_by_role TEXT NOT NULL CHECK (verified_by_role IN ('wakil_direktorat', 'super_admin')),
-    verification_status BOOLEAN NOT NULL, -- true = verified, false = rejected
-    verification_reason TEXT,
-    verification_notes TEXT,
-    verified_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(payment_id) -- Only one verification record per payment
-);
+
 
 -- Enhanced document reviews with role tracking
-CREATE TABLE document_reviews (
-    review_id SERIAL PRIMARY KEY,
-    doc_id INTEGER NOT NULL REFERENCES tenant_documents(doc_id) ON DELETE CASCADE,
-    reviewed_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
-    reviewed_by_role TEXT NOT NULL CHECK (reviewed_by_role IN ('wakil_direktorat', 'super_admin')),
-    review_status BOOLEAN NOT NULL, -- true = approved, false = rejected
-    review_reason TEXT,
-    review_notes TEXT,
-    reviewed_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(doc_id) -- Only one review record per document
-);
 
 -- Role-based audit log for all approval actions
 CREATE TABLE approval_audit_log (
@@ -753,8 +720,7 @@ CREATE INDEX IF NOT EXISTS idx_booking_approvals_booking_id ON booking_approvals
 CREATE INDEX IF NOT EXISTS idx_booking_approvals_approver ON booking_approvals(approver_id);
 CREATE INDEX IF NOT EXISTS idx_payment_verifications_payment_id ON payment_verifications(payment_id);
 CREATE INDEX IF NOT EXISTS idx_payment_verifications_verified_by ON payment_verifications(verified_by_user_id);
-CREATE INDEX IF NOT EXISTS idx_document_reviews_doc_id ON document_reviews(doc_id);
-CREATE INDEX IF NOT EXISTS idx_document_reviews_reviewed_by ON document_reviews(reviewed_by_user_id);
+
 CREATE INDEX IF NOT EXISTS idx_approval_audit_log_entity ON approval_audit_log(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_approval_audit_log_user ON approval_audit_log(performed_by_user_id, performed_by_role);
 CREATE INDEX IF NOT EXISTS idx_approval_audit_log_timestamp ON approval_audit_log(performed_at);
@@ -1277,6 +1243,7 @@ ON CONFLICT (type_id) DO NOTHING;
 -- Insert base data
 INSERT INTO document_types (name) VALUES
     ('ktp'),
+    ('kk'),
     ('surat_perjanjian')
 ON CONFLICT (name) DO NOTHING;
 
