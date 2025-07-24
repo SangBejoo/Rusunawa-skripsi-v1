@@ -308,6 +308,16 @@ const IssueDetailPage = () => {
     }
   };
 
+  // Priority label translation to Indonesian
+  const getPriorityLabel = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'high': return 'Mendesak';
+      case 'medium': return 'Segera';
+      case 'low': return 'Biasa';
+      default: return 'Tidak Diketahui';
+    }
+  };
+
   // Status progress percentage
   const getStatusProgress = (status) => {
     switch (status) {
@@ -441,7 +451,7 @@ const IssueDetailPage = () => {
                 </Badge>
                 {issue.priority ? (
                   <Badge colorScheme={getPriorityColor(issue.priority)} variant="outline" px={3} py={1}>
-                    {issue.priority.toUpperCase()} PRIORITY
+                    {getPriorityLabel(issue.priority).toUpperCase()}
                   </Badge>
                 ) : (
                   <Badge colorScheme="gray" variant="outline" px={3} py={1}>
@@ -565,7 +575,7 @@ const IssueDetailPage = () => {
                             This issue has been assigned a priority level by our admin team:
                           </Text>
                           <Badge colorScheme={getPriorityColor(issue.priority)} variant="solid" px={3} py={1}>
-                            {issue.priority.toUpperCase()} PRIORITY
+                            {getPriorityLabel(issue.priority).toUpperCase()}
                           </Badge>
                         </HStack>
                       ) : (

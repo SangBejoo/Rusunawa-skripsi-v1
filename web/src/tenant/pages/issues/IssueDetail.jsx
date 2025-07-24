@@ -73,6 +73,16 @@ const IssueDetail = () => {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const textColor = useColorModeValue('gray.600', 'gray.300');
 
+  // Priority label translation to Indonesian
+  const getPriorityLabel = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'high': return 'Mendesak';
+      case 'medium': return 'Segera';
+      case 'low': return 'Biasa';
+      default: return 'Tidak Diketahui';
+    }
+  };
+
   // Debug logging
   console.log('IssueDetail - issueId from params:', issueId);
   
@@ -330,7 +340,7 @@ const IssueDetail = () => {
                             issue.priority === 'medium' ? 'yellow' : 'green'
                           }
                         >
-                          {issue.priority}
+                          {getPriorityLabel(issue.priority)}
                         </Badge>
                       </StatNumber>
                     </Stat>

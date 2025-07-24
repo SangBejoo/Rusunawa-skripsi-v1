@@ -459,6 +459,17 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
     }
   };
 
+  // Priority label translation to Indonesian
+  const getPriorityLabel = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'high': return 'Mendesak';
+      case 'medium': return 'Segera';
+      case 'low': return 'Biasa';
+      case 'urgent': return 'Sangat Mendesak';
+      default: return 'Tidak Diketahui';
+    }
+  };
+
   const getCategoryIcon = (category) => {
     switch (category) {
       case 'maintenance': return FiTool;
@@ -633,7 +644,7 @@ const IssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated }) => {
                                 size="sm"
                                 textTransform="uppercase"
                               >
-                                {currentIssue.priority || 'N/A'}
+                                {getPriorityLabel(currentIssue.priority)}
                               </Badge>
                             </VStack>
                             

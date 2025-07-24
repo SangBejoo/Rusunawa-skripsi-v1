@@ -306,7 +306,19 @@ func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomReques
 			}
 		}
 	}
-	room, err := h.roomUsecase.UpdateRoom(
+
+	// Parse building_id and floor_id from the request
+	var buildingID, floorID *int
+	if req.BuildingId > 0 {
+		buildingIDVal := int(req.BuildingId)
+		buildingID = &buildingIDVal
+	}
+	if req.FloorId > 0 {
+		floorIDVal := int(req.FloorId)
+		floorID = &floorIDVal
+	}
+
+	room, err := h.roomUsecase.UpdateRoomWithLocation(
 		ctx,
 		int(req.RoomId),
 		req.Name,
@@ -314,6 +326,9 @@ func (h *roomHandler) UpdateRoom(ctx context.Context, req *base.UpdateRoomReques
 		1, // Default to daily rental (rental_type_id = 1)
 		int(req.Capacity),
 		req.Description,
+		buildingID,
+		floorID,
+		req.RoomNumber,
 		amenities, // Pass amenities to the usecase
 	)
 	if err != nil {

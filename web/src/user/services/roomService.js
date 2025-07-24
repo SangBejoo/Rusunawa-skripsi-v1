@@ -137,8 +137,12 @@ const roomService = {
       name: roomData.name,
       description: roomData.description || '',
       capacity: roomData.capacity,
-      classification_id: parseInt(roomData.classification_id),
-      rental_type_id: parseInt(roomData.rental_type_id),
+      classification_id: parseInt(roomData.classification_id) || 1, // Default to 1 if not provided
+      rental_type_id: parseInt(roomData.rental_type_id) || 1, // Default to 1 if not provided
+      // Add building/floor/room number support
+      buildingId: roomData.buildingId ? parseInt(roomData.buildingId) : undefined,
+      floorId: roomData.floorId ? parseInt(roomData.floorId) : undefined,
+      roomNumber: roomData.roomNumber || '',
       amenities: roomData.amenities?.map(amenity => ({
         name: amenity.name,
         custom_feature_name: amenity.custom_feature_name || '',
@@ -153,8 +157,16 @@ const roomService = {
       })) || []
     };
 
+    // Debug logging
+    console.log('🔧 Frontend Room Update Data:', {
+      roomId,
+      originalData: roomData,
+      transformedData
+    });
+
     try {
       const response = await api.put(`/rooms/${roomId}`, transformedData);
+      console.log('✅ Room Update Response:', response.data);
       return response.data;
     } catch (error) {
       // Enhanced error handling for user-friendly messages

@@ -2265,3 +2265,81 @@ func (r *RoomRepository) IsRoomAvailableForBooking(ctx context.Context, roomID i
 
 	return availableCapacity > 0, nil
 }
+
+// GetRoomByFloorAndNumber retrieves a room by floor ID and room number
+func (r *RoomRepository) GetRoomByFloorAndNumber(ctx context.Context, floorID int, roomNumber string) (*entity.Room, error) {
+	query := `
+		SELECT 
+			r.room_id, r.name, r.classification_id, r.capacity, r.description, 
+			r.is_available, r.created_at, r.updated_at,
+			r.building_id, r.floor_id, r.room_number, r.full_room_code, r.floor_number,
+			rc.name as classification,
+			b.building_code, b.building_name, b.gender_type as building_gender,
+			f.floor_name
+		FROM rooms r
+		JOIN room_classifications rc ON r.classification_id = rc.classification_id
+		LEFT JOIN buildings b ON r.building_id = b.building_id
+		LEFT JOIN building_floors f ON r.floor_id = f.floor_id
+		WHERE r.floor_id = $1 AND r.room_number = $2
+	`
+
+	room := &entity.Room{}
+	var buildingID, roomFloorID, floorNumber sql.NullInt32
+	var buildingCode, buildingName, buildingGender, floorName sql.NullString
+
+	err := r.db.QueryRowContext(ctx, query, floorID, roomNumber).Scan(
+		&room.ID,
+		&room.Name,
+		&room.ClassificationID,
+		&room.Capacity,
+		&room.Description,
+		&room.IsAvailable,
+		&room.CreatedAt,
+		&room.UpdatedAt,
+		&buildingID,
+		&roomFloorID,
+		&room.RoomNumber,
+		&room.FullRoomCode,
+		&floorNumber,
+		&room.Classification,
+		&buildingCode,
+		&buildingName,
+		&buildingGender,
+		&floorName,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil // No room found
+		}
+		return nil, fmt.Errorf("error retrieving room by floor and number: %w", err)
+	}
+
+	// Handle nullable fields
+	if buildingID.Valid {
+		buildingIDInt := int(buildingID.Int32)
+		room.BuildingID = &buildingIDInt
+	}
+	if roomFloorID.Valid {
+		floorIDInt := int(roomFloorID.Int32)
+		room.FloorID = &floorIDInt
+	}
+	if floorNumber.Valid {
+		floorNumInt := int(floorNumber.Int32)
+		room.FloorNumber = &floorNumInt
+	}
+	if buildingCode.Valid {
+		room.BuildingCode = buildingCode.String
+	}
+	if buildingName.Valid {
+		room.BuildingName = buildingName.String
+	}
+	if buildingGender.Valid {
+		room.BuildingGender = buildingGender.String
+	}
+	if floorName.Valid {
+		room.FloorName = floorName.String
+	}
+
+	return room, nil
+}

@@ -331,6 +331,16 @@ const EnhancedIssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated, curr
       default: return 'gray';
     }
   };
+
+  // Priority label translation to Indonesian
+  const getPriorityLabel = (priority) => {
+    switch (priority) {
+      case 'high': return 'Mendesak';
+      case 'medium': return 'Segera';
+      case 'low': return 'Biasa';
+      default: return 'Tidak Diketahui';
+    }
+  };
   // Get status progress percentage
   const getStatusProgress = (status) => {
     switch (status) {
@@ -582,7 +592,7 @@ const EnhancedIssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated, curr
                 </Badge>
                 {issue.priority && (
                   <Badge colorScheme={getPriorityColor(issue.priority)} variant="outline" px={3} py={1}>
-                    {issue.priority.toUpperCase()} PRIORITY
+                    {getPriorityLabel(issue.priority).toUpperCase()}
                   </Badge>
                 )}
               </HStack>
@@ -668,7 +678,7 @@ const EnhancedIssueDetailModal = ({ isOpen, onClose, issue, onIssueUpdated, curr
                             <StatLabel>Priority</StatLabel>
                             <StatNumber fontSize="md">
                               <Badge colorScheme={getPriorityColor(issue.priority)}>
-                                {(issue.priority || 'medium').toUpperCase()} PRIORITY
+                                {getPriorityLabel(issue.priority || 'medium').toUpperCase()}
                               </Badge>
                             </StatNumber>
                           </Stat>

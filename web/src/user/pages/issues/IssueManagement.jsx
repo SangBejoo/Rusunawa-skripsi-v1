@@ -81,10 +81,9 @@ const STATUS_LABELS_ID = {
   on_hold: 'Ditunda',
 };
 const PRIORITY_LABELS_ID = {
-  low: 'Rendah',
-  medium: 'Sedang',
-  high: 'Tinggi',
-  critical: 'Kritis',
+  low: 'Biasa',
+  medium: 'Segera',
+  high: 'Mendesak',
 };
 
 const IssueManagement = () => {

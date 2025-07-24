@@ -1,85 +1,3 @@
--- OPTIMIZED RUSUNAWA DATABASE SCHEMA
--- Cleaned up and optimized version maintaining backend compatibility
--- Removed redundant columns, simplified relationships, improved performance
--- 
--- NIM NULL HANDLING: ✅ FIXED (2025-07-06)
--- =============================================
--- ✅ Fixed "converting NULL to string is unsupported" error in documents endpoint
--- ✅ Proper NULL handling for non-mahasiswa tenants (they don't have student IDs)
--- ✅ Database constraints ensure data integrity by tenant type
--- ✅ Created NULL-safe view v_documents_with_tenant_safe for document queries
--- ✅ Backend-compatible empty string conversion for NIM fields
--- ✅ Automatic trigger ensures NIM consistency on INSERT/UPDATE
--- ✅ Helper function get_safe_nim() for safe NIM access
--- ✅ Migration 20250706_fix_nim_null_handling.sql applied successfully
--- 
--- RBAC IMPLEMENTATION STATUS: ✅ FULLY FUNCTIONAL
--- - Role-based access control implemented for approval actions
--- - Only wakil_direktorat and super_admin can approve bookings/payments/documents
--- - JWT authentication working with REST gateway
--- - Audit trail implemented for all approval actions
--- - Database schema supports both new and legacy column names for backward compatibility
--- 
--- TESTED SUCCESSFULLY:
--- - Booking approval by wakil_direktorat user (ayub@gmail.com) ✅
--- - JWT token extraction and role verification ✅
--- - Database approval record creation ✅
--- - Audit logging and timestamps ✅
---
--- PAYMENT STATUS SYNCHRONIZATION: ✅ AUTOMATIC & REAL-TIME
--- =======================================================
--- ✅ Automatic booking payment status synchronization implemented
--- ✅ Database triggers sync bookings.payment_status with payments.status
--- ✅ Database triggers sync bookings.payment_status with invoices.status
--- ✅ Real-time updates - no manual sync scripts needed
--- ✅ Trigger fires on INSERT and UPDATE of payment/invoice status
--- 
--- Tested successfully on 2025-06-26:
--- - Payment status changes automatically update booking payment status
--- - Invoice status changes automatically update booking payment status
--- - Both triggers working with proper NOTICE logging
--- - booking_id: 1 now shows payment_status: 'verified' (synced correctly)
---
--- RBAC IMPLEMENTATION STATUS: ✅ SUCCESSFULLY TESTED AND WORKING
--- =============================================================
--- ✅ Role-based Access Control (RBAC) for approval actions
--- ✅ JWT Authentication with proper token extraction from REST gateway
--- ✅ wakil_direktorat and super_admin can approve bookings, payments, documents
--- ✅ admin can manage but cannot approve (as designed)
--- ✅ Full audit trail for all approval actions
--- ✅ Backward compatibility with existing column names
--- 
--- Tested successfully on 2025-06-17:
--- - User: ayub@gmail.com (wakil_direktorat, user_id: 6)
--- - Successfully approved booking_id: 1
--- - Approval record created: approval_id: 2
--- - Status: "Booking approved successfully by wakil_direktorat"
---
--- DYNAMIC RATE SYSTEM IMPLEMENTATION: ✅ NEW FEATURE
--- =============================================================
--- ✅ Tenant-type-based dynamic pricing instead of fixed room rates
--- ✅ Rates automatically calculated based on tenant type and room classification
--- ✅ Supports both mahasiswa and non_mahasiswa pricing tiers
--- ✅ Gender-based room classification (perempuan, laki_laki, VIP, ruang_rapat)
--- ✅ No static rates stored in database - all calculated dynamically
--- 
--- NEW PRICING STRUCTURE (CALCULATED DYNAMICALLY):
--- - Kamar Mahasiswa Laki-laki: Rp 300.000/bulan, Rp 100.000/hari
--- - Kamar Mahasiswi Perempuan: Rp 350.000/bulan, Rp 100.000/hari  
--- - Kamar Non-Mahasiswa: Rp 500.000/bulan, Rp 150.000/hari (both gender)
--- - VIP Rooms: Rp 500.000/bulan, Rp 150.000/hari (non-mahasiswa only)
--- - Ruang Rapat: Rp 500.000/hari (both tenant types, no monthly rate)
---
--- ROOM CREATION FLOW:
--- 1. Create room with only gender classification (perempuan/laki_laki/VIP/ruang_rapat)
--- 2. No tenant type restriction at room level
--- 3. Rate calculation happens dynamically at booking time
--- 4. Tenant gender must match room gender (except VIP and ruang_rapat)
--- 5. All rooms including ruang_rapat require valid capacity (1-4 people)
---
--- ⚠️  CRITICAL: DO NOT CREATE enforce_room_capacity TRIGGER
--- Previous trigger caused capacity=NULL for ruang_rapat which violates NOT NULL constraint
--- FIXED: 2025-06-25 - Removed problematic trigger, all rooms now accept capacity properly
 
 -- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS cube;
@@ -638,6 +556,9 @@ CREATE INDEX idx_rooms_classification_id ON rooms(classification_id);
 CREATE INDEX idx_rooms_available ON rooms(is_available) WHERE is_available = TRUE;
 CREATE INDEX idx_rooms_full_code ON rooms(full_room_code) WHERE full_room_code IS NOT NULL;
 CREATE INDEX idx_rooms_floor_number ON rooms(floor_number) WHERE floor_number IS NOT NULL;
+CREATE INDEX idx_rooms_room_number ON rooms(room_number);
+CREATE INDEX idx_rooms_building_floor ON rooms(building_id, floor_number);
+CREATE INDEX idx_rooms_name_unique ON rooms(name);
 
 -- Email verification indexes
 CREATE INDEX idx_email_verifications_tenant_id ON tenant_email_verifications(tenant_id);
@@ -804,59 +725,85 @@ CREATE TRIGGER enforce_room_capacity
     EXECUTE FUNCTION validate_room_capacity();
 
 -- ============================================================================
--- ROOM CODE GENERATION TRIGGER
+-- ENHANCED ROOM CODE GENERATION AND MANAGEMENT FUNCTIONS
 -- ============================================================================
--- Function to automatically generate room codes and sync building/floor info
-CREATE OR REPLACE FUNCTION generate_room_code()
-RETURNS TRIGGER AS $$
-DECLARE
-    building_code TEXT;
-    floor_num INTEGER;
+
+-- Function to generate room code with parameters (from enhanced room management)
+CREATE OR REPLACE FUNCTION generate_room_code(
+    p_building_code VARCHAR(10),
+    p_floor_number INTEGER,
+    p_room_number VARCHAR(10)
+) RETURNS VARCHAR(20) AS $$
 BEGIN
-    -- If building_id or floor_id is provided, auto-populate related fields
-    IF NEW.building_id IS NOT NULL THEN
-        SELECT b.building_code INTO building_code
-        FROM buildings b 
-        WHERE b.building_id = NEW.building_id;
-    END IF;
-    
-    IF NEW.floor_id IS NOT NULL THEN
-        SELECT bf.floor_number INTO floor_num
-        FROM building_floors bf 
-        WHERE bf.floor_id = NEW.floor_id;
+    RETURN p_building_code || p_floor_number || '-' || p_room_number;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Function to auto-generate room number for a floor
+CREATE OR REPLACE FUNCTION get_next_room_number(p_floor_id INTEGER) RETURNS VARCHAR(10) AS $$
+DECLARE
+    next_num INTEGER;
+BEGIN
+    SELECT COALESCE(MAX(CAST(room_number AS INTEGER)), 0) + 1
+    INTO next_num
+    FROM rooms 
+    WHERE floor_id = p_floor_id 
+      AND room_number ~ '^\d+$'; -- Only numeric room numbers
+      
+    RETURN LPAD(next_num::TEXT, 2, '0'); -- Return as "01", "02", etc.
+END;
+$$ LANGUAGE plpgsql;
+
+-- Enhanced trigger function to automatically update room codes
+CREATE OR REPLACE FUNCTION update_room_codes() RETURNS TRIGGER AS $$
+DECLARE
+    building_rec RECORD;
+    floor_rec RECORD;
+BEGIN
+    -- If building_id or floor_id changed, update related fields
+    IF NEW.building_id IS NOT NULL AND NEW.floor_id IS NOT NULL THEN
+        -- Get building info
+        SELECT building_code INTO building_rec.building_code
+        FROM buildings WHERE building_id = NEW.building_id;
         
-        -- Auto-populate floor_number from floor_id
-        NEW.floor_number := floor_num;
+        -- Get floor info
+        SELECT floor_number INTO floor_rec.floor_number
+        FROM building_floors WHERE floor_id = NEW.floor_id;
         
-        -- Auto-populate building_id if not provided
-        IF NEW.building_id IS NULL THEN
-            SELECT bf.building_id INTO NEW.building_id
-            FROM building_floors bf 
-            WHERE bf.floor_id = NEW.floor_id;
-            
-            -- Get building code for the room code
-            SELECT b.building_code INTO building_code
-            FROM buildings b 
-            WHERE b.building_id = NEW.building_id;
+        -- Update floor_number (denormalized)
+        NEW.floor_number := floor_rec.floor_number;
+        
+        -- Auto-generate room_number if not provided
+        IF NEW.room_number IS NULL OR NEW.room_number = '' THEN
+            NEW.room_number := get_next_room_number(NEW.floor_id);
+        END IF;
+        
+        -- Generate full_room_code
+        NEW.full_room_code := generate_room_code(
+            building_rec.building_code,
+            floor_rec.floor_number,
+            NEW.room_number
+        );
+        
+        -- Auto-generate name if not provided or if it's generic
+        IF NEW.name IS NULL OR NEW.name = '' OR NEW.name = 'New Room' THEN
+            NEW.name := 'Kamar ' || NEW.full_room_code;
         END IF;
     END IF;
     
-    -- Generate full_room_code if we have building and floor info
-    IF building_code IS NOT NULL AND floor_num IS NOT NULL AND NEW.room_number IS NOT NULL THEN
-        NEW.full_room_code := building_code || floor_num || '-' || LPAD(NEW.room_number, 2, '0');
-    ELSIF building_code IS NOT NULL AND NEW.room_number IS NOT NULL THEN
-        -- Fallback: just building + room number if no floor
-        NEW.full_room_code := building_code || '-' || LPAD(NEW.room_number, 2, '0');
-    END IF;
+    -- Update updated_at timestamp
+    NEW.updated_at := NOW();
     
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER generate_room_code_trigger
-    BEFORE INSERT OR UPDATE OF building_id, floor_id, room_number ON rooms
-    FOR EACH ROW 
-    EXECUTE FUNCTION generate_room_code();
+-- Replace the simple trigger with the enhanced one
+DROP TRIGGER IF EXISTS generate_room_code_trigger ON rooms;
+CREATE TRIGGER trigger_update_room_codes
+    BEFORE INSERT OR UPDATE ON rooms
+    FOR EACH ROW
+    EXECUTE FUNCTION update_room_codes();
 
 -- ============================================================================
 -- BACKWARD COMPATIBILITY SYNCHRONIZATION TRIGGERS
@@ -1036,6 +983,187 @@ CREATE TRIGGER sync_booking_payment_status_from_new_invoices
     EXECUTE FUNCTION sync_booking_payment_status();
 
 -- ============================================================================
+-- DATA MIGRATION AND VALIDATION FUNCTIONS
+-- ============================================================================
+
+-- Function to migrate existing rooms to new structure
+CREATE OR REPLACE FUNCTION migrate_existing_rooms_to_buildings() RETURNS VOID AS $$
+DECLARE
+    room_rec RECORD;
+    default_building_id INTEGER;
+    default_floor_id INTEGER;
+BEGIN
+    -- Get default building based on room classification
+    FOR room_rec IN 
+        SELECT r.room_id, r.name, r.classification_id, rc.name as classification_name
+        FROM rooms r
+        JOIN room_classifications rc ON r.classification_id = rc.classification_id
+        WHERE r.building_id IS NULL
+    LOOP
+        -- Assign building based on classification
+        IF room_rec.classification_name = 'perempuan' THEN
+            SELECT building_id INTO default_building_id FROM buildings WHERE building_code = 'GP1';
+            SELECT floor_id INTO default_floor_id FROM building_floors 
+            WHERE building_id = default_building_id AND floor_number = 2;
+        ELSIF room_rec.classification_name = 'laki_laki' THEN
+            SELECT building_id INTO default_building_id FROM buildings WHERE building_code = 'GL1';
+            SELECT floor_id INTO default_floor_id FROM building_floors 
+            WHERE building_id = default_building_id AND floor_number = 2;
+        ELSIF room_rec.classification_name IN ('VIP', 'ruang_rapat') THEN
+            SELECT building_id INTO default_building_id FROM buildings WHERE building_code = 'ADM';
+            SELECT floor_id INTO default_floor_id FROM building_floors 
+            WHERE building_id = default_building_id AND floor_number = 1;
+        ELSE
+            -- Default to GP1 Floor 1
+            SELECT building_id INTO default_building_id FROM buildings WHERE building_code = 'GP1';
+            SELECT floor_id INTO default_floor_id FROM building_floors 
+            WHERE building_id = default_building_id AND floor_number = 1;
+        END IF;
+        
+        -- Update room with building and floor information
+        UPDATE rooms 
+        SET 
+            building_id = default_building_id,
+            floor_id = default_floor_id
+        WHERE room_id = room_rec.room_id;
+        
+        RAISE NOTICE 'Migrated room % to building % floor %', 
+            room_rec.name, default_building_id, default_floor_id;
+    END LOOP;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to create sample rooms for testing
+CREATE OR REPLACE FUNCTION create_sample_rooms() RETURNS VOID AS $$
+DECLARE
+    gp1_building_id INTEGER;
+    gl1_building_id INTEGER;
+    adm_building_id INTEGER;
+    floor_rec RECORD;
+    room_count INTEGER := 0;
+BEGIN
+    -- Get building IDs
+    SELECT building_id INTO gp1_building_id FROM buildings WHERE building_code = 'GP1';
+    SELECT building_id INTO gl1_building_id FROM buildings WHERE building_code = 'GL1';
+    SELECT building_id INTO adm_building_id FROM buildings WHERE building_code = 'ADM';
+    
+    -- Check if we already have rooms, skip if we do
+    SELECT COUNT(*) INTO room_count FROM rooms WHERE building_id IS NOT NULL;
+    IF room_count > 0 THEN
+        RAISE NOTICE 'Sample rooms already exist, skipping creation';
+        RETURN;
+    END IF;
+    
+    -- Create sample rooms for Gedung Perempuan (GP1)
+    FOR floor_rec IN 
+        SELECT floor_id, floor_number 
+        FROM building_floors 
+        WHERE building_id = gp1_building_id 
+        ORDER BY floor_number
+    LOOP
+        -- Create 4 rooms per floor for female building
+        FOR i IN 1..4 LOOP
+            INSERT INTO rooms (
+                name, classification_id, building_id, floor_id, 
+                room_number, capacity, description, is_available
+            ) VALUES (
+                'Kamar Perempuan ' || floor_rec.floor_number || LPAD(i::TEXT, 2, '0'),
+                (SELECT classification_id FROM room_classifications WHERE name = 'perempuan'),
+                gp1_building_id,
+                floor_rec.floor_id,
+                LPAD(i::TEXT, 2, '0'),
+                4,
+                'Kamar untuk mahasiswi di lantai ' || floor_rec.floor_number,
+                true
+            );
+        END LOOP;
+    END LOOP;
+    
+    -- Create sample rooms for Gedung Laki-laki (GL1)
+    FOR floor_rec IN 
+        SELECT floor_id, floor_number 
+        FROM building_floors 
+        WHERE building_id = gl1_building_id 
+        ORDER BY floor_number
+    LOOP
+        -- Create 4 rooms per floor for male building
+        FOR i IN 1..4 LOOP
+            INSERT INTO rooms (
+                name, classification_id, building_id, floor_id, 
+                room_number, capacity, description, is_available
+            ) VALUES (
+                'Kamar Laki-laki ' || floor_rec.floor_number || LPAD(i::TEXT, 2, '0'),
+                (SELECT classification_id FROM room_classifications WHERE name = 'laki_laki'),
+                gl1_building_id,
+                floor_rec.floor_id,
+                LPAD(i::TEXT, 2, '0'),
+                4,
+                'Kamar untuk mahasiswa di lantai ' || floor_rec.floor_number,
+                true
+            );
+        END LOOP;
+    END LOOP;
+    
+    -- Create sample meeting rooms in Admin building
+    INSERT INTO rooms (
+        name, classification_id, building_id, floor_id, 
+        room_number, capacity, description, is_available
+    ) VALUES 
+    (
+        'Ruang Rapat Utama',
+        (SELECT classification_id FROM room_classifications WHERE name = 'ruang_rapat'),
+        adm_building_id,
+        (SELECT floor_id FROM building_floors WHERE building_id = adm_building_id AND floor_number = 1),
+        '01',
+        4,
+        'Ruang rapat utama untuk pertemuan resmi',
+        true
+    ),
+    (
+        'Ruang VIP Executive',
+        (SELECT classification_id FROM room_classifications WHERE name = 'VIP'),
+        adm_building_id,
+        (SELECT floor_id FROM building_floors WHERE building_id = adm_building_id AND floor_number = 2),
+        '01',
+        2,
+        'Kamar VIP untuk tamu khusus',
+        true
+    );
+    
+    RAISE NOTICE 'Sample rooms created successfully';
+END;
+$$ LANGUAGE plpgsql;
+
+-- Add constraints to ensure room classification matches building gender
+ALTER TABLE rooms DROP CONSTRAINT IF EXISTS check_room_building_gender;
+ALTER TABLE rooms ADD CONSTRAINT check_room_building_gender 
+CHECK (
+    (building_id IS NULL) OR
+    (classification_id IN (
+        SELECT rc.classification_id 
+        FROM room_classifications rc
+        JOIN buildings b ON rooms.building_id = b.building_id
+        WHERE (
+            (b.gender_type = 'mixed') OR
+            (b.gender_type = 'perempuan' AND rc.name IN ('perempuan', 'VIP', 'ruang_rapat')) OR
+            (b.gender_type = 'laki_laki' AND rc.name IN ('laki_laki', 'VIP', 'ruang_rapat'))
+        )
+    ))
+);
+
+-- Add constraint to ensure floor belongs to the same building
+ALTER TABLE rooms DROP CONSTRAINT IF EXISTS check_room_floor_building;
+ALTER TABLE rooms ADD CONSTRAINT check_room_floor_building
+CHECK (
+    (floor_id IS NULL OR building_id IS NULL) OR
+    (floor_id IN (
+        SELECT bf.floor_id 
+        FROM building_floors bf 
+        WHERE bf.building_id = rooms.building_id
+    ))
+);
+
+-- ============================================================================
 -- ESSENTIAL DATA POPULATION
 -- ============================================================================
 
@@ -1149,7 +1277,103 @@ ON CONFLICT (config_key) DO UPDATE SET
     updated_at = NOW();
 
 -- ============================================================================
--- ESSENTIAL VIEWS FOR BACKWARDS COMPATIBILITY
+-- ENHANCED VIEWS FOR ROOM MANAGEMENT
+-- ============================================================================
+
+-- Enhanced room view with all building and floor information
+CREATE OR REPLACE VIEW v_rooms_enhanced AS
+SELECT 
+    r.room_id,
+    r.name,
+    r.room_number,
+    r.full_room_code,
+    r.classification_id,
+    r.capacity,
+    r.description,
+    r.is_available,
+    r.created_at,
+    r.updated_at,
+    
+    -- Building information
+    b.building_id,
+    b.building_code,
+    b.building_name,
+    b.gender_type as building_gender,
+    
+    -- Floor information
+    f.floor_id,
+    f.floor_number,
+    f.floor_name,
+    
+    -- Classification information
+    rc.name as classification_name,
+    
+    -- Stats
+    (SELECT COUNT(*) FROM room_amenities ra WHERE ra.room_id = r.room_id) as amenity_count,
+    (SELECT COUNT(*) FROM room_images ri WHERE ri.room_id = r.room_id) as image_count,
+    (SELECT COUNT(*) FROM bookings bk WHERE bk.room_id = r.room_id AND bk.status = 'approved') as booking_count
+    
+FROM rooms r
+LEFT JOIN buildings b ON r.building_id = b.building_id
+LEFT JOIN building_floors f ON r.floor_id = f.floor_id
+LEFT JOIN room_classifications rc ON r.classification_id = rc.classification_id
+ORDER BY b.building_code, f.floor_number, r.room_number;
+
+-- View for building statistics
+CREATE OR REPLACE VIEW v_building_stats AS
+SELECT 
+    b.building_id,
+    b.building_code,
+    b.building_name,
+    b.gender_type,
+    b.total_floors,
+    
+    -- Room statistics
+    COUNT(r.room_id) as total_rooms,
+    COUNT(CASE WHEN r.is_available THEN 1 END) as available_rooms,
+    COUNT(CASE WHEN NOT r.is_available THEN 1 END) as occupied_rooms,
+    SUM(r.capacity) as total_capacity,
+    
+    -- Classification breakdown
+    COUNT(CASE WHEN rc.name = 'perempuan' THEN 1 END) as female_rooms,
+    COUNT(CASE WHEN rc.name = 'laki_laki' THEN 1 END) as male_rooms,
+    COUNT(CASE WHEN rc.name = 'VIP' THEN 1 END) as vip_rooms,
+    COUNT(CASE WHEN rc.name = 'ruang_rapat' THEN 1 END) as meeting_rooms
+    
+FROM buildings b
+LEFT JOIN rooms r ON b.building_id = r.building_id
+LEFT JOIN room_classifications rc ON r.classification_id = rc.classification_id
+WHERE b.is_active = true
+GROUP BY b.building_id, b.building_code, b.building_name, b.gender_type, b.total_floors
+ORDER BY b.building_code;
+
+-- View for floor statistics
+CREATE OR REPLACE VIEW v_floor_stats AS
+SELECT 
+    f.floor_id,
+    f.building_id,
+    f.floor_number,
+    f.floor_name,
+    b.building_code,
+    b.building_name,
+    
+    -- Room statistics for this floor
+    COUNT(r.room_id) as total_rooms,
+    COUNT(CASE WHEN r.is_available THEN 1 END) as available_rooms,
+    SUM(r.capacity) as total_capacity,
+    
+    -- Update floor total_rooms if needed
+    f.total_rooms as recorded_total_rooms
+    
+FROM building_floors f
+JOIN buildings b ON f.building_id = b.building_id
+LEFT JOIN rooms r ON f.floor_id = r.floor_id
+GROUP BY f.floor_id, f.building_id, f.floor_number, f.floor_name, 
+         b.building_code, b.building_name, f.total_rooms
+ORDER BY b.building_code, f.floor_number;
+
+-- ============================================================================
+-- ENHANCED VIEWS FOR BACKWARDS COMPATIBILITY
 -- ============================================================================
 
 -- Payment summary view
@@ -1679,48 +1903,6 @@ CREATE INDEX idx_issue_comments_issue_date ON issue_comments(issue_id, commented
 CREATE INDEX idx_issue_comments_author ON issue_comments(commented_by);
 CREATE INDEX idx_issue_comments_parent ON issue_comments(parent_comment_id) WHERE parent_comment_id IS NOT NULL;
 
--- ============================================================================
--- ENHANCED ISSUE MANAGEMENT TRIGGERS
--- ============================================================================
-
--- Function to automatically create status history entries
--- REMOVED: Automatic status history triggers (handled by UpdateIssueWithTracking method)
--- The repository method UpdateIssueWithTracking now handles status history creation
--- with proper validation and correct column mapping, so these triggers are not needed.
-
--- CREATE OR REPLACE FUNCTION create_issue_status_history()
--- RETURNS TRIGGER AS $$
--- BEGIN
---     -- Only create history if status actually changed
---     IF OLD.status IS DISTINCT FROM NEW.status THEN
---         INSERT INTO issue_status_history (
---             issue_id,
---             changed_by,
---             old_status,
---             new_status,
---             change_reason
---         ) VALUES (
---             NEW.issue_id,
---             NEW.last_updated_by,
---             OLD.status,
---             NEW.status,
---             NEW.last_update_notes
---         );
---     END IF;
---     
---     -- Update timestamps
---     NEW.updated_at = NOW();
---     
---     RETURN NEW;
--- END;
--- $$ LANGUAGE plpgsql;
-
--- REMOVED: Automatic status history trigger (handled by repository method)
--- CREATE TRIGGER trigger_issue_status_history
---     BEFORE UPDATE ON issues
---     FOR EACH ROW
---     EXECUTE FUNCTION create_issue_status_history();
-
 -- Function to update issue resolution times
 CREATE OR REPLACE FUNCTION update_issue_resolution_time()
 RETURNS TRIGGER AS $$
@@ -1795,14 +1977,6 @@ INSERT INTO rental_types (rental_type_id, name) VALUES
     (1, 'harian'),
     (2, 'bulanan')
 ON CONFLICT (name) DO NOTHING;
-
--- Note: No sample rooms inserted here - rooms will be created via admin interface
--- All rates are calculated dynamically using get_dynamic_rate() function
--- Use the views v_dynamic_rates and v_room_pricing to see all available rates
-
--- ============================================================================
--- SET DEFAULT CAPACITY FOR ROOMS TABLE
--- ============================================================================
 
 -- Set default capacity to 4 for any future room inserts
 ALTER TABLE rooms ALTER COLUMN capacity SET DEFAULT 4;

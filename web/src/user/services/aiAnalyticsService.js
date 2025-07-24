@@ -177,7 +177,7 @@ class AIAnalyticsService {
     
     try {
       console.log('🔍 Making actual API call to check service status...');
-      console.log('🌐 Health check endpoint: https://qtd9x9cp-8001.asse.devtunnels.ms/v1/health');
+      console.log('🌐 Health check endpoint: http://localhost:8001/v1/health');
       
       // Use the dedicated health endpoint that doesn't trigger any business logic
       const response = await api.get('/health', {

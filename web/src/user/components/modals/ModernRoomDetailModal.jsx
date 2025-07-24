@@ -50,6 +50,7 @@ import {
   FormLabel,
   Input,
   Textarea,
+  Select,
   NumberInput,
   NumberInputField,
   NumberInputStepper,
@@ -88,6 +89,13 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFil
   const [loading, setLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editFormData, setEditFormData] = useState({});
+  
+  // New state for buildings and floors
+  const [buildings, setBuildings] = useState([]);
+  const [floors, setFloors] = useState([]);
+  const [loadingBuildings, setLoadingBuildings] = useState(false);
+  const [loadingFloors, setLoadingFloors] = useState(false);
+  
   const toast = useToast();
 
   // Helper function to get filtered occupants based on date filter (same as RoomManagement)
@@ -246,7 +254,70 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFil
     if (isOpen && roomId) {
       fetchRoomDetails();
     }
-  }, [isOpen, roomId]);  const fetchRoomDetails = async () => {
+  }, [isOpen, roomId]);
+
+  // Fetch buildings when editing starts
+  useEffect(() => {
+    if (isEditing && buildings.length === 0) {
+      fetchBuildings();
+    }
+  }, [isEditing]);
+
+  // Fetch floors when building changes in edit mode
+  useEffect(() => {
+    if (isEditing && editFormData.buildingId) {
+      fetchFloors(editFormData.buildingId);
+    }
+  }, [isEditing, editFormData.buildingId]);  // Fetch buildings for the dropdown
+  const fetchBuildings = async () => {
+    try {
+      setLoadingBuildings(true);
+      const response = await roomService.getBuildings({
+        page: 1,
+        limit: 100 // Get all buildings
+      });
+      setBuildings(response.buildings || []);
+    } catch (error) {
+      console.error('Error fetching buildings:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to load buildings',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setLoadingBuildings(false);
+    }
+  };
+
+  // Fetch floors for selected building
+  const fetchFloors = async (buildingId) => {
+    if (!buildingId) {
+      setFloors([]);
+      return;
+    }
+    
+    try {
+      setLoadingFloors(true);
+      const response = await roomService.getBuildingFloors(buildingId);
+      setFloors(response.floors || []);
+    } catch (error) {
+      console.error('Error fetching floors:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to load floors',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+      setFloors([]);
+    } finally {
+      setLoadingFloors(false);
+    }
+  };
+
+  const fetchRoomDetails = async () => {
     setLoading(true);
     try {
       console.log(`Fetching room details for roomId: ${roomId}`);
@@ -318,6 +389,11 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFil
         name: transformedRoom.name,
         description: transformedRoom.description,
         capacity: transformedRoom.capacity,
+        classification_id: transformedRoom.classification_id,
+        rental_type_id: transformedRoom.rental_type_id,
+        buildingId: transformedRoom.buildingId,
+        floorId: transformedRoom.floorId,
+        roomNumber: transformedRoom.roomNumber,
         amenities: transformedRoom.amenities,
         images: transformedRoom.images
       });
@@ -372,9 +448,23 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFil
       name: room.name,
       description: room.description,
       capacity: room.capacity,
+      classification_id: room.classification_id,
+      rental_type_id: room.rental_type_id,
+      buildingId: room.buildingId,
+      floorId: room.floorId,
+      roomNumber: room.roomNumber,
       amenities: room.amenities || [],
       images: room.images || []
     });
+  };
+
+  // Handle building selection change
+  const handleBuildingChange = (buildingId) => {
+    setEditFormData(prev => ({
+      ...prev,
+      buildingId: buildingId,
+      floorId: '' // Reset floor when building changes
+    }));
   };
 
   const handleAmenitiesChange = (newAmenities) => {
@@ -559,6 +649,71 @@ const ModernRoomDetailModal = ({ isOpen, onClose, roomId, onRoomUpdated, dateFil
                                 }))}
                                 rows={3}
                               />
+                            </FormControl>
+                            
+                            {/* Building and Floor Selection */}
+                            <HStack w="full" spacing={4}>
+                              <FormControl flex="1">
+                                <FormLabel>Gedung</FormLabel>
+                                <Select
+                                  value={editFormData.buildingId || ''}
+                                  onChange={(e) => handleBuildingChange(e.target.value)}
+                                  placeholder="Pilih gedung"
+                                  isDisabled={loadingBuildings}
+                                >
+                                  {buildings.map((building) => (
+                                    <option key={building.buildingId} value={building.buildingId}>
+                                      {building.buildingCode} - {building.buildingName}
+                                    </option>
+                                  ))}
+                                </Select>
+                                {loadingBuildings && (
+                                  <HStack mt={1}>
+                                    <Spinner size="sm" />
+                                    <Text fontSize="sm" color="gray.500">Memuat gedung...</Text>
+                                  </HStack>
+                                )}
+                              </FormControl>
+
+                              <FormControl flex="1">
+                                <FormLabel>Lantai</FormLabel>
+                                <Select
+                                  value={editFormData.floorId || ''}
+                                  onChange={(e) => setEditFormData(prev => ({
+                                    ...prev,
+                                    floorId: e.target.value
+                                  }))}
+                                  placeholder={editFormData.buildingId ? "Pilih lantai" : "Pilih gedung terlebih dahulu"}
+                                  isDisabled={loadingFloors || !editFormData.buildingId}
+                                >
+                                  {floors.map((floor) => (
+                                    <option key={floor.floorId} value={floor.floorId}>
+                                      {floor.floorName}
+                                    </option>
+                                  ))}
+                                </Select>
+                                {loadingFloors && editFormData.buildingId && (
+                                  <HStack mt={1}>
+                                    <Spinner size="sm" />
+                                    <Text fontSize="sm" color="gray.500">Memuat lantai...</Text>
+                                  </HStack>
+                                )}
+                              </FormControl>
+                            </HStack>
+
+                            <FormControl>
+                              <FormLabel>Nomor Kamar</FormLabel>
+                              <Input
+                                value={editFormData.roomNumber || ''}
+                                onChange={(e) => setEditFormData(prev => ({
+                                  ...prev,
+                                  roomNumber: e.target.value
+                                }))}
+                                placeholder="Masukkan nomor kamar (contoh: 01, 02, A1)"
+                              />
+                              <Text fontSize="sm" color="gray.500" mt={1}>
+                                Nomor kamar dalam lantai yang dipilih
+                              </Text>
                             </FormControl>
                           </VStack>
                         ) : (

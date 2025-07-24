@@ -137,6 +137,16 @@ const IssuesPage = () => {
     }
   };
 
+  // Priority label translation to Indonesian
+  const getPriorityLabel = (priority) => {
+    switch (priority?.toLowerCase()) {
+      case 'high': return 'Mendesak';
+      case 'medium': return 'Segera';
+      case 'low': return 'Biasa';
+      default: return 'Tidak Diketahui';
+    }
+  };
+
   // Filter issues by status
   const filterIssuesByStatus = (status) => {
     if (status === 'all') return issues;
@@ -178,7 +188,7 @@ const IssuesPage = () => {
               </HStack>
               {issue.priority ? (
                 <Badge colorScheme={getPriorityColor(issue.priority)} variant="outline">
-                  {issue.priority.toUpperCase()}
+                  {getPriorityLabel(issue.priority).toUpperCase()}
                 </Badge>
               ) : (
                 <Badge colorScheme="gray" variant="outline">

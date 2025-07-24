@@ -44,9 +44,9 @@ import {
 import issueService from '../../services/issueService';
 
 const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' }
+  { value: 'low', label: 'Biasa' },
+  { value: 'medium', label: 'Segera' },
+  { value: 'high', label: 'Mendesak' }
 ];
 
 const IssuePriorityModal = ({ isOpen, onClose, issue, onUpdated }) => {

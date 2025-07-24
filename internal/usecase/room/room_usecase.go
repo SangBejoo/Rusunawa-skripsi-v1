@@ -291,6 +291,174 @@ func (u *RoomUsecase) UpdateRoom(ctx context.Context, roomID int, name string, c
 	return room, nil
 }
 
+// UpdateRoomWithLocation updates a room including building, floor, and room number
+func (u *RoomUsecase) UpdateRoomWithLocation(ctx context.Context, roomID int, name string, classificationID, rentalTypeID int, capacity int, description string, buildingID, floorID *int, roomNumber string, amenities []*entity.RoomAmenity) (*entity.Room, error) {
+	// Check if room exists
+	room, err := u.roomRepo.GetRoomByID(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Update basic fields
+	if name != "" {
+		room.Name = name
+	}
+
+	// Handle classification update
+	if classificationID > 0 && classificationID != room.ClassificationID {
+		// Map classification ID to name
+		var classification string
+		switch classificationID {
+		case 1:
+			classification = "perempuan"
+		case 2:
+			classification = "laki_laki"
+		case 3:
+			classification = "VIP"
+		case 4:
+			classification = "ruang_rapat"
+		default:
+			return nil, fmt.Errorf("invalid classification ID: %d", classificationID)
+		}
+
+		room.ClassificationID = classificationID
+		room.Classification = classification
+	}
+
+	// Update capacity if provided
+	if capacity > 0 {
+		// Enforce maximum capacity of 4 people
+		if capacity > 4 {
+			return nil, errors.New("maximum room capacity is 4 people")
+		}
+		room.Capacity = capacity
+	}
+
+	// Update description if provided
+	if description != "" {
+		room.Description = description
+	}
+
+	// Update building if provided
+	if buildingID != nil && *buildingID > 0 {
+		// Validate building exists
+		_, err := u.roomRepo.GetBuildingByID(ctx, *buildingID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid building ID: %d", *buildingID)
+		}
+		room.BuildingID = buildingID
+	}
+
+	// Update floor if provided
+	if floorID != nil && *floorID > 0 {
+		// Validate floor exists and belongs to the building
+		floor, err := u.roomRepo.GetFloorByID(ctx, *floorID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid floor ID: %d", *floorID)
+		}
+
+		// If building was also updated, ensure floor belongs to new building
+		var targetBuildingID int
+		if buildingID != nil && *buildingID > 0 {
+			targetBuildingID = *buildingID
+		} else if room.BuildingID != nil {
+			targetBuildingID = *room.BuildingID
+		}
+
+		if floor.BuildingID != targetBuildingID {
+			return nil, fmt.Errorf("floor %d does not belong to building %d", *floorID, targetBuildingID)
+		}
+
+		room.FloorID = floorID
+	}
+
+	// Update room number if provided
+	if roomNumber != "" {
+		// Check if room number is unique within the floor
+		var targetFloorID int
+		if floorID != nil && *floorID > 0 {
+			targetFloorID = *floorID
+		} else if room.FloorID != nil {
+			targetFloorID = *room.FloorID
+		}
+
+		// Check for existing room with same room number on same floor (excluding current room)
+		if targetFloorID > 0 {
+			existingRoom, _ := u.roomRepo.GetRoomByFloorAndNumber(ctx, targetFloorID, roomNumber)
+			if existingRoom != nil && existingRoom.ID != roomID {
+				return nil, fmt.Errorf("room number %s already exists on floor %d", roomNumber, targetFloorID)
+			}
+		}
+
+		room.RoomNumber = roomNumber
+	}
+
+	// Update the room in the database
+	err = u.roomRepo.UpdateRoom(ctx, room)
+	if err != nil {
+		return nil, err
+	}
+
+	// Handle amenity updates if provided
+	if amenities != nil {
+		// First, get existing amenities
+		existingAmenities, err := u.roomRepo.GetRoomAmenities(ctx, roomID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get existing amenities: %w", err)
+		}
+
+		// Create a map of existing amenities for quick lookup by name
+		existingMap := make(map[string]*entity.RoomAmenity)
+		for _, a := range existingAmenities {
+			existingMap[a.Name] = a
+		}
+
+		// Track amenity names to keep
+		amenityNamesToKeep := make(map[string]bool)
+
+		// Process each new/updated amenity
+		for _, a := range amenities {
+			a.RoomID = roomID
+			amenityNamesToKeep[a.Name] = true
+
+			if existing, ok := existingMap[a.Name]; ok {
+				// Update if quantity changed
+				if existing.Quantity != a.Quantity {
+					err := u.roomRepo.UpdateRoomAmenity(ctx, roomID, a.Name, a.Quantity)
+					if err != nil {
+						return nil, fmt.Errorf("failed to update amenity: %w", err)
+					}
+				}
+			} else {
+				// Add new amenity
+				err := u.roomRepo.AddRoomAmenity(ctx, a)
+				if err != nil {
+					return nil, fmt.Errorf("failed to add amenity: %w", err)
+				}
+			}
+		}
+
+		// Remove amenities not in the new set
+		for _, existing := range existingAmenities {
+			if !amenityNamesToKeep[existing.Name] {
+				err := u.roomRepo.RemoveRoomAmenity(ctx, roomID, existing.Name)
+				if err != nil {
+					return nil, fmt.Errorf("failed to remove amenity: %w", err)
+				}
+			}
+		}
+
+		// Refresh amenities
+		updatedAmenities, err := u.roomRepo.GetRoomAmenities(ctx, roomID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to refresh amenities: %w", err)
+		}
+		room.Amenities = updatedAmenities
+	}
+
+	return room, nil
+}
+
 // DeleteRoom removes a room
 func (u *RoomUsecase) DeleteRoom(ctx context.Context, roomID int) error {
 	// First get room details with occupants to check if it can be deleted
