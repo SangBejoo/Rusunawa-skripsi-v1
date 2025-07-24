@@ -2,24 +2,58 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"strings"
 )
 
-// CorsMiddleware handles Cross-Origin Resource Sharing (CORS) for HTTP requests
 func CorsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Set CORS headers
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, X-Requested-With")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		origin := r.Header.Get("Origin")
 
-		// Handle preflight OPTIONS requests
+		// Get allowed origins from environment variable
+		allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
+		var allowedOrigins []string
+
+		if allowedOriginsEnv != "" {
+			allowedOrigins = strings.Split(allowedOriginsEnv, ",")
+		} else {
+			// Default allowed origins
+			allowedOrigins = []string{
+				"https://rusunawa-frontend.vercel.app",
+				"http://localhost:3000",
+				"https://qtd9x9cp-8001.asse.devtunnels.ms",
+			}
+		}
+
+		// Check if origin is allowed
+		isAllowed := false
+		for _, allowedOrigin := range allowedOrigins {
+			if strings.TrimSpace(allowedOrigin) == origin {
+				isAllowed = true
+				break
+			}
+		}
+
+		// Set CORS headers BEFORE checking if origin is allowed
+		// This ensures headers are always set for preflight requests
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, X-Requested-With, X-CSRF-Token")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Set("Access-Control-Max-Age", "86400") // 24 hours
+
+		if isAllowed {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		} else {
+			// For debugging: allow all origins in development (remove this for production)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+
+		// Handle preflight OPTIONS request
 		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 
-		// Process the next handler
 		next.ServeHTTP(w, r)
 	})
 }

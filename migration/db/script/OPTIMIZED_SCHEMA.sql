@@ -74,10 +74,10 @@ CREATE TABLE tenants (
     
     -- Constraints for NIM handling (fixed 2025-07-06)
     CONSTRAINT check_student_nim CHECK (
-        -- Non-mahasiswa: NIM can be NULL or empty string
-        (type_id = (SELECT type_id FROM tenant_types WHERE name = 'non_mahasiswa')) OR 
-        -- Mahasiswa: NIM must not be NULL and not empty
-        (type_id = (SELECT type_id FROM tenant_types WHERE name = 'mahasiswa') AND nim IS NOT NULL AND trim(nim) != '')
+        -- Non-mahasiswa: type_id = 2, NIM can be NULL or empty string
+        (type_id = 2) OR 
+        -- Mahasiswa: type_id = 1, NIM must not be NULL and not empty
+        (type_id = 1 AND nim IS NOT NULL AND trim(nim) != '')
     ),
     -- Only mahasiswa can have afirmasi status
     CONSTRAINT check_afirmasi_mahasiswa CHECK (
@@ -381,6 +381,38 @@ CREATE TABLE midtrans_snap_tokens (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Additional Midtrans tables for compatibility
+CREATE TABLE midtrans_transactions (
+    id SERIAL PRIMARY KEY,
+    order_id VARCHAR(100) UNIQUE NOT NULL,
+    transaction_id VARCHAR(100) UNIQUE,
+    payment_id INTEGER REFERENCES payments(payment_id),
+    status_code VARCHAR(10),
+    transaction_status VARCHAR(50),
+    fraud_status VARCHAR(50),
+    payment_type VARCHAR(50),
+    gross_amount NUMERIC(12,2),
+    transaction_time TIMESTAMPTZ,
+    signature_key TEXT,
+    status_message TEXT,
+    raw_response JSONB,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE midtrans_payment_links (
+    link_id SERIAL PRIMARY KEY,
+    tenant_type VARCHAR(20) NOT NULL,
+    rental_type VARCHAR(20) NOT NULL,
+    payment_link TEXT NOT NULL,
+    link_code VARCHAR(10) NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    
+    UNIQUE (tenant_type, rental_type)
+);
+
+
 -- ============================================================================
 -- SUPPORTING SYSTEMS
 -- ============================================================================
@@ -529,6 +561,71 @@ CREATE TABLE image_config (
 );
 
 -- ============================================================================
+-- ENHANCED APPROVAL SYSTEM WITH ROLE-BASED ACCESS CONTROL
+-- ============================================================================
+
+-- Enhanced booking approvals with detailed tracking
+CREATE TABLE booking_approvals (
+    approval_id SERIAL PRIMARY KEY,
+    booking_id INTEGER NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
+    approver_id INTEGER NOT NULL REFERENCES users(user_id),
+    approved_by_user_id INTEGER REFERENCES users(user_id), -- Alias for backward compatibility (nullable)
+    approved_by_role TEXT, -- Nullable - will be populated by trigger if needed
+    approved BOOLEAN NOT NULL, -- true = approved, false = rejected
+    approval_status BOOLEAN, -- Alias for backward compatibility (nullable)
+    comments TEXT,
+    approval_reason TEXT, -- Alias for backward compatibility
+    approval_notes TEXT, -- Alias for backward compatibility
+    approved_at TIMESTAMPTZ DEFAULT NOW(),
+    acted_at TIMESTAMPTZ DEFAULT NOW(), -- Alias for backward compatibility
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(booking_id) -- Only one approval record per booking
+);
+
+-- Enhanced payment verifications with role tracking
+CREATE TABLE payment_verifications (
+    verification_id SERIAL PRIMARY KEY,
+    payment_id INTEGER NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
+    verified_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
+    verified_by_role TEXT NOT NULL CHECK (verified_by_role IN ('wakil_direktorat', 'super_admin')),
+    verification_status BOOLEAN NOT NULL, -- true = verified, false = rejected
+    verification_reason TEXT,
+    verification_notes TEXT,
+    verified_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(payment_id) -- Only one verification record per payment
+);
+
+-- Enhanced document reviews with role tracking
+CREATE TABLE document_reviews (
+    review_id SERIAL PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES tenant_documents(doc_id) ON DELETE CASCADE,
+    reviewed_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
+    reviewed_by_role TEXT NOT NULL CHECK (reviewed_by_role IN ('wakil_direktorat', 'super_admin')),
+    review_status BOOLEAN NOT NULL, -- true = approved, false = rejected
+    review_reason TEXT,
+    review_notes TEXT,
+    reviewed_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(doc_id) -- Only one review record per document
+);
+
+-- Role-based audit log for all approval actions
+CREATE TABLE approval_audit_log (
+    log_id SERIAL PRIMARY KEY,
+    entity_type TEXT NOT NULL CHECK (entity_type IN ('booking', 'payment', 'document')),
+    entity_id INTEGER NOT NULL,
+    action_type TEXT NOT NULL CHECK (action_type IN ('approve', 'reject', 'review')),
+    performed_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
+    performed_by_role TEXT NOT NULL,
+    old_status TEXT,
+    new_status TEXT,
+    reason TEXT,
+    notes TEXT,
+    ip_address INET,
+    user_agent TEXT,
+    performed_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================================
 -- INDEXES FOR PERFORMANCE (Optimized)
 -- ============================================================================
 
@@ -565,15 +662,15 @@ CREATE INDEX idx_email_verifications_tenant_id ON tenant_email_verifications(ten
 CREATE INDEX idx_email_verifications_email ON tenant_email_verifications(email);
 CREATE INDEX idx_email_verifications_token ON tenant_email_verifications(token);
 
--- Password reset indexes
-CREATE INDEX idx_password_resets_tenant_id ON tenant_password_resets(tenant_id);
-CREATE INDEX idx_password_resets_token ON tenant_password_resets(token);
-CREATE INDEX idx_password_resets_expires_at ON tenant_password_resets(expires_at);
+-- Tenant password reset indexes
+CREATE INDEX idx_tenant_password_resets_tenant_id ON tenant_password_resets(tenant_id);
+CREATE INDEX idx_tenant_password_resets_token ON tenant_password_resets(token);
+CREATE INDEX idx_tenant_password_resets_expires_at ON tenant_password_resets(expires_at);
 
 -- User password reset indexes
-CREATE INDEX idx_password_resets_user_id ON user_password_resets(user_id);
-CREATE INDEX idx_password_resets_token ON user_password_resets(token);
-CREATE INDEX idx_password_resets_expires_at ON user_password_resets(expires_at);
+CREATE INDEX idx_user_password_resets_user_id ON password_resets(user_id);
+CREATE INDEX idx_user_password_resets_token ON password_resets(token);
+CREATE INDEX idx_user_password_resets_expires_at ON password_resets(expires_at);
 
 -- Booking indexes
 CREATE INDEX idx_bookings_tenant_id ON bookings(tenant_id);
@@ -611,6 +708,11 @@ CREATE INDEX idx_issues_status ON issues(status);
 CREATE INDEX idx_issues_reported_at ON issues(reported_at);
 CREATE INDEX idx_issue_images_issue_id ON issue_images(issue_id);
 
+-- Midtrans indexes
+CREATE INDEX idx_midtrans_transactions_order_id ON midtrans_transactions(order_id);
+CREATE INDEX idx_midtrans_transactions_payment_id ON midtrans_transactions(payment_id);
+CREATE INDEX idx_midtrans_transactions_status ON midtrans_transactions(transaction_status);
+
 -- Midtrans callback log indexes
 CREATE INDEX idx_callback_logs_request_time ON midtrans_callback_logs(request_time);
 CREATE INDEX idx_callback_logs_successful ON midtrans_callback_logs(is_successful);
@@ -645,6 +747,18 @@ CREATE INDEX idx_issue_attachments_content_exists ON issue_attachments(attachmen
 
 -- Index for image dimensions (useful for preview scaling)
 CREATE INDEX idx_issue_attachments_dimensions ON issue_attachments(image_width, image_height) WHERE image_width IS NOT NULL;
+
+-- Approval system indexes
+CREATE INDEX IF NOT EXISTS idx_booking_approvals_booking_id ON booking_approvals(booking_id);
+CREATE INDEX IF NOT EXISTS idx_booking_approvals_approver ON booking_approvals(approver_id);
+CREATE INDEX IF NOT EXISTS idx_payment_verifications_payment_id ON payment_verifications(payment_id);
+CREATE INDEX IF NOT EXISTS idx_payment_verifications_verified_by ON payment_verifications(verified_by_user_id);
+CREATE INDEX IF NOT EXISTS idx_document_reviews_doc_id ON document_reviews(doc_id);
+CREATE INDEX IF NOT EXISTS idx_document_reviews_reviewed_by ON document_reviews(reviewed_by_user_id);
+CREATE INDEX IF NOT EXISTS idx_approval_audit_log_entity ON approval_audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_approval_audit_log_user ON approval_audit_log(performed_by_user_id, performed_by_role);
+CREATE INDEX IF NOT EXISTS idx_approval_audit_log_timestamp ON approval_audit_log(performed_at);
+
 
 -- ============================================================================
 -- ESSENTIAL TRIGGERS (Simplified)
@@ -757,21 +871,21 @@ $$ LANGUAGE plpgsql;
 -- Enhanced trigger function to automatically update room codes
 CREATE OR REPLACE FUNCTION update_room_codes() RETURNS TRIGGER AS $$
 DECLARE
-    building_rec RECORD;
-    floor_rec RECORD;
+    v_building_code VARCHAR(10);
+    v_floor_number INTEGER;
 BEGIN
     -- If building_id or floor_id changed, update related fields
     IF NEW.building_id IS NOT NULL AND NEW.floor_id IS NOT NULL THEN
         -- Get building info
-        SELECT building_code INTO building_rec.building_code
+        SELECT building_code INTO v_building_code
         FROM buildings WHERE building_id = NEW.building_id;
         
         -- Get floor info
-        SELECT floor_number INTO floor_rec.floor_number
+        SELECT floor_number INTO v_floor_number
         FROM building_floors WHERE floor_id = NEW.floor_id;
         
         -- Update floor_number (denormalized)
-        NEW.floor_number := floor_rec.floor_number;
+        NEW.floor_number := v_floor_number;
         
         -- Auto-generate room_number if not provided
         IF NEW.room_number IS NULL OR NEW.room_number = '' THEN
@@ -780,8 +894,8 @@ BEGIN
         
         -- Generate full_room_code
         NEW.full_room_code := generate_room_code(
-            building_rec.building_code,
-            floor_rec.floor_number,
+            v_building_code,
+            v_floor_number,
             NEW.room_number
         );
         
@@ -798,8 +912,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Replace the simple trigger with the enhanced one
-DROP TRIGGER IF EXISTS generate_room_code_trigger ON rooms;
+-- Create room code update trigger
 CREATE TRIGGER trigger_update_room_codes
     BEFORE INSERT OR UPDATE ON rooms
     FOR EACH ROW
@@ -1134,34 +1247,14 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Add constraints to ensure room classification matches building gender
-ALTER TABLE rooms DROP CONSTRAINT IF EXISTS check_room_building_gender;
-ALTER TABLE rooms ADD CONSTRAINT check_room_building_gender 
-CHECK (
-    (building_id IS NULL) OR
-    (classification_id IN (
-        SELECT rc.classification_id 
-        FROM room_classifications rc
-        JOIN buildings b ON rooms.building_id = b.building_id
-        WHERE (
-            (b.gender_type = 'mixed') OR
-            (b.gender_type = 'perempuan' AND rc.name IN ('perempuan', 'VIP', 'ruang_rapat')) OR
-            (b.gender_type = 'laki_laki' AND rc.name IN ('laki_laki', 'VIP', 'ruang_rapat'))
-        )
-    ))
-);
+-- ============================================================================
+-- ROOM CONSTRAINTS CLEANUP
+-- ============================================================================
+-- NOTE: Subquery constraints are not supported in PostgreSQL CHECK constraints
+-- Room classification and building gender matching is enforced at the application level
+-- Floor-building relationship validation is also handled by application logic
 
--- Add constraint to ensure floor belongs to the same building
-ALTER TABLE rooms DROP CONSTRAINT IF EXISTS check_room_floor_building;
-ALTER TABLE rooms ADD CONSTRAINT check_room_floor_building
-CHECK (
-    (floor_id IS NULL OR building_id IS NULL) OR
-    (floor_id IN (
-        SELECT bf.floor_id 
-        FROM building_floors bf 
-        WHERE bf.building_id = rooms.building_id
-    ))
-);
+-- These constraints have been moved to application layer for better flexibility:
 
 -- ============================================================================
 -- ESSENTIAL DATA POPULATION
@@ -1199,13 +1292,10 @@ INSERT INTO rental_types (name) VALUES
     ('bulanan')
 ON CONFLICT (name) DO NOTHING;
 
--- Insert default buildings
+-- Insert only two buildings: Gedung Putra (male) and Gedung Putri (female)
 INSERT INTO buildings (building_code, building_name, gender_type, total_floors, description) VALUES
-    ('GP1', 'Gedung Perempuan Pusat 1', 'perempuan', 4, 'Gedung utama untuk mahasiswi perempuan dengan 4 lantai'),
-    ('GP2', 'Gedung Perempuan Pusat 2', 'perempuan', 3, 'Gedung kedua untuk mahasiswi perempuan dengan 3 lantai'),
-    ('GL1', 'Gedung Laki-laki Pusat 1', 'laki_laki', 4, 'Gedung utama untuk mahasiswa laki-laki dengan 4 lantai'),
-    ('GL2', 'Gedung Laki-laki Pusat 2', 'laki_laki', 3, 'Gedung kedua untuk mahasiswa laki-laki dengan 3 lantai'),
-    ('ADM', 'Gedung Administrasi', 'mixed', 2, 'Gedung administrasi dengan ruang rapat dan kantor')
+    ('GP', 'Gedung Putri', 'perempuan', 4, 'Gedung utama untuk mahasiswi perempuan dengan 4 lantai'),
+    ('GL', 'Gedung Putra', 'laki_laki', 4, 'Gedung utama untuk mahasiswa laki-laki dengan 4 lantai')
 ON CONFLICT (building_code) DO NOTHING;
 
 -- Insert floors for each building
@@ -1507,49 +1597,49 @@ LEFT JOIN users u_assigned ON i.assigned_to = u_assigned.user_id;
 COMMENT ON TABLE payments IS 'Unified payment tracking with support for manual and Midtrans payments';
 
 -- ============================================================================
--- ENHANCED APPROVAL SYSTEM WITH ROLE-BASED ACCESS CONTROL
+-- ENHANCED APPROVAL SYSTEM WITH ROLE-BASED ACCESS CONTROL (Duplicate - Safe Skip)
 -- ============================================================================
 
--- Enhanced booking approvals with detailed tracking
-CREATE TABLE booking_approvals (
-    approval_id SERIAL PRIMARY KEY,
-    booking_id INTEGER NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
-    approver_id INTEGER NOT NULL REFERENCES users(user_id),
-    approved_by_user_id INTEGER REFERENCES users(user_id), -- Alias for backward compatibility (nullable)
-    approved_by_role TEXT, -- Nullable - will be populated by trigger if needed
-    approved BOOLEAN NOT NULL, -- true = approved, false = rejected
-    approval_status BOOLEAN, -- Alias for backward compatibility (nullable)
-    comments TEXT,
-    approval_reason TEXT, -- Alias for backward compatibility
-    approval_notes TEXT, -- Alias for backward compatibility
-    approved_at TIMESTAMPTZ DEFAULT NOW(),
-    acted_at TIMESTAMPTZ DEFAULT NOW(), -- Alias for backward compatibility
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(booking_id) -- Only one approval record per booking
-);
+-- Enhanced booking approvals with detailed tracking (SKIP - Already exists)
+-- CREATE TABLE IF NOT EXISTS booking_approvals (
+--     approval_id SERIAL PRIMARY KEY,
+--     booking_id INTEGER NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
+--     approver_id INTEGER NOT NULL REFERENCES users(user_id),
+--     approved_by_user_id INTEGER REFERENCES users(user_id), -- Alias for backward compatibility (nullable)
+--     approved_by_role TEXT, -- Nullable - will be populated by trigger if needed
+--     approved BOOLEAN NOT NULL, -- true = approved, false = rejected
+--     approval_status BOOLEAN, -- Alias for backward compatibility (nullable)
+--     comments TEXT,
+--     approval_reason TEXT, -- Alias for backward compatibility
+--     approval_notes TEXT, -- Alias for backward compatibility
+--     approved_at TIMESTAMPTZ DEFAULT NOW(),
+--     acted_at TIMESTAMPTZ DEFAULT NOW(), -- Alias for backward compatibility
+--     created_at TIMESTAMPTZ DEFAULT NOW(),
+--     UNIQUE(booking_id) -- Only one approval record per booking
+-- );
 
--- Create trigger for booking approval column synchronization
-CREATE TRIGGER sync_booking_approval_backward_compatibility
-    BEFORE INSERT OR UPDATE ON booking_approvals
-    FOR EACH ROW 
-    EXECUTE FUNCTION sync_booking_approval_compatibility_columns();
+-- Create trigger for booking approval column synchronization (SKIP - Already exists)
+-- CREATE TRIGGER sync_booking_approval_backward_compatibility
+--     BEFORE INSERT OR UPDATE ON booking_approvals
+--     FOR EACH ROW 
+--     EXECUTE FUNCTION sync_booking_approval_compatibility_columns();
 
--- Role-based audit log for all approval actions
-CREATE TABLE approval_audit_log (
-    log_id SERIAL PRIMARY KEY,
-    entity_type TEXT NOT NULL CHECK (entity_type IN ('booking', 'payment', 'document')),
-    entity_id INTEGER NOT NULL,
-    action_type TEXT NOT NULL CHECK (action_type IN ('approve', 'reject', 'review')),
-    performed_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
-    performed_by_role TEXT NOT NULL,
-    old_status TEXT,
-    new_status TEXT,
-    reason TEXT,
-    notes TEXT,
-    ip_address INET,
-    user_agent TEXT,
-    performed_at TIMESTAMPTZ DEFAULT NOW()
-);
+-- Role-based audit log for all approval actions (SKIP - Already exists)
+-- CREATE TABLE approval_audit_log (
+--     log_id SERIAL PRIMARY KEY,
+--     entity_type TEXT NOT NULL CHECK (entity_type IN ('booking', 'payment', 'document')),
+--     entity_id INTEGER NOT NULL,
+--     action_type TEXT NOT NULL CHECK (action_type IN ('approve', 'reject', 'review')),
+--     performed_by_user_id INTEGER NOT NULL REFERENCES users(user_id),
+--     performed_by_role TEXT NOT NULL,
+--     old_status TEXT,
+--     new_status TEXT,
+--     reason TEXT,
+--     notes TEXT,
+--     ip_address INET,
+--     user_agent TEXT,
+--     performed_at TIMESTAMPTZ DEFAULT NOW()
+-- );
 
 -- ============================================================================
 -- UPDATED CORE TABLES WITH APPROVAL REFERENCES
@@ -1633,15 +1723,10 @@ CREATE INDEX IF NOT EXISTS idx_bookings_approved_by_user_role ON bookings(approv
 CREATE INDEX IF NOT EXISTS idx_payments_verified_by_user_role ON payments(verified_by_user_id, verified_by_role);
 CREATE INDEX IF NOT EXISTS idx_documents_reviewed_by_user_role ON tenant_documents(reviewed_by_user_id, reviewed_by_role);
 
--- Audit log indexes
-CREATE INDEX idx_approval_audit_log_entity ON approval_audit_log(entity_type, entity_id);
-CREATE INDEX idx_approval_audit_log_user ON approval_audit_log(performed_by_user_id, performed_by_role);
-CREATE INDEX idx_approval_audit_log_timestamp ON approval_audit_log(performed_at);
-
 -- Status and approval indexes on main tables
-CREATE INDEX idx_bookings_status_approval ON bookings(status, approved_by_role);
-CREATE INDEX idx_payments_status_verification ON payments(status, verified_by_role);
-CREATE INDEX idx_documents_status_review ON tenant_documents(status, reviewed_by_role);
+CREATE INDEX IF NOT EXISTS idx_bookings_status_approval ON bookings(status, approved_by_role);
+CREATE INDEX IF NOT EXISTS idx_payments_status_verification ON payments(status, verified_by_role);
+CREATE INDEX IF NOT EXISTS idx_documents_status_review ON tenant_documents(status, reviewed_by_role);
 
 -- ============================================================================
 -- ROLE-BASED SECURITY FUNCTIONS
