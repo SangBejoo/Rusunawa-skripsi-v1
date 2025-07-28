@@ -38,7 +38,7 @@ func Load() *Main {
 	return &Main{
 		Database: database{
 			DriverName: util.GetEnv("DB_DRIVER", "postgres"),
-			DSN:        util.GetEnv("DB_DSN", "postgres://postgres:postgres@db:5432/postgres?sslmode=disable"),
+			DSN:        util.GetEnv("DATABASE_URL", util.GetEnv("DB_DSN", "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable")),
 		},
 		Log: log{
 			Level:     util.GetEnv("LOG_LEVEL", -1),
