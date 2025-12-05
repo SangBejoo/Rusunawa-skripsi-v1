@@ -3,12 +3,15 @@ package payment
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha512"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"time"
 
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	booking_repo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	payment_repo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
@@ -42,11 +45,12 @@ type PaymentRequest struct {
 
 // EnhancedPaymentService provides robust payment processing with transaction support
 type EnhancedPaymentService struct {
-	db           *sql.DB
-	paymentRepo  payment_repo.PaymentRepository
-	invoiceRepo  payment_repo.InvoiceRepository
-	midtransRepo payment_repo.MidtransRepository
-	bookingRepo  booking_repo.BookingRepository
+	db            *sql.DB
+	paymentRepo   payment_repo.PaymentRepository
+	invoiceRepo   payment_repo.InvoiceRepository
+	midtransRepo  payment_repo.MidtransRepository
+	bookingRepo   booking_repo.BookingRepository
+	midtransConfig *config.MidtransConfig
 }
 
 // NewEnhancedPaymentService creates a new enhanced payment service
@@ -56,13 +60,15 @@ func NewEnhancedPaymentService(
 	invoiceRepo payment_repo.InvoiceRepository,
 	midtransRepo payment_repo.MidtransRepository,
 	bookingRepo booking_repo.BookingRepository,
+	midtransConfig *config.MidtransConfig,
 ) *EnhancedPaymentService {
 	return &EnhancedPaymentService{
-		db:           db,
-		paymentRepo:  paymentRepo,
-		invoiceRepo:  invoiceRepo,
-		midtransRepo: midtransRepo,
-		bookingRepo:  bookingRepo,
+		db:            db,
+		paymentRepo:   paymentRepo,
+		invoiceRepo:   invoiceRepo,
+		midtransRepo:  midtransRepo,
+		bookingRepo:   bookingRepo,
+		midtransConfig: midtransConfig,
 	}
 }
 
@@ -472,6 +478,32 @@ func (s *EnhancedPaymentService) validateCallback(callback entity.MidtransCallba
 			Code:    ErrCodeCallbackError,
 			Message: "Invalid callback",
 			Details: "Transaction status is required",
+		}
+	}
+
+	// Validate signature
+	if err := s.validateSignature(callback); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validateSignature validates the Midtrans signature
+func (s *EnhancedPaymentService) validateSignature(callback entity.MidtransCallback) error {
+	// Midtrans signature format: SHA512(order_id + status_code + gross_amount + server_key)
+	// gross_amount should be formatted as integer (no decimal)
+	grossAmountStr := fmt.Sprintf("%.0f", callback.GrossAmount)
+	data := callback.OrderID + callback.StatusCode + grossAmountStr + s.midtransConfig.ServerKey
+
+	hash := sha512.Sum512([]byte(data))
+	expectedSignature := hex.EncodeToString(hash[:])
+
+	if expectedSignature != callback.SignatureKey {
+		return PaymentError{
+			Code:    ErrCodeCallbackError,
+			Message: "Invalid signature",
+			Details: fmt.Sprintf("Expected: %s, Got: %s", expectedSignature, callback.SignatureKey),
 		}
 	}
 

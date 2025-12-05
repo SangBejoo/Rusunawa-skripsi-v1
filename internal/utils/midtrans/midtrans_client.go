@@ -2,10 +2,13 @@ package midtrans
 
 import (
 	"bytes"
+	"crypto/sha512"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -87,15 +90,29 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 	}
 	// Configure callback URLs for user redirects (frontend)
 	if c.Config.CallbackBaseURL != "" {
-		payload["callbacks"] = map[string]interface{}{
-			"finish":   c.Config.CallbackBaseURL + "/tenant/payments/callback",
-			"unfinish": c.Config.CallbackBaseURL + "/tenant/payments/callback",
-			"error":    c.Config.CallbackBaseURL + "/tenant/payments/callback",
+		// Check if CallbackBaseURL already includes the path
+		if strings.Contains(c.Config.CallbackBaseURL, "/tenant/payments/history") {
+			// It's the full finish URL
+			finishURL := c.Config.CallbackBaseURL
+			unfinishURL := strings.Replace(c.Config.CallbackBaseURL, "/history", "/callback", 1)
+			errorURL := strings.Replace(c.Config.CallbackBaseURL, "/history", "/callback", 1)
+			payload["callbacks"] = map[string]interface{}{
+				"finish":   finishURL,
+				"unfinish": unfinishURL,
+				"error":    errorURL,
+			}
+		} else {
+			// It's the base URL
+			payload["callbacks"] = map[string]interface{}{
+				"finish":   c.Config.CallbackBaseURL + "/tenant/payments/history",
+				"unfinish": c.Config.CallbackBaseURL + "/tenant/payments/callback",
+				"error":    c.Config.CallbackBaseURL + "/tenant/payments/callback",
+			}
 		}
 	} else {
 		// Default callback URLs for development (frontend)
 		payload["callbacks"] = map[string]interface{}{
-			"finish":   "http://localhost:3000/tenant/payments/callback",
+			"finish":   "http://localhost:3000/tenant/payments/history",
 			"unfinish": "http://localhost:3000/tenant/payments/callback",
 			"error":    "http://localhost:3000/tenant/payments/callback",
 		}
@@ -171,16 +188,19 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 
 // VerifyCallback checks if a callback from Midtrans is valid
 func (c *MidtransClient) VerifyCallback(callback *entity.MidtransCallback) bool {
-	// For basic verification, just check that we have required fields
+	// Check required fields
 	if callback.OrderID == "" || callback.TransactionID == "" ||
 		callback.TransactionStatus == "" || callback.SignatureKey == "" {
 		return false
 	}
 
-	// In a production environment, should validate the signature key
-	// using the SHA512 signature calculation from Midtrans
+	// Validate signature
+	grossAmountStr := fmt.Sprintf("%.0f", callback.GrossAmount)
+	data := callback.OrderID + callback.StatusCode + grossAmountStr + c.Config.ServerKey
+	hash := sha512.Sum512([]byte(data))
+	expectedSignature := hex.EncodeToString(hash[:])
 
-	return true
+	return expectedSignature == callback.SignatureKey
 }
 
 // GetTransactionStatus retrieves the status of a transaction from Midtrans

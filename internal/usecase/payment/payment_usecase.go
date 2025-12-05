@@ -586,7 +586,10 @@ func (uc *paymentUseCase) GetPaymentProofMetadata(ctx context.Context, paymentID
 
 // HandleMidtransCallback processes Midtrans payment notification with enhanced flow
 func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback entity.MidtransCallback) (*entity.Payment, *entity.Invoice, error) {
-	// Log the transaction for audit trail
+	// Verify callback signature
+	if !uc.midtransClient.VerifyCallback(&callback) {
+		return nil, nil, fmt.Errorf("invalid callback signature")
+	}
 	err := uc.midtransRepo.LogMidtransTransaction(
 		ctx,
 		callback.OrderID,

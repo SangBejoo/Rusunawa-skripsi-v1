@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	booking_repo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
 	payment_repo "github.com/SangBejoo/Rusunawa/internal/repository/payment"
@@ -23,8 +24,9 @@ func NewPaymentServiceAdapter(
 	invoiceRepo payment_repo.InvoiceRepository,
 	midtransRepo payment_repo.MidtransRepository,
 	bookingRepo booking_repo.BookingRepository,
+	midtransConfig *config.MidtransConfig,
 ) *PaymentServiceAdapter {
-	enhanced := NewEnhancedPaymentService(db, paymentRepo, invoiceRepo, midtransRepo, bookingRepo)
+	enhanced := NewEnhancedPaymentService(db, paymentRepo, invoiceRepo, midtransRepo, bookingRepo, midtransConfig)
 
 	// Create legacy service using repository implementations
 	legacy := &PaymentService{
