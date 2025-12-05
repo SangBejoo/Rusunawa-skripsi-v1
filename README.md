@@ -10,7 +10,7 @@ A comprehensive, production-ready room rental management system designed for stu
 
 ## 🎯 Project Overview
 
-Rusunawa is a complete digital transformation solution for traditional room rental management. It addresses the challenges of manual booking processes, payment tracking, document management, and tenant administration through an integrated web-based platform.
+Rusunawa is a modern, production-ready room rental management backend system designed for student accommodation and dormitory management. It provides a comprehensive gRPC-based API for managing room rentals, bookings, payments, and tenant administration.
 
 ### 🚀 Key Highlights
 
@@ -18,18 +18,13 @@ Rusunawa is a complete digital transformation solution for traditional room rent
 - **Real-time Operations**: Live updates and notifications
 - **Payment Integration**: Seamless Midtrans payment gateway
 - **Document Management**: Automated verification workflows
-- **Analytics Dashboard**: Comprehensive business intelligence
-- **Mobile-First Design**: Responsive UI for all devices
+- **Analytics Dashboard**: Comprehensive business intelligence endpoints
+- **Future-Ready**: Designed for separation into independent microservices
 
 ## 🏗️ System Architecture
 
 ```mermaid
 graph TB
-    subgraph "Frontend Layer"
-        WEB[React Admin Dashboard]
-        MOBILE[Mobile Interface]
-    end
-    
     subgraph "API Gateway"
         GATEWAY[gRPC Gateway<br/>REST Endpoints]
     end
@@ -55,8 +50,6 @@ graph TB
         MIGRATION[Database Migration]
     end
     
-    WEB --> GATEWAY
-    MOBILE --> GATEWAY
     GATEWAY --> AUTH
     GATEWAY --> TENANT
     GATEWAY --> ROOM
@@ -91,14 +84,6 @@ graph TB
 - **Payment**: Midtrans Gateway Integration
 - **Monitoring**: Elastic APM
 - **Feature Flags**: Flipt
-
-### Frontend
-- **Framework**: React 18+
-- **UI Library**: Chakra UI
-- **State Management**: React Hooks & Context
-- **Charts**: Chart.js & React-Chartjs-2
-- **File Upload**: Dropzone
-- **Routing**: React Router v6
 
 ### DevOps & Infrastructure
 - **Containerization**: Docker & Docker Compose
@@ -185,7 +170,6 @@ flowchart LR
 - Go 1.24.2+
 - PostgreSQL 13+
 - Redis (optional, for caching)
-- Node.js 18+ (for frontend)
 
 ### 1. Clone Repository
 ```bash
@@ -224,15 +208,7 @@ go run main.go migrate
 go run main.go serve
 ```
 
-### 5. Run Frontend
-```bash
-cd web
-npm install
-npm start
-```
-
-### 6. Access Application
-- **Frontend**: http://localhost:3000
+### 5. Access Application
 - **gRPC Server**: localhost:50051
 - **REST API**: http://localhost:8001
 - **API Documentation**: http://localhost:8001/swagger/
@@ -258,9 +234,6 @@ docker-compose -f deployment/docker-compose.yaml up -d db
 
 # Run backend locally with hot reload
 air
-
-# Run frontend with hot reload
-cd web && npm start
 ```
 
 ## 📂 Project Structure
@@ -295,10 +268,8 @@ Rusunawa/
 │   ├── repository/            # Data access layer
 │   ├── service/               # Business logic
 │   ├── usecase/               # Application use cases
-│   └── util/                  # Utility functions
+├── util/                      # Utility functions
 ├── migration/                 # Database migrations
-├── testing/                   # Test suites and scripts
-├── web/                       # React frontend application
 └── main.go                    # Application entry point
 ```
 
@@ -314,14 +285,6 @@ Rusunawa/
 
 # Validate duplicate prevention
 ./testing/comprehensive_duplicate_prevention_test.ps1
-```
-
-### Frontend Testing
-```bash
-cd web
-npm test                       # Unit tests
-npm run test:coverage         # Coverage report
-npm run test:e2e              # End-to-end tests
 ```
 
 ### Load Testing
@@ -457,20 +420,27 @@ For technical support or questions:
 - **Documentation**: [docs/](./docs/)
 - **Issues**: Create a GitHub issue for bug reports
 
-## 🎯 Roadmap
+## 🔄 Microservices Evolution
 
 ### Phase 1 (Current) ✅
+- **Monolithic Backend**: All services (Auth, Tenant, Room, Booking, Payment, Document, Analytics) integrated in single gRPC server
 - Core room rental management
-- Payment processing
-- Basic analytics
+- Payment processing integration with Midtrans
+- Basic analytics and reporting
 
-### Phase 2 (Next)
+### Phase 2 (Next) 🚀
+- **Payment Service Separation**: Extract payment operations into independent microservice
+  - Dedicated Payment Service with isolated database
+  - Independent gRPC endpoints for payment operations
+  - Async payment processing and callbacks
+  - Event-driven architecture integration
 - Mobile application
 - Advanced analytics with ML
 - IoT device integration
 - Multi-tenant support
 
 ### Phase 3 (Future)
+- Additional microservices (Document Service, Notification Service)
 - Blockchain-based contracts
 - AI-powered pricing optimization
 - Advanced reporting suite
