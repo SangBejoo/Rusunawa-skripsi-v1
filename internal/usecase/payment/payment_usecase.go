@@ -588,8 +588,12 @@ func (uc *paymentUseCase) GetPaymentProofMetadata(ctx context.Context, paymentID
 func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback entity.MidtransCallback) (*entity.Payment, *entity.Invoice, error) {
 	// Verify callback signature
 	if !uc.midtransClient.VerifyCallback(&callback) {
+		fmt.Printf("❌ [FAIL] Signature verification failed for order %s\n", callback.OrderID)
 		return nil, nil, fmt.Errorf("invalid callback signature")
 	}
+	fmt.Printf("✅ [OK] Signature verified for order %s, TxID: %s, Status: %s\n", 
+		callback.OrderID, callback.TransactionID, callback.TransactionStatus)
+	
 	err := uc.midtransRepo.LogMidtransTransaction(
 		ctx,
 		callback.OrderID,
@@ -602,7 +606,7 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	)
 	if err != nil {
 		// Log error but continue processing
-		fmt.Printf("failed to log midtrans transaction: %v\n", err)
+		fmt.Printf("⚠️  [WARN] Failed to log midtrans transaction: %v\n", err)
 	}
 
 	// Extract order ID from the callback data
@@ -614,19 +618,24 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	// Find existing payment by transaction ID or create new payment
 	payment, err := uc.paymentRepo.GetByTransactionID(ctx, callback.TransactionID)
 	if err != nil {
+		fmt.Printf("📌 [INFO] Payment not found for TxID: %s, creating new one\n", callback.TransactionID)
 		// Payment doesn't exist, extract invoice ID from order ID
 		// Format: ORDER-{invoiceID}-{random}
 		var invoiceID int
 		_, err := fmt.Sscanf(orderID, "ORDER-%d-", &invoiceID)
 		if err != nil {
+			fmt.Printf("❌ [FAIL] Failed to parse order ID %s: %v\n", orderID, err)
 			return nil, nil, fmt.Errorf("invalid order ID format: %w", err)
 		}
+		fmt.Printf("📦 [INFO] Extracted invoiceID: %d from order %s\n", invoiceID, orderID)
 
 		// Get invoice
 		invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
 		if err != nil {
+			fmt.Printf("❌ [FAIL] Failed to get invoice %d: %v\n", invoiceID, err)
 			return nil, nil, fmt.Errorf("failed to get invoice: %w", err)
 		}
+		fmt.Printf("📄 [OK] Retrieved invoice %d, amount: %.2f\n", invoiceID, invoice.TotalAmount)
 		// Use invoice amount if callback amount is 0 (common with frontend callbacks)
 		paymentAmount := callback.GrossAmount
 		if paymentAmount == 0 {
@@ -661,10 +670,14 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		// Save payment to database
 		err = uc.paymentRepo.Create(ctx, payment)
 		if err != nil {
+			fmt.Printf("❌ [FAIL] Failed to create payment in DB: %v\nPayment: %+v\n", err, payment)
 			return nil, nil, fmt.Errorf("failed to create payment from callback: %w", err)
 		}
+		fmt.Printf("✅ [OK] Created new payment (ID: %d) for invoice %d\n", payment.ID, payment.InvoiceID)
 	} else {
 		// Payment exists, update its status
+		fmt.Printf("🔄 [INFO] Payment already exists (ID: %d), updating status from %s to %s\n", 
+			payment.ID, payment.Status, mapMidtransStatus(callback.TransactionStatus))
 		oldStatus := payment.Status
 		payment.Status = mapMidtransStatus(callback.TransactionStatus)
 		payment.PaymentChannel = callback.PaymentType
@@ -700,8 +713,10 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		// Update payment in database
 		err = uc.paymentRepo.Update(ctx, payment)
 		if err != nil {
+			fmt.Printf("❌ [FAIL] Failed to update payment in DB: %v\nPayment ID: %d, Status: %s\n", err, payment.ID, payment.Status)
 			return nil, nil, fmt.Errorf("failed to update payment from callback: %w", err)
 		}
+		fmt.Printf("✅ [OK] Updated payment (ID: %d) status to %s\n", payment.ID, payment.Status)
 	}
 
 	// If payment is verified, update invoice status
@@ -751,8 +766,8 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		fmt.Printf("Warning: Failed to synchronize booking status: %v\n", err)
 	}
 
-	fmt.Printf("Successfully processed Midtrans callback for order %s with status %s\n",
-		orderID, callback.TransactionStatus)
+	fmt.Printf("✅ [SUCCESS] Successfully processed Midtrans callback\n  Order: %s\n  TxID: %s\n  Status: %s\n  Payment: %+v\n", 
+		orderID, callback.TransactionID, callback.TransactionStatus, payment)
 
 	return payment, invoice, nil
 }

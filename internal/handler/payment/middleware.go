@@ -2,6 +2,7 @@ package payment
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -32,6 +33,13 @@ func NewMidtransWebhookMiddleware(useCase PaymentUseCase, midtransClient midtran
 // HandleMidtransWebhook handles HTTP webhooks from Midtrans
 func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	
+	// Add timeout to prevent hanging requests on Railway
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	
+	// Create new request with timeout context
+	r = r.WithContext(ctx)
 
 	// Read the request body
 	body, err := io.ReadAll(r.Body)
@@ -45,7 +53,7 @@ func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter,
 
 	// Log the raw request if enabled
 	if m.logEnabled {
-		log.Printf("Midtrans webhook received: %s", string(body))
+		log.Printf("📥 Raw Midtrans webhook received (%d bytes):\n%s", len(body), string(body))
 	}
 
 	// Parse the JSON notification
@@ -104,12 +112,24 @@ func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter,
 	}
 
 	// Process the callback
+	log.Printf("🔍 Processing Midtrans callback - Order: %s, Status: %s, Amount: %.2f, TxID: %s",
+		orderID, transactionStatus, grossAmount, transactionID)
+	
 	payment, invoice, err := m.paymentUseCase.HandleMidtransCallback(r.Context(), callback)
 	if err != nil {
-		log.Printf("Error processing callback: %v", err)
+		log.Printf("❌ Error processing callback: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "internal server error"})
+		errorResp := map[string]string{
+			"status":  "error",
+			"message": "internal server error",
+			"details": err.Error(),
+		}
+		json.NewEncoder(w).Encode(errorResp)
 		return
+	}
+	
+	if payment == nil {
+		log.Printf("⚠️  Callback processed but payment is nil - Order: %s", orderID)
 	}
 
 	// Prepare response
