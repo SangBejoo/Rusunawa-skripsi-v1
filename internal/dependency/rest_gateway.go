@@ -113,7 +113,7 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	httpMux.HandleFunc("/v1/midtrans/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `{"status":"ok","webhook_url":"https://rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"}`)
+		fmt.Fprintf(w, `{"status":"ok","webhook_url":"rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"}`)
 	})
 
 	// Add tenant dashboard redirect endpoint
