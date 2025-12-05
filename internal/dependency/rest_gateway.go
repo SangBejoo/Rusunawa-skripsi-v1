@@ -107,11 +107,23 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	
 	// Wrapper to handle both POST (webhook) and GET (browser redirect) on same endpoint
 	callbackWrapper := func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
+		// Add CORS headers for browser requests
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		
+		// Handle preflight requests
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		
+		switch r.Method {
+		case http.MethodPost:
 			webhookMiddleware.HandleMidtransWebhook(w, r)
-		} else if r.Method == http.MethodGet {
+		case http.MethodGet:
 			webhookMiddleware.HandleMidtransCallback(w, r)
-		} else {
+		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			fmt.Fprintf(w, "Method not allowed")
 		}
@@ -124,78 +136,9 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	// Health check endpoint for webhook configuration
 	httpMux.HandleFunc("/v1/midtrans/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `{"status":"ok","webhook_url":"rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"}`)
-	})
-
-	// Add tenant dashboard redirect endpoint
-	httpMux.HandleFunc("/tenant/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `
-			<html>
-			<head>
-				<title>Tenant Dashboard</title>
-				<style>
-					body { 
-						font-family: Arial, sans-serif; 
-						text-align: center; 
-						padding: 50px; 
-						background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%);
-						color: white;
-						margin: 0;
-					}
-					.container {
-						background: white;
-						color: #333;
-						border-radius: 10px;
-						padding: 40px;
-						box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-						max-width: 600px;
-						margin: 0 auto;
-					}
-					.btn {
-						display: inline-block;
-						padding: 12px 24px;
-						margin: 10px;
-						border: none;
-						border-radius: 5px;
-						cursor: pointer;
-						text-decoration: none;
-						font-size: 16px;
-						background: #007bff;
-						color: white;
-						transition: background 0.3s;
-					}
-					.btn:hover {
-						background: #0056b3;
-					}
-				</style>
-			</head>
-			<body>
-				<div class="container">
-					<h1>Welcome to Tenant Dashboard</h1>
-					<p>Your payment has been processed successfully!</p>
-					<p>You can now access your booking and payment information.</p>
-					
-					<div style="margin-top: 30px;">
-						<a href="https://qtd9x9cp-3000.asse.devtunnels.ms/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">View My Bookings</a>
-						<a href="https://qtd9x9cp-3000.asse.devtunnels.ms/tenant/payments/history" class="btn" onclick="alert('Frontend integration needed')">Payment History</a>
-					</div>
-					
-					<div style="margin-top: 20px; font-size: 14px; color: #666;">
-						<p>Note: This is a placeholder page. Please integrate with your frontend application.</p>
-					</div>
-				</div>
-			</body>
-			</html>
-		`)
-	})
-	// Add a simple test endpoint to debug routing
-	httpMux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status": "ok", "message": "Test endpoint working"}`))
+		fmt.Fprintf(w, `{"status":"ok","webhook_url":"https://rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"}`)
 	})
 }
 
