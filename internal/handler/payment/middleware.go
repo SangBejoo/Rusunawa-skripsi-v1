@@ -307,17 +307,17 @@ case "settlement", "capture":
 				<p><strong>Status:</strong> %s</p>
 				
 				<div style="margin-top: 30px;">
-					<a href="/tenant/dashboard" class="btn btn-primary">Back to Dashboard</a>
+					<a href="https://rusunawa-frontend.vercel.app/tenant/dashboard" class="btn btn-primary">Back to Dashboard</a>
 					<button onclick="closeWindow()" class="btn btn-secondary">Close Window</button>
 				</div>
 				
 				<div class="countdown">
-					<p>This window will automatically redirect to dashboard in <span id="countdown">10</span> seconds</p>
+					<p>This window will automatically redirect to dashboard in <span id="countdown">5</span> seconds</p>
 				</div>
 			</div>
 			
 			<script>
-				let countdown = 10;
+				let countdown = 5;
 				const countdownElement = document.getElementById('countdown');
 				
 				// Update countdown every second
@@ -333,14 +333,8 @@ case "settlement", "capture":
 				
 				// Function to redirect to dashboard
 				function redirectToDashboard() {
-					// Try to redirect parent window first
-					if (window.opener && !window.opener.closed) {
-						window.opener.location.href = '/tenant/dashboard';
-						window.close();
-					} else {
-						// If no parent window, redirect current window
-						window.location.href = '/tenant/dashboard';
-					}
+					// Redirect to frontend dashboard
+					window.location.href = 'https://rusunawa-frontend.vercel.app/tenant/dashboard';
 				}
 				
 				// Function to close window
