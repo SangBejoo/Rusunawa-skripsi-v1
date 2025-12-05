@@ -177,10 +177,27 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 
 // VerifyCallback checks if a callback from Midtrans is valid
 func (c *MidtransClient) VerifyCallback(callback *entity.MidtransCallback) bool {
-	// Check required fields
-	if callback.OrderID == "" || callback.TransactionID == "" ||
-		callback.TransactionStatus == "" {
-		fmt.Printf("⚠️  Missing required callback fields\n")
+	// Check minimum required fields (order_id is always required)
+	if callback.OrderID == "" {
+		fmt.Printf("⚠️  Missing OrderID in callback\n")
+		return false
+	}
+
+	// For GET callbacks (browser redirect): Only require OrderID and TransactionStatus
+	// GET callbacks don't have TransactionID or signature_key
+	if callback.TransactionID == "" && callback.SignatureKey == "" {
+		// This is a GET callback (browser redirect) - minimal validation
+		if callback.TransactionStatus == "" {
+			fmt.Printf("⚠️  Missing TransactionStatus in GET callback\n")
+			return false
+		}
+		fmt.Printf("✅ GET callback validation passed (browser redirect)\n")
+		return true
+	}
+
+	// For POST webhooks (server-to-server): Require all fields
+	if callback.TransactionID == "" || callback.TransactionStatus == "" {
+		fmt.Printf("⚠️  Missing required webhook fields (TransactionID or TransactionStatus)\n")
 		return false
 	}
 
