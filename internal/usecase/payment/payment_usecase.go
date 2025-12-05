@@ -594,7 +594,7 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	fmt.Printf("✅ [OK] Signature verified for order %s, TxID: %s, Status: %s\n", 
 		callback.OrderID, callback.TransactionID, callback.TransactionStatus)
 	
-	err := uc.midtransRepo.LogMidtransTransaction(
+	logErr := uc.midtransRepo.LogMidtransTransaction(
 		ctx,
 		callback.OrderID,
 		callback.TransactionID,
@@ -604,9 +604,9 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		callback.GrossAmount,
 		callback.RawNotification,
 	)
-	if err != nil {
+	if logErr != nil {
 		// Log error but continue processing
-		fmt.Printf("⚠️  [WARN] Failed to log midtrans transaction: %v\n", err)
+		fmt.Printf("⚠️  [WARN] Failed to log midtrans transaction: %v\n", logErr)
 	}
 
 	// Extract order ID from the callback data
@@ -616,7 +616,18 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	}
 
 	// Find existing payment by transaction ID or create new payment
-	payment, err := uc.paymentRepo.GetByTransactionID(ctx, callback.TransactionID)
+	var payment *entity.Payment
+	var err error
+	
+	// Only search by transaction_id if it's available (webhook includes it, GET redirect may not)
+	if callback.TransactionID != "" {
+		payment, err = uc.paymentRepo.GetByTransactionID(ctx, callback.TransactionID)
+	} else {
+		// If no transaction_id, we'll look it up by order_id later
+		payment = nil
+		err = fmt.Errorf("no transaction_id available")
+	}
+	
 	if err != nil {
 		fmt.Printf("📌 [INFO] Payment not found for TxID: %s, creating new one\n", callback.TransactionID)
 		// Payment doesn't exist, extract invoice ID from order ID

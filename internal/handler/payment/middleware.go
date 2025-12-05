@@ -174,28 +174,36 @@ func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter,
 
 // HandleMidtransCallback handles GET requests with query parameters from Midtrans frontend redirects
 func (m *MidtransWebhookMiddleware) HandleMidtransCallback(w http.ResponseWriter, r *http.Request) {
+	// Log incoming GET request
+	fmt.Printf("\n🔔 ========================================\n")
+	fmt.Printf("🔔 CALLBACK REDIRECT RECEIVED at %s\n", time.Now().Format("2006-01-02 15:04:05.000"))
+	fmt.Printf("🔔 Method: GET (Browser Redirect)\n")
+	fmt.Printf("🔔 Path: %s\n", r.RequestURI)
+	fmt.Printf("🔔 ========================================\n\n")
+	
 	// Parse query parameters
 	orderID := r.URL.Query().Get("order_id")
+	transactionID := r.URL.Query().Get("transaction_id")
 	statusCode := r.URL.Query().Get("status_code")
 	transactionStatus := r.URL.Query().Get("transaction_status")
 
 	// Log the request if enabled
 	if m.logEnabled {
-		log.Printf("Midtrans callback received via GET: order_id=%s, status_code=%s, transaction_status=%s",
-			orderID, statusCode, transactionStatus)
+		log.Printf("Midtrans callback received via GET: order_id=%s, transaction_id=%s, status_code=%s, transaction_status=%s",
+			orderID, transactionID, statusCode, transactionStatus)
 	}
 
 	// Create a basic callback entity from query parameters
 	callback := entity.MidtransCallback{
 		OrderID:           orderID,
-		TransactionID:     orderID, // Use order_id as transaction_id if not provided
+		TransactionID:     transactionID, // Extract transaction_id from query params (may be empty for older redirects)
 		StatusCode:        statusCode,
 		TransactionStatus: transactionStatus,
 		PaymentType:       "unknown", // Not provided in GET request
 		GrossAmount:       0,         // Not provided in GET request
 		TransactionTime:   time.Now(),
 		SignatureKey:      "", // Not provided in GET request
-		RawNotification:   fmt.Sprintf("GET callback: order_id=%s, status_code=%s, transaction_status=%s", orderID, statusCode, transactionStatus),
+		RawNotification:   fmt.Sprintf("GET callback: order_id=%s, transaction_id=%s, status_code=%s, transaction_status=%s", orderID, transactionID, statusCode, transactionStatus),
 	}
 	// Process the callback (this will update the payment status)
 	payment, _, err := m.paymentUseCase.HandleMidtransCallback(r.Context(), callback)

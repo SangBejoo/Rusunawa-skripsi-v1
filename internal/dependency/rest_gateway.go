@@ -104,9 +104,21 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 
 	// Create Midtrans HTTP handler
 	midtransHTTPHandler := paymentHandler.NewMidtransHTTPHandler(paymentUsecase, midtransClient)
+	
+	// Wrapper to handle both POST (webhook) and GET (browser redirect) on same endpoint
+	callbackWrapper := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			webhookMiddleware.HandleMidtransWebhook(w, r)
+		} else if r.Method == http.MethodGet {
+			webhookMiddleware.HandleMidtransCallback(w, r)
+		} else {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			fmt.Fprintf(w, "Method not allowed")
+		}
+	}
+	
 	// Register all Midtrans endpoints
-	httpMux.HandleFunc("/v1/midtrans/callback", webhookMiddleware.HandleMidtransWebhook)
-	httpMux.HandleFunc("/tenant/payments/callback", webhookMiddleware.HandleMidtransCallback)
+	httpMux.HandleFunc("/v1/midtrans/callback", callbackWrapper)
 	httpMux.HandleFunc("/v1/midtrans/snap-token", midtransHTTPHandler.HandleSnapTokenGeneration)
 	
 	// Health check endpoint for webhook configuration
