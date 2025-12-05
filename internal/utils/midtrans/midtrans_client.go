@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/SangBejoo/Rusunawa/internal/config"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -88,33 +87,23 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 	if customerDetails.Country != "" {
 		payload["customer_details"].(map[string]interface{})["billing_address"].(map[string]interface{})["country_code"] = customerDetails.Country
 	}
-	// Configure callback URLs for user redirects (frontend)
+	// Configure callback URLs for user redirects (must point to backend webhook endpoint)
 	if c.Config.CallbackBaseURL != "" {
-		// Check if CallbackBaseURL already includes the path
-		if strings.Contains(c.Config.CallbackBaseURL, "/tenant/payments/history") {
-			// It's the full finish URL
-			finishURL := c.Config.CallbackBaseURL
-			unfinishURL := strings.Replace(c.Config.CallbackBaseURL, "/history", "/callback", 1)
-			errorURL := strings.Replace(c.Config.CallbackBaseURL, "/history", "/callback", 1)
-			payload["callbacks"] = map[string]interface{}{
-				"finish":   finishURL,
-				"unfinish": unfinishURL,
-				"error":    errorURL,
-			}
-		} else {
-			// It's the base URL
-			payload["callbacks"] = map[string]interface{}{
-				"finish":   c.Config.CallbackBaseURL + "/tenant/payments/history",
-				"unfinish": c.Config.CallbackBaseURL + "/tenant/payments/callback",
-				"error":    c.Config.CallbackBaseURL + "/tenant/payments/callback",
-			}
+		// Always use backend webhook endpoint for Midtrans redirects
+		// The backend will handle the GET request and redirect to frontend
+		backendCallbackURL := c.Config.CallbackBaseURL
+		
+		payload["callbacks"] = map[string]interface{}{
+			"finish":   backendCallbackURL + "/v1/midtrans/callback",
+			"unfinish": backendCallbackURL + "/v1/midtrans/callback",
+			"error":    backendCallbackURL + "/v1/midtrans/callback",
 		}
 	} else {
-		// Default callback URLs for development (frontend)
+		// Default callback URLs for development (backend API)
 		payload["callbacks"] = map[string]interface{}{
-			"finish":   "http://localhost:3000/tenant/payments/history",
-			"unfinish": "http://localhost:3000/tenant/payments/callback",
-			"error":    "http://localhost:3000/tenant/payments/callback",
+			"finish":   "rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback",
+			"unfinish": "rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback",
+			"error":    "rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback",
 		}
 	}
 
@@ -123,7 +112,7 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 		payload["notification_url"] = c.Config.NotificationURL
 	} else {
 		// Default notification URL for development (backend API)
-		payload["notification_url"] = "http://localhost:8001/v1/midtrans/callback"
+		payload["notification_url"] = "rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"
 	}
 
 	// Convert payload to JSON
