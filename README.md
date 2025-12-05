@@ -416,7 +416,7 @@ This project is proprietary software developed for Rusunawa room rental manageme
 ## 🆘 Support
 
 For technical support or questions:
-- **Email**: support@rusunawa.com
+- **Email**: ayubsubagiya@gmail.com
 - **Documentation**: [docs/](./docs/)
 - **Issues**: Create a GitHub issue for bug reports
 
@@ -447,5 +447,7 @@ For technical support or questions:
 - Third-party integrations
 
 ---
+
+hmm still need more improvement for many aspect
 
 Built with ❤️ for modern room rental management.
