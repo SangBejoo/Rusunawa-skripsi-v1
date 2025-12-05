@@ -21,7 +21,7 @@ type TenantAuthUsecase struct {
 	tenantAuthRepo        *repository.TenantAuthRepository
 	emailVerificationRepo *repository.EmailVerificationRepository
 	jwtManager            *jwt.JWTManager
-	emailService          *email.EmailService
+	emailService          email.IEmailService
 	appConfig             *config.AppConfig
 }
 
@@ -30,7 +30,7 @@ func NewTenantAuthUsecase(
 	tenantAuthRepo *repository.TenantAuthRepository,
 	emailVerificationRepo *repository.EmailVerificationRepository,
 	jwtManager *jwt.JWTManager,
-	emailService *email.EmailService,
+	emailService email.IEmailService,
 	appConfig *config.AppConfig,
 ) *TenantAuthUsecase {
 	return &TenantAuthUsecase{

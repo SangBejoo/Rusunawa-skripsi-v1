@@ -14,7 +14,7 @@ import (
 type TenantEmailVerificationUsecase struct {
 	tenantRepo            *repository.TenantRepository
 	emailVerificationRepo *repository.EmailVerificationRepository
-	emailService          *email.EmailService
+	emailService          email.IEmailService
 	appConfig             *config.AppConfig
 }
 
@@ -22,7 +22,7 @@ type TenantEmailVerificationUsecase struct {
 func NewTenantEmailVerificationUsecase(
 	tenantRepo *repository.TenantRepository,
 	emailVerificationRepo *repository.EmailVerificationRepository,
-	emailService *email.EmailService,
+	emailService email.IEmailService,
 	appConfig *config.AppConfig,
 ) *TenantEmailVerificationUsecase {
 	return &TenantEmailVerificationUsecase{

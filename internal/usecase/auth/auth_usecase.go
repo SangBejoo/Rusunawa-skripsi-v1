@@ -20,7 +20,7 @@ type AuthUsecase struct {
 	userRepo     *userRepo.UserRepository
 	authRepo     *authRepo.AuthRepository
 	jwtManager   *jwt.JWTManager
-	emailService *email.EmailService
+	emailService email.IEmailService
 	appConfig    *config.AppConfig
 }
 
@@ -29,7 +29,7 @@ func NewAuthUsecase(
 	userRepository *userRepo.UserRepository,
 	authRepository *authRepo.AuthRepository,
 	jwtManager *jwt.JWTManager,
-	emailService *email.EmailService,
+	emailService email.IEmailService,
 	appConfig *config.AppConfig,
 ) *AuthUsecase {
 	return &AuthUsecase{

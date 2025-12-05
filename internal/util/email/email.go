@@ -5,6 +5,14 @@ import (
 	"net/smtp"
 )
 
+// IEmailService defines the interface for email sending services
+type IEmailService interface {
+	SendEmail(to, subject, body string, isHTML bool) error
+	SendVerificationEmail(to, name, verificationToken, baseURL string) error
+	SendPasswordResetEmail(to, name, resetToken, baseURL string) error
+	SendWelcomeEmail(to, name string) error
+}
+
 // Config holds email configuration
 type Config struct {
 	SMTPHost     string
@@ -15,7 +23,7 @@ type Config struct {
 	SenderEmail  string
 }
 
-// EmailService represents the email sending service
+// EmailService represents the email sending service using SMTP
 type EmailService struct {
 	config Config
 }
@@ -175,6 +183,51 @@ func (s *EmailService) SendPasswordResetEmail(to, name, resetToken string, baseU
 
 	// Send the email
 	subject := "Reset Password Akun Rusunawa PNJ"
+	return s.SendEmail(to, subject, htmlContent, true)
+}
+
+// SendWelcomeEmail sends a welcome email after successful verification
+func (s *EmailService) SendWelcomeEmail(to, name string) error {
+	subject := "Selamat Datang di Rusunawa PNJ"
+	htmlContent := fmt.Sprintf(`
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Welcome to Rusunawa</title>
+    <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 5px; }
+        .header { background-color: #4285f4; color: white; padding: 10px; text-align: center; border-radius: 5px 5px 0 0; }
+        .content { padding: 20px; }
+        .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #777; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Selamat Datang di Rusunawa PNJ</h1>
+        </div>
+        <div class="content">
+            <p>Halo %s,</p>
+            <p>Akun Anda telah berhasil diverifikasi! Kami dengan senang hati menyambut Anda di Rusunawa PNJ.</p>
+            <p>Anda sekarang dapat mengakses semua fitur aplikasi termasuk:</p>
+            <ul>
+                <li>Mencari dan memesan unit rumah susun</li>
+                <li>Mengelola pembayaran dan tagihan</li>
+                <li>Melacak status booking Anda</li>
+                <li>Menghubungi dukungan pelanggan kami</li>
+            </ul>
+            <p>Jika Anda memiliki pertanyaan, jangan ragu untuk menghubungi tim support kami.</p>
+            <p>Terima kasih,<br>Tim Rusunawa PNJ</p>
+        </div>
+        <div class="footer">
+            <p>Email ini dikirim secara otomatis. Mohon tidak membalas email ini.</p>
+            <p>&copy; 2025 Rusunawa Politeknik Negeri Jakarta. All rights reserved.</p>
+        </div>
+    </div>
+</body>
+</html>`, name)
 	return s.SendEmail(to, subject, htmlContent, true)
 }
 

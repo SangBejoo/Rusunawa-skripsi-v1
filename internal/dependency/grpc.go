@@ -1,6 +1,8 @@
 package dependency
 
 import (
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/init/infra"
@@ -82,15 +84,30 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	appConfig := config.NewAppConfig()
 	appConfig.LoadFromEnv()
 
-	// Create email service
-	emailService := email.NewEmailService(email.Config{
-		SMTPHost:     appConfig.Email.SMTPHost,
-		SMTPPort:     appConfig.Email.SMTPPort,
-		SMTPUsername: appConfig.Email.SMTPUsername,
-		SMTPPassword: appConfig.Email.SMTPPassword,
-		SenderName:   appConfig.Email.SenderName,
-		SenderEmail:  appConfig.Email.SenderEmail,
-	})
+	// Create email service - prefer SendGrid if API key is available
+	var emailService email.IEmailService
+	
+	sendgridAPIKey := os.Getenv("SENDGRID_API_KEY")
+	if sendgridAPIKey == "" {
+		sendgridAPIKey = os.Getenv("SENDGRID_API") // Fallback for old env var name
+	}
+	
+	if sendgridAPIKey != "" {
+		// Use SendGrid for email sending
+		fmt.Println("✅ Initializing SendGrid email service")
+		emailService = email.NewSendGridEmailService(appConfig.Email.SenderName, appConfig.Email.SenderEmail)
+	} else {
+		// Fall back to SMTP email service
+		fmt.Println("ℹ️  Using SMTP email service (SendGrid API key not configured)")
+		emailService = email.NewEmailService(email.Config{
+			SMTPHost:     appConfig.Email.SMTPHost,
+			SMTPPort:     appConfig.Email.SMTPPort,
+			SMTPUsername: appConfig.Email.SMTPUsername,
+			SMTPPassword: appConfig.Email.SMTPPassword,
+			SenderName:   appConfig.Email.SenderName,
+			SenderEmail:  appConfig.Email.SenderEmail,
+		})
+	}
 
 	// Initialize Midtrans configuration
 	midtransConfig := config.NewMidtransConfig()
