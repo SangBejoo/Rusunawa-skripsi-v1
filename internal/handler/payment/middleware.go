@@ -34,6 +34,14 @@ func NewMidtransWebhookMiddleware(useCase PaymentUseCase, midtransClient midtran
 func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	
+	// Log webhook arrival FIRST THING
+	fmt.Printf("\n🔔 ========================================\n")
+	fmt.Printf("🔔 WEBHOOK RECEIVED at %s\n", time.Now().Format("2006-01-02 15:04:05.000"))
+	fmt.Printf("🔔 Method: %s\n", r.Method)
+	fmt.Printf("🔔 Path: %s\n", r.RequestURI)
+	fmt.Printf("🔔 Headers: %v\n", r.Header)
+	fmt.Printf("🔔 ========================================\n\n")
+	
 	// Add timeout to prevent hanging requests on Railway
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
@@ -153,7 +161,7 @@ func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter,
 
 	// Log processing time
 	if m.logEnabled {
-		log.Printf("Processed Midtrans webhook for order %s in %v", orderID, time.Since(start))
+		fmt.Printf("✅ [DONE] Processed Midtrans webhook for order %s in %v\n\n", orderID, time.Since(start))
 	}
 
 	// Send success response

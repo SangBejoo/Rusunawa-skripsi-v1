@@ -108,6 +108,13 @@ func RegisterMidtransCallbackRoute(httpMux *http.ServeMux, cfg config.Main, repo
 	httpMux.HandleFunc("/v1/midtrans/callback", webhookMiddleware.HandleMidtransWebhook)
 	httpMux.HandleFunc("/tenant/payments/callback", webhookMiddleware.HandleMidtransCallback)
 	httpMux.HandleFunc("/v1/midtrans/snap-token", midtransHTTPHandler.HandleSnapTokenGeneration)
+	
+	// Health check endpoint for webhook configuration
+	httpMux.HandleFunc("/v1/midtrans/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"status":"ok","webhook_url":"https://rusunawa-skripsi-v1-production.up.railway.app/v1/midtrans/callback"}`)
+	})
 
 	// Add tenant dashboard redirect endpoint
 	httpMux.HandleFunc("/tenant/dashboard", func(w http.ResponseWriter, r *http.Request) {
