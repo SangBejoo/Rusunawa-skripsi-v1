@@ -126,12 +126,14 @@ func (m *MidtransWebhookMiddleware) HandleMidtransWebhook(w http.ResponseWriter,
 	payment, invoice, err := m.paymentUseCase.HandleMidtransCallback(r.Context(), callback)
 	if err != nil {
 		log.Printf("❌ Error processing callback: %v", err)
+		fmt.Printf("❌ [ERROR] Callback processing failed:\n%+v\n", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		errorResp := map[string]string{
 			"status":  "error",
 			"message": "internal server error",
-			"details": err.Error(),
+			"details": fmt.Sprintf("%v", err),
 		}
+		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(errorResp)
 		return
 	}
