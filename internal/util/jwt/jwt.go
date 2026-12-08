@@ -1,12 +1,35 @@
 package jwt
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"github.com/golang-jwt/jwt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
+
+const minSecretLen = 32
+
+// Secret returns the configured JWT secret or panics if unset/too short.
+// Fails closed: tokens must never be signable with a known default.
+func Secret() string {
+	secret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
+	if len(secret) < minSecretLen {
+		panic(fmt.Sprintf("JWT_SECRET must be set (>= %d chars)", minSecretLen))
+	}
+	return secret
+}
+
+// NewManager builds a manager from the env secret.
+func NewManager() *JWTManager {
+	return NewJWTManager(Secret(), 24*time.Hour)
+}
 
 // JWTManager is a JSON web token manager
 type JWTManager struct {
@@ -205,4 +228,81 @@ func ConvertEntityClaimToJWTClaim(entityClaim *entity.TenantTokenClaim) *TenantC
 			ExpiresAt: entityClaim.StandardClaims.ExpiresAt,
 		},
 	}
+}
+
+// ExtractBearer pulls the raw JWT from the Authorization metadata.
+// Accepts case-insensitive "Bearer " prefix and the gateway header names.
+func ExtractBearer(ctx context.Context) (string, error) {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return "", status.Errorf(codes.Unauthenticated, "metadata is not provided")
+	}
+	var header string
+	for _, key := range []string{"authorization", "Authorization", "grpcgateway-authorization"} {
+		if vals := md.Get(key); len(vals) > 0 {
+			header = vals[0]
+			break
+		}
+	}
+	if header == "" {
+		return "", status.Errorf(codes.Unauthenticated, "authorization token is not provided")
+	}
+	if len(header) < len("Bearer ") || !strings.EqualFold(header[:7], "Bearer ") {
+		return "", status.Errorf(codes.Unauthenticated, "invalid authorization format")
+	}
+	return strings.TrimSpace(header[7:]), nil
+}
+
+// Context keys for authenticated identities. Values in ctx are set by the
+// auth interceptor; handlers/usecases must derive IDs from these, never
+// from client-supplied request fields.
+type CtxKey string
+
+const (
+	CtxTenantID   CtxKey = "tenant_id"
+	CtxUserID     CtxKey = "admin_user_id"
+	CtxRole       CtxKey = "admin_role"
+	CtxEmail      CtxKey = "email"
+	CtxName       CtxKey = "name"
+	CtxTenantType CtxKey = "tenant_type"
+	CtxGender     CtxKey = "gender"
+)
+
+// ResolveTenantID binds a client-supplied tenant ID to the JWT identity:
+// a tenant caller always gets their own ID, staff keep reqID.
+func ResolveTenantID(ctx context.Context, reqID int) int {
+	if tenant := TenantIDFromContext(ctx); tenant != 0 {
+		return tenant
+	}
+	return reqID
+}
+
+// TenantIDFromContext returns the authenticated tenant ID or 0.
+func TenantIDFromContext(ctx context.Context) int {
+	if v, ok := ctx.Value(CtxTenantID).(int); ok {
+		return v
+	}
+	if v, ok := ctx.Value(CtxTenantID).(string); ok && v != "" {
+		var id int
+		fmt.Sscanf(v, "%d", &id)
+		return id
+	}
+	return 0
+}
+
+// UserIDFromContext returns the authenticated admin user ID or 0.
+func UserIDFromContext(ctx context.Context) int {
+	if v, ok := ctx.Value(CtxUserID).(int); ok {
+		return v
+	}
+	return 0
+}
+
+// RequireIdentity rejects calls without a verified identity. Use when a
+// handler cannot trust any client-supplied ID.
+func RequireIdentity(ctx context.Context) error {
+	if TenantIDFromContext(ctx) == 0 && UserIDFromContext(ctx) == 0 {
+		return status.Errorf(codes.Unauthenticated, "user not authenticated")
+	}
+	return nil
 }

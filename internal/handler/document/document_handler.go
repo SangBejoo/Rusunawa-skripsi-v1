@@ -10,6 +10,7 @@ import (
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/SangBejoo/Rusunawa/internal/usecase/document"
 )
 
@@ -32,11 +33,11 @@ func NewDocumentHandler(documentUsecase document.Usecase) *DocumentHandler {
 func (h *DocumentHandler) UploadApprovalDocument(ctx context.Context, req *base.UploadDocumentRequest) (*base.UploadDocumentResponse, error) {
 	doc, err := h.documentUsecase.UploadDocument(
 		ctx,
-		int(req.TenantId),  // Convert proto int32 to int
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),  // Convert proto int32 to int
 		int(req.DocTypeId), // Convert proto int32 to int
 		req.FileName,
 		req.FileType,
-		req.Content,
+		req.UploadUrl,
 		req.Description,
 	)
 
@@ -78,7 +79,7 @@ func (h *DocumentHandler) GetTenantDocuments(ctx context.Context, req *base.GetT
 
 	docs, total, err := h.documentUsecase.GetTenantDocuments(
 		ctx,
-		int(req.TenantId), // Convert proto int32 to int
+		jwt.ResolveTenantID(ctx, int(req.TenantId)), // Convert proto int32 to int
 		req.DocumentType,
 		page,
 		limit,
@@ -135,10 +136,10 @@ func (h *DocumentHandler) UpdateDocument(ctx context.Context, req *base.UpdateDo
 	doc, err := h.documentUsecase.UpdateDocument(
 		ctx,
 		int(req.DocumentId), // Convert proto int32 to int
-		int(req.TenantId),   // Convert proto int32 to int
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),   // Convert proto int32 to int
 		int(req.DocTypeId),  // Convert proto int32 to int
 		req.FileName,
-		req.Content,
+		req.UploadUrl,
 		req.Description,
 	)
 
@@ -165,7 +166,7 @@ func (h *DocumentHandler) DeleteDocument(ctx context.Context, req *base.DeleteDo
 	err := h.documentUsecase.DeleteDocument(
 		ctx,
 		int(req.DocumentId), // Convert proto int32 to int
-		int(req.TenantId),   // Convert proto int32 to int
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),   // Convert proto int32 to int
 	)
 
 	if err != nil {
@@ -246,7 +247,6 @@ func (h *DocumentHandler) ReviewDocument(ctx context.Context, req *base.ReviewDo
 		fmt.Sprintf("Document %s by %s (ID: %d)", actionType, reviewerRole, reviewerID),
 	); err != nil {
 		// Log error but don't fail the operation
-		fmt.Printf("Warning: Failed to log review action: %v\n", err)
 	}
 
 	return &base.ReviewDocumentResponse{
@@ -262,7 +262,7 @@ func (h *DocumentHandler) ReviewDocument(ctx context.Context, req *base.ReviewDo
 func (h *DocumentHandler) SignPolicyAgreement(ctx context.Context, req *base.SignPolicyRequest) (*base.SignPolicyResponse, error) {
 	agreement, err := h.documentUsecase.SignPolicyAgreement(
 		ctx,
-		int(req.TenantId),
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),
 		req.PolicyId,
 		req.PolicyVersion,
 		req.Agreed,
@@ -446,7 +446,6 @@ func (h *DocumentHandler) BatchApproveDocuments(ctx context.Context, req *base.B
 			fmt.Sprintf("Batch document %s by %s (ID: %d)", actionType, reviewerRole, reviewerID),
 		); err != nil {
 			// Log error but don't fail the operation
-			fmt.Printf("Warning: Failed to log batch action for document %d: %v\n", docID, err)
 		}
 	}
 
@@ -470,8 +469,8 @@ func (h *DocumentHandler) GetDocumentImage(ctx context.Context, req *base.GetDoc
 	}
 
 	return &base.DocumentImageResponse{
-		Content:  doc.Content,
-		FileType: doc.FileType.String,
+		UploadUrl: doc.FileURL.String,
+		FileType:  doc.FileType.String,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Image retrieved successfully",
@@ -481,7 +480,7 @@ func (h *DocumentHandler) GetDocumentImage(ctx context.Context, req *base.GetDoc
 
 // GetDocumentThumbnail gets a document thumbnail
 func (h *DocumentHandler) GetDocumentThumbnail(ctx context.Context, req *base.GetDocumentThumbnailRequest) (*base.DocumentImageResponse, error) {
-	thumbnailBytes, fileType, err := h.documentUsecase.GetDocumentThumbnail(ctx, int(req.DocumentId), int(req.Size))
+	fileURL, fileType, err := h.documentUsecase.GetDocumentThumbnail(ctx, int(req.DocumentId), int(req.Size))
 
 	if err != nil {
 		return &base.DocumentImageResponse{
@@ -493,8 +492,8 @@ func (h *DocumentHandler) GetDocumentThumbnail(ctx context.Context, req *base.Ge
 	}
 
 	return &base.DocumentImageResponse{
-		Content:  thumbnailBytes,
-		FileType: fileType,
+		UploadUrl: fileURL,
+		FileType:  fileType,
 		Status: &base.MessageStatusResponse{
 			Status:  "success",
 			Message: "Thumbnail generated successfully",
@@ -524,7 +523,6 @@ func convertEntityDocumentToProto(doc *entity.Document) *base.Document {
 		ImageWidth:   doc.ImageWidth.Int32,    // Use .Int32 to get the int32 value from sql.NullInt32
 		ImageHeight:  doc.ImageHeight.Int32,   // Use .Int32 to get the int32 value from sql.NullInt32
 		ThumbnailUrl: doc.ThumbnailURL.String, // Use .String to get the string value from sql.NullString
-		Content:      doc.Content,             // Add the missing Content field mapping
 	}
 
 	if doc.ApprovedBy.Valid {
@@ -604,11 +602,9 @@ func (h *DocumentHandler) GetAllDocuments(ctx context.Context, req *base.GetAllD
 			SortOrder:    req.SortOrder,
 		}
 
-		// Set tenant ID if provided
-		if req.TenantId != 0 {
-			tenantID := int(req.TenantId)
-			filter.TenantID = &tenantID
-		}
+		// Tenant callers are pinned to their own ID; staff keep the filter.
+		tenantID := jwt.ResolveTenantID(ctx, int(req.TenantId))
+		filter.TenantID = &tenantID
 
 		// Convert proto timestamps to time.Time
 		if req.DateFrom != nil {

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"log"
 	"strings"
 
@@ -113,8 +112,6 @@ func (c *MidtransConfig) LoadFromEnv() {
 	}
 
 	// Log configuration summary
-	fmt.Printf("Midtrans configuration loaded: Environment=%s, MerchantID=%s, Debug=%v\n",
-		c.Environment, c.MerchantID, c.Debug)
 }
 
 // IsProduction returns true if the environment is set to production

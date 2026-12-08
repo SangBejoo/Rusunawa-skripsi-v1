@@ -2,10 +2,11 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -23,10 +24,14 @@ func NewEmailVerificationRepository(db *sql.DB) *EmailVerificationRepository {
 	}
 }
 
-// generateSimpleToken creates a simple 6-digit verification code
+// generateSimpleToken returns a 128-bit random verification token.
+// 6-digit codes are brute-forceable online; never reintroduce them.
 func generateSimpleToken() string {
-	// Generate a random 6-digit number (100000-999999)
-	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(fmt.Sprintf("crypto/rand unavailable: %v", err))
+	}
+	return hex.EncodeToString(b)
 }
 
 // CreateVerification creates a new email verification record

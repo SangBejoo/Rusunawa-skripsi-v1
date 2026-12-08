@@ -526,23 +526,20 @@ func (r *SQLPaymentRepository) Delete(ctx context.Context, id int) error {
 
 // SavePaymentProof saves a payment proof to the database
 func (r *SQLPaymentRepository) SavePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
-	// Always set FileURL and ThumbnailURL to empty string for DB-only storage
-	proof.FileURL = ""
-	proof.ThumbnailURL = ""
 	query := `
 		INSERT INTO payment_proofs (
-			payment_id, file_url, file_name, file_type, image_content,
+			payment_id, file_url, file_name, file_type,
 			thumbnail_url, bank_name, account_number, account_holder_name,
 			transfer_date, notes, uploaded_at, content_encoding, 
 			image_format, image_size_bytes, base64_thumbnail
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 		) RETURNING proof_id
 	`
 
 	err := r.db.QueryRowContext(
 		ctx, query,
-		proof.PaymentID, proof.FileURL, proof.FileName, proof.FileType, proof.ImageContent,
+		proof.PaymentID, proof.FileURL, proof.FileName, proof.FileType,
 		proof.ThumbnailURL, proof.BankName, proof.AccountNumber, proof.AccountHolderName,
 		proof.TransferDate, proof.Notes, proof.UploadedAt, proof.ContentEncoding,
 		proof.ImageFormat, proof.ImageSizeBytes, proof.Base64Thumbnail,
@@ -550,7 +547,6 @@ func (r *SQLPaymentRepository) SavePaymentProof(ctx context.Context, proof *enti
 
 	if err != nil {
 		// Log all metadata except image content for debugging
-		fmt.Printf("[ERROR] Failed to insert payment proof: payment_id=%v, file_name=%v, file_type=%v, err=%v\n", proof.PaymentID, proof.FileName, proof.FileType, err)
 		return fmt.Errorf("failed to save payment proof: %w", err)
 	}
 
@@ -559,9 +555,6 @@ func (r *SQLPaymentRepository) SavePaymentProof(ctx context.Context, proof *enti
 
 // UpdatePaymentProof updates a payment proof record
 func (r *SQLPaymentRepository) UpdatePaymentProof(ctx context.Context, proof *entity.PaymentProof) error {
-	// Always set FileURL and ThumbnailURL to empty string for DB-only storage
-	proof.FileURL = ""
-	proof.ThumbnailURL = ""
 	query := `
 		UPDATE payment_proofs 
 		SET 
@@ -601,7 +594,7 @@ func (r *SQLPaymentRepository) UpdatePaymentProof(ctx context.Context, proof *en
 func (r *SQLPaymentRepository) GetPaymentProofByPaymentID(ctx context.Context, paymentID int) (*entity.PaymentProof, error) {
 	query := `
 		SELECT 
-			proof_id, payment_id, file_url, file_name, file_type, image_content,
+			proof_id, payment_id, file_url, file_name, file_type,
 			thumbnail_url, bank_name, account_number, account_holder_name,
 			transfer_date, notes, uploaded_at, content_encoding,
 			image_format, image_size_bytes, base64_thumbnail
@@ -615,7 +608,7 @@ func (r *SQLPaymentRepository) GetPaymentProofByPaymentID(ctx context.Context, p
 	var imageSizeBytes sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, paymentID).Scan(
-		&proof.ID, &proof.PaymentID, &proof.FileURL, &proof.FileName, &proof.FileType, &proof.ImageContent,
+		&proof.ID, &proof.PaymentID, &proof.FileURL, &proof.FileName, &proof.FileType,
 		&proof.ThumbnailURL, &proof.BankName, &proof.AccountNumber, &proof.AccountHolderName,
 		&transferDate, &proof.Notes, &proof.UploadedAt, &contentEncoding,
 		&imageFormat, &imageSizeBytes, &base64Thumbnail,

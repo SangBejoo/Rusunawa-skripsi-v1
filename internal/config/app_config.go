@@ -118,12 +118,12 @@ func NewAppConfig() *AppConfig {
 			SSLMode:         "disable",
 		},
 		Auth: AuthConfig{
-			JWTSecret:           "default-dev-secret-change-in-production",
+			JWTSecret:           "",
 			JWTExpirationHours:  24,
-			RefreshTokenSecret:  "default-refresh-secret-change-in-production",
+			RefreshTokenSecret:  "",
 			RefreshTokenExpiry:  7 * 24 * time.Hour,
 			PasswordResetExpiry: 1 * time.Hour,
-			AccessibleRoles:     map[string][]string{}, // Add this field to match auth_config.go
+			AccessibleRoles:     map[string][]string{},
 		},
 		Storage: StorageConfig{
 			Provider: "local",

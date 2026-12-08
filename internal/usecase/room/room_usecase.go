@@ -800,12 +800,12 @@ func (u *RoomUsecase) GetRoomImage(ctx context.Context, imageID int) (*entity.Ro
 }
 
 // AddRoomImage adds a new image to a room
-func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageData []byte, imageName, contentType string, isPrimary bool) (*entity.RoomImage, error) {
+func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageURL, imageName, contentType string, isPrimary bool) (*entity.RoomImage, error) {
 	if roomID <= 0 {
 		return nil, errors.New("invalid room ID")
 	}
-	if len(imageData) == 0 {
-		return nil, errors.New("image data is required")
+	if imageURL == "" {
+		return nil, errors.New("image URL is required (URL-only storage)")
 	}
 	if imageName == "" {
 		return nil, errors.New("image name is required")
@@ -819,12 +819,6 @@ func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageData []
 		return nil, errors.New("only JPEG and PNG images are supported")
 	}
 
-	// Validate file size (max 5MB)
-	const maxFileSize = 5 * 1024 * 1024 // 5MB
-	if len(imageData) > maxFileSize {
-		return nil, errors.New("image file size must be less than 5MB")
-	}
-
 	// Verify room exists
 	_, err := u.roomRepo.GetByID(ctx, roomID)
 	if err != nil {
@@ -834,10 +828,9 @@ func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageData []
 	// Create image entity
 	image := &entity.RoomImage{
 		RoomID:      roomID,
-		ImageData:   imageData,
+		ImageURL:    imageURL,
 		ImageName:   imageName,
 		ContentType: contentType,
-		FileSize:    len(imageData),
 		IsPrimary:   isPrimary,
 	}
 
@@ -847,10 +840,11 @@ func (u *RoomUsecase) AddRoomImage(ctx context.Context, roomID int, imageData []
 		return nil, fmt.Errorf("failed to add room image: %w", err)
 	}
 
-	// Return the created image (without binary data for response)
+	// Return the created image
 	createdImage := &entity.RoomImage{
 		ImageID:     image.ImageID,
 		RoomID:      image.RoomID,
+		ImageURL:    image.ImageURL,
 		ImageName:   image.ImageName,
 		ContentType: image.ContentType,
 		FileSize:    image.FileSize,

@@ -393,7 +393,7 @@ message UploadDocumentRequest {
     int32 doc_type_id = 2;
     string file_name = 4;
     string file_type = 5;
-    bytes content = 6;
+    string upload_url = 6; // URL-only storage; client uploads to object storage first
     string description = 7;
     bool is_image = 8;
 }
@@ -430,7 +430,7 @@ message UpdateDocumentRequest {
     int32 tenant_id = 2;
     int32 doc_type_id = 3; // Changed from DocumentTypeEnum
     string file_name = 4;
-    bytes content = 5;
+    string upload_url = 5; // URL-only storage
     string description = 6;
 }
 
@@ -559,11 +559,10 @@ message GetDocumentThumbnailRequest {
 }
 
 message DocumentImageResponse {
-    bytes content = 1;
+    reserved 1;
     string file_type = 2;
     MessageStatusResponse status = 3;
-    // Add new fields
-    string content_encoding = 4;    // "binary" or "base64"
+    string upload_url = 4; // URL-only storage
     ImageMetadata metadata = 5;
 }
 
@@ -1022,13 +1021,12 @@ message RoomImage {
     int32 file_size = 5;
     bool is_primary = 6;
     google.protobuf.Timestamp uploaded_at = 7;
-    // Note: image_data is not included here for listing purposes
-    // Use GetRoomImage RPC to get the actual bytes
+    string image_url = 8; // URL-only storage
 }
 
 // Room image input for creating/updating
 message RoomImageInput {
-    bytes image_data = 1;       // Binary image data
+    string image_url = 1;       // URL-only storage; client uploads to object storage first
     string image_name = 2;      // Original filename
     string content_type = 3;    // MIME type (image/jpeg, image/png, etc.)
     string alt_text = 4;        // Optional alt text for accessibility
@@ -1044,7 +1042,7 @@ message GetRoomImagesRequest {
 message RoomImageWithData {
     int32 image_id = 1;
     int32 room_id = 2;
-    bytes image_data = 3;       // Binary image data for preview
+    string image_url = 3;       // URL-only storage
     string image_name = 4;
     string content_type = 5;
     int32 file_size = 6;
@@ -1067,7 +1065,7 @@ message GetRoomImageRequest {
 message GetRoomImageResponse {
     int32 image_id = 1;
     int32 room_id = 2;
-    bytes image_data = 3;       // Binary image data
+    string image_url = 3;       // URL-only storage
     string image_name = 4;
     string content_type = 5;
     int32 file_size = 6;
@@ -1355,7 +1353,7 @@ message UploadIssueAttachmentRequest {
     int32 uploaded_by = 2;
     string file_name = 3;
     string file_type = 4;
-    bytes content = 5;
+    string upload_url = 5; // URL-only storage
     string attachment_type = 6; // "evidence", "before", "after", "progress", "reference", "documentation", "other"
     string context_description = 7; // Optional description
     bool is_primary = 8; // Mark as primary/featured image
@@ -1388,9 +1386,9 @@ message GetIssueAttachmentRequest {
 }
 
 message IssueAttachmentResponse {
-    bytes content = 1;
+    reserved 1;
     string file_type = 2;
-    string content_encoding = 3; // "binary" or "base64"
+    string upload_url = 3; // URL-only storage
     ImageMetadata metadata = 4;
     MessageStatusResponse status = 5;
 }
@@ -1616,7 +1614,7 @@ message IssueStatusHistory {
 message IssueAttachmentUpload {
     string file_name = 1;
     string file_type = 2;
-    bytes content = 3;
+    string upload_url = 3; // URL-only storage
     string attachment_type = 4; // "evidence", "before", "after", "progress", "reference", "documentation", "other"
     string context_description = 5;
     bool is_primary = 6;
@@ -1832,8 +1830,8 @@ message CreateManualPaymentRequest {
     google.protobuf.Timestamp transfer_date = 10;
     string file_name = 11;
     string file_type = 12;
-    bytes image_content = 13; // binary image content for preview
-    string content_encoding = 14; // "binary" or "base64"
+    string upload_url = 13; // URL-only storage; client uploads to object storage first
+    string content_encoding = 14; // retained for compat, ignored
 }
 
 message CreateManualPaymentResponse {
@@ -2035,7 +2033,7 @@ message Document {
     string notes = 8;
     google.protobuf.Timestamp uploaded_at = 9;
     DocumentType document_type = 10;
-    bytes content = 11;
+    reserved 11;
     google.protobuf.Timestamp created_at = 13;
     google.protobuf.Timestamp updated_at = 14;
     int32 approved_by_user_id = 15; // Changed from string approved_by
@@ -2517,7 +2515,7 @@ message UploadPaymentProofRequest {
     int32 payment_id = 1;
     string file_name = 2;
     string file_type = 3;
-    bytes content = 4;
+    string upload_url = 4; // URL-only storage
 }
 
 message UploadPaymentProofResponse {
@@ -2612,8 +2610,8 @@ message PaymentProof {
     string verification_notes = 9;
     google.protobuf.Timestamp verified_at = 10;
     int32 verified_by = 11;
-    bytes image_content = 12; // binary image content for web preview
-    string base64_content = 13; // base64 encoded image for web preview
+    string upload_url = 12; // URL-only storage
+    string base64_content = 13; // deprecated: clients use file_url
     string content_encoding = 14; // "binary" or "base64"
     string bank_name = 15;
     string account_number = 16;

@@ -3,11 +3,11 @@ package payment
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"fmt"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
 	"github.com/google/uuid"
 )
@@ -304,50 +304,26 @@ func (uc *paymentUseCase) CreateManualPayment(ctx context.Context, params entity
 	// Save payment to database
 	err = uc.paymentRepo.Create(ctx, payment)
 	if err != nil {
-		fmt.Printf("[ERROR] Failed to create payment: booking_id=%v, tenant_id=%v, invoice_id=%v, amount=%v, err=%v\n", params.BookingID, params.TenantID, params.InvoiceID, params.Amount, err)
 		return nil, nil, fmt.Errorf("failed to create payment: %w", err)
 	}
-	// Handle file upload if provided
+	// Handle proof URL if provided (URL-only storage)
 	var proof *entity.PaymentProof
-	if len(params.Content) > 0 {
-		imageContent := params.Content
-		switch params.ContentEncoding {
-		case "base64":
-			decodedContent, err := base64.StdEncoding.DecodeString(string(params.Content))
-			if err != nil {
-				fmt.Printf("[ERROR] Failed to decode base64 content for payment_id=%v, file_name=%v, err=%v\n", payment.ID, params.FileName, err)
-				return payment, nil, fmt.Errorf("failed to decode base64 content: %w", err)
-			}
-			imageContent = decodedContent
-		case "raw":
-			// Content is already raw bytes, do nothing
-		}
-
-		// Create payment proof record with image content stored directly in database
+	if params.ProofURL != "" {
 		proof = &entity.PaymentProof{
 			PaymentID:         payment.ID,
+			FileURL:           params.ProofURL,
 			FileName:          params.FileName,
 			FileType:          params.FileType,
-			ImageContent:      imageContent, // Store the actual image binary data in database
 			BankName:          params.BankName,
 			AccountNumber:     params.AccountNumber,
 			AccountHolderName: params.AccountHolderName,
 			TransferDate:      &params.TransferDate,
 			Notes:             params.Notes,
 			UploadedAt:        time.Now(),
-			ContentEncoding:   params.ContentEncoding,
 		}
-
-		// Save proof to database (this is the only storage)
 		err = uc.paymentRepo.SavePaymentProof(ctx, proof)
 		if err != nil {
-			fmt.Printf("[ERROR] Failed to save payment proof: payment_id=%v, file_name=%v, file_type=%v, err=%v\n", payment.ID, params.FileName, params.FileType, err)
 			return payment, nil, fmt.Errorf("failed to save payment proof: %w", err)
-		}
-		// Always fetch the full proof (including image content) after insert
-		fullProof, getErr := uc.paymentRepo.GetPaymentProofByPaymentID(ctx, payment.ID)
-		if getErr == nil && fullProof != nil {
-			proof = fullProof
 		}
 	}
 
@@ -426,7 +402,6 @@ func (uc *paymentUseCase) VerifyManualPayment(ctx context.Context, paymentID int
 	err = uc.synchronizeBookingStatus(ctx, payment)
 	if err != nil {
 		// Log error but don't fail the verification
-		fmt.Printf("Warning: Failed to synchronize booking status: %v\n", err)
 	}
 
 	return payment, invoice, nil
@@ -585,15 +560,23 @@ func (uc *paymentUseCase) GetPaymentProofMetadata(ctx context.Context, paymentID
 }
 
 // HandleMidtransCallback processes Midtrans payment notification with enhanced flow
+// HandleMidtransCallback processes a signed server-to-server Midtrans
+// webhook. Unsigned browser (GET) redirects must never mutate payments;
+// they resolve client-side via GET /v1/midtrans/status + server-side
+// GetTransactionStatus reconciliation.
 func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback entity.MidtransCallback) (*entity.Payment, *entity.Invoice, error) {
-	// Verify callback signature
 	if !uc.midtransClient.VerifyCallback(&callback) {
-		fmt.Printf("❌ [FAIL] Signature verification failed for order %s\n", callback.OrderID)
 		return nil, nil, fmt.Errorf("invalid callback signature")
 	}
-	fmt.Printf("✅ [OK] Signature verified for order %s, TxID: %s, Status: %s\n", 
-		callback.OrderID, callback.TransactionID, callback.TransactionStatus)
-	
+	// Defense in depth: trust Midtrans server-side status over the webhook body.
+	polled, pollErr := uc.midtransClient.GetTransactionStatus(callback.OrderID)
+	if pollErr != nil {
+		return nil, nil, fmt.Errorf("failed to verify transaction status with midtrans: %w", pollErr)
+	}
+	if string(polled.TransactionStatus) != callback.TransactionStatus {
+		callback.TransactionStatus = string(polled.TransactionStatus)
+	}
+
 	logErr := uc.midtransRepo.LogMidtransTransaction(
 		ctx,
 		callback.OrderID,
@@ -606,7 +589,6 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	)
 	if logErr != nil {
 		// Log error but continue processing
-		fmt.Printf("⚠️  [WARN] Failed to log midtrans transaction: %v\n", logErr)
 	}
 
 	// Extract order ID from the callback data
@@ -618,7 +600,7 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	// Find existing payment by transaction ID or create new payment
 	var payment *entity.Payment
 	var err error
-	
+
 	// Only search by transaction_id if it's available (webhook includes it, GET redirect may not)
 	if callback.TransactionID != "" {
 		payment, err = uc.paymentRepo.GetByTransactionID(ctx, callback.TransactionID)
@@ -627,44 +609,26 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		payment = nil
 		err = fmt.Errorf("no transaction_id available")
 	}
-	
+
 	if err != nil {
-		fmt.Printf("📌 [INFO] Payment not found for TxID: %s, creating new one\n", callback.TransactionID)
 		// Payment doesn't exist, extract invoice ID from order ID
 		// Format: ORDER-{invoiceID}-{random}
 		var invoiceID int
 		_, err := fmt.Sscanf(orderID, "ORDER-%d-", &invoiceID)
 		if err != nil {
-			fmt.Printf("❌ [FAIL] Failed to parse order ID %s: %v\n", orderID, err)
 			return nil, nil, fmt.Errorf("invalid order ID format: %w", err)
 		}
-		fmt.Printf("📦 [INFO] Extracted invoiceID: %d from order %s\n", invoiceID, orderID)
 
-		// Get invoice
+		// Get invoice; fail closed — no dummy/test payment may be created.
 		invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
 		if err != nil {
-			fmt.Printf("❌ [FAIL] Failed to get invoice %d: %v\n", invoiceID, err)
-			// For TEST mode: create a dummy payment if invoice doesn't exist
-			if invoiceID == 0 || invoiceID == 123 {
-				fmt.Printf("⚠️  [WARN] Running in TEST mode - creating dummy payment for test invoice\n")
-				// Accept test payments
-				payment = &entity.Payment{
-					BookingID:      1,
-					TenantID:       1,
-					InvoiceID:      invoiceID,
-					Amount:         callback.GrossAmount,
-					Status:         mapMidtransStatus(callback.TransactionStatus),
-					PaymentMethod:  entity.PaymentMethodMidtrans,
-					PaymentChannel: callback.PaymentType,
-					TransactionID:  callback.TransactionID,
-					CreatedAt:      time.Now(),
-					UpdatedAt:      time.Now(),
-				}
-			} else {
-				return nil, nil, fmt.Errorf("failed to get invoice: %w", err)
+			return nil, nil, fmt.Errorf("failed to get invoice: %w", err)
+		}
+		{
+			// Amount must match the invoice server-side value.
+			if callback.GrossAmount > 0 && callback.GrossAmount != invoice.TotalAmount {
+				return nil, nil, fmt.Errorf("midtrans amount mismatch: callback %.0f vs invoice %.0f", callback.GrossAmount, invoice.TotalAmount)
 			}
-		} else {
-			fmt.Printf("📄 [OK] Retrieved invoice %d, amount: %.2f\n", invoiceID, invoice.TotalAmount)
 			// Use invoice amount if callback amount is 0 (common with frontend callbacks)
 			paymentAmount := callback.GrossAmount
 			if paymentAmount == 0 {
@@ -689,11 +653,10 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 				now := time.Now()
 				payment.PaymentDate = &now
 				payment.VerifiedAt = &now
-				// FIXED: Consistent auto-verification for new Midtrans payments
-				systemUserID := 1 // Use system user ID for tracking
+				systemUserID := 1
 				payment.VerifiedBy = systemUserID
-				payment.VerifiedByUserID = &systemUserID // Set for audit trail consistency
-				payment.VerifiedByRole = "midtrans"      // Special role for Midtrans auto-verification
+				payment.VerifiedByUserID = &systemUserID
+				payment.VerifiedByRole = "midtrans"
 				payment.VerificationNotes = "Auto-verified by Midtrans payment gateway"
 			}
 		}
@@ -701,14 +664,10 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		// Save payment to database
 		err = uc.paymentRepo.Create(ctx, payment)
 		if err != nil {
-			fmt.Printf("❌ [FAIL] Failed to create payment in DB: %v\nPayment: %+v\n", err, payment)
 			return nil, nil, fmt.Errorf("failed to create payment from callback: %w", err)
 		}
-		fmt.Printf("✅ [OK] Created new payment (ID: %d) for invoice %d\n", payment.ID, payment.InvoiceID)
 	} else {
 		// Payment exists, update its status
-		fmt.Printf("🔄 [INFO] Payment already exists (ID: %d), updating status from %s to %s\n", 
-			payment.ID, payment.Status, mapMidtransStatus(callback.TransactionStatus))
 		oldStatus := payment.Status
 		payment.Status = mapMidtransStatus(callback.TransactionStatus)
 		payment.PaymentChannel = callback.PaymentType
@@ -744,10 +703,8 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 		// Update payment in database
 		err = uc.paymentRepo.Update(ctx, payment)
 		if err != nil {
-			fmt.Printf("❌ [FAIL] Failed to update payment in DB: %v\nPayment ID: %d, Status: %s\n", err, payment.ID, payment.Status)
 			return nil, nil, fmt.Errorf("failed to update payment from callback: %w", err)
 		}
-		fmt.Printf("✅ [OK] Updated payment (ID: %d) status to %s\n", payment.ID, payment.Status)
 	}
 
 	// If payment is verified, update invoice status
@@ -785,8 +742,6 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 				return payment, nil, fmt.Errorf("failed to update invoice: %w", err)
 			}
 
-			fmt.Printf("Invoice %d status updated from %s to %s due to payment verification\n",
-				invoice.ID, oldInvoiceStatus, invoice.Status)
 		}
 	}
 
@@ -794,11 +749,8 @@ func (uc *paymentUseCase) HandleMidtransCallback(ctx context.Context, callback e
 	err = uc.synchronizeBookingStatus(ctx, payment)
 	if err != nil {
 		// Log error but don't fail the callback handling
-		fmt.Printf("Warning: Failed to synchronize booking status: %v\n", err)
 	}
 
-	fmt.Printf("✅ [SUCCESS] Successfully processed Midtrans callback\n  Order: %s\n  TxID: %s\n  Status: %s\n  Payment: %+v\n", 
-		orderID, callback.TransactionID, callback.TransactionStatus, payment)
 
 	return payment, invoice, nil
 }
@@ -870,8 +822,6 @@ func (uc *paymentUseCase) synchronizeBookingStatus(ctx context.Context, payment 
 
 	// Update booking payment status and booking status
 	shouldUpdateBooking := false
-	oldBookingStatus := booking.Status
-	oldPaymentStatus := booking.PaymentStatus
 
 	if booking.PaymentStatus != paymentStatus {
 		booking.PaymentStatus = paymentStatus
@@ -882,18 +832,12 @@ func (uc *paymentUseCase) synchronizeBookingStatus(ctx context.Context, payment 
 		booking.Status = entity.BookingStatusApproved
 		shouldUpdateBooking = true
 
-		fmt.Printf("Booking %d status updated from %s to %s due to payment completion\n",
-			booking.BookingID, oldBookingStatus, booking.Status)
 
 		// Update room occupancy when booking is approved
 		if booking.RoomID > 0 {
 			_, err := uc.roomUsecase.GetRoom(ctx, booking.RoomID, false)
 			if err != nil {
-				fmt.Printf("Warning: Could not verify room %d for occupancy update: %v\n",
-					booking.RoomID, err)
 			} else {
-				fmt.Printf("Room %d occupancy should be updated due to booking %d approval\n",
-					booking.RoomID, booking.BookingID)
 				// Note: Room occupancy is now tracked through active bookings queries
 				// The getRoomOccupants function in room repository handles this automatically
 			}
@@ -908,8 +852,6 @@ func (uc *paymentUseCase) synchronizeBookingStatus(ctx context.Context, payment 
 			return fmt.Errorf("failed to update booking status: %w", err)
 		}
 
-		fmt.Printf("Booking %d payment status updated from %s to %s\n",
-			booking.BookingID, oldPaymentStatus, paymentStatus)
 	}
 
 	return nil
@@ -986,10 +928,8 @@ func (uc *paymentUseCase) CreateMidtransPayment(ctx context.Context, req CreateM
 	// 8. Save Midtrans transaction log
 	if err := uc.saveMidtransTransactionLog(ctx, payment, midtransResp); err != nil {
 		// Log error but don't fail the entire process
-		fmt.Printf("Failed to save Midtrans transaction log: %v\n", err)
 	}
 
-	fmt.Printf("Successfully created Midtrans payment %d for booking %d\n", payment.ID, req.BookingID)
 	return payment, nil
 }
 
@@ -1228,9 +1168,13 @@ func (uc *paymentUseCase) GetPaymentMethods(ctx context.Context, enabledOnly boo
 	return methods, nil
 }
 
-// GenerateSnapToken generates a Midtrans Snap token for frontend integration
+// GenerateSnapToken generates a Midtrans Snap token. Ownership is enforced
+// server-side: an authenticated tenant may only request tokens for its
+// own bookings/invoices (invoice.TenantID / booking.TenantID must match
+// jwt.TenantIDFromContext). Staff bypass via jwt.UserIDFromContext.
+// Unauthenticated callers (legacy gateway without Bearer) are rejected
+// unless the booking/invoice owner check below can derive ownership.
 func (uc *paymentUseCase) GenerateSnapToken(ctx context.Context, bookingID, invoiceID int) (*entity.MidtransSnapToken, error) {
-	// Validate input parameters
 	if bookingID <= 0 && invoiceID <= 0 {
 		return nil, fmt.Errorf("either booking_id or invoice_id must be provided")
 	}
@@ -1258,6 +1202,13 @@ func (uc *paymentUseCase) GenerateSnapToken(ctx context.Context, bookingID, invo
 		if invoice.Status == entity.InvoicePaid {
 			return nil, fmt.Errorf("invoice is already paid")
 		}
+		// Ownership: caller must own the invoice or be staff.
+		if caller := jwt.TenantIDFromContext(ctx); caller != 0 && caller != invoice.TenantID {
+			return nil, fmt.Errorf("forbidden: invoice belongs to another tenant")
+		}
+		if jwt.TenantIDFromContext(ctx) == 0 && jwt.UserIDFromContext(ctx) == 0 {
+			return nil, fmt.Errorf("unauthenticated")
+		}
 
 		amount = invoice.TotalAmount
 		tenantID = invoice.TenantID
@@ -1268,6 +1219,12 @@ func (uc *paymentUseCase) GenerateSnapToken(ctx context.Context, bookingID, invo
 		booking, err := uc.bookingRepo.GetByID(ctx, bookingID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get booking: %w", err)
+		}
+		if caller := jwt.TenantIDFromContext(ctx); caller != 0 && caller != booking.TenantID {
+			return nil, fmt.Errorf("forbidden: booking belongs to another tenant")
+		}
+		if jwt.TenantIDFromContext(ctx) == 0 && jwt.UserIDFromContext(ctx) == 0 {
+			return nil, fmt.Errorf("unauthenticated")
 		}
 		// Calculate amount based on dynamic rate - defaulting to daily rental type (ID=1)
 		duration := booking.CheckOut.Sub(booking.CheckIn).Hours() / 24                                  // days
@@ -1401,7 +1358,6 @@ func (uc *paymentUseCase) GetPendingManualPayments(ctx context.Context, page, li
 		tenant, err := uc.tenantRepo.GetByID(ctx, pwp.Payment.TenantID)
 		if err != nil {
 			// Log error but continue
-			fmt.Printf("Warning: Failed to get tenant %d: %v\n", pwp.Payment.TenantID, err)
 			continue
 		}
 
@@ -1411,7 +1367,6 @@ func (uc *paymentUseCase) GetPendingManualPayments(ctx context.Context, page, li
 			booking, err = uc.bookingRepo.GetByID(ctx, pwp.Payment.BookingID)
 			if err != nil {
 				// Log error but continue
-				fmt.Printf("Warning: Failed to get booking %d: %v\n", pwp.Payment.BookingID, err)
 			}
 		}
 
@@ -1421,7 +1376,6 @@ func (uc *paymentUseCase) GetPendingManualPayments(ctx context.Context, page, li
 			invoice, err = uc.invoiceRepo.GetInvoiceByID(ctx, pwp.Payment.InvoiceID)
 			if err != nil {
 				// Log error but continue
-				fmt.Printf("Warning: Failed to get invoice %d: %v\n", pwp.Payment.InvoiceID, err)
 			}
 		}
 
@@ -1498,10 +1452,7 @@ func (uc *paymentUseCase) GetPaymentProofDetails(ctx context.Context, paymentID 
 			details.ProofMetadata = metadata
 		}
 
-		// Set file size information
-		if len(proof.ImageContent) > 0 {
-			details.FileSize = len(proof.ImageContent)
-		}
+
 	}
 
 	return details, nil

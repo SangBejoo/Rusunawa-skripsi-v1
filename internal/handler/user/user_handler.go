@@ -2,8 +2,10 @@ package user
 
 import (
 	"context"
+	"log/slog"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
@@ -25,7 +27,7 @@ func (h *userHandler) GetUser(ctx context.Context, req *base.GetUserRequest) (*b
 	user, err := h.userUsecase.GetUser(ctx, userID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "User not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetUserResponse{
@@ -45,7 +47,7 @@ func (h *userHandler) GetUsers(ctx context.Context, req *base.GetUsersRequest) (
 	users, total, err := h.userUsecase.GetUsers(ctx, int(req.Page), int(req.Limit))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve users: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	usersList := entity.UserList(users)
@@ -92,7 +94,7 @@ func (h *userHandler) DeleteUser(ctx context.Context, req *base.DeleteUserReques
 	err := h.userUsecase.DeleteUser(ctx, int(req.UserId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to delete user: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -120,3 +122,5 @@ func (h *userHandler) CreateUser(ctx context.Context, req *base.CreateUserReques
 		},
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

@@ -67,13 +67,6 @@ type PaymentUseCase interface {
 	HandleMidtransCallback(ctx context.Context, callback entity.MidtransCallback) (*entity.Payment, *entity.Invoice, error)
 }
 
-// PaymentStorage defines a facade interface for accessing all payment-related repositories
-type PaymentStorage interface {
-	Payment() PaymentRepository
-	Invoice() InvoiceRepository
-	Midtrans() MidtransRepository
-}
-
 // PaymentRepository defines the data access interface for the usecase layer
 type PaymentRepository interface {
 	Create(ctx context.Context, payment *entity.Payment) error

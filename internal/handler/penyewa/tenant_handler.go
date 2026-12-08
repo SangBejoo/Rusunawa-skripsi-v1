@@ -2,8 +2,11 @@ package penyewa
 
 import (
 	"context"
+	"log/slog"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
@@ -15,12 +18,12 @@ func (h *tenantHandler) GetTenant(ctx context.Context, req *base.GetTenantReques
 	span, ctx := apm.StartSpan(ctx, "handler.GetTenant", "handler")
 	defer span.End()
 
-	// Use int tenant ID directly
-	tenantID := int(req.TenantId)
+	// Tenant callers read only themselves; staff keep req field.
+	tenantID := jwt.ResolveTenantID(ctx, int(req.TenantId))
 	tenant, err := h.tenantUsecase.GetTenantWithDetails(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Tenant not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 	return &base.GetTenantResponse{
 		Tenant: tenant.ToDetailProto(),
@@ -39,7 +42,7 @@ func (h *tenantHandler) GetTenants(ctx context.Context, req *base.GetTenantsRequ
 	tenants, total, err := h.tenantUsecase.GetTenantsWithDetails(ctx, int(req.Page), int(req.Limit))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve tenants: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	tenantsList := entity.TenantList(tenants)
@@ -107,7 +110,7 @@ func (h *tenantHandler) DeleteTenant(ctx context.Context, req *base.DeleteTenant
 	err := h.tenantUsecase.DeleteTenant(ctx, tenantID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to delete tenant: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -165,3 +168,5 @@ func (h *tenantHandler) UpdateTenantNIM(ctx context.Context, req *base.UpdateTen
 		},
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

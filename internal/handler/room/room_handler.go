@@ -2,12 +2,15 @@ package room
 
 import (
 	"context"
+	"log/slog"
 	"database/sql"
 	"fmt"
 	"strings"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
@@ -27,14 +30,7 @@ func (h *roomHandler) GetRoom(ctx context.Context, req *base.GetRoomRequest) (*b
 	room, err := h.roomUsecase.GetRoom(ctx, roomID, true) // true to include occupants
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Room not found: %v", err)
-	}
-
-	// DEBUG: Check amenities before ToProto conversion
-	fmt.Printf("DEBUG GetRoom - Room %d has %d amenities\n", roomID, len(room.Amenities))
-	for i, amenity := range room.Amenities {
-		fmt.Printf("DEBUG GetRoom - Amenity %d: Name='%s', CustomFeatureName='%s'\n",
-			i, amenity.Name, amenity.CustomFeatureName)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetRoomResponse{
@@ -80,7 +76,7 @@ func (h *roomHandler) GetRooms(ctx context.Context, req *base.GetRoomsRequest) (
 	rooms, total, err := h.roomUsecase.GetRooms(ctx, params)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert room entities to proto
@@ -119,7 +115,7 @@ func (h *roomHandler) GetRoomsByGender(ctx context.Context, req *base.GetRoomsBy
 	rooms, total, err := h.roomUsecase.GetRooms(ctx, params)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert room entities to proto
@@ -152,7 +148,7 @@ func (h *roomHandler) GetRoomsByStudentType(ctx context.Context, req *base.GetRo
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	roomsList := entity.RoomList(rooms)
@@ -180,7 +176,7 @@ func (h *roomHandler) GetRoomRates(ctx context.Context, req *base.GetRoomRatesRe
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve room rates: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert entity rates to proto rates
@@ -250,7 +246,7 @@ func (h *roomHandler) CreateRoom(ctx context.Context, req *base.CreateRoomReques
 		images = make([]*entity.RoomImage, len(req.Images))
 		for i, img := range req.Images {
 			images[i] = &entity.RoomImage{
-				ImageData:   img.ImageData,
+				ImageURL:    img.ImageUrl,
 				ImageName:   img.ImageName,
 				ContentType: img.ContentType,
 				IsPrimary:   img.IsPrimary,
@@ -412,7 +408,7 @@ func (h *roomHandler) GetRoomAmenities(ctx context.Context, req *base.GetRoomAme
 	amenities, err := h.roomUsecase.GetRoomAmenities(ctx, int(req.RoomId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get room amenities: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 	// Properly convert entity amenities to proto amenities
 	var protoAmenities []*base.RoomAmenity
@@ -455,7 +451,7 @@ func (h *roomHandler) AddRoomAmenities(ctx context.Context, req *base.AddRoomAme
 	room, err := h.roomUsecase.GetRoom(ctx, int(req.RoomId), false)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve updated room: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.AddRoomAmenitiesResponse{
@@ -511,7 +507,7 @@ func (h *roomHandler) GetRoomFeatures(ctx context.Context, req *base.GetRoomFeat
 	features, err := h.roomUsecase.GetRoomFeatures(ctx, int(req.RoomId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get room features: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	var protoFeatures []*base.RoomFeature
@@ -542,7 +538,7 @@ func (h *roomHandler) GetRoomClassificationName(ctx context.Context, req *base.G
 	classification, err := h.roomUsecase.GetRoomClassificationName(ctx, int(req.ClassificationId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Room classification not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetRoomClassificationNameResponse{
@@ -564,7 +560,7 @@ func (h *roomHandler) GetRentalTypeName(ctx context.Context, req *base.GetRental
 	rentalType, err := h.roomUsecase.GetRentalTypeName(ctx, int(req.RentalTypeId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Rental type not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetRentalTypeNameResponse{
@@ -586,7 +582,7 @@ func (h *roomHandler) GetRoomFeatureName(ctx context.Context, req *base.GetRoomF
 	feature, err := h.roomUsecase.GetRoomFeatureName(ctx, int(req.FeatureId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Room feature not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetRoomFeatureNameResponse{
@@ -607,7 +603,7 @@ func (h *roomHandler) GetRoomStats(ctx context.Context, req *emptypb.Empty) (*ba
 	stats, err := h.roomUsecase.GetRoomStats(ctx)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get room statistics: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	statsProto := stats.ToProto()
@@ -640,7 +636,7 @@ func (h *roomHandler) GetRoomImages(ctx context.Context, req *base.GetRoomImages
 	images, err := h.roomUsecase.GetRoomImages(ctx, int(req.RoomId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get room images: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert to proto with image data for preview
@@ -666,7 +662,7 @@ func (h *roomHandler) GetRoomImage(ctx context.Context, req *base.GetRoomImageRe
 	image, err := h.roomUsecase.GetRoomImage(ctx, int(req.ImageId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get room image: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	response := image.ToProtoWithData()
@@ -690,7 +686,7 @@ func (h *roomHandler) AddRoomImage(ctx context.Context, req *base.AddRoomImageRe
 	image, err := h.roomUsecase.AddRoomImage(
 		ctx,
 		int(req.RoomId),
-		req.Image.ImageData,
+		req.Image.ImageUrl,
 		req.Image.ImageName,
 		req.Image.ContentType,
 		req.Image.IsPrimary,
@@ -717,7 +713,7 @@ func (h *roomHandler) DeleteRoomImage(ctx context.Context, req *base.DeleteRoomI
 	err := h.roomUsecase.DeleteRoomImage(ctx, int(req.ImageId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to delete room image: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -734,7 +730,7 @@ func (h *roomHandler) SetPrimaryRoomImage(ctx context.Context, req *base.SetPrim
 	err := h.roomUsecase.SetPrimaryRoomImage(ctx, int(req.ImageId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to set primary room image: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 	return &base.MessageStatusResponse{
 		Status:  "success",
@@ -763,10 +759,10 @@ func (h *roomHandler) GetDynamicRate(ctx context.Context, req *base.GetDynamicRa
 	}
 
 	// Get dynamic rate from usecase
-	dynamicRate, err := h.roomUsecase.GetDynamicRate(ctx, int(req.TenantId), int(req.RoomId), int(req.RentalTypeId))
+	dynamicRate, err := h.roomUsecase.GetDynamicRate(ctx, jwt.ResolveTenantID(ctx, int(req.TenantId)), int(req.RoomId), int(req.RentalTypeId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get dynamic rate: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return dynamicRate.ToProto(), nil
@@ -783,10 +779,10 @@ func (h *roomHandler) GetAvailableRates(ctx context.Context, req *base.GetAvaila
 	}
 
 	// Get available rates from usecase
-	rates, err := h.roomUsecase.GetAvailableRatesForTenant(ctx, int(req.TenantId))
+	rates, err := h.roomUsecase.GetAvailableRatesForTenant(ctx, jwt.ResolveTenantID(ctx, int(req.TenantId)))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Failed to get available rates: %v", err)
+		return nil, util.Error(err, slogError)
 	} // Convert to proto using the new method
 	protoRates := make([]*base.AvailableRate, 0, len(rates))
 	for _, rate := range rates {
@@ -838,10 +834,10 @@ func (h *roomHandler) CalculateBookingCost(ctx context.Context, req *base.Calcul
 	}
 
 	// Calculate booking cost from usecase
-	calculation, err := h.roomUsecase.CalculateBookingCost(ctx, int(req.TenantId), int(req.RoomId), int(req.RentalTypeId), checkIn, checkOut)
+	calculation, err := h.roomUsecase.CalculateBookingCost(ctx, jwt.ResolveTenantID(ctx, int(req.TenantId)), int(req.RoomId), int(req.RentalTypeId), checkIn, checkOut)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to calculate booking cost: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return calculation.ToProto(), nil
@@ -874,7 +870,7 @@ func (h *roomHandler) DeleteRoom(ctx context.Context, req *base.DeleteRoomReques
 			return nil, status.Errorf(codes.FailedPrecondition, "%s", errMsg)
 		}
 
-		return nil, status.Errorf(codes.Internal, "Failed to delete room: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -941,7 +937,7 @@ func (h *roomHandler) SearchRooms(ctx context.Context, req *base.SearchRoomsRequ
 	rooms, total, err := h.roomUsecase.SearchRooms(ctx, filter, page, limit, sortBy, sortOrder)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to search rooms: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoRooms := make([]*base.Room, len(rooms))
@@ -989,7 +985,7 @@ func (h *roomHandler) GetRoomsByBuilding(ctx context.Context, req *base.GetRooms
 	rooms, total, err := h.roomUsecase.GetRoomsByBuilding(ctx, buildingID, req.Classification, isAvailable, page, limit)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms by building: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoRooms := make([]*base.Room, len(rooms))
@@ -1034,7 +1030,7 @@ func (h *roomHandler) GetBuildings(ctx context.Context, req *base.GetBuildingsRe
 	buildings, total, err := h.roomUsecase.GetBuildings(ctx, req.GenderType, isActive, page, limit)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve buildings: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoBuildings := make([]*base.Building, len(buildings))
@@ -1064,7 +1060,7 @@ func (h *roomHandler) GetBuilding(ctx context.Context, req *base.GetBuildingRequ
 	building, err := h.roomUsecase.GetBuildingByID(ctx, int(req.BuildingId))
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetBuildingResponse{
@@ -1110,7 +1106,7 @@ func (h *roomHandler) CreateBuilding(ctx context.Context, req *base.CreateBuildi
 		if strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "duplicate") {
 			return nil, status.Errorf(codes.AlreadyExists, "Building with this code already exists: %v", err)
 		}
-		return nil, status.Errorf(codes.Internal, "Failed to create building: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.CreateBuildingResponse{
@@ -1159,12 +1155,12 @@ func (h *roomHandler) UpdateBuilding(ctx context.Context, req *base.UpdateBuildi
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		if strings.Contains(err.Error(), "not found") {
-			return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+			return nil, util.Error(err, slogError)
 		}
 		if strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "duplicate") {
 			return nil, status.Errorf(codes.AlreadyExists, "Building with this code already exists: %v", err)
 		}
-		return nil, status.Errorf(codes.Internal, "Failed to update building: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.UpdateBuildingResponse{
@@ -1189,12 +1185,12 @@ func (h *roomHandler) DeleteBuilding(ctx context.Context, req *base.DeleteBuildi
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
 		if strings.Contains(err.Error(), "not found") {
-			return nil, status.Errorf(codes.NotFound, "Building not found: %v", err)
+			return nil, util.Error(err, slogError)
 		}
 		if strings.Contains(err.Error(), "has rooms") {
 			return nil, status.Errorf(codes.FailedPrecondition, "Cannot delete building that has rooms: %v", err)
 		}
-		return nil, status.Errorf(codes.Internal, "Failed to delete building: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -1217,7 +1213,7 @@ func (h *roomHandler) GetBuildingStats(ctx context.Context, req *base.GetBuildin
 	stats, err := h.roomUsecase.GetBuildingStats(ctx, buildingID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve building statistics: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoStats := make([]*base.BuildingStats, len(stats))
@@ -1251,7 +1247,7 @@ func (h *roomHandler) GetBuildingFloors(ctx context.Context, req *base.GetBuildi
 	floors, err := h.roomUsecase.GetFloorsByBuilding(ctx, buildingID, nil)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve building floors: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoFloors := make([]*base.BuildingFloor, len(floors))
@@ -1281,7 +1277,7 @@ func (h *roomHandler) GetFloor(ctx context.Context, req *base.GetFloorRequest) (
 	floor, err := h.roomUsecase.GetFloorByID(ctx, floorID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.NotFound, "Floor not found: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.GetFloorResponse{
@@ -1320,7 +1316,7 @@ func (h *roomHandler) CreateFloor(ctx context.Context, req *base.CreateFloorRequ
 	createdFloor, err := h.roomUsecase.CreateFloor(ctx, floor)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to create floor: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.CreateFloorResponse{
@@ -1359,7 +1355,7 @@ func (h *roomHandler) UpdateFloor(ctx context.Context, req *base.UpdateFloorRequ
 	updatedFloor, err := h.roomUsecase.UpdateFloor(ctx, floor)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to update floor: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.UpdateFloorResponse{
@@ -1384,7 +1380,7 @@ func (h *roomHandler) DeleteFloor(ctx context.Context, req *base.DeleteFloorRequ
 	err := h.roomUsecase.DeleteFloor(ctx, floorID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to delete floor: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -1413,7 +1409,7 @@ func (h *roomHandler) GetFloorStats(ctx context.Context, req *base.GetFloorStats
 	stats, err := h.roomUsecase.GetFloorStats(ctx, floorID, buildingID)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve floor stats: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoStats := make([]*base.FloorStats, len(stats))
@@ -1457,7 +1453,7 @@ func (h *roomHandler) GetRoomsByFloor(ctx context.Context, req *base.GetRoomsByF
 	rooms, total, err := h.roomUsecase.GetRoomsByFloor(ctx, floorID, req.Classification, isAvailable, page, limit)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to retrieve rooms by floor: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	protoRooms := make([]*base.Room, len(rooms))
@@ -1474,3 +1470,5 @@ func (h *roomHandler) GetRoomsByFloor(ctx context.Context, req *base.GetRoomsByF
 		},
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

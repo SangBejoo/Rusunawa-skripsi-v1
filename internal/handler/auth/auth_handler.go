@@ -2,8 +2,10 @@ package auth
 
 import (
 	"context"
+	"log/slog"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
@@ -84,7 +86,7 @@ func (h *authHandler) ForgotPassword(ctx context.Context, req *base.ForgotPasswo
 	err := h.authUsecase.ForgotPassword(ctx, req.Email)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Password reset request failed: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Always return success even if email doesn't exist to prevent email enumeration
@@ -157,3 +159,5 @@ func (h *authHandler) Logout(ctx context.Context, req *base.LogoutRequest) (*bas
 		Message: "Logout successful",
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

@@ -1,7 +1,6 @@
 package entity
 
 import (
-	"encoding/base64"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -86,8 +85,7 @@ type PaymentProof struct {
 	ImageFormat     string `json:"image_format,omitempty" db:"image_format"`
 	ImageSizeBytes  int    `json:"image_size_bytes,omitempty" db:"image_size_bytes"`
 	Base64Thumbnail string `json:"base64_thumbnail,omitempty" db:"base64_thumbnail"`
-	// Image content is stored in DB as bytes
-	ImageContent []byte `json:"image_content,omitempty" db:"image_content"` // Store and load from DB
+	// Bytes are never stored server-side; proof lives at FileURL.
 }
 
 // Invoice represents a payment invoice
@@ -158,7 +156,7 @@ type ManualPaymentParams struct {
 	Notes             string    `json:"notes"`
 	FileName          string    `json:"file_name"`
 	FileType          string    `json:"file_type"`
-	Content           []byte    `json:"content"`
+	ProofURL          string    `json:"proof_url"` // URL-only storage
 	BankName          string    `json:"bank_name"`
 	AccountNumber     string    `json:"account_number"`
 	AccountHolderName string    `json:"account_holder_name"`
@@ -301,8 +299,8 @@ func (pp *PaymentProof) ToProto() *base.PaymentProof {
 	return pp.ToProtoWithImageContent(true)
 }
 
-// ToProtoWithImageContent converts a PaymentProof entity to a PaymentProof proto message
-// with optional image content inclusion (for performance optimization)
+// ToProtoWithImageContent converts a PaymentProof entity to a PaymentProof proto message.
+// Bytes are never shipped; includeImageContent kept for call-site compat.
 func (pp *PaymentProof) ToProtoWithImageContent(includeImageContent bool) *base.PaymentProof {
 	if pp == nil {
 		return nil
@@ -326,18 +324,8 @@ func (pp *PaymentProof) ToProtoWithImageContent(includeImageContent bool) *base.
 		protoProof.TransferDate = timestamppb.New(*pp.TransferDate)
 	}
 
-	// Include image content only when requested (for single payment details, not lists)
-	if includeImageContent {
-		if len(pp.ImageContent) > 0 {
-			protoProof.ImageContent = pp.ImageContent
-			// Always provide base64 content for web preview regardless of original encoding
-			protoProof.Base64Content = base64.StdEncoding.EncodeToString(pp.ImageContent)
-		} else if pp.Base64Thumbnail != "" {
-			// Fallback to thumbnail if main image content is not available
-			protoProof.Base64Content = pp.Base64Thumbnail
-		}
-	}
-	// When includeImageContent is false, ImageContent and Base64Content will be empty (lightweight response)
+	_ = includeImageContent // retained for call-site compat; bytes are never shipped
+	protoProof.UploadUrl = pp.FileURL
 
 	return protoProof
 }
@@ -952,7 +940,7 @@ type PaymentWithProof struct {
 
 // ToProto converts a Payment entity to a Payment proto message
 // with optional image content inclusion for performance optimization
-func (p *Payment) ToProtoWithImageContent(includeImageContent bool) *base.Payment {
+func (p *Payment) ToProtoWithImageContent(includeImageContent bool) *base.Payment { // URL-only: no bytes shipped
 	if p == nil {
 		return nil
 	}

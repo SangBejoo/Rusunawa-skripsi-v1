@@ -9,10 +9,19 @@ import (
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	bookingRepo "github.com/SangBejoo/Rusunawa/internal/repository/booking"
-	paymentRepo "github.com/SangBejoo/Rusunawa/internal/repository/payment" // Import payment repository
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	roomUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/room"
 )
+
+// PaymentRepository for booking payment status lookups
+type PaymentRepository interface {
+	GetByBookingID(ctx context.Context, bookingID int) ([]entity.Payment, error)
+}
+
+// InvoiceRepository for booking invoice lookups
+type InvoiceRepository interface {
+	GetInvoicesByBookingID(ctx context.Context, bookingID int) ([]*entity.Invoice, error)
+}
 
 // PaymentUseCase interface to interact with payment service
 type PaymentUseCase interface {
@@ -27,8 +36,8 @@ type BookingUsecase struct {
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository
 	tenantRepo          *tenantRepo.TenantRepository
 	roomUsecase         *roomUsecase.RoomUsecase
-	paymentRepo         paymentRepo.PaymentRepository // Changed to interface type
-	invoiceRepo         paymentRepo.InvoiceRepository // Added invoiceRepo field
+	paymentRepo         PaymentRepository
+	invoiceRepo         InvoiceRepository
 	paymentUseCase      PaymentUseCase                // Add this field
 }
 
@@ -38,8 +47,8 @@ func NewBookingUsecase(
 	bookingApprovalRepo *bookingRepo.BookingApprovalRepository,
 	roomUsecase *roomUsecase.RoomUsecase,
 	tenantRepo *tenantRepo.TenantRepository,
-	paymentRepo paymentRepo.PaymentRepository, // Changed to interface type
-	invoiceRepo paymentRepo.InvoiceRepository, // Added invoiceRepo parameter
+	paymentRepo PaymentRepository,
+	invoiceRepo InvoiceRepository,
 	paymentUseCase PaymentUseCase, // Add this parameter
 ) *BookingUsecase {
 	return &BookingUsecase{

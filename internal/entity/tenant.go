@@ -85,8 +85,6 @@ func (t *Tenant) ToProto() *base.Tenant {
 	}
 
 	// Debug logging
-	fmt.Printf("Converting tenant to proto - ID: %d, Name: %s, Type: %s, RoleID: %d, RoleName: %s\n",
-		t.ID, t.Name, t.TenantType, t.RoleID, t.RoleName)
 
 	// No need to convert IDs since they're already integers
 	tenantId := int32(t.ID)
@@ -160,7 +158,6 @@ func (t *Tenant) ToProto() *base.Tenant {
 		User: user,
 	}
 
-	fmt.Printf("Successfully converted tenant ID %d to proto with tenant_id %d\n", t.ID, tenantId)
 	return protoTenant
 }
 
@@ -314,20 +311,15 @@ func (tl TenantList) ToProto() []*base.Tenant {
 		return nil
 	}
 
-	fmt.Printf("Converting tenant list with %d tenants to proto\n", len(tl))
 
 	tenants := make([]*base.Tenant, 0, len(tl))
-	for i, tenant := range tl {
-		fmt.Printf("Converting tenant %d: %d - %s\n", i, tenant.ID, tenant.Name)
+	for _, tenant := range tl {
 		protoTenant := tenant.ToProto()
 		if protoTenant != nil {
 			tenants = append(tenants, protoTenant)
-		} else {
-			fmt.Printf("WARNING: tenant.ToProto() returned nil for tenant %d: %d\n", i, tenant.ID)
 		}
 	}
 
-	fmt.Printf("Returning %d proto tenants\n", len(tenants))
 	return tenants
 }
 
@@ -337,20 +329,15 @@ func (tl TenantList) ToDetailProto() []*base.TenantDetailResponse {
 		return nil
 	}
 
-	fmt.Printf("Converting tenant list with %d tenants to detailed proto\n", len(tl))
 
 	tenants := make([]*base.TenantDetailResponse, 0, len(tl))
-	for i, tenant := range tl {
-		fmt.Printf("Converting tenant %d: %d - %s to detail proto\n", i, tenant.ID, tenant.Name)
+	for _, tenant := range tl {
 		protoTenant := tenant.ToDetailProto()
 		if protoTenant != nil {
 			tenants = append(tenants, protoTenant)
-		} else {
-			fmt.Printf("WARNING: tenant.ToDetailProto() returned nil for tenant %d: %d\n", i, tenant.ID)
 		}
 	}
 
-	fmt.Printf("Returning %d detailed proto tenants\n", len(tenants))
 	return tenants
 }
 

@@ -22,7 +22,6 @@ func init() {
 }
 
 func main() {
-	// TODO: complete usecase implementation in usecase folder
 	repo := infra.LoadRepository(*cfg)
 	defer func() {
 		if errClose := repo.Close(); errClose != nil {

@@ -2,15 +2,16 @@ package issue
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"time"
 
 	proto "github.com/SangBejoo/Rusunawa/gen/proto"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	issueUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/issue"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -149,12 +150,12 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 	if len(req.InitialAttachments) > 0 {
 		// Create issue with first attachment and all details
 		firstAttachment := req.InitialAttachments[0]
-		issue, err = h.issueUsecase.ReportIssueWithImageContent(
+		issue, err = h.issueUsecase.ReportIssueWithImageURL(
 			ctx,
-			int(req.TenantId),
+			jwt.ResolveTenantID(ctx, int(req.TenantId)),
 			int(req.ReportedByUserId),
 			req.Description,
-			firstAttachment.Content,
+			firstAttachment.UploadUrl,
 			firstAttachment.FileName,
 			firstAttachment.FileType,
 			priority,
@@ -166,7 +167,7 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 		// Create issue without attachment
 		issue, err = h.issueUsecase.ReportIssue(
 			ctx,
-			int(req.TenantId),
+			jwt.ResolveTenantID(ctx, int(req.TenantId)),
 			int(req.ReportedByUserId),
 			req.Description,
 			priority,
@@ -192,17 +193,18 @@ func (h *IssueHandler) ReportIssue(ctx context.Context, req *proto.ReportIssueRe
 			_, err := h.issueUsecase.UploadIssueAttachment(
 				ctx,
 				issue.IssueID,
-				&BytesFileHeader{
-					filename:    attachment.FileName,
-					contentType: attachment.FileType,
-					content:     attachment.Content,
-				},
+				attachment.FileName,
+				attachment.FileType,
+				attachment.UploadUrl,
 				attachment.AttachmentType,
 				int(req.ReportedByUserId),
 			)
 			if err != nil {
-				// Log error but don't fail the whole operation
-				// TODO: Add proper logging
+				slog.Warn("failed to upload additional issue attachment",
+					"issue_id", issue.IssueID,
+					"filename", attachment.FileName,
+					"err", err,
+				)
 			}
 		}
 	}
@@ -359,7 +361,7 @@ func (h *IssueHandler) GetIssuesByTenantId(ctx context.Context, req *proto.GetIs
 	// Get issues with filtering and summary
 	issues, totalCount, statusSummary, err := h.issueUsecase.GetIssuesByTenantID(
 		ctx,
-		int(req.TenantId),
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),
 		req.Status, req.Category,
 		"", // assignedTo not available in request
 		page,
@@ -452,13 +454,7 @@ func (h *IssueHandler) UpdateIssueStatus(ctx context.Context, req *proto.UpdateI
 	// Upload progress attachments if any based on status
 	if len(req.ProgressAttachments) > 0 {
 		for _, attachment := range req.ProgressAttachments {
-			if len(attachment.Content) > 0 {
-				// Create file header
-				fileHeader := &BytesFileHeader{
-					filename:    attachment.FileName,
-					contentType: attachment.FileType,
-					content:     attachment.Content,
-				}
+			if attachment.UploadUrl != "" {
 
 				// Determine attachment type based on status
 				attachmentType := "progress"
@@ -475,7 +471,9 @@ func (h *IssueHandler) UpdateIssueStatus(ctx context.Context, req *proto.UpdateI
 				_, err = h.issueUsecase.UploadIssueAttachment(
 					ctx,
 					int(req.IssueId),
-					fileHeader,
+					attachment.FileName,
+					attachment.FileType,
+					attachment.UploadUrl,
 					attachmentType,
 					int(req.UpdatedBy),
 				)
@@ -536,27 +534,22 @@ func (h *IssueHandler) UploadIssueAttachment(ctx context.Context, req *proto.Upl
 		}, nil
 	}
 
-	if len(req.Content) == 0 {
+	if req.UploadUrl == "" {
 		return &proto.UploadIssueAttachmentResponse{
 			Status: &proto.MessageStatusResponse{
 				Status:  "error",
-				Message: "File content is required",
+				Message: "File URL is required (URL-only storage)",
 			},
 		}, nil
-	}
-
-	// Create file header
-	fileHeader := &BytesFileHeader{
-		filename:    req.FileName,
-		contentType: req.FileType,
-		content:     req.Content,
 	}
 
 	// Upload attachment
 	attachment, err := h.issueUsecase.UploadIssueAttachment(
 		ctx,
 		int(req.IssueId),
-		fileHeader,
+		req.FileName,
+		req.FileType,
+		req.UploadUrl,
 		req.AttachmentType,
 		int(req.UploadedBy),
 	)
@@ -624,16 +617,9 @@ func (h *IssueHandler) GetIssueAttachment(ctx context.Context, req *proto.GetIss
 		}, nil
 	}
 
-	// Get attachment with proper parameters
-	content, _, mimeType, err := h.issueUsecase.GetIssueAttachment(
+	fileURL, mimeType, err := h.issueUsecase.GetIssueAttachmentURL(
 		ctx,
 		int(req.AttachmentId),
-		"",    // format
-		"",    // encoding
-		0,     // maxWidth
-		0,     // maxHeight
-		false, // thumbnail
-		0,     // size
 	)
 	if err != nil {
 		return &proto.IssueAttachmentResponse{
@@ -643,22 +629,14 @@ func (h *IssueHandler) GetIssueAttachment(ctx context.Context, req *proto.GetIss
 			},
 		}, nil
 	}
-	response := &proto.IssueAttachmentResponse{
-		Content:         content,
+	return &proto.IssueAttachmentResponse{
+		UploadUrl:         fileURL,
 		FileType:        mimeType,
-		ContentEncoding: "binary",
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Attachment retrieved successfully",
 		},
-	}
-
-	// Include content if requested
-	if len(content) > 0 {
-		response.Content = content
-	}
-
-	return response, nil
+	}, nil
 }
 
 // DeleteIssueAttachment removes an attachment
@@ -985,7 +963,6 @@ func (h *IssueHandler) UpdateIssuePriority(ctx context.Context, req *proto.Updat
 	)
 	if commentErr != nil {
 		// Log the error but don't fail the request since the priority was already updated
-		fmt.Printf("Warning: Failed to add priority change comment: %v\n", commentErr)
 	}
 
 	return &proto.UpdateIssuePriorityResponse{
@@ -1020,8 +997,8 @@ func (h *IssueHandler) GetIssueImage(ctx context.Context, req *proto.GetIssueIma
 		}, fmt.Errorf("invalid issue ID: %d", req.IssueId)
 	}
 
-	// Get image content from usecase
-	imageContent, fileType, err := h.issueUsecase.GetIssueImage(ctx, int(req.IssueId))
+	// Get image URL from usecase
+	imageURL, fileType, err := h.issueUsecase.GetIssueImageURL(ctx, int(req.IssueId))
 	if err != nil {
 		return &proto.IssueAttachmentResponse{
 			Status: &proto.MessageStatusResponse{
@@ -1031,33 +1008,13 @@ func (h *IssueHandler) GetIssueImage(ctx context.Context, req *proto.GetIssueIma
 		}, err
 	}
 
-	// Determine content encoding based on request
-	contentEncoding := "binary"
-	responseContent := imageContent
-
-	if req.Encoding == "base64" {
-		contentEncoding = "base64"
-		responseContent = []byte(base64.StdEncoding.EncodeToString(imageContent))
-	}
-
-	// Create image metadata
-	metadata := &proto.ImageMetadata{
-		Format:       fileType,
-		SizeBytes:    int32(len(imageContent)),
-		HasThumbnail: false, // Legacy support - no thumbnails for now
-	}
-
-	// Handle format conversion if requested
-	if req.Format != "" && req.Format != fileType {
-		// For now, we don't convert formats - just return the original
-		// In a production system, you might want to implement format conversion
-	}
-
 	return &proto.IssueAttachmentResponse{
-		Content:         responseContent,
-		FileType:        fileType,
-		ContentEncoding: contentEncoding,
-		Metadata:        metadata,
+		UploadUrl:  imageURL,
+		FileType: fileType,
+		Metadata: &proto.ImageMetadata{
+			Format:       fileType,
+			HasThumbnail: false,
+		},
 		Status: &proto.MessageStatusResponse{
 			Status:  "success",
 			Message: "Issue image retrieved successfully",
@@ -1106,76 +1063,6 @@ func (h *IssueHandler) GetIssuePerformanceDashboard(ctx context.Context, req *em
 	}, nil
 }
 
-// ===== ENHANCED MULTI-IMAGE STATUS TRANSITION METHODS =====
-// NOTE: These methods use existing proto response types until new proto definitions are added
-
-// UpdateToInProgressWithImagesBasic updates an issue to in_progress status with progress images
-// 🔧 This is called by maintenance staff when they start working on the issue
-// TODO: Update to use proper proto definitions once they are added
-func (h *IssueHandler) UpdateToInProgressWithImagesBasic(ctx context.Context, issueID, staffID int, progressImages []issueUsecase.FileHeaderInterface, progressNotes string) error {
-	// Call usecase method directly for now
-	_, err := h.issueUsecase.UpdateToInProgressWithImages(
-		ctx,
-		issueID,
-		staffID,
-		progressImages,
-		progressNotes,
-	)
-	return err
-}
-
-// UpdateToResolvedWithImagesBasic updates an issue to resolved status with completion images
-// ✅ This is called by maintenance staff when they complete the repair work
-// TODO: Update to use proper proto definitions once they are added
-func (h *IssueHandler) UpdateToResolvedWithImagesBasic(ctx context.Context, issueID, staffID int, completionImages []issueUsecase.FileHeaderInterface, completionNotes string) error {
-	// Call usecase method directly for now
-	_, err := h.issueUsecase.UpdateToResolvedWithImages(
-		ctx,
-		issueID,
-		staffID,
-		completionImages,
-		completionNotes,
-	)
-	return err
-}
-
-// UpdateToClosedWithImagesBasic updates an issue to closed status with feedback images
-// 🎯 This is called by tenants when they verify and approve the completed work
-// TODO: Update to use proper proto definitions once they are added
-func (h *IssueHandler) UpdateToClosedWithImagesBasic(ctx context.Context, issueID, tenantID int, feedbackImages []issueUsecase.FileHeaderInterface, feedbackNotes string, rating int) error {
-	// Call usecase method directly for now
-	_, err := h.issueUsecase.UpdateToClosedWithImages(
-		ctx,
-		issueID,
-		tenantID,
-		feedbackImages,
-		feedbackNotes,
-		rating,
-	)
-	return err
-}
-
-// ReportIssueWithMultipleImagesBasic creates a new issue with multiple initial report images
-// 📊 This is called by tenants when they first report an issue
-// TODO: Update to use proper proto definitions once they are added
-func (h *IssueHandler) ReportIssueWithMultipleImagesBasic(ctx context.Context, tenantID, reportedByID int, description string, reportImages []issueUsecase.FileHeaderInterface) (*entity.Issue, error) {
-	// Call usecase method directly for now
-	return h.issueUsecase.ReportIssueWithMultipleImages(
-		ctx,
-		tenantID,
-		reportedByID,
-		description,
-		reportImages,
-	)
-}
-
-// GetIssueWithFullWorkflowBasic retrieves an issue with all its attachments organized by workflow step
-// 📋 This provides a complete view of the issue's lifecycle with all images
-// TODO: Update to use proper proto definitions once they are added
-func (h *IssueHandler) GetIssueWithFullWorkflowBasic(ctx context.Context, issueID int) (*entity.Issue, map[string][]*entity.IssueAttachment, []*entity.IssueStatusHistory, error) {
-	// Call usecase method directly for now
-	return h.issueUsecase.GetIssueWithFullWorkflow(ctx, issueID)
-}
 
 // Helper methods for entity conversion
 func (h *IssueHandler) convertToEnhancedIssue(issue *entity.Issue) *proto.EnhancedIssue {
@@ -1239,7 +1126,7 @@ func (h *IssueHandler) convertToProtoAttachment(attachment *entity.IssueAttachme
 		IssueId:            int32(attachment.IssueID),
 		UploadedBy:         int32(attachment.UploadedBy),
 		FileName:           attachment.Filename,
-		FilePath:           attachment.StoragePath,
+		FilePath:           attachment.FileURL,
 		FileType:           attachment.FileType,
 		FileSizeBytes:      int32(attachment.FileSize),
 		MimeType:           attachment.FileType, // Use FileType as MimeType for now

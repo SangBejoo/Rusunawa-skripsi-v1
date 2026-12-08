@@ -13,6 +13,8 @@ import (
 	"github.com/SangBejoo/Rusunawa/init/config"
 	"github.com/SangBejoo/Rusunawa/init/infra"
 	"github.com/SangBejoo/Rusunawa/internal/dependency"
+	"github.com/SangBejoo/Rusunawa/internal/middleware"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	"go.elastic.co/apm/module/apmgrpc/v2"
 	"google.golang.org/grpc"
@@ -21,7 +23,6 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
 )
 
@@ -32,7 +33,7 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 		log.Fatalf("failed to listen port: %v", err)
 	}
 
-	// Initialize JWT manager for RBAC	// RBAC middleware removed - approval permissions now handled in individual handlers only
+	authInterceptor := middleware.NewAuthInterceptor(jwt.NewJWTManager(jwt.Secret(), 24*time.Hour))
 
 	// Multi-tenant optimized gRPC configuration
 	// Reduced message size for concurrent tenant access (10MB vs 50MB)
@@ -62,7 +63,7 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 		}), grpc.ChainUnaryInterceptor(
 			metadataInterceptor,
 			apmgrpc.NewUnaryServerInterceptor(),
-			// Removed global admin auth interceptor - RBAC now handled only in approval handlers
+			authInterceptor.Unary(),
 			recovery.UnaryServerInterceptor(recovery.WithRecoveryHandlerContext(grpcRecoveryHandler)),
 		),
 		grpc.ChainStreamInterceptor(
@@ -72,7 +73,8 @@ func RunGRPCServer(ctx context.Context, cfg config.Main, repo infra.Repository) 
 	)
 
 	dependency.InitGrpcDependency(grpcServer, repo)
-	reflection.Register(grpcServer)
+	// Reflection intentionally disabled: it exposes full schema to anyone
+	// who can reach the gRPC port. Use grpcurl with the bundled .proto instead.
 
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(grpcServer, healthServer)

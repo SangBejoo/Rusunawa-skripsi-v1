@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
@@ -181,13 +182,7 @@ func (r *IssueRepository) GetByID(ctx context.Context, id int) (*entity.Issue, e
 	// Set deprecated thumbnail URL (always empty)
 	issue.ImageThumbnailURL = ""
 
-	// Load image content if available
-	if issue.HasImageAttachment {
-		imageContent, _, err := r.GetImageByIssueID(ctx, issue.IssueID)
-		if err == nil {
-			issue.ImageContent = imageContent
-		}
-	}
+	// Image is URL-only: ImageFileURL already loaded above.
 
 	// Load reporter details
 	reporter, err := r.getUserByID(ctx, issue.ReportedBy)
@@ -354,6 +349,150 @@ func (r *IssueRepository) List(ctx context.Context, status string, page, limit i
 	return issues, total, nil
 }
 
+// ListByTenantID retrieves issues for a specific tenant with pagination and optional
+// filters (status, category, assignedTo). A limit <= 0 means unlimited, matching List.
+func (r *IssueRepository) ListByTenantID(ctx context.Context, tenantID int, status, category, assignedTo string, page, limit int) ([]*entity.Issue, int, error) {
+	if page < 1 {
+		page = 1
+	}
+
+	applyLimit := limit > 0
+	if limit < 0 {
+		limit = 10 // Default limit for negative values
+	}
+
+	offset := (page - 1) * limit
+
+	// Base query
+	baseQuery := `
+		FROM issues i
+		WHERE i.tenant_id = $1
+	`
+
+	args := []interface{}{tenantID}
+	argIndex := 2
+	filterQuery := ""
+
+	if status != "" {
+		filterQuery += fmt.Sprintf(" AND i.status = $%d", argIndex)
+		args = append(args, status)
+		argIndex++
+	}
+
+	if category != "" {
+		filterQuery += fmt.Sprintf(" AND i.category = $%d", argIndex)
+		args = append(args, category)
+		argIndex++
+	}
+
+	// The issues table has an assigned_to column; filter on it directly.
+	if assignedTo != "" {
+		assignedToID, err := strconv.Atoi(assignedTo)
+		if err != nil || assignedToID <= 0 {
+			return nil, 0, fmt.Errorf("invalid assignedTo value: %q", assignedTo)
+		}
+		filterQuery += fmt.Sprintf(" AND i.assigned_to = $%d", argIndex)
+		args = append(args, assignedToID)
+		argIndex++
+	}
+
+	// Get total count
+	var total int
+	countQuery := "SELECT COUNT(*) " + baseQuery + filterQuery
+	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	selectQuery := `
+		SELECT i.issue_id, i.booking_id, i.tenant_id, i.reported_by, i.description,
+		       i.status, i.reported_at, i.resolved_at,
+		       COALESCE(i.priority, 'medium') as priority,
+		       COALESCE(i.category, '') as category,
+		       COALESCE(i.estimated_resolution_hours, 0) as estimated_resolution_hours,
+		       COALESCE(i.has_image_attachment, false) as has_image_attachment,
+		       i.assigned_to
+	`
+	var query string
+	var rows *sql.Rows
+
+	if applyLimit {
+		query = selectQuery + baseQuery + filterQuery + `
+			ORDER BY i.reported_at DESC
+			LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
+		args = append(args, limit, offset)
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	} else {
+		// No pagination - return all matching issues
+		query = selectQuery + baseQuery + filterQuery + `
+			ORDER BY i.reported_at DESC`
+		rows, err = r.db.QueryContext(ctx, query, args...)
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var issues []*entity.Issue
+	for rows.Next() {
+		issue := &entity.Issue{}
+		var resolvedAtNull sql.NullTime
+		var bookingIDNull, tenantIDNull, assignedToNull sql.NullInt32
+
+		err := rows.Scan(
+			&issue.IssueID,
+			&bookingIDNull,
+			&tenantIDNull,
+			&issue.ReportedBy,
+			&issue.Description,
+			&issue.Status,
+			&issue.ReportedAt,
+			&resolvedAtNull,
+			&issue.Priority,
+			&issue.Category,
+			&issue.EstimatedResolutionHours,
+			&issue.HasImageAttachment,
+			&assignedToNull,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		if bookingIDNull.Valid {
+			bookingID := int(bookingIDNull.Int32)
+			issue.BookingID = &bookingID
+		}
+
+		if tenantIDNull.Valid {
+			tid := int(tenantIDNull.Int32)
+			issue.TenantID = &tid
+		}
+
+		if resolvedAtNull.Valid {
+			issue.ResolvedAt = &resolvedAtNull.Time
+		}
+
+		if assignedToNull.Valid {
+			assignedToID := int(assignedToNull.Int32)
+			issue.AssignedTo = &assignedToID
+		}
+
+		// Load reporter details
+		reporter, err := r.getUserByID(ctx, int(issue.ReportedBy))
+		if err == nil {
+			issue.Reporter = reporter
+		}
+
+		issues = append(issues, issue)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	return issues, total, nil
+}
+
 // UpdateStatus updates the status of an issue
 func (r *IssueRepository) UpdateStatus(ctx context.Context, id int, status string, resolvedAt *time.Time) error {
 	var query string
@@ -446,9 +585,8 @@ func (r *IssueRepository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-// SaveIssueImage saves image content for an issue
-func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, imageContent []byte, fileType string, width, height int, thumbnail []byte) error {
-	// First, update the issue record to mark that it has an image
+// SaveIssueImage stores the image URL (URL-only storage) for an issue.
+func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, imageURL string, fileType string) error {
 	updateIssueQuery := `
 		UPDATE issues 
 		SET image_file_url = $1,
@@ -456,78 +594,25 @@ func (r *IssueRepository) SaveIssueImage(ctx context.Context, issueID int, image
 			has_image_attachment = true
 		WHERE issue_id = $3
 	`
-	fileURL := "issues/" + fmt.Sprintf("%d", issueID) + "/image"
-
-	_, err := r.db.ExecContext(
-		ctx,
-		updateIssueQuery,
-		fileURL,
-		fileType,
-		issueID,
-	)
-
-	if err != nil {
-		return err
-	}
-	// Store the actual binary content in issue_images table
-	imageQuery := `
-		INSERT INTO issue_images (issue_id, image_content, mime_type, image_width, image_height, image_filename)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		ON CONFLICT (issue_id) DO UPDATE
-		SET image_content = $2, mime_type = $3, image_width = $4, image_height = $5, image_filename = $6
-	`
-	// Convert filename from issue ID
-	filename := fmt.Sprintf("issue_%d_image", issueID)
-
-	_, err = r.db.ExecContext(
-		ctx,
-		imageQuery,
-		issueID,
-		imageContent,
-		fileType,
-		width,
-		height,
-		filename,
-	)
-
+	_, err := r.db.ExecContext(ctx, updateIssueQuery, imageURL, fileType, issueID)
 	return err
 }
 
-// GetImageByIssueID retrieves image content for an issue
-// All image content is now stored in the database (issue_images table)
-func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) ([]byte, string, error) {
-	// First check if the issue has an image attachment
+// GetImageByIssueID returns the image URL for an issue (URL-only storage).
+func (r *IssueRepository) GetImageByIssueID(ctx context.Context, issueID int) (string, string, error) {
 	checkQuery := `
-		SELECT image_file_type FROM issues 
+		SELECT image_file_url, image_file_type FROM issues 
 		WHERE issue_id = $1 AND has_image_attachment = true
 	`
-
-	var fileType string
-	err := r.db.QueryRowContext(ctx, checkQuery, issueID).Scan(&fileType)
+	var fileURL, fileType string
+	err := r.db.QueryRowContext(ctx, checkQuery, issueID).Scan(&fileURL, &fileType)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, "", errors.New("issue does not have an image attachment")
+			return "", "", errors.New("issue does not have an image attachment")
 		}
-		return nil, "", err
+		return "", "", err
 	}
-	// Get the actual image content from issue_images table
-	imageQuery := `
-		SELECT image_content, mime_type
-		FROM issue_images
-		WHERE issue_id = $1
-	`
-
-	var content []byte
-	var actualFileType string
-	err = r.db.QueryRowContext(ctx, imageQuery, issueID).Scan(&content, &actualFileType)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, "", errors.New("no image content found for this issue")
-		}
-		return nil, "", err
-	}
-
-	return content, actualFileType, nil
+	return fileURL, fileType, nil
 }
 
 // UpdateHasImageAttachment updates the has_image_attachment field based on actual attachments
@@ -657,9 +742,9 @@ func (r *IssueRepository) CreateIssueAttachment(ctx context.Context, attachment 
 	query := `
 		INSERT INTO issue_attachments (
 			issue_id, attachment_type, filename, file_type, mime_type, file_size_bytes, 
-			content, thumbnail, is_primary, status_when_uploaded,
+			file_url, is_primary, status_when_uploaded,
 			uploaded_by, metadata, uploaded_at, context_description
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING attachment_id
 	`
 
@@ -671,8 +756,7 @@ func (r *IssueRepository) CreateIssueAttachment(ctx context.Context, attachment 
 		attachment.FileType,
 		attachment.MimeType, // Add mime_type field
 		attachment.FileSize,
-		attachment.Content, // Store binary content directly in database
-		attachment.Thumbnail,
+		attachment.FileURL,   // URL-only storage
 		attachment.IsPrimary, // Use the value from the entity
 		"open",               // Default status when uploaded
 		attachment.UploadedBy,
@@ -780,16 +864,15 @@ func (r *IssueRepository) UpdateStatusWithAttachments(ctx context.Context, issue
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO issue_attachments (
 				issue_id, attachment_type, filename, file_type, file_size_bytes, 
-				content, thumbnail, is_primary,
+				file_url, is_primary,
 				uploaded_by, metadata, uploaded_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 			attachment.IssueID,
 			attachment.AttachmentType,
 			attachment.Filename,
 			attachment.FileType,
 			attachment.FileSize,
-			attachment.Content,
-			attachment.Thumbnail,
+			attachment.FileURL,
 			attachment.IsPrimary,
 			attachment.UploadedBy,
 			attachment.Metadata,
@@ -861,11 +944,11 @@ func (r *IssueRepository) UpdateToClosedWithAttachments(ctx context.Context, iss
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO issue_attachments (
 				issue_id, attachment_type, filename, file_type, file_size_bytes, 
-				content, thumbnail, is_primary,
+				file_url, is_primary,
 				uploaded_by, metadata, uploaded_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 			img.IssueID, img.AttachmentType, img.Filename, img.FileType, img.FileSize,
-			img.Content, img.Thumbnail, img.IsPrimary, img.UploadedBy, img.Metadata, img.UploadedAt)
+			img.FileURL, img.IsPrimary, img.UploadedBy, img.Metadata, img.UploadedAt)
 		if err != nil {
 			return fmt.Errorf("failed to save feedback attachment: %w", err)
 		}
@@ -927,7 +1010,7 @@ func (r *IssueRepository) GetIssueStatusHistory(ctx context.Context, issueID int
 func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, attachmentType string) ([]*entity.IssueAttachment, error) {
 	query := `
 		SELECT attachment_id, issue_id, attachment_type, filename, file_type, 
-		       file_size_bytes, content, thumbnail, is_primary, 
+		       file_size_bytes, file_url, is_primary, 
 		       uploaded_by, metadata, uploaded_at
 		FROM issue_attachments 
 		WHERE issue_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
@@ -952,7 +1035,7 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 	var attachments []*entity.IssueAttachment
 	for rows.Next() {
 		attachment := &entity.IssueAttachment{}
-		var contentNull, thumbnailNull, metadataNull sql.NullString
+		var fileURLNull, metadataNull sql.NullString
 		var uploadedByNull sql.NullInt32
 
 		err := rows.Scan(
@@ -962,8 +1045,7 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 			&attachment.Filename,
 			&attachment.FileType,
 			&attachment.FileSize,
-			&contentNull,
-			&thumbnailNull,
+			&fileURLNull,
 			&attachment.IsPrimary,
 			&uploadedByNull,
 			&metadataNull,
@@ -973,12 +1055,10 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 			return nil, err
 		}
 
-		if contentNull.Valid {
-			attachment.Content = []byte(contentNull.String)
+		if fileURLNull.Valid {
+			attachment.FileURL = fileURLNull.String
 		}
-		if thumbnailNull.Valid {
-			attachment.Thumbnail = []byte(thumbnailNull.String)
-		}
+
 		if metadataNull.Valid {
 			attachment.Metadata = metadataNull.String
 		}
@@ -996,14 +1076,14 @@ func (r *IssueRepository) GetIssueAttachments(ctx context.Context, issueID int, 
 func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID int) (*entity.IssueAttachment, error) {
 	query := `
 		SELECT attachment_id, issue_id, attachment_type, filename, file_type, 
-		       file_size_bytes, content, thumbnail, is_primary, 
+		       file_size_bytes, file_url, is_primary, 
 		       uploaded_by, metadata, uploaded_at
 		FROM issue_attachments 
 		WHERE attachment_id = $1 AND (is_deleted = false OR is_deleted IS NULL)
 	`
 
 	attachment := &entity.IssueAttachment{}
-	var contentNull, thumbnailNull, metadataNull sql.NullString
+	var fileURLNull, metadataNull sql.NullString
 	var uploadedByNull sql.NullInt32
 
 	err := r.db.QueryRowContext(ctx, query, attachmentID).Scan(
@@ -1013,8 +1093,7 @@ func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID i
 		&attachment.Filename,
 		&attachment.FileType,
 		&attachment.FileSize,
-		&contentNull,
-		&thumbnailNull,
+		&fileURLNull,
 		&attachment.IsPrimary,
 		&uploadedByNull,
 		&metadataNull,
@@ -1028,11 +1107,8 @@ func (r *IssueRepository) GetIssueAttachment(ctx context.Context, attachmentID i
 		return nil, err
 	}
 
-	if contentNull.Valid {
-		attachment.Content = []byte(contentNull.String)
-	}
-	if thumbnailNull.Valid {
-		attachment.Thumbnail = []byte(thumbnailNull.String)
+	if fileURLNull.Valid {
+		attachment.FileURL = fileURLNull.String
 	}
 	if metadataNull.Valid {
 		attachment.Metadata = metadataNull.String

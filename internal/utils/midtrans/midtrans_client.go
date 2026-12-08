@@ -92,7 +92,7 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 		// Always use backend webhook endpoint for Midtrans redirects
 		// The backend will handle the GET request and redirect to frontend
 		backendCallbackURL := c.Config.CallbackBaseURL
-		
+
 		payload["callbacks"] = map[string]interface{}{
 			"finish":   backendCallbackURL + "/v1/midtrans/callback",
 			"unfinish": backendCallbackURL + "/v1/midtrans/callback",
@@ -147,7 +147,6 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 
 	// Debug response if enabled
 	if c.Config.Debug {
-		fmt.Printf("Midtrans API Response (%d): %s\n", resp.StatusCode, string(body))
 	}
 
 	// Check response status code
@@ -175,51 +174,22 @@ func (c *MidtransClient) GenerateSnapToken(orderID string, amount float64, descr
 	return token, redirectURL, nil
 }
 
-// VerifyCallback checks if a callback from Midtrans is valid
+// VerifyCallback verifies a Midtrans webhook signature (fail-closed).
+// A browser GET redirect has no signature; it MUST route through
+// GetTransactionStatus server-side before mutating any payment.
+// Callers: HandleMidtransCallback rejects unsigned GETs outright; only
+// signed server-to-server POST webhooks reach this function.
 func (c *MidtransClient) VerifyCallback(callback *entity.MidtransCallback) bool {
-	// Check minimum required fields (order_id is always required)
-	if callback.OrderID == "" {
-		fmt.Printf("⚠️  Missing OrderID in callback\n")
+	if callback.OrderID == "" || callback.TransactionID == "" || callback.TransactionStatus == "" || callback.StatusCode == "" || callback.SignatureKey == "" {
 		return false
 	}
-
-	// For GET callbacks (browser redirect): Only require OrderID and TransactionStatus
-	// GET callbacks don't have TransactionID or signature_key
-	if callback.TransactionID == "" && callback.SignatureKey == "" {
-		// This is a GET callback (browser redirect) - minimal validation
-		if callback.TransactionStatus == "" {
-			fmt.Printf("⚠️  Missing TransactionStatus in GET callback\n")
-			return false
-		}
-		fmt.Printf("✅ GET callback validation passed (browser redirect)\n")
-		return true
-	}
-
-	// For POST webhooks (server-to-server): Require all fields
-	if callback.TransactionID == "" || callback.TransactionStatus == "" {
-		fmt.Printf("⚠️  Missing required webhook fields (TransactionID or TransactionStatus)\n")
+	if c.Config.ServerKey == "" {
 		return false
 	}
-
-	// Skip signature validation if signature_key is empty (for testing)
-	if callback.SignatureKey == "" {
-		fmt.Printf("⚠️  No signature provided, skipping validation (test mode)\n")
-		return true
-	}
-
-	// Validate signature for production
 	grossAmountStr := fmt.Sprintf("%.0f", callback.GrossAmount)
 	data := callback.OrderID + callback.StatusCode + grossAmountStr + c.Config.ServerKey
 	hash := sha512.Sum512([]byte(data))
-	expectedSignature := hex.EncodeToString(hash[:])
-
-	if expectedSignature != callback.SignatureKey {
-		fmt.Printf("❌ Signature mismatch!\nExpected: %s\nGot: %s\n", expectedSignature, callback.SignatureKey)
-		return false
-	}
-
-	fmt.Printf("✅ Signature verified successfully\n")
-	return true
+	return hex.EncodeToString(hash[:]) == callback.SignatureKey
 }
 
 // GetTransactionStatus retrieves the status of a transaction from Midtrans
@@ -250,7 +220,6 @@ func (c *MidtransClient) GetTransactionStatus(orderID string) (*entity.MidtransT
 
 	// Debug response if enabled
 	if c.Config.Debug {
-		fmt.Printf("Midtrans Status API Response (%d): %s\n", resp.StatusCode, string(body))
 	}
 
 	// Check response status code

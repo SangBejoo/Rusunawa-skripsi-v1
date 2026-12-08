@@ -2,14 +2,15 @@ package booking // Make sure package name is 'booking' and not 'bookinghandler'
 
 import (
 	"context"
+	"log/slog"
 	"fmt"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
 	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
 	bookingUsecase "github.com/SangBejoo/Rusunawa/internal/usecase/booking"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -40,8 +41,10 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 		rentalTypeID = 1 // Default to daily
 	}
 
-	// Pass all required parameters to usecase
-	booking, err := h.bookingUsecase.CreateBookingWithRentalType(ctx, int(req.TenantId), int(req.RoomId), rentalTypeID, checkInDate, checkOutDate)
+	// Tenant identity from JWT; staff keep req field.
+	tenantID := jwt.ResolveTenantID(ctx, int(req.TenantId))
+
+	booking, err := h.bookingUsecase.CreateBookingWithRentalType(ctx, tenantID, int(req.RoomId), rentalTypeID, checkInDate, checkOutDate)
 	if err != nil {
 		return &base.CreateBookingResponse{
 			Status: &base.MessageStatusResponse{
@@ -52,8 +55,6 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 	}
 
 	// Debug: Log booking details
-	fmt.Printf("DEBUG: Created booking - ID: %d, TenantID: %d, RoomID: %d, RentalTypeID: %d, Amount: %.2f, Status: %s\n",
-		booking.BookingID, booking.TenantID, booking.RoomID, booking.RentalTypeID, booking.TotalAmount, booking.Status)
 
 	// Convert entity to proto using the entity's method
 	// Handle potential errors during conversion due to related data issues
@@ -66,10 +67,7 @@ func (h *BookingHandler) CreateBooking(ctx context.Context, req *base.CreateBook
 
 	// Debug: Log proto conversion
 	if bookingProto != nil {
-		fmt.Printf("DEBUG: Proto booking - ID: %d, TenantID: %d, RoomID: %d, Amount: %.2f, Status: %s\n",
-			bookingProto.BookingId, bookingProto.TenantId, bookingProto.RoomId, bookingProto.TotalAmount, bookingProto.Status)
 	} else {
-		fmt.Printf("DEBUG: Proto booking is nil!\n")
 	}
 
 	return &base.CreateBookingResponse{
@@ -153,8 +151,8 @@ func (h *BookingHandler) GetBookings(ctx context.Context, req *base.GetBookingsR
 
 // GetTenantBookings implements the GetTenantBookings RPC method
 func (h *BookingHandler) GetTenantBookings(ctx context.Context, req *base.GetTenantBookingsRequest) (*base.GetBookingsResponse, error) {
-	// Convert tenant_id from int32 to int for usecase
-	tenantID := int(req.TenantId)
+	// Tenant identity from JWT; staff keep req field.
+	tenantID := jwt.ResolveTenantID(ctx, int(req.TenantId))
 
 	// Call usecase with integer tenant ID
 	bookings, totalCount, err := h.bookingUsecase.GetTenantBookings(
@@ -279,7 +277,6 @@ func (h *BookingHandler) ApproveBooking(ctx context.Context, req *base.ApproveBo
 		fmt.Sprintf("Booking %s by %s (ID: %d)", actionType, approverRole, approverID),
 	); err != nil {
 		// Log error but don't fail the operation
-		fmt.Printf("Warning: Failed to log approval action: %v\n", err)
 	}
 
 	// Convert approval entity to proto
@@ -300,7 +297,7 @@ func (h *BookingHandler) GetBookingPaymentStatus(ctx context.Context, req *base.
 
 	paymentStatus, err := h.bookingUsecase.GetBookingPaymentStatus(ctx, bookingID)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "Failed to get booking payment status: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 	var protoLastPaymentDate *timestamppb.Timestamp
 	if paymentStatus.LastPaymentDate != nil {
@@ -333,3 +330,5 @@ func getApprovalMessage(approved bool) string {
 	}
 	return "rejected"
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

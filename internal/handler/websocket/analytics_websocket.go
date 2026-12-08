@@ -1,16 +1,53 @@
 package websocket
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	aiAnalyticsService "github.com/SangBejoo/Rusunawa/internal/service/ai_analytics"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/gorilla/websocket"
 )
+
+// requireStaffAuth validates a Bearer JWT for websocket upgrades.
+// Staff identity (admin) OR a verified tenant token is required; analytics
+// streams are staff-only in practice. Query-string tokens are rejected to
+// avoid logging/leakage — header only.
+func requireStaffAuth(r *http.Request) error {
+	tokens := []string{r.Header.Get("Authorization")}
+	if len(tokens) == 0 || tokens[0] == "" {
+		return fmt.Errorf("unauthenticated")
+	}
+	tok := strings.TrimSpace(tokens[0])
+	if len(tok) < 7 || !strings.EqualFold(tok[:7], "Bearer ") {
+		return fmt.Errorf("invalid authorization format")
+	}
+	tok = strings.TrimSpace(tok[7:])
+	m := jwt.NewManager()
+	if _, err := m.VerifyUserToken(tok); err == nil {
+		return nil
+	}
+	if _, err := m.VerifyTenantToken(tok); err == nil {
+		return nil
+	}
+	return fmt.Errorf("invalid token")
+}
+
+func guard(w http.ResponseWriter, r *http.Request) bool {
+	if err := requireStaffAuth(r); err != nil {
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return false
+	}
+	_ = context.Background()
+	_ = strconv.Itoa
+	return true
+}
 
 // StreamingMessage represents a message sent over WebSocket
 type StreamingMessage struct {
@@ -43,6 +80,9 @@ func NewAnalyticsWebSocketHandler(aiService aiAnalyticsService.Service) *Analyti
 
 // HandleOverallMetricsStream handles streaming overall metrics analysis
 func (h *AnalyticsWebSocketHandler) HandleOverallMetricsStream(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r) {
+		return
+	}
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("Failed to upgrade to WebSocket: %v", err)
@@ -85,6 +125,9 @@ func (h *AnalyticsWebSocketHandler) HandleOverallMetricsStream(w http.ResponseWr
 
 // HandleDailyTrendsStream handles streaming daily trends analysis
 func (h *AnalyticsWebSocketHandler) HandleDailyTrendsStream(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r) {
+		return
+	}
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("Failed to upgrade to WebSocket: %v", err)
@@ -140,6 +183,9 @@ func (h *AnalyticsWebSocketHandler) HandleDailyTrendsStream(w http.ResponseWrite
 
 // HandleMonthlyPerformanceStream handles streaming monthly performance analysis
 func (h *AnalyticsWebSocketHandler) HandleMonthlyPerformanceStream(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r) {
+		return
+	}
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("Failed to upgrade to WebSocket: %v", err)
@@ -203,6 +249,9 @@ func (h *AnalyticsWebSocketHandler) HandleMonthlyPerformanceStream(w http.Respon
 
 // HandleRevenuePatternsStream handles streaming revenue patterns analysis
 func (h *AnalyticsWebSocketHandler) HandleRevenuePatternsStream(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r) {
+		return
+	}
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("Failed to upgrade to WebSocket: %v", err)

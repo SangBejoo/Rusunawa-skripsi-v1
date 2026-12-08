@@ -6754,9 +6754,9 @@
         "fileType": {
           "type": "string"
         },
-        "content": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte"
+          "title": "URL-only storage"
         },
         "attachmentType": {
           "type": "string",
@@ -7028,9 +7028,9 @@
         "fileName": {
           "type": "string"
         },
-        "content": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte"
+          "title": "URL-only storage"
         },
         "description": {
           "type": "string"
@@ -7050,9 +7050,9 @@
         "fileType": {
           "type": "string"
         },
-        "content": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte"
+          "title": "URL-only storage; client uploads to object storage first"
         },
         "description": {
           "type": "string"
@@ -7814,14 +7814,13 @@
         "fileType": {
           "type": "string"
         },
-        "imageContent": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte",
-          "title": "binary image content for preview"
+          "title": "URL-only storage; client uploads to object storage first"
         },
         "contentEncoding": {
           "type": "string",
-          "title": "\"binary\" or \"base64\""
+          "title": "retained for compat, ignored"
         }
       }
     },
@@ -7932,17 +7931,6 @@
         }
       }
     },
-    "baseCreateUserResponse": {
-      "type": "object",
-      "properties": {
-        "user": {
-          "$ref": "#/definitions/baseUser"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseDailyAnalyticsResponse": {
       "type": "object",
       "properties": {
@@ -8003,10 +7991,6 @@
         "documentType": {
           "$ref": "#/definitions/baseDocumentType"
         },
-        "content": {
-          "type": "string",
-          "format": "byte"
-        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -8050,20 +8034,15 @@
     "baseDocumentImageResponse": {
       "type": "object",
       "properties": {
-        "content": {
-          "type": "string",
-          "format": "byte"
-        },
         "fileType": {
           "type": "string"
         },
         "status": {
           "$ref": "#/definitions/baseMessageStatusResponse"
         },
-        "contentEncoding": {
+        "uploadUrl": {
           "type": "string",
-          "description": "\"binary\" or \"base64\"",
-          "title": "Add new fields"
+          "title": "URL-only storage"
         },
         "metadata": {
           "$ref": "#/definitions/baseImageMetadata"
@@ -8954,10 +8933,9 @@
           "type": "integer",
           "format": "int32"
         },
-        "imageData": {
+        "imageUrl": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary image data"
+          "title": "URL-only storage"
         },
         "imageName": {
           "type": "string"
@@ -9024,52 +9002,6 @@
         }
       }
     },
-    "baseGetRoomStatsResponse": {
-      "type": "object",
-      "properties": {
-        "totalRooms": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "availableRooms": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "occupiedRooms": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "maintenanceRooms": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "classificationBreakdown": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "rentalTypeBreakdown": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "occupancyRate": {
-          "type": "number",
-          "format": "double"
-        },
-        "averageRate": {
-          "type": "number",
-          "format": "double"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
     "baseGetRoomsResponse": {
       "type": "object",
       "properties": {
@@ -9107,65 +9039,6 @@
           "$ref": "#/definitions/baseMessageStatusResponse"
         }
       }
-    },
-    "baseGetTenantPaymentHistoryResponse": {
-      "type": "object",
-      "properties": {
-        "payments": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/basePayment"
-          }
-        },
-        "invoices": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/baseInvoice"
-          }
-        },
-        "totalCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      }
-    },
-    "baseGetTenantPaymentsWithProofResponse": {
-      "type": "object",
-      "properties": {
-        "payments": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/basePaymentWithProofDetails"
-          }
-        },
-        "totalCount": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "manualPaymentsCount": {
-          "type": "integer",
-          "format": "int32",
-          "title": "Count of manual payments with proofs"
-        },
-        "midtransPaymentsCount": {
-          "type": "integer",
-          "format": "int32",
-          "title": "Count of midtrans payments"
-        },
-        "summary": {
-          "$ref": "#/definitions/basePaymentsSummary"
-        },
-        "status": {
-          "$ref": "#/definitions/baseMessageStatusResponse"
-        }
-      },
-      "title": "Enhanced tenant payments with proof response"
     },
     "baseGetTenantResponse": {
       "type": "object",
@@ -9571,16 +9444,12 @@
     "baseIssueAttachmentResponse": {
       "type": "object",
       "properties": {
-        "content": {
-          "type": "string",
-          "format": "byte"
-        },
         "fileType": {
           "type": "string"
         },
-        "contentEncoding": {
+        "uploadUrl": {
           "type": "string",
-          "title": "\"binary\" or \"base64\""
+          "title": "URL-only storage"
         },
         "metadata": {
           "$ref": "#/definitions/baseImageMetadata"
@@ -9599,9 +9468,9 @@
         "fileType": {
           "type": "string"
         },
-        "content": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte"
+          "title": "URL-only storage"
         },
         "attachmentType": {
           "type": "string",
@@ -10232,14 +10101,13 @@
           "type": "integer",
           "format": "int32"
         },
-        "imageContent": {
+        "uploadUrl": {
           "type": "string",
-          "format": "byte",
-          "title": "binary image content for web preview"
+          "title": "URL-only storage"
         },
         "base64Content": {
           "type": "string",
-          "title": "base64 encoded image for web preview"
+          "title": "deprecated: clients use file_url"
         },
         "contentEncoding": {
           "type": "string",
@@ -10262,64 +10130,6 @@
           "type": "string"
         }
       }
-    },
-    "basePaymentWithProofDetails": {
-      "type": "object",
-      "properties": {
-        "payment": {
-          "$ref": "#/definitions/basePayment"
-        },
-        "relatedInvoice": {
-          "$ref": "#/definitions/baseInvoice",
-          "title": "Include invoice details if requested"
-        },
-        "hasImageProof": {
-          "type": "boolean"
-        },
-        "thumbnailUrl": {
-          "type": "string",
-          "title": "URL for thumbnail preview"
-        },
-        "fullImageUrl": {
-          "type": "string",
-          "title": "URL for full-size image"
-        }
-      },
-      "title": "Payment with enhanced proof details"
-    },
-    "basePaymentsSummary": {
-      "type": "object",
-      "properties": {
-        "totalAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "paidAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "pendingAmount": {
-          "type": "number",
-          "format": "double"
-        },
-        "totalPayments": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "successfulPayments": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "pendingPayments": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "failedPayments": {
-          "type": "integer",
-          "format": "int32"
-        }
-      },
-      "title": "Payments summary for dashboard"
     },
     "basePerformanceAnalysisResponse": {
       "type": "object",
@@ -10920,8 +10730,11 @@
         },
         "uploadedAt": {
           "type": "string",
-          "format": "date-time",
-          "title": "Note: image_data is not included here for listing purposes\n Use GetRoomImage RPC to get the actual bytes"
+          "format": "date-time"
+        },
+        "imageUrl": {
+          "type": "string",
+          "title": "URL-only storage"
         }
       },
       "title": "Room image data structure"
@@ -10929,10 +10742,9 @@
     "baseRoomImageInput": {
       "type": "object",
       "properties": {
-        "imageData": {
+        "imageUrl": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary image data"
+          "title": "URL-only storage; client uploads to object storage first"
         },
         "imageName": {
           "type": "string",
@@ -10964,10 +10776,9 @@
           "type": "integer",
           "format": "int32"
         },
-        "imageData": {
+        "imageUrl": {
           "type": "string",
-          "format": "byte",
-          "title": "Binary image data for preview"
+          "title": "URL-only storage"
         },
         "imageName": {
           "type": "string"

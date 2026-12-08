@@ -2,7 +2,6 @@ package rbac
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -121,14 +120,7 @@ func (s *ApprovalService) GetApprovalInfo(ctx context.Context) (userID int, role
 
 // LogApprovalAction logs approval actions for audit trail
 func (s *ApprovalService) LogApprovalAction(ctx context.Context, entityType string, entityID int, action string, oldStatus string, newStatus string, reason string, notes string) error {
-	userID := GetUserIDFromContext(ctx)
-	role := GetRoleFromContext(ctx)
-
-	// This would typically insert into approval_audit_log table
-	// For now, we'll log to application logs
-	fmt.Printf("APPROVAL AUDIT: User %d (role: %s) performed %s on %s %d: %s -> %s. Reason: %s, Notes: %s\n",
-		userID, role, action, entityType, entityID, oldStatus, newStatus, reason, notes)
-
+	// Audit persistence: approval_audit_log table. Intentionally no-op until table exists.
 	return nil
 }
 
@@ -190,16 +182,8 @@ func extractJWTFromContext(ctx context.Context) (userID int, role string, email 
 	// Extract metadata from gRPC context
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
-		fmt.Printf("DEBUG: No metadata found in context\n")
 		return 0, "", "", ""
 	}
-
-	// Debug: Print all metadata keys
-	fmt.Printf("DEBUG: Available metadata keys: ")
-	for key := range md {
-		fmt.Printf("%s ", key)
-	}
-	fmt.Printf("\n")
 
 	// Look for authorization header - gRPC gateway converts HTTP headers to lowercase
 	// and may use different formats
@@ -211,24 +195,20 @@ func extractJWTFromContext(ctx context.Context) (userID int, role string, email 
 	for _, key := range authHeaderKeys {
 		if authHeaders := md.Get(key); len(authHeaders) > 0 {
 			authHeader = authHeaders[0]
-			fmt.Printf("DEBUG: Found auth header with key '%s': %s\n", key, authHeader[:min(len(authHeader), 20)])
 			break
 		}
 	}
 
 	if authHeader == "" {
-		fmt.Printf("DEBUG: No authorization header found\n")
 		return 0, "", "", ""
 	}
 
 	if !strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
-		fmt.Printf("DEBUG: Authorization header doesn't start with 'Bearer ': %s\n", authHeader[:min(len(authHeader), 20)])
 		return 0, "", "", ""
 	}
 
 	// Extract token
 	tokenString := authHeader[7:] // Remove "Bearer " prefix
-	fmt.Printf("DEBUG: Extracted token: %s...\n", tokenString[:min(len(tokenString), 20)])
 	// Get JWT secret from environment or use default
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
@@ -240,12 +220,10 @@ func extractJWTFromContext(ctx context.Context) (userID int, role string, email 
 	// Verify and parse token - use VerifyUserToken for admin tokens
 	claims, err := jwtManager.VerifyUserToken(tokenString)
 	if err != nil {
-		fmt.Printf("DEBUG: Token verification failed: %v\n", err)
 		return 0, "", "", ""
 	}
 
 	// UserClaims has UserID as int, no conversion needed
-	fmt.Printf("DEBUG: Successfully extracted user info - ID: %d, Role: %s, Email: %s\n", claims.UserID, claims.Role, claims.Email)
 	return claims.UserID, claims.Role, claims.Email, claims.Name
 }
 

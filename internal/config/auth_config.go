@@ -12,12 +12,14 @@ type AuthConfig struct {
 	AccessibleRoles     map[string][]string // Added to fix compilation error
 }
 
-// NewAuthConfig creates a new authentication configuration with default values
+// NewAuthConfig creates a new authentication configuration.
+// Secrets default to empty and are filled from JWT_SECRET env by callers;
+// never ship known defaults.
 func NewAuthConfig() *AuthConfig {
 	return &AuthConfig{
-		JWTSecret:           "default-jwt-secret",
+		JWTSecret:           "",
 		JWTExpirationHours:  24,
-		RefreshTokenSecret:  "default-refresh-secret",
+		RefreshTokenSecret:  "",
 		RefreshTokenExpiry:  7 * 24 * time.Hour,
 		PasswordResetExpiry: 24 * time.Hour,
 		AccessibleRoles:     make(map[string][]string),

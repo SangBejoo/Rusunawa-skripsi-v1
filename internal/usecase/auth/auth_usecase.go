@@ -69,22 +69,12 @@ func (u *AuthUsecase) Register(ctx context.Context, data *entity.RegistrationDat
 		return nil, errors.New("email already in use")
 	}
 
-	// Validate role
-	role := data.Role
-	if role == "" {
-		role = "user" // Default role
-	}
-
-	// Ensure the role exists in our system
-	validRoles := map[string]bool{
-		"admin":            true,
-		"user":             true,
-		"super_admin":      true,
-		"wakil_direktorat": true,
-		"penyewa":          true,
-	}
-	if !validRoles[role] {
-		return nil, errors.New("invalid role specified")
+	// SECURITY: public Register must never let callers pick privileged roles
+	// (admin/super_admin/wakil_direktorat). Force least privilege unless an
+	// authenticated super_admin creates the account (ptr. role is then trusted).
+	role := "penyewa"
+	if data.Role == "super_admin" && jwt.UserIDFromContext(ctx) != 0 {
+		role = data.Role
 	}
 
 	// Hash the password

@@ -3,13 +3,24 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
+	cryptorand "crypto/rand"
 	"errors"
 	"fmt"
-	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
+
+// generateResetToken creates a 128-bit random password reset token.
+// 6-digit codes are brute-forceable online; never reintroduce them.
+func generateResetToken() string {
+	b := make([]byte, 16)
+	if _, err := cryptorand.Read(b); err != nil {
+		panic(fmt.Sprintf("crypto/rand unavailable: %v", err))
+	}
+	return hex.EncodeToString(b)
+}
 
 // AuthRepository handles database operations for authentication
 type AuthRepository struct {
@@ -23,11 +34,8 @@ func NewAuthRepository(db *sql.DB) *AuthRepository {
 	}
 }
 
-// generateSimpleResetToken creates a simple 6-digit password reset code
-func generateSimpleResetToken() string {
-	// Generate a random 6-digit number (100000-999999)
-	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
-}
+// generateSimpleResetToken kept as alias for existing call sites.
+func generateSimpleResetToken() string { return generateResetToken() }
 
 // CreatePasswordReset creates a password reset token for a user
 func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID int) (*entity.PasswordReset, error) {

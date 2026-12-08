@@ -2,8 +2,10 @@ package notification
 
 import (
 	"context"
+	"log/slog"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
 	"go.elastic.co/apm/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -33,7 +35,7 @@ func (h *NotificationHandler) CreateNotification(ctx context.Context, req *base.
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to create notification: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.CreateNotificationResponse{
@@ -57,7 +59,7 @@ func (h *NotificationHandler) GetNotifications(ctx context.Context, req *base.Ge
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get notifications: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert to proto
@@ -95,7 +97,7 @@ func (h *NotificationHandler) GetUserNotifications(ctx context.Context, req *bas
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to get user notifications: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert to proto
@@ -130,7 +132,7 @@ func (h *NotificationHandler) MarkNotificationAsRead(ctx context.Context, req *b
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to mark notification as read: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MarkNotificationAsReadResponse{
@@ -158,7 +160,7 @@ func (h *NotificationHandler) MarkAllNotificationsAsRead(ctx context.Context, re
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to mark all notifications as read: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -183,7 +185,7 @@ func (h *NotificationHandler) DeleteNotification(ctx context.Context, req *base.
 	)
 	if err != nil {
 		apm.CaptureError(ctx, err).Send()
-		return nil, status.Errorf(codes.Internal, "Failed to delete notification: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MessageStatusResponse{
@@ -191,3 +193,5 @@ func (h *NotificationHandler) DeleteNotification(ctx context.Context, req *base.
 		Message: "Notification deleted successfully",
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

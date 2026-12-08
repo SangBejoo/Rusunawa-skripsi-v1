@@ -67,15 +67,13 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	notificationRepository := notificationRepo.NewNotificationRepository(repo.DB)
 
 	// Payment & Midtrans repositories (Simplified)
-	paymentRepository := paymentRepo.NewPaymentRepository(repo.DB)
 	paymentRepositorySQL := paymentRepo.NewSQLPaymentRepository(repo.DB)
 	invoiceRepository := paymentRepo.NewSQLInvoiceRepository(repo.DB)
 	midtransRepository := paymentRepo.NewSQLMidtransRepository(repo.DB)
 
-	// Initialize JWT manager
-	jwtSecret := util.GetEnv("JWT_SECRET", "default-super-secret-key")
+	// Initialize JWT manager (fails closed if JWT_SECRET unset/too short)
 	jwtDuration := util.GetEnv("JWT_DURATION_HOURS", 24)
-	jwtManager := jwt.NewJWTManager(jwtSecret, time.Duration(jwtDuration)*time.Hour)
+	jwtManager := jwt.NewJWTManager(jwt.Secret(), time.Duration(jwtDuration)*time.Hour)
 
 	// Initialize email verification repository
 	emailVerificationRepository := tenantRepo.NewEmailVerificationRepository(repo.DB)
@@ -122,7 +120,7 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 	tenantUc := tenantUsecase.NewTenantUsecase(
 		tenantRepository,
 		bookingRepository,
-		paymentRepository,
+		paymentRepositorySQL,
 		invoiceRepository,
 		documentRepositoryConcrete,
 	)
@@ -160,6 +158,15 @@ func InitGrpcDependency(server *grpc.Server, repo infra.Repository) {
 		tenantRepository,
 		roomUc,
 	)
+
+	adminPaymentUc := paymentUsecase.NewAdminPaymentUseCase(
+		paymentRepositorySQL,
+		invoiceRepository,
+		tenantRepository,
+		bookingRepository,
+		paymentUsecase.NewInMemoryAuditLogger(),
+	)
+	_ = adminPaymentUc // wired; no handler exposes it yet
 
 	// Initialize booking usecase with correct parameters
 	bookingUc := bookingUsecase.NewBookingUsecase(

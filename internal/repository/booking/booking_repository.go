@@ -23,34 +23,55 @@ func NewBookingRepository(db *sql.DB) *BookingRepository { // Update parameter t
 	}
 }
 
-// Create inserts a new booking into the database
+// ErrRoomFull is returned when active bookings already fill room capacity.
+var ErrRoomFull = errors.New("room capacity exceeded for the requested dates")
+
+// Create inserts a booking atomically: locks the room row and enforces
+// capacity inside one transaction, closing the check-then-insert race.
+// The caller must already have validated dates; the tx re-checks capacity
+// against committed active bookings.
 func (r *BookingRepository) Create(ctx context.Context, booking *entity.Booking) error {
 	now := time.Now()
 	booking.CreatedAt = now
 	booking.UpdatedAt = now
-	booking.Status = entity.BookingStatusPending // Default status is pending
+	booking.Status = entity.BookingStatusPending
 
-	// total_amount is now calculated in the usecase and passed in the booking entity
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Serialize capacity checks per room.
+	var capacity int
+	if err := tx.QueryRowContext(ctx, `SELECT capacity FROM rooms WHERE room_id = $1 FOR UPDATE`, booking.RoomID).Scan(&capacity); err != nil {
+		return fmt.Errorf("room not found: %w", err)
+	}
+	var active int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM bookings
+		WHERE room_id = $1 AND status NOT IN ('rejected','cancelled','completed')
+		  AND ($2 < check_out AND $3 > check_in)`, booking.RoomID, booking.CheckIn, booking.CheckOut).Scan(&active); err != nil {
+		return err
+	}
+	if active >= capacity {
+		return ErrRoomFull
+	}
+
 	query := `
 		INSERT INTO bookings (tenant_id, room_id, rental_type_id, check_in, check_out, total_amount, status, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING booking_id
 	`
-	err := r.db.QueryRowContext(
-		ctx,
-		query,
-		booking.TenantID,
-		booking.RoomID,
-		booking.RentalTypeID,
-		booking.CheckIn,
-		booking.CheckOut,
-		booking.TotalAmount,
-		booking.Status,
-		booking.CreatedAt,
-		booking.UpdatedAt,
+	err = tx.QueryRowContext(ctx, query,
+		booking.TenantID, booking.RoomID, booking.RentalTypeID,
+		booking.CheckIn, booking.CheckOut, booking.TotalAmount,
+		booking.Status, booking.CreatedAt, booking.UpdatedAt,
 	).Scan(&booking.BookingID)
-
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetByID retrieves a booking by ID with full details
@@ -610,12 +631,10 @@ func (r *BookingRepository) List(ctx context.Context, status string, startDate, 
 		// Validate dates - this is crucial
 		if booking.CheckIn.IsZero() {
 			booking.CheckIn = time.Now() // Provide a default value for debugging
-			fmt.Printf("Warning: Booking %d has zero check_in\n", booking.BookingID)
 		}
 
 		if booking.CheckOut.IsZero() {
 			booking.CheckOut = time.Now().AddDate(0, 0, 1) // Provide a default value for debugging
-			fmt.Printf("Warning: Booking %d has zero check_out\n", booking.BookingID)
 		}
 
 		bookings = append(bookings, booking)

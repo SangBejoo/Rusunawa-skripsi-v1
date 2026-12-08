@@ -28,7 +28,6 @@ type Document struct {
 	FileURL      sql.NullString `db:"file_url"`
 	FileName     sql.NullString `db:"file_name"`
 	FileType     sql.NullString `db:"file_type"`
-	Content      []byte         `db:"content"`
 	IsImage      bool           `db:"is_image"`
 	ImageWidth   sql.NullInt32  `db:"image_width"`
 	ImageHeight  sql.NullInt32  `db:"image_height"`
@@ -110,11 +109,6 @@ func (d *Document) GetStatusText() string {
 	}
 }
 
-// GetFileSize returns the file size in bytes
-func (d *Document) GetFileSize() int64 {
-	return int64(len(d.Content))
-}
-
 // HasThumbnail checks if the document has a thumbnail
 func (d *Document) HasThumbnail() bool {
 	return d.ThumbnailURL.Valid && d.ThumbnailURL.String != ""
@@ -151,7 +145,6 @@ func (d *Document) ToListItem() *DocumentListItem {
 		UploadedAt:   d.UploadedAt,
 		UpdatedAt:    d.UpdatedAt,
 		HasThumbnail: d.HasThumbnail(),
-		FileSize:     d.GetFileSize(),
 	}
 
 	// Set tenant information if available

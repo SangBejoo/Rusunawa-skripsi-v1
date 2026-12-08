@@ -8,8 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
-	"io"
-	"mime/multipart"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +17,13 @@ import (
 	tenantRepo "github.com/SangBejoo/Rusunawa/internal/repository/penyewa"
 	userRepo "github.com/SangBejoo/Rusunawa/internal/repository/user"
 )
+
+// IssueImageURL is a URL-only image reference (URL-only storage).
+type IssueImageURL struct {
+	FileName string
+	FileType string
+	FileURL  string
+}
 
 // IssueUsecase handles issue-related business logic
 type IssueUsecase struct {
@@ -90,71 +96,9 @@ func (u *IssueUsecase) ReportIssue(ctx context.Context, TenantID int, reportedBy
 	return u.GetIssue(ctx, issue.IssueID) // Changed from ID to IssueID to match entity naming
 }
 
-// ReportIssueWithImage creates a new issue with an attached image
-func (u *IssueUsecase) ReportIssueWithImage(ctx context.Context, TenantID int, reportedByID int, description string, file *multipart.FileHeader) (*entity.Issue, error) {
-	if file == nil { // If no file is provided, use standard report issue with default values
-		return u.ReportIssue(ctx, TenantID, reportedByID, description, "medium", "", 0, nil)
-	}
-
-	// Validate inputs
-	if TenantID <= 0 {
-		return nil, errors.New("tenant ID is required")
-	}
-	if reportedByID <= 0 {
-		return nil, errors.New("reporter ID is required")
-	}
-	if description == "" {
-		return nil, errors.New("description is required")
-	}
-
-	// Check if the user exists
-	_, err := u.userRepo.GetByID(ctx, reportedByID)
-	if err != nil {
-		return nil, errors.New("invalid reporter user ID")
-	}
-
-	// Open the uploaded file
-	src, err := file.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer src.Close() // Read file content
-	fileContent, err := io.ReadAll(src)
-	if err != nil {
-		return nil, err
-	}
-
-	// Create the issue entity
-	tenantIDPtr := &TenantID
-	issue := &entity.Issue{
-		TenantID:      tenantIDPtr,
-		ReportedBy:    reportedByID,
-		Description:   description,
-		Status:        string(entity.IssueStatusOpen),
-		ImageFileType: file.Header.Get("Content-Type"),
-	}
-
-	// Create the issue in database
-	err = u.issueRepo.Create(ctx, issue)
-	if err != nil {
-		return nil, err
-	}
-
-	// Since the repository doesn't have a CreateWithImage method directly,
-	// we'll handle the image separately by updating the issue's image data
-	// after creation
-	err = u.saveIssueImage(ctx, issue.IssueID, fileContent)
-	if err != nil {
-		return nil, fmt.Errorf("issue created but failed to save image: %w", err)
-	}
-
-	// Retrieve the created issue with all related data
-	return u.GetIssue(ctx, issue.IssueID)
-}
-
 // ReportIssueWithImageContent creates a new issue with image content directly from bytes
-func (u *IssueUsecase) ReportIssueWithImageContent(ctx context.Context, TenantID int, reportedByID int, description string, imageContent []byte, fileName, fileType string, priority, category string, estimatedResolutionHours int, bookingID *int) (*entity.Issue, error) {
-	if len(imageContent) == 0 {
+func (u *IssueUsecase) ReportIssueWithImageURL(ctx context.Context, TenantID int, reportedByID int, description string, imageURL, fileName, fileType string, priority, category string, estimatedResolutionHours int, bookingID *int) (*entity.Issue, error) {
+	if imageURL == "" {
 		// If no image content is provided, use standard report issue with provided values
 		return u.ReportIssue(ctx, TenantID, reportedByID, description, priority, category, estimatedResolutionHours, bookingID)
 	}
@@ -198,7 +142,7 @@ func (u *IssueUsecase) ReportIssueWithImageContent(ctx context.Context, TenantID
 		Category:                 category,
 		EstimatedResolutionHours: estimatedResolutionHours,
 		ImageFileType:            fileType,
-		HasImageAttachment:       true, // Set to true since we have image content
+		HasImageAttachment:       true, // Set to true since we have image URL
 	}
 
 	// Create the issue in database
@@ -207,8 +151,8 @@ func (u *IssueUsecase) ReportIssueWithImageContent(ctx context.Context, TenantID
 		return nil, err
 	}
 
-	// Save the image content
-	err = u.saveIssueImage(ctx, issue.IssueID, imageContent)
+	// Save the image URL
+	err = u.saveIssueImage(ctx, issue.IssueID, imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("issue created but failed to save image: %w", err)
 	}
@@ -218,53 +162,16 @@ func (u *IssueUsecase) ReportIssueWithImageContent(ctx context.Context, TenantID
 }
 
 // saveIssueImage saves an image for an issue
-func (u *IssueUsecase) saveIssueImage(ctx context.Context, issueID int, content []byte) error {
-	// Determine file type from content
-	fileType := "application/octet-stream"
-	if len(content) > 0 {
-		if bytes.HasPrefix(content, []byte("\xFF\xD8\xFF")) {
-			fileType = "image/jpeg"
-		} else if bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n")) {
-			fileType = "image/png"
-		} else if bytes.HasPrefix(content, []byte("GIF87a")) || bytes.HasPrefix(content, []byte("GIF89a")) {
-			fileType = "image/gif"
-		}
+func (u *IssueUsecase) saveIssueImage(ctx context.Context, issueID int, imageURL string) error {
+	fileType := "image/jpeg"
+	if strings.HasSuffix(imageURL, ".png") {
+		fileType = "image/png"
+	} else if strings.HasSuffix(imageURL, ".gif") {
+		fileType = "image/gif"
+	} else if strings.HasSuffix(imageURL, ".webp") {
+		fileType = "image/webp"
 	}
-
-	// Get image dimensions if it's an image
-	var width, height int
-	if strings.HasPrefix(fileType, "image/") {
-		img, _, err := image.DecodeConfig(bytes.NewReader(content))
-		if err == nil {
-			width = img.Width
-			height = img.Height
-		}
-	}
-
-	// Create a thumbnail if it's a supported image type
-	var thumbnail []byte
-	if fileType == "image/jpeg" || fileType == "image/png" {
-		img, _, err := image.Decode(bytes.NewReader(content))
-		if err == nil {
-			// Create thumbnail (smaller version)
-			// For this example, we'll just use the original image
-			// In a real implementation, you would resize it
-			var buf bytes.Buffer
-			if fileType == "image/jpeg" {
-				if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 50}); err != nil {
-					return fmt.Errorf("failed to encode jpeg thumbnail: %w", err)
-				}
-			} else {
-				if err := png.Encode(&buf, img); err != nil {
-					return fmt.Errorf("failed to encode png thumbnail: %w", err)
-				}
-			}
-			thumbnail = buf.Bytes()
-		}
-	}
-
-	// Save issue image data to the database using the repository
-	return u.issueRepo.SaveIssueImage(ctx, issueID, content, fileType, width, height, thumbnail)
+	return u.issueRepo.SaveIssueImage(ctx, issueID, imageURL, fileType)
 }
 
 // GetIssue retrieves an issue by ID
@@ -381,23 +288,23 @@ func (u *IssueUsecase) UpdateIssuePriority(ctx context.Context, issueID int, pri
 }
 
 // GetIssueImage retrieves the image content for an issue
-func (u *IssueUsecase) GetIssueImage(ctx context.Context, issueID int) ([]byte, string, error) {
+func (u *IssueUsecase) GetIssueImageURL(ctx context.Context, issueID int) (string, string, error) {
 	if issueID <= 0 {
-		return nil, "", errors.New("invalid issue ID")
+		return "", "", errors.New("invalid issue ID")
 	}
 
 	// Verify the issue exists
 	issue, err := u.issueRepo.GetByID(ctx, issueID)
 	if err != nil {
-		return nil, "", err
+		return "", "", err
 	}
 
 	// Check if issue has an image attached using the correct field
 	if !issue.HasImageAttachment {
-		return nil, "", errors.New("issue does not have an image attachment")
+		return "", "", errors.New("issue does not have an image attachment")
 	}
 
-	// Get the image content from repository
+	// Get the image URL from repository
 	return u.issueRepo.GetImageByIssueID(ctx, issueID)
 }
 
@@ -412,23 +319,15 @@ func (u *IssueUsecase) DeleteIssue(ctx context.Context, issueID int) error {
 
 // Enhanced Multi-Image Flow Methods for Issue Management
 
-// FileHeaderInterface defines the interface for file uploads
-type FileHeaderInterface interface {
-	Open() (multipart.File, error)
-	Filename() string
-	Size() int64
-	ContentType() string // Add ContentType method
-}
-
 // UploadIssueAttachment handles uploading attachments for different issue statuses
-func (u *IssueUsecase) UploadIssueAttachment(ctx context.Context, issueID int, file FileHeaderInterface, attachmentType string, uploadedBy int) (*entity.IssueAttachment, error) {
+func (u *IssueUsecase) UploadIssueAttachment(ctx context.Context, issueID int, fileName, fileType, fileURL, attachmentType string, uploadedBy int) (*entity.IssueAttachment, error) {
 	// Validate inputs
 	if issueID <= 0 {
 		return nil, errors.New("invalid issue ID")
 	}
 
-	if file == nil {
-		return nil, errors.New("file is required")
+	if fileURL == "" {
+		return nil, errors.New("file URL is required (URL-only storage)")
 	}
 
 	// Validate attachment type for the multi-image flow
@@ -454,24 +353,6 @@ func (u *IssueUsecase) UploadIssueAttachment(ctx context.Context, issueID int, f
 		return nil, err
 	}
 
-	// Open and validate the file
-	src, err := file.Open()
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %v", err)
-	}
-	defer src.Close() // Read file content
-	fileContent, err := io.ReadAll(src)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read file content: %v", err)
-	}
-
-	// Validate file type (images only for now)
-	filename := file.Filename()
-	fileSize := file.Size()
-
-	if !u.isValidImageType(filename, fileContent) {
-		return nil, errors.New("invalid file type. Only image files are allowed")
-	}
 	// Check if this is the first attachment of this type (should be primary)
 	existingAttachments, err := u.issueRepo.GetIssueAttachments(ctx, issueID, attachmentType)
 	if err != nil {
@@ -479,23 +360,22 @@ func (u *IssueUsecase) UploadIssueAttachment(ctx context.Context, issueID int, f
 	}
 
 	// The first attachment of each type becomes primary
-	isPrimary := len(existingAttachments) == 0 // Create attachment record with direct database storage
+	isPrimary := len(existingAttachments) == 0
 	attachment := &entity.IssueAttachment{
 		IssueID:        issueID,
 		AttachmentType: attachmentType,
-		Filename:       filename,
-		FileType:       u.getFileExtension(filename),                       // Just the extension (png, jpg, etc.)
-		MimeType:       u.getMimeTypeFromFileOrContentType(filename, file), // Full MIME type (image/png, image/jpg, etc.)
-		FileSize:       fileSize,
+		Filename:       fileName,
+		FileType:       u.getFileExtension(fileName),
+		MimeType:       fileType,
+		FileSize:       0,
 		UploadedBy:     uploadedBy,
-		IsPrimary:      isPrimary, // Set based on whether this is the first of its type
-		Metadata:       fmt.Sprintf(`{"original_filename":"%s","status_context":"%s","upload_timestamp":"%s","is_primary":%t}`, filename, issue.Status, time.Now().Format(time.RFC3339), isPrimary),
-		// Store image content directly in entity for database storage
-		Content:     fileContent,
-		StoragePath: fmt.Sprintf("database://%d", issueID), // Indicate it's stored in DB
+		IsPrimary:      isPrimary,
+		Metadata:       fmt.Sprintf(`{"original_filename":"%s","status_context":"%s","upload_timestamp":"%s","is_primary":%t}`, fileName, issue.Status, time.Now().Format(time.RFC3339), isPrimary),
+		FileURL:        fileURL, // URL-only storage
+		StoragePath:    fileURL,
 	}
 
-	// Save to repository (this will store the content in the database)
+	// Save to repository (stores URL only)
 	err = u.issueRepo.CreateIssueAttachment(ctx, attachment)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save attachment: %v", err)
@@ -504,7 +384,7 @@ func (u *IssueUsecase) UploadIssueAttachment(ctx context.Context, issueID int, f
 	comment := &entity.IssueComment{
 		IssueID:    issueID,
 		UserID:     uploadedBy,
-		Comment:    fmt.Sprintf("Added %s attachment: %s", attachmentType, file.Filename()),
+		Comment:    fmt.Sprintf("Added %s attachment: %s", attachmentType, fileName),
 		IsInternal: false,
 	}
 
@@ -522,54 +402,19 @@ func (u *IssueUsecase) GetIssueAttachments(ctx context.Context, issueID int, att
 	return u.issueRepo.GetIssueAttachments(ctx, issueID, attachmentType)
 }
 
-// GetIssueAttachment retrieves a specific attachment with content
-func (u *IssueUsecase) GetIssueAttachment(ctx context.Context, attachmentID int, format string, encoding string, maxWidth, maxHeight int, thumbnail bool, size int) ([]byte, string, string, error) {
+// GetIssueAttachmentURL returns a specific attachment's URL (URL-only storage).
+func (u *IssueUsecase) GetIssueAttachmentURL(ctx context.Context, attachmentID int) (string, string, error) {
 	if attachmentID <= 0 {
-		return nil, "", "", errors.New("invalid attachment ID")
+		return "", "", errors.New("invalid attachment ID")
 	}
 	attachment, err := u.issueRepo.GetIssueAttachment(ctx, attachmentID)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("attachment not found: %v", err)
+		return "", "", fmt.Errorf("attachment not found: %v", err)
 	}
-
-	// Get content directly from database (stored in attachment.Content)
-	content := attachment.Content
-
-	if len(content) == 0 {
-		return nil, "", "", errors.New("attachment content not found")
-	} // For direct database storage, we use the content as-is for instant preview
-	// Determine actual format from content
-	actualFormat := format
-	if actualFormat == "" {
-		// Detect file type from content
-		if len(content) > 0 {
-			if bytes.HasPrefix(content, []byte("\xFF\xD8\xFF")) {
-				actualFormat = "jpeg"
-			} else if bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n")) {
-				actualFormat = "png"
-			} else if bytes.HasPrefix(content, []byte("GIF87a")) || bytes.HasPrefix(content, []byte("GIF89a")) {
-				actualFormat = "gif"
-			} else {
-				actualFormat = "unknown"
-			}
-		}
+	if attachment.FileURL == "" {
+		return "", "", errors.New("attachment URL not found")
 	}
-
-	// Handle encoding
-	var finalContent []byte
-	var contentEncoding string
-
-	if encoding == "base64" {
-		encoded := make([]byte, len(content)*2) // rough estimate
-		encodedLen := len(encoded)
-		finalContent = []byte(fmt.Sprintf("data:image/%s;base64,%s", actualFormat, string(encoded[:encodedLen])))
-		contentEncoding = "base64"
-	} else {
-		finalContent = content
-		contentEncoding = "binary"
-	}
-
-	return finalContent, actualFormat, contentEncoding, nil
+	return attachment.FileURL, attachment.MimeType, nil
 }
 
 // DeleteIssueAttachment removes an attachment
@@ -722,9 +567,78 @@ func (u *IssueUsecase) GetIssueAnalytics(ctx context.Context, startDate, endDate
 		return nil, errors.New("start date must be before end date")
 	}
 
-	// TODO: Implement GetIssueAnalytics in repository
-	// For now, return basic analytics
-	return &entity.IssueAnalytics{}, nil
+	// limit 0 = unlimited fetch; date filtering happens in memory in computeIssueAnalytics.
+	issues, _, err := u.issueRepo.List(ctx, "", 0, 0)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch issues for analytics: %w", err)
+	}
+
+	return computeIssueAnalytics(issues, startDate, endDate), nil
+}
+
+// computeIssueAnalytics aggregates analytics over issues reported in [startDate, endDate].
+func computeIssueAnalytics(issues []*entity.Issue, startDate, endDate time.Time) *entity.IssueAnalytics {
+	analytics := &entity.IssueAnalytics{
+		ByCategory:   make(map[string]int),
+		ByPriority:   make(map[string]int),
+		RecentTrends: make([]entity.IssueTrend, 0, 7),
+	}
+
+	// Trend window: the 7 calendar days ending at endDate, bucketed in UTC
+	// so day differences are exact 24h multiples.
+	endDay := time.Date(endDate.Year(), endDate.Month(), endDate.Day(), 0, 0, 0, 0, time.UTC)
+	dayCounts := make([]int, 7)
+	var resolutionHours float64
+	var resolvedCount int
+
+	for _, issue := range issues {
+		if issue == nil {
+			continue
+		}
+		if issue.ReportedAt.Before(startDate) || issue.ReportedAt.After(endDate) {
+			continue
+		}
+
+		analytics.TotalIssues++
+		switch issue.Status {
+		case string(entity.IssueStatusOpen):
+			analytics.OpenIssues++
+		case string(entity.IssueStatusInProgress):
+			analytics.InProgressIssues++
+		case string(entity.IssueStatusResolved):
+			analytics.ResolvedIssues++
+		case string(entity.IssueStatusClosed):
+			analytics.ClosedIssues++
+		}
+
+		analytics.ByCategory[issue.Category]++
+		analytics.ByPriority[issue.Priority]++
+
+		if issue.Status == string(entity.IssueStatusResolved) && issue.ResolvedAt != nil {
+			resolutionHours += issue.ResolvedAt.Sub(issue.ReportedAt).Hours()
+			resolvedCount++
+		}
+
+		reportedDay := time.Date(issue.ReportedAt.Year(), issue.ReportedAt.Month(), issue.ReportedAt.Day(), 0, 0, 0, 0, time.UTC)
+		diffDays := int(endDay.Sub(reportedDay).Hours() / 24)
+		if idx := 6 - diffDays; idx >= 0 && idx < 7 {
+			dayCounts[idx]++
+		}
+	}
+
+	if resolvedCount > 0 {
+		analytics.AvgResolutionTime = resolutionHours / float64(resolvedCount)
+	}
+
+	for i := range 7 {
+		day := endDay.AddDate(0, 0, i-6)
+		analytics.RecentTrends = append(analytics.RecentTrends, entity.IssueTrend{
+			Date:  day.Format("2006-01-02"),
+			Count: dayCounts[i],
+		})
+	}
+
+	return analytics
 }
 
 // AssignIssue assigns an issue to a user with proper tracking
@@ -770,7 +684,7 @@ func (u *IssueUsecase) AssignIssue(ctx context.Context, issueID, assignedTo, ass
 	_, err = u.AddIssueComment(ctx, issueID, assignedBy, assignmentComment, "assignment", false)
 	if err != nil {
 		// Log error but don't fail the assignment
-		// TODO: Add proper logging
+		// Comment failure is non-fatal; the assignment has already succeeded.
 	}
 
 	// Return updated issue
@@ -821,62 +735,6 @@ func (u *IssueUsecase) validateAttachmentForStatus(currentStatus, attachmentType
 	return fmt.Errorf("attachment type '%s' not allowed for status '%s'. Allowed types: %v", attachmentType, currentStatus, allowedTypes)
 }
 
-// isValidImageType checks if the file is a valid image
-func (u *IssueUsecase) isValidImageType(filename string, content []byte) bool {
-	// Check file extension
-	lower := strings.ToLower(filename)
-	validExtensions := []string{".jpg", ".jpeg", ".png", ".gif", ".webp"}
-
-	hasValidExt := false
-	for _, ext := range validExtensions {
-		if strings.HasSuffix(lower, ext) {
-			hasValidExt = true
-			break
-		}
-	}
-
-	if !hasValidExt {
-		return false
-	}
-
-	// Temporarily disable strict image validation for testing
-	// TODO: Re-enable once we confirm the full flow works
-	// _, _, err := image.DecodeConfig(bytes.NewReader(content))
-	// return err == nil
-
-	// For now, just check if content is not empty and has basic image signatures
-	if len(content) < 8 {
-		return false
-	}
-
-	// Check for common image signatures
-	hasImageSignature := bytes.HasPrefix(content, []byte("\xFF\xD8\xFF")) || // JPEG
-		bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n")) || // PNG
-		bytes.HasPrefix(content, []byte("GIF87a")) || // GIF87a
-		bytes.HasPrefix(content, []byte("GIF89a")) || // GIF89a
-		bytes.HasPrefix(content, []byte("RIFF")) // WebP (starts with RIFF)
-
-	return hasImageSignature
-}
-
-// getFileType extracts file type from filename
-func (u *IssueUsecase) getFileType(filename string) string {
-	lower := strings.ToLower(filename)
-	if strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg") {
-		return "image/jpeg"
-	}
-	if strings.HasSuffix(lower, ".png") {
-		return "image/png"
-	}
-	if strings.HasSuffix(lower, ".gif") {
-		return "image/gif"
-	}
-	if strings.HasSuffix(lower, ".webp") {
-		return "image/webp"
-	}
-	return "application/octet-stream"
-}
-
 // getFileExtension extracts just the file extension from filename
 func (u *IssueUsecase) getFileExtension(filename string) string {
 	lower := strings.ToLower(filename)
@@ -900,51 +758,6 @@ func (u *IssueUsecase) getFileExtension(filename string) string {
 	return "unknown"
 }
 
-// getMimeTypeFromExtension converts file extension to MIME type
-func (u *IssueUsecase) getMimeTypeFromExtension(extension string) string {
-	lower := strings.ToLower(extension)
-	switch lower {
-	case "jpg", "jpeg":
-		return "image/jpeg"
-	case "png":
-		return "image/png"
-	case "gif":
-		return "image/gif"
-	case "webp":
-		return "image/webp"
-	case "bmp":
-		return "image/bmp"
-	case "svg":
-		return "image/svg+xml"
-	default:
-		return "application/octet-stream"
-	}
-}
-
-// getMimeTypeFromFileOrContentType gets MIME type from file content type or derives from filename
-func (u *IssueUsecase) getMimeTypeFromFileOrContentType(filename string, file FileHeaderInterface) string {
-	// First try to get from the file content type (from frontend)
-	contentType := file.ContentType()
-	fmt.Printf("DEBUG: ContentType from file: '%s'\n", contentType)
-
-	if contentType != "" {
-		// If frontend sends 'png', convert to proper MIME type
-		if !strings.Contains(contentType, "/") {
-			mimeType := u.getMimeTypeFromExtension(contentType)
-			fmt.Printf("DEBUG: Converted extension '%s' to MIME type '%s'\n", contentType, mimeType)
-			return mimeType
-		}
-		// If it's already a proper MIME type like 'image/png', use it
-		fmt.Printf("DEBUG: Using provided MIME type '%s'\n", contentType)
-		return contentType
-	}
-
-	// Fallback to deriving from filename
-	fallbackMimeType := u.getFileType(filename)
-	fmt.Printf("DEBUG: Fallback MIME type from filename '%s': '%s'\n", filename, fallbackMimeType)
-	return fallbackMimeType
-}
-
 // GetIssuesByTenantID retrieves issues for a specific tenant with filtering and summary statistics
 func (u *IssueUsecase) GetIssuesByTenantID(ctx context.Context, tenantID int, status, category, assignedTo string, page, limit int) ([]*entity.Issue, int, map[string]int, error) {
 	// Validate inputs
@@ -966,6 +779,15 @@ func (u *IssueUsecase) GetIssuesByTenantID(ctx context.Context, tenantID int, st
 		}
 	}
 
+	// The issues table has an assigned_to column (see GetByID/AssignIssue),
+	// so an assignedTo filter applies to it directly via ListByTenantID.
+	if assignedTo != "" {
+		id, err := strconv.Atoi(assignedTo)
+		if err != nil || id <= 0 {
+			return nil, 0, nil, errors.New("invalid assignedTo value")
+		}
+	}
+
 	// Set default pagination
 	if page <= 0 {
 		page = 1
@@ -978,20 +800,46 @@ func (u *IssueUsecase) GetIssuesByTenantID(ctx context.Context, tenantID int, st
 		return nil, 0, nil, errors.New("tenant not found")
 	}
 
-	// For now, use the existing GetIssuesWithAttachmentsSummary method
-	// TODO: Implement ListByTenantID in repository if more specific filtering is needed
-	issues, total, err := u.issueRepo.GetIssuesWithAttachmentsSummary(ctx, tenantID, status, page, limit)
+	// Paged listing: GetIssuesWithAttachmentsSummary has no category/assignee
+	// filter, so use ListByTenantID when those filters are present.
+	var issues []*entity.Issue
+	var total int
+	if category == "" && assignedTo == "" {
+		issues, total, err = u.issueRepo.GetIssuesWithAttachmentsSummary(ctx, tenantID, status, page, limit)
+	} else {
+		issues, total, err = u.issueRepo.ListByTenantID(ctx, tenantID, status, category, assignedTo, page, limit)
+	}
 	if err != nil {
 		return nil, 0, nil, err
 	}
 
-	// Create basic summary stats - in real implementation this would be calculated properly
+	// Summary counts statuses over ALL of the tenant's issues, unpaginated
+	// (limit 0 = unlimited in ListByTenantID).
+	allIssues, _, err := u.issueRepo.ListByTenantID(ctx, tenantID, "", "", "", 0, 0)
+	if err != nil {
+		return nil, 0, nil, err
+	}
 	summary := map[string]int{
-		"total":       total,
+		"total":       len(allIssues),
 		"open":        0,
 		"in_progress": 0,
 		"resolved":    0,
 		"closed":      0,
+	}
+	for _, issue := range allIssues {
+		if issue == nil {
+			continue
+		}
+		switch issue.Status {
+		case string(entity.IssueStatusOpen):
+			summary["open"]++
+		case string(entity.IssueStatusInProgress):
+			summary["in_progress"]++
+		case string(entity.IssueStatusResolved):
+			summary["resolved"]++
+		case string(entity.IssueStatusClosed):
+			summary["closed"]++
+		}
 	}
 
 	return issues, total, summary, nil
@@ -1001,7 +849,7 @@ func (u *IssueUsecase) GetIssuesByTenantID(ctx context.Context, tenantID int, st
 
 // UpdateToInProgressWithImages updates an issue to in_progress status with progress images
 // This is called by maintenance staff when they start working on the issue
-func (u *IssueUsecase) UpdateToInProgressWithImages(ctx context.Context, issueID int, staffID int, progressImages []FileHeaderInterface, progressNotes string) (*entity.Issue, error) {
+func (u *IssueUsecase) UpdateToInProgressWithImages(ctx context.Context, issueID int, staffID int, progressImages []IssueImageURL, progressNotes string) (*entity.Issue, error) {
 	// Validate inputs
 	if issueID <= 0 {
 		return nil, errors.New("invalid issue ID")
@@ -1023,7 +871,7 @@ func (u *IssueUsecase) UpdateToInProgressWithImages(ctx context.Context, issueID
 	// Process progress images if provided
 	var attachments []*entity.IssueAttachment
 	for i, imageFile := range progressImages {
-		if imageFile == nil {
+		if imageFile.FileURL == "" {
 			continue
 		}
 		// Process each image
@@ -1049,7 +897,7 @@ func (u *IssueUsecase) UpdateToInProgressWithImages(ctx context.Context, issueID
 
 // UpdateToResolvedWithImages updates an issue to resolved status with completion images
 // This is called by maintenance staff when they complete the repair work
-func (u *IssueUsecase) UpdateToResolvedWithImages(ctx context.Context, issueID int, staffID int, completionImages []FileHeaderInterface, completionNotes string) (*entity.Issue, error) {
+func (u *IssueUsecase) UpdateToResolvedWithImages(ctx context.Context, issueID int, staffID int, completionImages []IssueImageURL, completionNotes string) (*entity.Issue, error) {
 	// Validate inputs
 	if issueID <= 0 {
 		return nil, errors.New("invalid issue ID")
@@ -1071,7 +919,7 @@ func (u *IssueUsecase) UpdateToResolvedWithImages(ctx context.Context, issueID i
 	// Process completion images if provided
 	var attachments []*entity.IssueAttachment
 	for i, imageFile := range completionImages {
-		if imageFile == nil {
+		if imageFile.FileURL == "" {
 			continue
 		}
 		// Process each image
@@ -1097,7 +945,7 @@ func (u *IssueUsecase) UpdateToResolvedWithImages(ctx context.Context, issueID i
 
 // UpdateToClosedWithImages updates an issue to closed status with feedback images
 // This is called by tenants when they verify and approve the completed work
-func (u *IssueUsecase) UpdateToClosedWithImages(ctx context.Context, issueID int, tenantID int, feedbackImages []FileHeaderInterface, feedbackNotes string, rating int) (*entity.Issue, error) {
+func (u *IssueUsecase) UpdateToClosedWithImages(ctx context.Context, issueID int, tenantID int, feedbackImages []IssueImageURL, feedbackNotes string, rating int) (*entity.Issue, error) {
 	// Validate inputs
 	if issueID <= 0 {
 		return nil, errors.New("invalid issue ID")
@@ -1127,7 +975,7 @@ func (u *IssueUsecase) UpdateToClosedWithImages(ctx context.Context, issueID int
 	// Process feedback images if provided
 	var attachments []*entity.IssueAttachment
 	for i, imageFile := range feedbackImages {
-		if imageFile == nil {
+		if imageFile.FileURL == "" {
 			continue
 		}
 		// Process each image
@@ -1151,48 +999,25 @@ func (u *IssueUsecase) UpdateToClosedWithImages(ctx context.Context, issueID int
 	return u.issueRepo.GetByID(ctx, issueID)
 }
 
-// processImageToAttachment converts a file upload to an IssueAttachment entity
-func (u *IssueUsecase) processImageToAttachment(file FileHeaderInterface, attachmentType string, uploadedBy int, isPrimary bool) (*entity.IssueAttachment, error) {
-	// Open and validate the file
-	src, err := file.Open()
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %v", err)
+// processImageToAttachment converts a URL-only image reference to an IssueAttachment entity.
+func (u *IssueUsecase) processImageToAttachment(img IssueImageURL, attachmentType string, uploadedBy int, isPrimary bool) (*entity.IssueAttachment, error) {
+	if img.FileURL == "" {
+		return nil, errors.New("image URL is required (URL-only storage)")
 	}
-	defer src.Close()
-
-	// Read file content
-	fileContent, err := io.ReadAll(src)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read file content: %v", err)
+	if img.FileName == "" {
+		return nil, errors.New("file name is required")
 	}
-
-	// Validate file type (images only for now)
-	filename := file.Filename()
-	fileSize := file.Size()
-
-	if !u.isValidImageType(filename, fileContent) {
-		return nil, errors.New("invalid file type. Only image files are allowed")
-	}
-	// Generate thumbnail for the image
-	thumbnail, err := u.generateImageThumbnail(fileContent)
-	if err != nil {
-		// Log error but don't fail the upload
-		thumbnail = nil
-	}
-
-	// Create attachment entity
 	attachment := &entity.IssueAttachment{
 		AttachmentType: attachmentType,
-		Filename:       filename,
-		FileType:       u.getMimeTypeFromContent(fileContent),
-		FileSize:       fileSize,
-		Content:        fileContent,
-		Thumbnail:      thumbnail,
+		Filename:       img.FileName,
+		FileType:       u.getFileExtension(img.FileName),
+		MimeType:       img.FileType,
+		FileURL:        img.FileURL,
+		StoragePath:    img.FileURL,
 		IsPrimary:      isPrimary,
 		UploadedBy:     uploadedBy,
 		UploadedAt:     time.Now(),
 	}
-
 	return attachment, nil
 }
 
@@ -1214,7 +1039,7 @@ func (u *IssueUsecase) GetIssueWithFullWorkflow(ctx context.Context, issueID int
 }
 
 // ReportIssueWithMultipleImages creates a new issue with multiple initial report images
-func (u *IssueUsecase) ReportIssueWithMultipleImages(ctx context.Context, tenantID int, reportedByID int, description string, reportImages []FileHeaderInterface) (*entity.Issue, error) { // First create the basic issue with default values
+func (u *IssueUsecase) ReportIssueWithMultipleImages(ctx context.Context, tenantID int, reportedByID int, description string, reportImages []IssueImageURL) (*entity.Issue, error) { // First create the basic issue with default values
 	issue, err := u.ReportIssue(ctx, tenantID, reportedByID, description, "medium", "", 0, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create issue: %v", err)
@@ -1224,7 +1049,7 @@ func (u *IssueUsecase) ReportIssueWithMultipleImages(ctx context.Context, tenant
 	if len(reportImages) > 0 {
 		var attachments []*entity.IssueAttachment
 		for i, imageFile := range reportImages {
-			if imageFile == nil {
+			if imageFile.FileURL == "" {
 				continue
 			} // Process each report image
 			attachment, err := u.processImageToAttachment(imageFile, "report", reportedByID, i == 0)
@@ -1243,7 +1068,6 @@ func (u *IssueUsecase) ReportIssueWithMultipleImages(ctx context.Context, tenant
 			err = u.issueRepo.CreateIssueAttachment(ctx, attachment)
 			if err != nil {
 				// Log error but don't fail the entire operation
-				fmt.Printf("Warning: failed to save attachment: %v", err)
 			}
 		}
 	}

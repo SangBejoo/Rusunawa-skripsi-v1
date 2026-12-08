@@ -43,9 +43,12 @@ func CorsMiddleware(next http.Handler) http.Handler {
 
 		if isAllowed {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
-		} else {
-			// For debugging: allow all origins in development (remove this for production)
-			w.Header().Set("Access-Control-Allow-Origin", "*")
+		} else if origin != "" {
+			// Disallowed origin: no ACAO header (browser blocks).
+			// Wildcard "*" is incompatible with Allow-Credentials and
+			// must never be emitted here.
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
 		}
 
 		// Handle preflight OPTIONS request

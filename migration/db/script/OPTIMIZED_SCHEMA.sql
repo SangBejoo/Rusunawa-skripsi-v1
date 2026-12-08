@@ -131,7 +131,6 @@ CREATE TABLE tenant_documents (
     file_url TEXT,
     file_name TEXT,
     file_type TEXT,
-    content BYTEA,
     is_image BOOLEAN DEFAULT FALSE,
     status document_status DEFAULT 'pending',
     notes TEXT,
@@ -226,10 +225,10 @@ CREATE TABLE rooms (
 CREATE TABLE room_images (
     image_id SERIAL PRIMARY KEY,
     room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
-    image_data BYTEA NOT NULL, -- Store image binary data directly
+    image_url TEXT NOT NULL, -- URL-only storage; client uploads to object storage first
     image_name TEXT NOT NULL,
     content_type TEXT NOT NULL, -- image/jpeg, image/png, etc.
-    file_size INTEGER NOT NULL CHECK (file_size > 0),
+    file_size INTEGER NOT NULL DEFAULT 0 CHECK (file_size >= 0),
     is_primary BOOLEAN DEFAULT FALSE, -- Mark primary display image
     uploaded_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(room_id, is_primary) DEFERRABLE INITIALLY DEFERRED -- Only one primary image per room
@@ -282,13 +281,10 @@ CREATE TABLE invoices (
     tenant_id INTEGER NOT NULL REFERENCES tenants(tenant_id),
     invoice_number VARCHAR(50) UNIQUE NOT NULL,
     total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount > 0),
-    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0), -- Alias for backward compatibility
     status invoice_status DEFAULT 'unpaid',
     issue_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    issued_at TIMESTAMPTZ, -- Alias for backward compatibility
     due_date TIMESTAMPTZ NOT NULL,
     paid_date TIMESTAMPTZ,
-    paid_at TIMESTAMPTZ, -- Alias for backward compatibility
     notes TEXT,
     payment_method payment_method DEFAULT 'manual',
     midtrans_payment_id VARCHAR(255),
@@ -350,12 +346,10 @@ CREATE TABLE payment_proofs (
     file_name VARCHAR(255) NOT NULL,
     file_type VARCHAR(50) NOT NULL,
     
-    -- Database-only image storage (primary storage method)
-    image_content BYTEA NOT NULL,
+    -- URL-only storage: proof lives at file_url (object storage)
     content_encoding VARCHAR(20) DEFAULT 'base64',
     image_format VARCHAR(10),
     image_size_bytes INTEGER,
-    base64_thumbnail TEXT,
     
     -- Bank transfer details
     bank_name VARCHAR(100),
@@ -479,8 +473,7 @@ CREATE TABLE issue_attachments (
     file_type VARCHAR(100) NOT NULL,
     mime_type VARCHAR(100) NOT NULL,
     file_size_bytes INTEGER NOT NULL,
-    content BYTEA NOT NULL, -- Store image/file content directly as bytes for instant preview
-    thumbnail BYTEA, -- Optional thumbnail for large images
+    file_url TEXT, -- URL-only storage; client uploads to object storage first
     attachment_type VARCHAR(50) NOT NULL DEFAULT 'report', -- Primary types: 'report', 'progress', 'completion', 'feedback'
     status_when_uploaded VARCHAR(50) NOT NULL, -- The issue status when this was uploaded
     is_primary BOOLEAN DEFAULT FALSE, -- Primary/featured attachment per type (first attachment of each type becomes primary)
@@ -493,7 +486,7 @@ CREATE TABLE issue_attachments (
     deleted_by INTEGER REFERENCES users(user_id), -- Who deleted the attachment
     context_description TEXT, -- Description of the attachment context
     metadata JSONB, -- Additional metadata like EXIF data, compression info, etc.
-    CONSTRAINT check_file_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 104857600), -- Max 100MB
+    CONSTRAINT check_file_size CHECK (file_size_bytes >= 0 AND file_size_bytes <= 104857600), -- Max 100MB
     CONSTRAINT check_attachment_type CHECK (attachment_type IN ('report', 'progress', 'completion', 'feedback'))
 );
 
@@ -530,7 +523,6 @@ CREATE TABLE issue_images (
     image_id SERIAL PRIMARY KEY,
     issue_id INTEGER NOT NULL REFERENCES issues(issue_id) ON DELETE CASCADE,
     image_filename VARCHAR(255) NOT NULL,
-    image_content BYTEA NOT NULL, -- Direct byte storage
     image_width INTEGER,
     image_height INTEGER,
     upload_time TIMESTAMPTZ DEFAULT NOW(),
@@ -709,8 +701,6 @@ CREATE INDEX idx_issue_attachments_status_context ON issue_attachments(status_wh
 CREATE INDEX idx_issue_attachments_uploaded_by ON issue_attachments(uploaded_by);
 CREATE INDEX idx_issue_attachments_uploaded_at ON issue_attachments(uploaded_at);
 
--- Index for efficient content retrieval (partial index for non-null content)
-CREATE INDEX idx_issue_attachments_content_exists ON issue_attachments(attachment_id) WHERE content IS NOT NULL AND is_deleted = FALSE;
 
 -- Index for image dimensions (useful for preview scaling)
 CREATE INDEX idx_issue_attachments_dimensions ON issue_attachments(image_width, image_height) WHERE image_width IS NOT NULL;
@@ -885,42 +875,8 @@ CREATE TRIGGER trigger_update_room_codes
     EXECUTE FUNCTION update_room_codes();
 
 -- ============================================================================
--- BACKWARD COMPATIBILITY SYNCHRONIZATION TRIGGERS
--- ============================================================================
-
--- Function to synchronize duplicate invoice columns for backward compatibility
-CREATE OR REPLACE FUNCTION sync_invoice_compatibility_columns()
-RETURNS TRIGGER AS $$
-BEGIN
-    -- Sync amount with total_amount
-    IF NEW.total_amount IS DISTINCT FROM OLD.total_amount OR TG_OP = 'INSERT' THEN
-        NEW.amount := NEW.total_amount;
-    ELSIF NEW.amount IS DISTINCT FROM OLD.amount THEN
-        NEW.total_amount := NEW.amount;
-    END IF;
-    
-    -- Sync paid_at with paid_date
-    IF NEW.paid_date IS DISTINCT FROM OLD.paid_date OR TG_OP = 'INSERT' THEN
-        NEW.paid_at := NEW.paid_date;
-    ELSIF NEW.paid_at IS DISTINCT FROM OLD.paid_at THEN
-        NEW.paid_date := NEW.paid_at;
-    END IF;
-    
-    -- Sync issued_at with issue_date
-    IF NEW.issue_date IS DISTINCT FROM OLD.issue_date OR TG_OP = 'INSERT' THEN
-        NEW.issued_at := NEW.issue_date;
-    ELSIF NEW.issued_at IS DISTINCT FROM OLD.issued_at THEN
-        NEW.issue_date := NEW.issued_at;
-    END IF;
-    
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER sync_invoice_backward_compatibility
-    BEFORE INSERT OR UPDATE ON invoices
-    FOR EACH ROW 
-    EXECUTE FUNCTION sync_invoice_compatibility_columns();
+-- INVOICE SYNC TRIGGER REMOVED (2026-12-08): columns amount/issued_at/paid_at dropped;
+-- code reads/writes total_amount/issue_date/paid_date only.
 
 -- Function to synchronize booking approval columns for backward compatibility
 CREATE OR REPLACE FUNCTION sync_booking_approval_compatibility_columns()

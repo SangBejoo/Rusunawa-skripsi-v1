@@ -2,14 +2,24 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"math/rand"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 )
+
+// generateResetToken creates a 128-bit random password reset token.
+func generateResetToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(fmt.Sprintf("crypto/rand unavailable: %v", err))
+	}
+	return hex.EncodeToString(b)
+}
 
 type TenantAuthRepository struct {
 	db *sql.DB
@@ -21,11 +31,7 @@ func NewTenantAuthRepository(db *sql.DB) *TenantAuthRepository {
 	}
 }
 
-// generateSimpleResetToken creates a simple 6-digit password reset code
-func generateSimpleResetToken() string {
-	// Generate a random 6-digit number (100000-999999)
-	return fmt.Sprintf("%06d", rand.Intn(900000)+100000)
-}
+func generateSimpleResetToken() string { return generateResetToken() }
 
 // CreatePasswordReset stores a password reset token for a tenant
 func (r *TenantAuthRepository) CreatePasswordReset(ctx context.Context, tenantID int) (*entity.TenantPasswordReset, error) {

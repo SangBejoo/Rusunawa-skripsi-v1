@@ -2,9 +2,11 @@ package analytics
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	base "github.com/SangBejoo/Rusunawa/gen/proto"
+	"github.com/SangBejoo/Rusunawa/internal/util"
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	analyticsUseCase "github.com/SangBejoo/Rusunawa/internal/usecase/analytics"
 	"google.golang.org/grpc/codes"
@@ -27,7 +29,7 @@ func NewHandler(analyticsUC analyticsUseCase.UseCase) *Handler {
 func (h *Handler) GetOverallMetrics(ctx context.Context, req *emptypb.Empty) (*base.OverallMetricsResponse, error) {
 	metrics, err := h.analyticsUC.GetOverallMetrics(ctx)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get overall metrics: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.OverallMetricsResponse{
@@ -61,7 +63,7 @@ func (h *Handler) GetDailyAnalytics(ctx context.Context, req *base.DailyAnalytic
 
 	analytics, err := h.analyticsUC.GetDailyAnalytics(ctx, date)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get daily analytics: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.DailyAnalyticsResponse{
@@ -91,7 +93,7 @@ func (h *Handler) GetMonthlyAnalytics(ctx context.Context, req *base.MonthlyAnal
 
 	analytics, err := h.analyticsUC.GetMonthlyAnalytics(ctx, year, month)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get monthly analytics: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	return &base.MonthlyAnalyticsResponse{
@@ -137,7 +139,7 @@ func (h *Handler) GetRevenueByMethod(ctx context.Context, req *base.RevenueByMet
 
 	revenue, err := h.analyticsUC.GetRevenueByMethod(ctx, filter)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get revenue by method: %v", err)
+		return nil, util.Error(err, slogError)
 	}
 
 	// Convert to protobuf format
@@ -158,3 +160,5 @@ func (h *Handler) GetRevenueByMethod(ctx context.Context, req *base.RevenueByMet
 		},
 	}, nil
 }
+
+func slogError(err error) { slog.Error("handler error", "err", err) }

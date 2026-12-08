@@ -425,7 +425,6 @@ func (r *TenantRepository) Delete(ctx context.Context, id int) error {
 // UpdateTenantLocation updates the tenant's location and calculates distance to campus
 func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID int, latitude, longitude float64) error {
 	// For debug logging
-	fmt.Printf("Attempting to update location for tenant ID: %d\n", tenantID)
 
 	// Start a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -462,7 +461,6 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID in
 	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 	distanceKm := earthRadiusKm * c
 
-	fmt.Printf("Calculated distance: %.2f km\n", distanceKm)
 
 	// Update tenant's location and distance
 	_, err = tx.ExecContext(ctx, `
@@ -482,7 +480,6 @@ func (r *TenantRepository) UpdateTenantLocation(ctx context.Context, tenantID in
 		return fmt.Errorf("error committing transaction: %w", err)
 	}
 
-	fmt.Printf("Location updated successfully for tenant ID: %d\n", tenantID)
 
 	return nil
 }
@@ -772,8 +769,34 @@ func (r *TenantRepository) GetCurrentRoomAssignment(ctx context.Context, tenantI
 		return nil, fmt.Errorf("error fetching current room assignment: %w", err)
 	}
 
-	// TODO: Fetch room amenities if needed
-	// assignment.Amenities, _ = r.getRoomAmenities(ctx, assignment.RoomID)
+	amenitiesQuery := `
+		SELECT room_id, name, custom_feature_name, description, quantity, added_at
+		FROM room_amenities
+		WHERE room_id = $1
+		ORDER BY added_at
+	`
+	rows, err := r.db.QueryContext(ctx, amenitiesQuery, assignment.RoomID)
+	if err != nil {
+		return nil, fmt.Errorf("error fetching room amenities: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		amenity := &entity.RoomAmenity{}
+		if err := rows.Scan(
+			&amenity.RoomID,
+			&amenity.Name,
+			&amenity.CustomFeatureName,
+			&amenity.Description,
+			&amenity.Quantity,
+			&amenity.AddedAt,
+		); err != nil {
+			return nil, fmt.Errorf("error scanning room amenity: %w", err)
+		}
+		assignment.Amenities = append(assignment.Amenities, amenity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error fetching room amenities: %w", err)
+	}
 
 	return &assignment, nil
 }

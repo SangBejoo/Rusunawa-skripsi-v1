@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"github.com/SangBejoo/Rusunawa/internal/utils/midtrans"
 )
 
@@ -59,13 +60,21 @@ func (h *MidtransHTTPHandler) HandleSnapTokenGeneration(w http.ResponseWriter, r
 	// Parse request body
 	var req SnapTokenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, fmt.Sprintf("Invalid request body: %v", err), http.StatusBadRequest)
+		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 
 	// Validate request
 	if req.BookingID <= 0 && req.InvoiceID <= 0 {
 		http.Error(w, "Either bookingId or invoiceId must be provided", http.StatusBadRequest)
+		return
+	}
+
+	// Snap tokens are paid by the authenticated tenant only: invoice/booking
+	// must belong to the JWT identity. Anonymous callers are rejected.
+	tenantID := jwt.TenantIDFromContext(r.Context())
+	if tenantID == 0 {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
 
@@ -93,10 +102,14 @@ func (h *MidtransHTTPHandler) HandleSnapTokenGeneration(w http.ResponseWriter, r
 	var items []midtrans.Item
 
 	if req.InvoiceID > 0 {
-		// Get invoice details
+		// Get invoice details — ownership enforced against JWT tenant.
 		invoice, err := h.paymentUseCase.GetInvoice(r.Context(), req.InvoiceID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to get invoice: %v", err), http.StatusInternalServerError)
+			http.Error(w, "invoice not found", http.StatusNotFound)
+			return
+		}
+		if invoice.TenantID != tenantID {
+			http.Error(w, "invoice not found", http.StatusNotFound)
 			return
 		}
 		orderID = fmt.Sprintf("INV-%d-%d", req.InvoiceID, invoice.CreatedAt.Unix())
@@ -122,21 +135,10 @@ func (h *MidtransHTTPHandler) HandleSnapTokenGeneration(w http.ResponseWriter, r
 			})
 		}
 	} else if req.BookingID > 0 {
-		// For booking, we'll need to get booking details
-		// This is a simplified version - in a real implementation, you'd fetch booking details
-		orderID = fmt.Sprintf("BOOK-%d-%d", req.BookingID, r.Context().Value("timestamp"))
-
-		// Try to get booking amount from payment usecase or database
-		// This is a placeholder - you should implement GetBooking method in your usecase
-		amount = 50000 // This should be replaced with actual booking amount
-		description = fmt.Sprintf("Payment for booking %d", req.BookingID)
-
-		items = append(items, midtrans.Item{
-			ID:       fmt.Sprintf("BOOK-%d", req.BookingID),
-			Name:     description,
-			Price:    amount,
-			Quantity: 1,
-		})
+		// Booking-only tokens need a real invoice for amount/ownership;
+		// refuse rather than charging a hardcoded placeholder.
+		http.Error(w, "invoiceId is required for snap token generation", http.StatusBadRequest)
+		return
 	}
 
 	// Generate snap token using Midtrans client
@@ -148,7 +150,7 @@ func (h *MidtransHTTPHandler) HandleSnapTokenGeneration(w http.ResponseWriter, r
 		items,
 	)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Failed to generate snap token: %v", err), http.StatusInternalServerError)
+		http.Error(w, "failed to generate snap token", http.StatusInternalServerError)
 		return
 	}
 
@@ -171,7 +173,7 @@ func (h *MidtransHTTPHandler) HandleSnapTokenGeneration(w http.ResponseWriter, r
 
 	// Send response
 	if err := json.NewEncoder(w).Encode(response); err != nil {
-		http.Error(w, fmt.Sprintf("Failed to encode response: %v", err), http.StatusInternalServerError)
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
 		return
 	}
 }

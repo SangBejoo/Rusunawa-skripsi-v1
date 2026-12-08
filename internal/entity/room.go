@@ -185,7 +185,7 @@ func (ra *RoomAmenity) FromProtoInput(proto *base.RoomAmenityInput, roomID int) 
 type RoomImage struct {
 	ImageID     int       `db:"image_id" json:"image_id"`
 	RoomID      int       `db:"room_id" json:"room_id"`
-	ImageData   []byte    `db:"image_data" json:"-"` // Don't include in JSON by default
+	ImageURL    string    `db:"image_url" json:"image_url"`
 	ImageName   string    `db:"image_name" json:"image_name"`
 	ContentType string    `db:"content_type" json:"content_type"`
 	FileSize    int       `db:"file_size" json:"file_size"`
@@ -206,6 +206,7 @@ func (ri *RoomImage) ToProto() *base.RoomImage {
 		FileSize:    int32(ri.FileSize),
 		IsPrimary:   ri.IsPrimary,
 		UploadedAt:  timestamppb.New(ri.UploadedAt),
+		ImageUrl:    ri.ImageURL,
 	}
 }
 
@@ -217,7 +218,7 @@ func (ri *RoomImage) ToProtoWithData() *base.GetRoomImageResponse {
 	return &base.GetRoomImageResponse{
 		ImageId:     int32(ri.ImageID),
 		RoomId:      int32(ri.RoomID),
-		ImageData:   ri.ImageData,
+		ImageUrl:    ri.ImageURL,
 		ImageName:   ri.ImageName,
 		ContentType: ri.ContentType,
 		FileSize:    int32(ri.FileSize),
@@ -234,7 +235,7 @@ func (ri *RoomImage) ToProtoWithDataForListing() *base.RoomImageWithData {
 	return &base.RoomImageWithData{
 		ImageId:     int32(ri.ImageID),
 		RoomId:      int32(ri.RoomID),
-		ImageData:   ri.ImageData,
+		ImageUrl:    ri.ImageURL,
 		ImageName:   ri.ImageName,
 		ContentType: ri.ContentType,
 		FileSize:    int32(ri.FileSize),
@@ -249,10 +250,9 @@ func (ri *RoomImage) FromProtoInput(proto *base.RoomImageInput, roomID int) {
 		return
 	}
 	ri.RoomID = roomID
-	ri.ImageData = proto.ImageData
+	ri.ImageURL = proto.ImageUrl
 	ri.ImageName = proto.ImageName
 	ri.ContentType = proto.ContentType
-	ri.FileSize = len(proto.ImageData)
 	ri.IsPrimary = proto.IsPrimary
 	ri.UploadedAt = time.Now()
 }

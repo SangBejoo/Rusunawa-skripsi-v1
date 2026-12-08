@@ -364,15 +364,14 @@ func (r *RoomRepository) CreateRoom(ctx context.Context, room *entity.Room) erro
 
 			// Insert the image
 			err = tx.QueryRowContext(ctx, `
-				INSERT INTO room_images (room_id, image_data, image_name, content_type, file_size, is_primary)
-				VALUES ($1, $2, $3, $4, $5, $6)
+				INSERT INTO room_images (room_id, image_url, image_name, content_type, is_primary)
+				VALUES ($1, $2, $3, $4, $5)
 				RETURNING image_id, uploaded_at
 			`,
 				image.RoomID,
-				image.ImageData,
+				image.ImageURL,
 				image.ImageName,
 				image.ContentType,
-				len(image.ImageData),
 				image.IsPrimary,
 			).Scan(&image.ImageID, &image.UploadedAt)
 
@@ -600,7 +599,7 @@ func (r *RoomRepository) RemoveRoomAmenity(ctx context.Context, roomID int, amen
 // GetRoomImages gets all images for a room (WITH binary data for preview)
 func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*entity.RoomImage, error) {
 	query := `
-		SELECT image_id, room_id, image_data, image_name, content_type, file_size, is_primary, uploaded_at
+		SELECT image_id, room_id, image_url, image_name, content_type, file_size, is_primary, uploaded_at
 		FROM room_images 
 		WHERE room_id = $1 
 		ORDER BY is_primary DESC, uploaded_at ASC
@@ -618,7 +617,7 @@ func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*enti
 		err := rows.Scan(
 			&image.ImageID,
 			&image.RoomID,
-			&image.ImageData, // Now includes binary data
+			&image.ImageURL,
 			&image.ImageName,
 			&image.ContentType,
 			&image.FileSize,
@@ -641,7 +640,7 @@ func (r *RoomRepository) GetRoomImages(ctx context.Context, roomID int) ([]*enti
 // GetRoomImageByID gets a single room image with binary data
 func (r *RoomRepository) GetRoomImageByID(ctx context.Context, imageID int) (*entity.RoomImage, error) {
 	query := `
-		SELECT image_id, room_id, image_data, image_name, content_type, file_size, is_primary, uploaded_at
+		SELECT image_id, room_id, image_url, image_name, content_type, file_size, is_primary, uploaded_at
 		FROM room_images 
 		WHERE image_id = $1
 	`
@@ -650,7 +649,7 @@ func (r *RoomRepository) GetRoomImageByID(ctx context.Context, imageID int) (*en
 	err := r.db.QueryRowContext(ctx, query, imageID).Scan(
 		&image.ImageID,
 		&image.RoomID,
-		&image.ImageData,
+		&image.ImageURL,
 		&image.ImageName,
 		&image.ContentType,
 		&image.FileSize,
@@ -688,12 +687,12 @@ func (r *RoomRepository) AddRoomImage(ctx context.Context, image *entity.RoomIma
 
 	// Insert the new image
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO room_images (room_id, image_data, image_name, content_type, file_size, is_primary)
+		INSERT INTO room_images (room_id, image_url, image_name, content_type, file_size, is_primary)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING image_id, uploaded_at
 	`,
 		image.RoomID,
-		image.ImageData,
+		image.ImageURL,
 		image.ImageName,
 		image.ContentType,
 		image.FileSize,

@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -15,6 +19,7 @@ import (
 	"github.com/SangBejoo/Rusunawa/init/infra"
 	"github.com/SangBejoo/Rusunawa/internal/dependency"
 	"github.com/SangBejoo/Rusunawa/internal/middleware"
+	"github.com/SangBejoo/Rusunawa/util"
 )
 
 func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repository) error {
@@ -44,6 +49,12 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 	dependency.RegisterMidtransCallbackRoute(httpMux, cfg, repo)
 	// Register WebSocket routes for streaming analytics
 	dependency.RegisterWebSocketRoutes(httpMux, cfg, repo)
+	// Register obscured Scalar API docs (disabled unless SWAGGER_DOCS_TOKEN is set)
+	dependency.RegisterSwaggerDocsRoutes(httpMux,
+		util.GetEnv("SWAGGER_SPEC_PATH", "gen/swagger/api.swagger.json"),
+		util.GetEnv("SWAGGER_DOCS_TOKEN", ""),
+		"rusunawa",
+	)
 
 	// Create auth cookie middleware
 	cookieMiddleware := middleware.NewAuthCookieMiddleware(
@@ -56,8 +67,20 @@ func RunGatewayRestServer(ctx context.Context, cfg config.Main, repo infra.Repos
 	authHandler := cookieMiddleware.Handler(httpMux)
 	corsHandler := CorsMiddleware(authHandler)
 
-	// Start the server with CORS enabled
+	// Start the server with CORS enabled; return server for graceful shutdown.
 	address := fmt.Sprintf(":%d", cfg.RestServer.Port)
 	slog.Info(fmt.Sprintf("REST Gateway server listening at %s", address))
-	return http.ListenAndServe(address, corsHandler)
+	srv := &http.Server{Addr: address, Handler: corsHandler}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error(fmt.Sprintf("REST Gateway server error: %v", err))
+		}
+	}()
+	// Block until SIGINT/SIGTERM, then drain in-flight requests.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
 }

@@ -18,7 +18,7 @@ import (
 type TenantUsecase struct {
 	tenantRepo   *tenantRepo.TenantRepository
 	bookingRepo  *bookingRepo.BookingRepository
-	paymentRepo  *paymentRepo.PaymentRepositoryImpl
+	paymentRepo  *paymentRepo.SQLPaymentRepository
 	invoiceRepo  *paymentRepo.SQLInvoiceRepository
 	documentRepo *documentRepo.DocumentRepository
 }
@@ -26,7 +26,7 @@ type TenantUsecase struct {
 func NewTenantUsecase(
 	tenantRepo *tenantRepo.TenantRepository,
 	bookingRepo *bookingRepo.BookingRepository,
-	paymentRepo *paymentRepo.PaymentRepositoryImpl,
+	paymentRepo *paymentRepo.SQLPaymentRepository,
 	invoiceRepo *paymentRepo.SQLInvoiceRepository,
 	documentRepo *documentRepo.DocumentRepository,
 ) *TenantUsecase {
@@ -277,7 +277,6 @@ func (u *TenantUsecase) GetTenantsWithDetails(ctx context.Context, page, limit i
 		err = u.populateTenantDetails(ctx, tenant)
 		if err != nil {
 			// Log the error but continue with other tenants
-			fmt.Printf("Warning: failed to populate details for tenant %d: %v\n", tenant.ID, err)
 		}
 	}
 
@@ -289,32 +288,27 @@ func (u *TenantUsecase) populateTenantDetails(ctx context.Context, tenant *entit
 	// Get current room assignment
 	currentRoom, err := u.tenantRepo.GetCurrentRoomAssignment(ctx, tenant.ID)
 	if err != nil {
-		fmt.Printf("Warning: failed to fetch current room assignment for tenant %d: %v\n", tenant.ID, err)
 	}
 	tenant.CurrentRoomAssignment = currentRoom
 
 	// Get tenant bookings
 	bookings, _, err := u.bookingRepo.GetByTenantID(ctx, fmt.Sprintf("%d", tenant.ID), "", 1, 50)
 	if err != nil {
-		fmt.Printf("Warning: failed to fetch bookings for tenant %d: %v\n", tenant.ID, err)
 	}
 
 	// Get tenant payments
-	payments, _, err := u.paymentRepo.GetByTenantID(ctx, tenant.ID, 1, 50)
+	payments, _, err := u.paymentRepo.GetByTenantID(ctx, tenant.ID, "", 1, 50)
 	if err != nil {
-		fmt.Printf("Warning: failed to fetch payments for tenant %d: %v\n", tenant.ID, err)
 	}
 
 	// Get tenant invoices
 	invoices, _, err := u.invoiceRepo.GetInvoicesByTenantID(ctx, tenant.ID, "", 1, 50)
 	if err != nil {
-		fmt.Printf("Warning: failed to fetch invoices for tenant %d: %v\n", tenant.ID, err)
 	}
 
 	// Get tenant documents
 	documents, _, err := u.documentRepo.GetDocumentsByTenantID(ctx, int64(tenant.ID), 0, 1, 50)
 	if err != nil {
-		fmt.Printf("Warning: failed to fetch documents for tenant %d: %v\n", tenant.ID, err)
 	}
 
 	// Store the related data in the tenant entity

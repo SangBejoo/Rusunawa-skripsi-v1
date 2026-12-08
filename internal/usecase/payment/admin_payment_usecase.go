@@ -2,10 +2,16 @@ package payment
 
 import (
 	"context"
+	"encoding/csv"
+	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SangBejoo/Rusunawa/internal/entity"
+	"github.com/google/uuid"
 )
 
 // AdminPaymentUseCase defines business logic for admin payment operations
@@ -97,10 +103,10 @@ func (uc *adminPaymentUseCase) GetPendingManualPayments(ctx context.Context, fil
 
 	// Apply additional filters
 	if filter.DateFrom != nil {
-		repoFilter["date_from"] = filter.DateFrom
+		repoFilter["start_date"] = filter.DateFrom
 	}
 	if filter.DateTo != nil {
-		repoFilter["date_to"] = filter.DateTo
+		repoFilter["end_date"] = filter.DateTo
 	}
 	if filter.TenantID != nil {
 		repoFilter["tenant_id"] = *filter.TenantID
@@ -140,7 +146,6 @@ func (uc *adminPaymentUseCase) GetPendingManualPayments(ctx context.Context, fil
 		tenant, err := uc.tenantRepo.GetByID(ctx, pwp.Payment.TenantID)
 		if err != nil {
 			// Log error but continue
-			fmt.Printf("Warning: Failed to get tenant %d: %v\n", pwp.Payment.TenantID, err)
 			continue
 		}
 
@@ -150,7 +155,6 @@ func (uc *adminPaymentUseCase) GetPendingManualPayments(ctx context.Context, fil
 			booking, err = uc.bookingRepo.GetByID(ctx, pwp.Payment.BookingID)
 			if err != nil {
 				// Log error but continue
-				fmt.Printf("Warning: Failed to get booking %d: %v\n", pwp.Payment.BookingID, err)
 			}
 		}
 
@@ -160,7 +164,6 @@ func (uc *adminPaymentUseCase) GetPendingManualPayments(ctx context.Context, fil
 			invoice, err = uc.invoiceRepo.GetInvoiceByID(ctx, pwp.Payment.InvoiceID)
 			if err != nil {
 				// Log error but continue
-				fmt.Printf("Warning: Failed to get invoice %d: %v\n", pwp.Payment.InvoiceID, err)
 			}
 		}
 
@@ -281,11 +284,7 @@ func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentI
 					if oldPaymentStatus != "paid" && booking.Status == "approved" {
 						err := uc.assignTenantToRoom(ctx, payment.TenantID, payment.BookingID)
 						if err != nil {
-							fmt.Printf("Warning: Failed to assign tenant %d to room for booking %d: %v\n",
-								payment.TenantID, payment.BookingID, err)
 						} else {
-							fmt.Printf("Successfully assigned tenant %d to room for booking %d\n",
-								payment.TenantID, payment.BookingID)
 						}
 					}
 				} else if totalVerified > 0 {
@@ -296,7 +295,6 @@ func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentI
 				err = uc.bookingRepo.Update(ctx, booking)
 				if err != nil {
 					// Log error but don't fail the transaction
-					fmt.Printf("Warning: Failed to update booking status: %v\n", err)
 				}
 			}
 		}
@@ -318,15 +316,8 @@ func (uc *adminPaymentUseCase) VerifyManualPayment(ctx context.Context, paymentI
 	err = uc.auditLogger.LogAction(ctx, verifierID, "verify_manual_payment", "payment", paymentID, auditDetails)
 	if err != nil {
 		// Log error but don't fail the verification
-		fmt.Printf("Warning: Failed to log audit action: %v\n", err)
 	}
 
-	fmt.Printf("Manual payment %d %s by admin %d. Status changed from %s to %s\n",
-		paymentID,
-		map[bool]string{true: "approved", false: "rejected"}[approved],
-		verifierID,
-		oldStatus,
-		payment.Status)
 
 	return payment, invoice, nil
 }
@@ -382,7 +373,6 @@ func (uc *adminPaymentUseCase) BulkVerifyPayments(ctx context.Context, paymentID
 
 	err := uc.auditLogger.LogAction(ctx, verifierID, "bulk_verify_payments", "payment", 0, auditDetails)
 	if err != nil {
-		fmt.Printf("Warning: Failed to log bulk audit action: %v\n", err)
 	}
 
 	return result, nil
@@ -392,8 +382,8 @@ func (uc *adminPaymentUseCase) BulkVerifyPayments(ctx context.Context, paymentID
 func (uc *adminPaymentUseCase) GetPaymentStatistics(ctx context.Context, dateRange entity.DateRange) (*entity.PaymentStatistics, error) {
 	// Get all payments in date range
 	filter := map[string]interface{}{
-		"date_from": dateRange.From,
-		"date_to":   dateRange.To,
+		"start_date": dateRange.From,
+		"end_date":   dateRange.To,
 	}
 
 	payments, _, err := uc.paymentRepo.GetAll(ctx, filter, 1, 10000) // Get all payments
@@ -467,10 +457,10 @@ func (uc *adminPaymentUseCase) GetManualPaymentStats(ctx context.Context, dateRa
 	}
 
 	if !dateRange.From.IsZero() {
-		filter["date_from"] = dateRange.From
+		filter["start_date"] = dateRange.From
 	}
 	if !dateRange.To.IsZero() {
-		filter["date_to"] = dateRange.To
+		filter["end_date"] = dateRange.To
 	}
 
 	// Get pending manual payments
@@ -517,7 +507,6 @@ func (uc *adminPaymentUseCase) GetManualPaymentStats(ctx context.Context, dateRa
 	avgProcessingTime, err := uc.calculateAverageProcessingTime(ctx, filter)
 	if err != nil {
 		// Log error but don't fail
-		fmt.Printf("Warning: Failed to calculate average processing time: %v\n", err)
 		avgProcessingTime = 0
 	}
 
@@ -558,7 +547,6 @@ func (uc *adminPaymentUseCase) GetPaymentDetails(ctx context.Context, paymentID 
 		booking, err = uc.bookingRepo.GetByID(ctx, payment.BookingID)
 		if err != nil {
 			// Log error but continue
-			fmt.Printf("Warning: Failed to get booking %d: %v\n", payment.BookingID, err)
 		}
 	}
 
@@ -568,7 +556,6 @@ func (uc *adminPaymentUseCase) GetPaymentDetails(ctx context.Context, paymentID 
 		invoice, err = uc.invoiceRepo.GetInvoiceByID(ctx, payment.InvoiceID)
 		if err != nil {
 			// Log error but continue
-			fmt.Printf("Warning: Failed to get invoice %d: %v\n", payment.InvoiceID, err)
 		}
 	}
 
@@ -577,7 +564,6 @@ func (uc *adminPaymentUseCase) GetPaymentDetails(ctx context.Context, paymentID 
 		_, err = uc.paymentRepo.GetPaymentProofByPaymentID(ctx, paymentID)
 		if err != nil {
 			// Log error but continue
-			fmt.Printf("Warning: Failed to get payment proof for payment %d: %v\n", paymentID, err)
 		}
 	}
 
@@ -608,7 +594,6 @@ func (uc *adminPaymentUseCase) GetPaymentProofDetails(ctx context.Context, payme
 	metadata, err := uc.paymentRepo.GetPaymentProofMetadata(ctx, paymentID)
 	if err != nil {
 		// Log error but continue
-		fmt.Printf("Warning: Failed to get proof metadata for payment %d: %v\n", paymentID, err)
 	}
 
 	details := &entity.PaymentProofDetails{
@@ -620,24 +605,118 @@ func (uc *adminPaymentUseCase) GetPaymentProofDetails(ctx context.Context, payme
 	return details, nil
 }
 
-// Placeholder implementations for interface compliance
+// GetPaymentTrends buckets payments in the date range by day (daily),
+// week (weekly) or month (monthly), reporting per-bucket count, amount
+// and success rate (verified/total*100).
 func (uc *adminPaymentUseCase) GetPaymentTrends(ctx context.Context, period string, dateRange entity.DateRange) (*entity.PaymentTrends, error) {
-	// TODO: Implement payment trends analysis
-	return &entity.PaymentTrends{}, nil
+	if err := validateTrendPeriod(period); err != nil {
+		return nil, err
+	}
+	payments, err := uc.fetchPaymentsInRange(ctx, dateRange)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payments for trends: %w", err)
+	}
+	trends := bucketPaymentsByPeriod(payments, period)
+	return &entity.PaymentTrends{
+		Period:  period,
+		Data:    trends.Data,
+		Summary: trends.Summary,
+	}, nil
 }
 
+// UpdatePaymentStatus sets a payment's status after validating it, then
+// best-effort logs the action.
 func (uc *adminPaymentUseCase) UpdatePaymentStatus(ctx context.Context, paymentID int, status entity.PaymentStatus, notes string) error {
-	// TODO: Implement payment status update
+	if !isValidPaymentStatus(status) {
+		return fmt.Errorf("invalid payment status: %q", status)
+	}
+	payment, err := uc.paymentRepo.GetByID(ctx, paymentID)
+	if err != nil {
+		return fmt.Errorf("failed to get payment: %w", err)
+	}
+	oldStatus := payment.Status
+	payment.Status = status
+	payment.UpdatedAt = time.Now()
+	if err := uc.paymentRepo.Update(ctx, payment); err != nil {
+		return fmt.Errorf("failed to update payment: %w", err)
+	}
+	uc.logActionBestEffort(ctx, 0, "update_payment_status", "payment", paymentID, map[string]interface{}{
+		"old_status": oldStatus,
+		"new_status": status,
+		"notes":      notes,
+		"amount":     payment.Amount,
+	})
 	return nil
 }
 
+// GetInvoiceDetails loads an invoice with its tenant, booking, payments
+// and paid/pending amounts.
 func (uc *adminPaymentUseCase) GetInvoiceDetails(ctx context.Context, invoiceID int) (*entity.AdminInvoiceDetails, error) {
-	// TODO: Implement invoice details retrieval
-	return &entity.AdminInvoiceDetails{}, nil
+	invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get invoice: %w", err)
+	}
+	tenant, err := uc.tenantRepo.GetByID(ctx, invoice.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant: %w", err)
+	}
+	var booking *entity.Booking
+	if invoice.BookingID > 0 {
+		if b, err := uc.bookingRepo.GetByID(ctx, invoice.BookingID); err == nil {
+			booking = b
+		}
+	}
+	var payments []entity.Payment
+	totalPaid, err := uc.paymentRepo.GetTotalVerifiedPayments(ctx, invoiceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate total paid: %w", err)
+	}
+	if invoice.BookingID > 0 {
+		if p, err := uc.paymentRepo.GetByBookingID(ctx, invoice.BookingID); err == nil {
+			payments = p
+		}
+	}
+	if payments == nil {
+		payments = []entity.Payment{}
+	}
+	pending := invoice.TotalAmount - totalPaid
+	if pending < 0 {
+		pending = 0
+	}
+	var proofs []entity.PaymentProof
+	for _, p := range payments {
+		if proof, err := uc.paymentRepo.GetPaymentProofByPaymentID(ctx, p.ID); err == nil && proof != nil {
+			proofs = append(proofs, *proof)
+		}
+	}
+	return &entity.AdminInvoiceDetails{
+		Invoice:       invoice,
+		Tenant:        tenant,
+		Booking:       booking,
+		Payments:      payments,
+		PaymentProofs: proofs,
+		TotalPaid:     totalPaid,
+		PendingAmount: pending,
+	}, nil
 }
 
+// UpdateInvoiceStatus sets an invoice's status after validating it.
 func (uc *adminPaymentUseCase) UpdateInvoiceStatus(ctx context.Context, invoiceID int, status entity.InvoiceStatus) error {
-	// TODO: Implement invoice status update
+	if !isValidInvoiceStatus(status) {
+		return fmt.Errorf("invalid invoice status: %q", status)
+	}
+	invoice, err := uc.invoiceRepo.GetInvoiceByID(ctx, invoiceID)
+	if err != nil {
+		return fmt.Errorf("failed to get invoice: %w", err)
+	}
+	invoice.Status = status
+	invoice.UpdatedAt = time.Now()
+	if err := uc.invoiceRepo.Update(ctx, invoice); err != nil {
+		return fmt.Errorf("failed to update invoice: %w", err)
+	}
+	uc.logActionBestEffort(ctx, 0, "update_invoice_status", "invoice", invoiceID, map[string]interface{}{
+		"new_status": status,
+	})
 	return nil
 }
 
@@ -645,14 +724,244 @@ func (uc *adminPaymentUseCase) GetAdminActions(ctx context.Context, adminID int,
 	return uc.auditLogger.GetActions(ctx, adminID, dateRange, page, limit)
 }
 
+// GeneratePaymentReport builds a payment report. Data reuses
+// GetPaymentStatistics for the params date range.
 func (uc *adminPaymentUseCase) GeneratePaymentReport(ctx context.Context, reportType string, params entity.ReportParams) (*entity.PaymentReport, error) {
-	// TODO: Implement report generation
-	return &entity.PaymentReport{}, nil
+	dr := entity.DateRange{}
+	if params.StartDate != nil {
+		dr.From, dr.StartDate = *params.StartDate, *params.StartDate
+	}
+	if params.EndDate != nil {
+		dr.To, dr.EndDate = *params.EndDate, *params.EndDate
+	}
+	stats, err := uc.GetPaymentStatistics(ctx, dr)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build report data: %w", err)
+	}
+	return &entity.PaymentReport{
+		ReportID:    newReportID(reportType),
+		ReportType:  reportType,
+		Parameters:  params,
+		Data:        stats,
+		GeneratedAt: time.Now(),
+	}, nil
 }
 
+// ExportPaymentData exports payments matching the filter as CSV or JSON.
+// Other formats are rejected.
 func (uc *adminPaymentUseCase) ExportPaymentData(ctx context.Context, filter AdminPaymentFilter, format string) ([]byte, error) {
-	// TODO: Implement data export
-	return []byte{}, nil
+	switch format {
+	case "csv", "json":
+	default:
+		return nil, fmt.Errorf("unsupported export format: %q", format)
+	}
+	repoFilter := map[string]interface{}{}
+	if len(filter.Status) == 1 {
+		repoFilter["status"] = filter.Status[0]
+	}
+	if filter.DateFrom != nil {
+		repoFilter["start_date"] = *filter.DateFrom
+	}
+	if filter.DateTo != nil {
+		repoFilter["end_date"] = *filter.DateTo
+	}
+	payments, _, err := uc.paymentRepo.GetAll(ctx, repoFilter, 1, 10000)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get payments for export: %w", err)
+	}
+	if format == "json" {
+		return renderPaymentsJSON(payments)
+	}
+	return renderPaymentsCSV(payments)
+}
+
+// fetchPaymentsInRange loads payments created within the range. Only
+// non-zero bounds are sent, matching the repo's start_date/end_date keys.
+func (uc *adminPaymentUseCase) fetchPaymentsInRange(ctx context.Context, dateRange entity.DateRange) ([]entity.Payment, error) {
+	filter := map[string]interface{}{}
+	if !dateRange.From.IsZero() {
+		filter["start_date"] = dateRange.From
+	}
+	if !dateRange.To.IsZero() {
+		filter["end_date"] = dateRange.To
+	}
+	payments, _, err := uc.paymentRepo.GetAll(ctx, filter, 1, 10000)
+	if err != nil {
+		return nil, err
+	}
+	return payments, nil
+}
+
+// logActionBestEffort records an admin action without failing the caller.
+func (uc *adminPaymentUseCase) logActionBestEffort(ctx context.Context, adminID int, action, resourceType string, resourceID int, details map[string]interface{}) {
+	if uc.auditLogger == nil {
+		return
+	}
+	_ = uc.auditLogger.LogAction(ctx, adminID, action, resourceType, resourceID, details)
+}
+
+func validateTrendPeriod(period string) error {
+	switch period {
+	case "daily", "weekly", "monthly":
+		return nil
+	default:
+		return fmt.Errorf("invalid period: %q, must be daily, weekly or monthly", period)
+	}
+}
+
+func isValidPaymentStatus(status entity.PaymentStatus) bool {
+	switch status {
+	case entity.PaymentPending, entity.PaymentVerified, entity.PaymentFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidInvoiceStatus(status entity.InvoiceStatus) bool {
+	switch status {
+	case entity.InvoiceUnpaid, entity.InvoicePartiallyPaid, entity.InvoicePaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// trendBucket accumulates one period bucket in progress.
+type trendBucket struct {
+	date     time.Time
+	count    int
+	verified int
+	amount   float64
+}
+
+// bucketPaymentsByPeriod groups payments into chronological buckets.
+// Summary growth compares the last bucket to the previous one (0 with
+// fewer than two buckets or a zero baseline).
+func bucketPaymentsByPeriod(payments []entity.Payment, period string) *entity.PaymentTrends {
+	byKey := map[string]*trendBucket{}
+	var keys []string
+	var totalAmount float64
+	for _, p := range payments {
+		bucketStart := truncateToPeriod(p.CreatedAt, period)
+		key := bucketStart.Format(time.RFC3339)
+		b, ok := byKey[key]
+		if !ok {
+			b = &trendBucket{date: bucketStart}
+			byKey[key] = b
+			keys = append(keys, key)
+		}
+		b.count++
+		b.amount += p.Amount
+		if p.Status == entity.PaymentVerified {
+			b.verified++
+		}
+		totalAmount += p.Amount
+	}
+	sort.Strings(keys)
+	data := make([]entity.PaymentTrendDataPoint, 0, len(keys))
+	for _, key := range keys {
+		b := byKey[key]
+		var rate float64
+		if b.count > 0 {
+			rate = float64(b.verified) / float64(b.count) * 100
+		}
+		data = append(data, entity.PaymentTrendDataPoint{
+			Date:          b.date,
+			TotalPayments: b.count,
+			TotalAmount:   b.amount,
+			SuccessRate:   rate,
+		})
+	}
+	summary := entity.PaymentTrendSummary{}
+	if len(payments) > 0 {
+		summary.AverageAmount = totalAmount / float64(len(payments))
+	}
+	if len(data) >= 2 {
+		prev, last := data[len(data)-2], data[len(data)-1]
+		if prev.TotalPayments > 0 {
+			summary.TotalGrowth = float64(last.TotalPayments-prev.TotalPayments) / float64(prev.TotalPayments) * 100
+		}
+		if prev.TotalAmount > 0 {
+			summary.AmountGrowth = (last.TotalAmount - prev.TotalAmount) / prev.TotalAmount * 100
+		}
+	}
+	return &entity.PaymentTrends{Period: period, Data: data, Summary: summary}
+}
+
+// truncateToPeriod returns the start of the period containing t:
+// midnight for daily, Monday midnight for weekly, first of month for monthly.
+func truncateToPeriod(t time.Time, period string) time.Time {
+	switch period {
+	case "weekly":
+		day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+		weekday := int(day.Weekday())
+		if weekday == 0 {
+			weekday = 7
+		}
+		return day.AddDate(0, 0, -(weekday - 1))
+	case "monthly":
+		return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+	default: // daily
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	}
+}
+
+// newReportID builds a report identifier from the type and a UUID.
+func newReportID(reportType string) string {
+	prefix := strings.TrimSpace(reportType)
+	if prefix == "" {
+		prefix = "payment"
+	}
+	prefix = strings.ReplaceAll(prefix, " ", "_")
+	return fmt.Sprintf("%s-%s", prefix, uuid.New().String())
+}
+
+var csvHeader = []string{"payment_id", "booking_id", "tenant_id", "invoice_id", "amount", "status", "payment_method", "payment_channel", "transaction_id", "payment_date", "created_at", "updated_at"}
+
+// renderPaymentsCSV renders payments as CSV with a header row.
+func renderPaymentsCSV(payments []entity.Payment) ([]byte, error) {
+	var buf strings.Builder
+	w := csv.NewWriter(&buf)
+	if err := w.Write(csvHeader); err != nil {
+		return nil, err
+	}
+	for _, p := range payments {
+		paymentDate := ""
+		if p.PaymentDate != nil {
+			paymentDate = p.PaymentDate.Format(time.RFC3339)
+		}
+		record := []string{
+			strconv.Itoa(p.ID),
+			strconv.Itoa(p.BookingID),
+			strconv.Itoa(p.TenantID),
+			strconv.Itoa(p.InvoiceID),
+			strconv.FormatFloat(p.Amount, 'f', 2, 64),
+			string(p.Status),
+			string(p.PaymentMethod),
+			p.PaymentChannel,
+			p.TransactionID,
+			paymentDate,
+			p.CreatedAt.Format(time.RFC3339),
+			p.UpdatedAt.Format(time.RFC3339),
+		}
+		if err := w.Write(record); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return []byte(buf.String()), nil
+}
+
+// renderPaymentsJSON renders payments as indented JSON.
+func renderPaymentsJSON(payments []entity.Payment) ([]byte, error) {
+	if payments == nil {
+		payments = []entity.Payment{}
+	}
+	return json.MarshalIndent(payments, "", "  ")
 }
 
 // Helper functions
@@ -687,10 +996,6 @@ func (uc *adminPaymentUseCase) assignTenantToRoom(ctx context.Context, tenantID 
 	}
 
 	// Log the room assignment action
-	fmt.Printf("Assigning tenant %d to room %d for booking %d (check-in: %s, check-out: %s)\n",
-		tenantID, booking.RoomID, bookingID,
-		booking.CheckIn.Format("2006-01-02"),
-		booking.CheckOut.Format("2006-01-02"))
 
 	// Note: The actual room assignment is already handled by the booking being approved and paid.
 	// The room occupancy will be calculated dynamically by the getRoomOccupants query

@@ -1,7 +1,6 @@
 package payment
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -40,7 +39,7 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 		TransferDate      string  `json:"transfer_date"`
 		FileName          string  `json:"file_name"`
 		FileType          string  `json:"file_type"`
-		Content           string  `json:"content"` // base64 encoded image
+		ProofURL          string  `json:"proof_url"` // URL-only storage
 	}
 
 	// Parse request body
@@ -58,15 +57,8 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 		http.Error(w, "Amount must be greater than 0", http.StatusBadRequest)
 		return
 	}
-	if req.Content == "" {
-		http.Error(w, "Payment proof image is required", http.StatusBadRequest)
-		return
-	}
-
-	// Decode base64 content
-	imageContent, err := base64.StdEncoding.DecodeString(req.Content)
-	if err != nil {
-		http.Error(w, "Invalid image content encoding", http.StatusBadRequest)
+	if req.ProofURL == "" {
+		http.Error(w, "Payment proof URL is required", http.StatusBadRequest)
 		return
 	}
 
@@ -88,12 +80,11 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 		Notes:             req.Notes,
 		FileName:          req.FileName,
 		FileType:          req.FileType,
-		Content:           imageContent, // already decoded bytes
+		ProofURL:          req.ProofURL,
 		BankName:          req.BankName,
 		AccountNumber:     req.AccountNumber,
 		AccountHolderName: req.AccountHolderName,
 		TransferDate:      transferDate,
-		ContentEncoding:   "raw", // mark as raw bytes, not base64
 	}
 
 	// Create manual payment
@@ -122,19 +113,13 @@ func (h *PaymentHTTPHandler) CreateManualPayment(w http.ResponseWriter, r *http.
 		},
 	}
 
-	// Include proof information if available
 	if proof != nil {
-		// Add image content as base64 for direct frontend consumption
-		var base64Content string
-		if len(proof.ImageContent) > 0 {
-			base64Content = base64.StdEncoding.EncodeToString(proof.ImageContent)
-		}
 		response["proof"] = map[string]interface{}{
-			"proof_id":       proof.ID,
-			"file_name":      proof.FileName,
-			"file_type":      proof.FileType,
-			"uploaded_at":    proof.UploadedAt,
-			"base64_content": base64Content,
+			"proof_id":    proof.ID,
+			"file_name":   proof.FileName,
+			"file_type":   proof.FileType,
+			"proof_url":   proof.FileURL,
+			"uploaded_at": proof.UploadedAt,
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

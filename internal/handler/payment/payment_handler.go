@@ -11,6 +11,7 @@ import (
 	"github.com/SangBejoo/Rusunawa/internal/entity"
 	"github.com/SangBejoo/Rusunawa/internal/service/rbac"
 	paymentUC "github.com/SangBejoo/Rusunawa/internal/usecase/payment"
+	"github.com/SangBejoo/Rusunawa/internal/util/jwt"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -21,7 +22,6 @@ type PaymentGRPCHandler struct {
 	approvalService *rbac.ApprovalService
 }
 
-// StorageProvider interface for file operations
 
 // NewPaymentGRPCHandler creates a new payment handler for gRPC
 func NewPaymentGRPCHandler(useCase paymentUC.PaymentUseCase) *PaymentGRPCHandler {
@@ -87,7 +87,7 @@ func (h *PaymentGRPCHandler) GetPayments(ctx context.Context, req *proto.GetPaym
 
 // GetTenantPayments retrieves payments for a specific tenant
 func (h *PaymentGRPCHandler) GetTenantPayments(ctx context.Context, req *proto.GetTenantPaymentsRequest) (*proto.GetPaymentsResponse, error) {
-	payments, total, err := h.useCase.GetTenantPayments(ctx, int(req.TenantId), req.Status, int(req.Page), int(req.Limit))
+	payments, total, err := h.useCase.GetTenantPayments(ctx, jwt.ResolveTenantID(ctx, int(req.TenantId)), req.Status, int(req.Page), int(req.Limit))
 	if err != nil {
 		return &proto.GetPaymentsResponse{
 			Status: &proto.MessageStatusResponse{
@@ -131,7 +131,7 @@ func (h *PaymentGRPCHandler) GenerateInvoiceWithMidtrans(ctx context.Context, re
 	invoice, midtransToken, err := h.useCase.GenerateInvoiceWithMidtrans(
 		ctx,
 		int(req.BookingId),
-		int(req.TenantId),
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),
 		req.DueDate.AsTime(),
 		req.Notes,
 		items,
@@ -168,16 +168,17 @@ func (h *PaymentGRPCHandler) GenerateInvoiceWithMidtrans(ctx context.Context, re
 // CreateManualPayment creates a manual payment with proof upload and enhanced image content support
 func (h *PaymentGRPCHandler) CreateManualPayment(ctx context.Context, req *proto.CreateManualPaymentRequest) (*proto.CreateManualPaymentResponse, error) {
 	// Prepare manual payment parameters
+	tenantID := jwt.ResolveTenantID(ctx, int(req.TenantId))
 	params := entity.ManualPaymentParams{
 		BookingID:         int(req.BookingId),
-		TenantID:          int(req.TenantId),
+		TenantID:          tenantID,
 		InvoiceID:         int(req.InvoiceId),
 		Amount:            req.Amount,
 		PaymentChannel:    req.PaymentChannel,
 		Notes:             req.Notes,
 		FileName:          req.FileName,
 		FileType:          req.FileType,
-		Content:           req.ImageContent, // Image content for binary storage
+		ProofURL:          req.UploadUrl, // URL-only storage
 		BankName:          req.BankName,
 		AccountNumber:     req.AccountNumber,
 		AccountHolderName: req.AccountHolderName,
@@ -190,16 +191,7 @@ func (h *PaymentGRPCHandler) CreateManualPayment(ctx context.Context, req *proto
 		params.TransferDate = time.Now()
 	}
 
-	// Enhanced content encoding detection and handling
-	params.ContentEncoding = "binary" // Default to binary
-	if len(req.ImageContent) > 0 {
-		// Check if content is base64 encoded by attempting to decode
-		if isBase64Encoded(req.ImageContent) {
-			params.ContentEncoding = "base64"
-		}
-	}
-
-	// Create the payment with enhanced proof handling
+	// Create the payment with proof URL
 	payment, proof, err := h.useCase.CreateManualPayment(ctx, params)
 	if err != nil {
 		return &proto.CreateManualPaymentResponse{
@@ -298,7 +290,6 @@ func (h *PaymentGRPCHandler) VerifyManualPayment(ctx context.Context, req *proto
 		fmt.Sprintf("Payment %s by %s (ID: %d)", actionType, verifierRole, verifierID),
 	); err != nil {
 		// Log error but don't fail the operation
-		fmt.Printf("Warning: Failed to log verification action: %v\n", err)
 	}
 
 	// Build the response
@@ -346,7 +337,7 @@ func (h *PaymentGRPCHandler) GetInvoice(ctx context.Context, req *proto.GetInvoi
 
 // GetTenantInvoices retrieves invoices for a specific tenant
 func (h *PaymentGRPCHandler) GetTenantInvoices(ctx context.Context, req *proto.GetTenantInvoicesRequest) (*proto.GetInvoicesResponse, error) {
-	invoices, total, err := h.useCase.GetTenantInvoices(ctx, int(req.TenantId), req.Status, int(req.Page), int(req.Limit))
+	invoices, total, err := h.useCase.GetTenantInvoices(ctx, jwt.ResolveTenantID(ctx, int(req.TenantId)), req.Status, int(req.Page), int(req.Limit))
 	if err != nil {
 		return &proto.GetInvoicesResponse{
 			Status: &proto.MessageStatusResponse{
@@ -509,7 +500,7 @@ func (h *PaymentGRPCHandler) CreateMidtransPayment(ctx context.Context, req *pro
 	// Convert proto request to our enhanced request format
 	createReq := paymentUC.CreateMidtransPaymentRequest{
 		BookingID: int(req.BookingId),
-		TenantID:  int(req.TenantId),
+		TenantID:  jwt.ResolveTenantID(ctx, int(req.TenantId)),
 		// InvoiceId field doesn't exist in proto
 		InvoiceID: 0, // Use default value
 		Amount:    req.Amount,
@@ -593,7 +584,7 @@ func (h *PaymentGRPCHandler) GetTenantInvoiceById(ctx context.Context, req *prot
 	// Use enhanced invoice method to get complete information
 	enhancedInvoice, err := h.useCase.GetEnhancedTenantInvoiceByID(
 		ctx,
-		int(req.TenantId),
+		jwt.ResolveTenantID(ctx, int(req.TenantId)),
 		int(req.InvoiceId),
 		req.IncludePayments,
 		req.IncludeItems,

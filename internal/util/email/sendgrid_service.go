@@ -66,7 +66,6 @@ func (s *SendGridEmailService) SendEmail(to, subject, body string, isHTML bool) 
 		return fmt.Errorf("SendGrid API error: status code %d, body: %s", response.StatusCode, response.Body)
 	}
 
-	fmt.Printf("✅ Email sent successfully via SendGrid\n  To: %s\n  Status: %d\n", to, response.StatusCode)
 	return nil
 }
 

@@ -343,12 +343,8 @@ func (s *service) callChutesAI(ctx context.Context, prompt string) (string, erro
 	// Retry logic for Chutes AI
 	for i := 0; i < s.config.RetryAttempts; i++ {
 		if i > 0 {
-			fmt.Printf("🔄 Retry attempt %d/%d for Chutes AI...\n", i+1, s.config.RetryAttempts)
 			time.Sleep(time.Duration(i*2) * time.Second) // Progressive backoff
 		}
-
-		fmt.Printf("🤖 Making API call to DeepSeek via Chutes AI...\n")
-		startTime := time.Now()
 
 		// Prepare request body
 		requestBody := ChutesAIRequest{
@@ -389,8 +385,6 @@ func (s *service) callChutesAI(ctx context.Context, prompt string) (string, erro
 		}
 		defer resp.Body.Close()
 
-		elapsed := time.Since(startTime)
-
 		// Read response body
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
@@ -401,11 +395,9 @@ func (s *service) callChutesAI(ctx context.Context, prompt string) (string, erro
 		// Check for HTTP errors
 		if resp.StatusCode != http.StatusOK {
 			lastError = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
-			fmt.Printf("❌ Failed with DeepSeek after %v: %v\n", elapsed, lastError)
 
 			// Handle rate limiting
 			if resp.StatusCode == 429 {
-				fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
 				time.Sleep(time.Duration(5+i*5) * time.Second)
 			}
 			continue
@@ -420,7 +412,6 @@ func (s *service) callChutesAI(ctx context.Context, prompt string) (string, erro
 
 		// Extract content from response
 		if len(aiResponse.Choices) > 0 && aiResponse.Choices[0].Message.Content != "" {
-			fmt.Printf("✅ Success with DeepSeek via Chutes AI in %v!\n", elapsed)
 			return aiResponse.Choices[0].Message.Content, nil
 		}
 
@@ -442,11 +433,9 @@ func (s *service) callChutesAIStream(ctx context.Context, prompt string, callbac
 	// Retry logic for Chutes AI
 	for i := 0; i < s.config.RetryAttempts; i++ {
 		if i > 0 {
-			fmt.Printf("🔄 Retry attempt %d/%d for Chutes AI streaming...\n", i+1, s.config.RetryAttempts)
 			time.Sleep(time.Duration(i*2) * time.Second)
 		}
 
-		fmt.Printf("🌊 Starting streaming API call to DeepSeek via Chutes AI...\n")
 		startTime := time.Now()
 
 		// Prepare request body with streaming enabled
@@ -493,10 +482,8 @@ func (s *service) callChutesAIStream(ctx context.Context, prompt string, callbac
 		if resp.StatusCode != http.StatusOK {
 			body, _ := io.ReadAll(resp.Body)
 			lastError = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
-			fmt.Printf("❌ Failed with DeepSeek streaming: %v\n", lastError)
 
 			if resp.StatusCode == 429 {
-				fmt.Printf("⏳ Rate limit detected, waiting before retry...\n")
 				time.Sleep(time.Duration(5+i*5) * time.Second)
 			}
 			continue
@@ -551,8 +538,6 @@ func (s *service) processStreamingResponse(body io.ReadCloser, callback Streamin
 
 			// Check if stream is complete
 			if len(chunk.Choices) > 0 && chunk.Choices[0].FinishReason != "" {
-				elapsed := time.Since(startTime)
-				fmt.Printf("✅ Streaming completed with DeepSeek in %v!\n", elapsed)
 
 				// Send final callback with complete flag
 				return callback(fullContent.String(), true)

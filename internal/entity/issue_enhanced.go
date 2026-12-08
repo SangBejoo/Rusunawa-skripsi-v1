@@ -28,9 +28,7 @@ type IssueAttachment struct {
 	DeletedAt      *time.Time `db:"deleted_at"`
 	Metadata       string     `db:"metadata"` // JSON metadata for additional info
 
-	// Content for API responses (not stored in main table)
-	Content   []byte `db:"-"`
-	Thumbnail []byte `db:"-"`
+	FileURL string `db:"file_url"` // URL-only storage; client uploads to object storage first
 
 	// Relations
 	Issue    *Issue `db:"-"`

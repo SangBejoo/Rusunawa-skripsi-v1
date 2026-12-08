@@ -63,16 +63,16 @@ func NewConcreteDocumentRepository(db *sql.DB) *DocumentRepository {
 func (r *DocumentRepository) CreateDocument(ctx context.Context, document *entity.Document) (*entity.Document, error) {
 	query := `
 		INSERT INTO tenant_documents (
-			tenant_id, doc_type_id, file_url, file_name, file_type, content,
+			tenant_id, doc_type_id, file_url, file_name, file_type,
 			is_image, status, notes, uploaded_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+			$1, $2, $3, $4, $5, $6, $7, $8, $9
 		) RETURNING doc_id, created_at, updated_at
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
 		document.TenantID, document.DocTypeID, document.FileURL, document.FileName,
-		document.FileType, document.Content, document.IsImage, document.Status,
+		document.FileType, document.IsImage, document.Status,
 		document.Notes, document.UploadedAt,
 	).Scan(&document.DocID, &document.CreatedAt, &document.UpdatedAt)
 
@@ -88,7 +88,7 @@ func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.status,
+		       d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
 		       u.user_id, u.full_name
@@ -105,7 +105,7 @@ func (r *DocumentRepository) GetDocumentByID(ctx context.Context, docID int64) (
 	err := r.db.QueryRowContext(ctx, query, docID).Scan(
 		&document.DocID, &document.TenantID, &document.DocTypeID,
 		&document.FileURL, &document.FileName, &document.FileType,
-		&document.Content, &document.IsImage, &document.Status,
+		&document.IsImage, &document.Status,
 		&document.Notes, &approvedBy, &approvedAt,
 		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
 		&approverId, &approverName,
@@ -166,7 +166,7 @@ func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantI
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.status,
+		       d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
 		       dt.name as doc_type_name
@@ -198,7 +198,7 @@ func (r *DocumentRepository) GetDocumentsByTenantID(ctx context.Context, tenantI
 		err := rows.Scan(
 			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
 			&doc.FileURL, &doc.FileName, &doc.FileType,
-			&doc.Content, &doc.IsImage, &doc.Status,
+			&doc.IsImage, &doc.Status,
 			&doc.Notes, &approvedBy, &approvedAt,
 			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
 			&docTypeName,
@@ -231,7 +231,7 @@ func (r *DocumentRepository) UpdateDocument(ctx context.Context, document *entit
 			doc_type_id = $1,
 			file_name = $2,
 			file_type = $3,
-			content = $4,
+			file_url = $4,
 			notes = $5,
 			is_image = $6,
 			updated_at = NOW()
@@ -240,7 +240,7 @@ func (r *DocumentRepository) UpdateDocument(ctx context.Context, document *entit
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
-		document.DocTypeID, document.FileName, document.FileType, document.Content,
+		document.DocTypeID, document.FileName, document.FileType, document.FileURL,
 		document.Notes, document.IsImage, document.DocID, document.TenantID,
 	).Scan(&document.UpdatedAt)
 
@@ -291,7 +291,7 @@ func (r *DocumentRepository) ReviewDocument(ctx context.Context, docID, reviewer
 			updated_at = NOW()
 		WHERE doc_id = $4
 		RETURNING doc_id, tenant_id, doc_type_id, file_url, file_name, file_type,
-			content, is_image, status, notes, approved_by, approved_at, 
+			is_image, status, notes, approved_by, approved_at, 
 			uploaded_at, created_at, updated_at
 	`
 
@@ -302,7 +302,7 @@ func (r *DocumentRepository) ReviewDocument(ctx context.Context, docID, reviewer
 	err := r.db.QueryRowContext(ctx, query, status, notes, reviewerID, docID).Scan(
 		&document.DocID, &document.TenantID, &document.DocTypeID,
 		&document.FileURL, &document.FileName, &document.FileType,
-		&document.Content, &document.IsImage, &document.Status,
+		&document.IsImage, &document.Status,
 		&document.Notes, &approvedBy, &approvedAt,
 		&document.UploadedAt, &document.CreatedAt, &document.UpdatedAt,
 	)
@@ -346,7 +346,7 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 	query := `
 		SELECT d.doc_id, d.tenant_id, d.doc_type_id,
 		       d.file_url, d.file_name, d.file_type,
-		       d.content, d.is_image, d.status,
+		       d.is_image, d.status,
 		       d.notes, d.approved_by, d.approved_at,
 		       d.uploaded_at, d.created_at, d.updated_at,
 		       dt.name as doc_type_name,
@@ -378,7 +378,7 @@ func (r *DocumentRepository) GetDocumentsByStatus(ctx context.Context, status st
 		err := rows.Scan(
 			&doc.DocID, &doc.TenantID, &doc.DocTypeID,
 			&doc.FileURL, &doc.FileName, &doc.FileType,
-			&doc.Content, &doc.IsImage, &doc.Status,
+			&doc.IsImage, &doc.Status,
 			&doc.Notes, &approvedBy, &approvedAt,
 			&doc.UploadedAt, &doc.CreatedAt, &doc.UpdatedAt,
 			&docTypeName, &tenantID, &userID, &tenantName,
